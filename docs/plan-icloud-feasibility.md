@@ -71,3 +71,20 @@ Tauri 內嵌 profile：`bundle.macOS.files` 目的鍵寫 `"embedded.provisionpro
 - R1（2026-11-28，codex）：NO-GO，4 HIGH（鍵名錯＋缺測試身分 profile／先寫入後部署 schema／用正式 release 試會公開／永久 container 無命名確認點）＋4 MED（KVS 待證、單機不能代替同步、TCC 升級驗收、下游計畫正文殘留舊式鑰匙圈）。可拿掉：第一輪的 container、schema、正式 release 驗 CI。本版全數收進。
 - R2（2026-11-28，codex）：R1 四 HIGH 確認實質修正；鑰匙圈步驟 1–4 可先行。新 2 HIGH 都在 CloudKit：缺「開 iCloud→指派 container→重產 profile→重驗」、Production schema 部署是永久決定卻未列確切內容。3 MED：授權比對規則、跨裝置綁住本機門檻、更新驗收缺實驗 endpoint。本版全數收進。
 - R3（2026-11-28，codex）：**GO**，HIGH 0；2 MED（授權比對限 restricted entitlements、本機 http 更新需 `dangerousInsecureTransportProtocol`）已收進。
+
+## 🔴 2026-11-29 實機阻礙：`com.sayit.app` 無法註冊
+- Apple Developer（Team `G9J8D2T6DV`）註冊 explicit App ID `com.sayit.app` 回「An App ID with Identifier 'com.sayit.app' is not available」→ 識別碼已被其他帳號占用，或曾註冊後刪除（刪除的不能再用）。
+- 現行 Mac 發版不受影響：Developer ID 簽章與公證不需註冊 App ID。受影響的是所有需要 profile 的受管制權限（資料保護鑰匙圈群組、iCloud、CloudKit、KVS）。
+- 當日帳號現況：App ID 只有 `com.example.refioPapApp`；Developer ID Application 憑證有效到 2027/02/02。
+- 待使用者決定：B 查 `com.sayit.app` 是否在使用者另一個帳號（可轉移就照原計畫）→ 拿不回來則 A 換 Mac 識別碼（另開計畫：資料夾搬移、TCC 權限重新授權、自動更新取代舊版實測）；C 放棄 Mac iCloud 不符合目標第 3 段。
+- iOS 試作用 `com.sayit.ios.trial*`，不受影響。
+
+## 換 ID 過渡設計（2026-11-29 討論，**暫緩**：使用者決定先驗證 iOS 做得出來）
+- 新 ID 尚未決定（候選 `tw.jackle.sayit`）；建議 Mac 與 iOS 共用同一個 App ID（App ID 跨平台，iCloud KVS 與鑰匙圈群組不用另配）。決定後先註冊確認可用（刪除後不能再用）。
+- **只換 macOS**：用 Tauri 平台設定檔（`tauri.macos.conf.json`）覆寫 identifier；Windows 不變（ID 決定 Windows 安裝與資料位置，換了可能變成裝兩份）。
+- 資料：新版首次啟動，新資料夾空、舊 `~/Library/Application Support/com.sayit.app/` 存在 → **複製**（不移動，可退回舊版）。金鑰目前在設定檔，跟著搬。記錄檔不搬。
+- 權限：麥克風、輔助使用依 ID 記錄，**無法搬** → 偵測缺權限時顯示「更新後請重新開權限」（沿用 v0.17 引導的權限步驟）；說明系統設定會出現兩個 SayIt、舊的可刪。
+- 自動更新（原位置整包換）與開機啟動（看路徑）預期不受影響，必須實機測：舊版正常使用 → 自動更新到新版 → 檢查資料、權限、開機啟動。
+- 順序：定 ID → 註冊 → 計畫＋計劃閘 → 實作 → 實機升級測 → 發版（CHANGELOG／更新摘要寫明要重開權限一次）。
+- ✅ **2026-11-29 已註冊 App ID `tw.jackle.sayit`**（Team G9J8D2T6DV，描述 SayIt，explicit，平台 iOS／macOS 等全平台，未勾任何功能）。Mac 換 ID 實作仍暫緩到 iOS 試作驗證後。
+- ✅ **2026-11-29 使用者拍板：過渡用 A 自動遷移**（新版首次啟動複製 `settings.json`、`app.db`＋暫存檔、`recordings/`；不做匯出→重裝→匯入流程；現有字典匯出入留作備援；主題 localStorage 快取需實測）。
