@@ -19,7 +19,7 @@
 |---|---|
 | Rust（新） | 三個指令：讀／存／刪，參數只有服務名（groq／openai／anthropic／gemini）。Mac 走鑰匙圈，Windows 回傳「不支援」讓前端沿用設定檔 |
 | 前端設定 store | 讀寫金鑰時：Mac 呼叫上面三個指令；Windows 照舊用設定檔。記憶體中的值與事件同步不變 |
-| 鑰匙圈項目 | 一般密碼項目；service＝`<App identifier>.apikey`（測試身分 `com.sayit.app.hwtest` 自然隔離）、account＝服務名 |
+| 鑰匙圈項目 | 一般密碼項目；service＝`<App identifier>.apikey`（測試身分 `com.sayit.app.hwtest` 自然隔離）、account＝服務名。**iOS 共用注意**：iOS bundle ID 若不同，正式身分的 service 要寫死 `com.sayit.app.apikey`，不能各自用自己的 bundle ID 組（前置① R1） |
 
 ### 搬遷（只在 Mac、啟動載入時、每個服務各自判斷）
 ```
@@ -31,7 +31,7 @@
 - 永遠先寫新、驗證、再刪舊；任何一步失敗都不會讓使用者的金鑰消失。
 
 ### 刻意的選擇
-- **用「登入鑰匙圈」（舊式檔案型）**，不用需要簽章權限的「資料保護鑰匙圈」：後者要 `keychain-access-groups` 權限＋描述檔，那是前置① 還在驗證的東西。代價：第二步改 iCloud 同步時要再把項目從舊式搬到資料保護鑰匙圈（同一組搬遷規則，service／account 不變）。→ **列給計劃閘裁決**：要不要乾脆等前置① 驗證完，一次搬到可同步的鑰匙圈，避免搬兩次。
+- ~~用「登入鑰匙圈」（舊式檔案型）~~ **已撤回（見檔頭裁決）**：直接用**資料保護鑰匙圈**＋`keychain-access-groups`＝`["P.com.sayit.app"]`（P＝profile 的 App ID prefix），**本卡不設同步屬性**（先只做本機搬家，避免提前改變使用者行為；同步屬性留給 iCloud 同步卡）。放行門檻＝前置① 的本機讀寫刪＋簽章／公證／更新＋升級 TCC 通過，不等跨裝置、KVS、CloudKit（前置① R1／R2 建議拆開依賴，待使用者確認）。
 - **Windows 不動**：目標只要求 Mac；Windows 不同步，說明裡寫清楚。
 - **不新增系統權限**：App 存取自己建立的鑰匙圈項目不需要新權限、正式簽章版不會跳授權視窗。開發版每次重新編譯簽章不同，可能跳「允許存取鑰匙圈」視窗 → 實機驗收用正式簽章測試版確認。
 
