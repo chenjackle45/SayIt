@@ -8,6 +8,9 @@ extern crate objc;
 
 mod plugins;
 
+#[cfg(all(target_os = "macos", any(sayit_keychain_exp, test)))]
+mod keychain_probe;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
     command,
@@ -593,6 +596,13 @@ fn is_sentry_enabled() -> bool {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(all(target_os = "macos", sayit_keychain_exp))]
+    if let Some(mode) = keychain_probe::parse_mode(std::env::args().skip(1)) {
+        let report = keychain_probe::run_probe(mode, std::env::var("SAYIT_KEYCHAIN_GROUP").ok());
+        println!("{report}");
+        std::process::exit(if report["success"] == true { 0 } else { 1 });
+    }
+
     let _sentry_guard = if is_sentry_enabled() {
         let dsn = get_sentry_dsn().expect("SENTRY_DSN must exist when Sentry is enabled");
         Some(sentry::init((

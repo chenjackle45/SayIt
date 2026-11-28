@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "macOS": {
+      "entitlements": "./Entitlements.keychain-exp.plist",
+      "files": {
+        "embedded.provisionprofile": "__PROFILE_PATH__"
+      }
+    }
+  }
+}
