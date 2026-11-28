@@ -20,6 +20,10 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>SayIt 需要麥克風來把你說的話轉成文字。</string>
+	<key>SayItKeychainAccessGroup</key>
+	<string>$(AppIdentifierPrefix)com.sayit.ios.trial.shared</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

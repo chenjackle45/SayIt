@@ -31,12 +31,16 @@
 			<key>PrimaryLanguage</key>
 			<string>zh-Hant</string>
 			<key>RequestsOpenAccess</key>
-			<false/>
+			<true/>
 		</dict>
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.keyboard-service</string>
 		<key>NSExtensionPrincipalClass</key>
 		<string>$(PRODUCT_MODULE_NAME).KeyboardViewController</string>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>SayIt 需要麥克風來把你說的話轉成文字。</string>
+	<key>SayItKeychainAccessGroup</key>
+	<string>$(AppIdentifierPrefix)com.sayit.ios.trial.shared</string>
 </dict>
 </plist>

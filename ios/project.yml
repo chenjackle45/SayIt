@@ -7,7 +7,8 @@ settings:
   base:
     SWIFT_VERSION: '5.0'
     TARGETED_DEVICE_FAMILY: '1,2'
-    CODE_SIGNING_ALLOWED: NO
+    DEVELOPMENT_TEAM: G9J8D2T6DV
+    CODE_SIGN_STYLE: Automatic
 targets:
   SayIt:
     type: application
@@ -16,10 +17,17 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sayit.ios.trial
+    entitlements:
+      path: App/SayIt.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.sayit.ios.trial.shared
     info:
       path: App/Info.plist
       properties:
+        SayItKeychainAccessGroup: $(AppIdentifierPrefix)com.sayit.ios.trial.shared
         CFBundleDisplayName: SayIt
+        NSMicrophoneUsageDescription: SayIt 需要麥克風來把你說的話轉成文字。
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -33,10 +41,17 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sayit.ios.trial.keyboard
+    entitlements:
+      path: Keyboard/SayItKeyboard.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.sayit.ios.trial.shared
     info:
       path: Keyboard/Info.plist
       properties:
+        SayItKeychainAccessGroup: $(AppIdentifierPrefix)com.sayit.ios.trial.shared
         CFBundleDisplayName: SayIt
+        NSMicrophoneUsageDescription: SayIt 需要麥克風來把你說的話轉成文字。
         NSExtension:
           NSExtensionPointIdentifier: com.apple.keyboard-service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
@@ -44,11 +59,14 @@ targets:
             IsASCIICapable: false
             PrefersRightToLeft: false
             PrimaryLanguage: zh-Hant
-            RequestsOpenAccess: false
+            RequestsOpenAccess: true
   SayItTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [Tests, Shared]
+    sources:
+      - path: Tests
+        excludes: ["*.cjs"]
+      - path: Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sayit.ios.trial.tests
