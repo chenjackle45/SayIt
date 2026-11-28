@@ -34,6 +34,7 @@ export default tseslint.config(
       'src/components/ui/**',
       'dist/**',
       'src-tauri/**',
+      'ios/**',
     ],
   },
 )

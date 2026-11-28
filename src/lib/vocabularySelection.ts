@@ -6,6 +6,9 @@ export interface AiVocabularyCandidate {
   replacements: string[];
 }
 
+/** 最近 300 筆原始辨識出現達此次數的 AI 詞，視為 Whisper 已會寫 */
+const RECOGNIZED_RAW_HIT_THRESHOLD = 3;
+
 function timestamp(value: string): number {
   return Date.parse(value.includes("T") ? value : value.replace(" ", "T") + "Z");
 }
@@ -16,16 +19,31 @@ export function selectWhisperVocabulary(
   smartLearningEnabled: boolean,
   now: number,
 ): string[] {
+  const recentTexts = recentRawTexts.slice(0, 300);
+  const rawHitCounts = new Map<string, number>();
+  const countRawHits = (term: string): number => {
+    let count = rawHitCounts.get(term);
+    if (count === undefined) {
+      count = recentTexts.filter((text) => findTermOccurrences(text, term).length > 0).length;
+      rawHitCounts.set(term, count);
+    }
+    return count;
+  };
+  // 原始辨識已常寫對的 AI 詞排到其他 AI 詞之後，名額讓給 Whisper 還不會的詞（v0.18）。
+  const isRecognized = (entry: VocabularyEntry): boolean =>
+    smartLearningEnabled && entry.source === "ai" && countRawHits(entry.term) >= RECOGNIZED_RAW_HIT_THRESHOLD;
   return vocabulary.filter((entry) => {
     if (entry.source === "manual") return true;
     if (entry.correctionCount < 1) return false;
     if (!smartLearningEnabled) return true;
     if (entry.lastCorrectedAt && now - timestamp(entry.lastCorrectedAt) < 30 * 86400000) return true;
-    return recentRawTexts.slice(0, 300).filter((text) => findTermOccurrences(text, entry.term).length > 0).length < 8;
+    return countRawHits(entry.term) < 8;
   }).sort((a, b) => {
     if (a.source !== b.source) return a.source === "manual" ? -1 : 1;
     if (a.source === "manual") return timestamp(b.createdAt) - timestamp(a.createdAt);
+    // 先比改正次數：降序後若又被聽錯，改正一次就回到前面（自癒）。
     return b.correctionCount - a.correctionCount ||
+      Number(isRecognized(a)) - Number(isRecognized(b)) ||
       (b.lastCorrectedAt ? timestamp(b.lastCorrectedAt) : 0) - (a.lastCorrectedAt ? timestamp(a.lastCorrectedAt) : 0);
   }).map((entry) => entry.term);
 }

@@ -41,6 +41,25 @@ describe("Whisper 選詞", () => {
       expect(selectWhisperVocabulary(list, [], true, now)).toEqual(["新", "舊", "無日期"]);
     }
   });
+  it("同改正次數下，原始辨識近300筆出現≥3次的AI詞排後；改正次數較多仍優先；手動與智慧學詞關閉不受影響", () => {
+    const vocabulary = [
+      entry("會議"),
+      entry("星河科技"),
+      entry("兩次"),
+      entry("手動常說", { source: "manual" }),
+    ];
+    const texts = [...Array(3).fill("今天的會議 手動常說"), ...Array(2).fill("兩次")];
+    expect(selectWhisperVocabulary(vocabulary, texts, true, now)).toEqual(["手動常說", "星河科技", "兩次", "會議"]);
+    expect(selectWhisperVocabulary(vocabulary, texts.slice(1), true, now)).toEqual(["手動常說", "會議", "星河科技", "兩次"]);
+    expect(selectWhisperVocabulary(vocabulary, texts, false, now)).toEqual(["手動常說", "會議", "星河科技", "兩次"]);
+    const corrected = [entry("星河科技"), entry("會議", { correctionCount: 2 })];
+    expect(selectWhisperVocabulary(corrected, texts, true, now)).toEqual(["會議", "星河科技"]);
+    const recent = { lastCorrectedAt: "2026-11-20 00:00:00" };
+    for (const hits of [5, 9]) {
+      const many = [entry("常說", recent), entry("少說")];
+      expect(selectWhisperVocabulary(many, Array(hits).fill("常說"), true, now)).toEqual(["少說", "常說"]);
+    }
+  });
   it("超過50詞仍交完整排序給A0位元組裁切", () => {
     expect(selectWhisperVocabulary(Array.from({ length: 60 }, (_, i) => entry(`詞${i}`, { source: "manual" })), [], true, now)).toHaveLength(60);
   });
