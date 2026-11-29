@@ -109,8 +109,10 @@
 **做法**：獨立的最小探針，不是 SayIt 本體。
 - 一支 Swift 小程式（約 60 行），包成 `.app`：bundle ID `tw.jackle.sayit`（profile 只授權這個 App ID）、內嵌現行 Developer ID profile、entitlements 只放 `application-identifier`、`team-identifier`、`ubiquity-kvstore-identifier = G9J8D2T6DV.tw.jackle.sayit`。不放鑰匙圈群組、不碰 Application Support、不註冊開機啟動。
 - 放在暫存資料夾、以絕對路徑直接執行（不放 /Applications、不用 `open`），跑完刪掉整個 `.app`。
-- 探針步驟：①印 `FileManager.ubiquityIdentityToken` 是否為 nil（有無登入 iCloud）②註冊外部變更通知 ③寫 `sayit.probe.<時間戳>` ④`synchronize()` 回傳值 ⑤讀回比對 ⑥等 30 秒記錄是否收到通知與原因碼 ⑦刪掉測試鍵再 `synchronize()`。全程輸出 JSON。
-- 判定：簽章後 `codesign -d --entitlements` 與 profile 授權一致、執行時沒有 AMFI 拒絕（`log show` 查 `amfid`）、步驟 ④⑤ 成功 → 單機通過。外部變更通知單機收不到屬預期，跨裝置留到 iOS 正式版（同一 KVS identifier）驗。
+- 探針步驟：①寫 `sayit.probe.<隨機 nonce>` ②`synchronize()` 回傳值 ③讀回比對 ④刪掉測試鍵再 `synchronize()`。全程輸出 JSON。
+- 判定：`codesign --verify --strict --verbose=2` 通過、`codesign -d --entitlements` 與 profile 授權一致、程序實際啟動且無 AMFI 拒絕、步驟 ②③ 成功 → 記「**本機探針通過；雲端未驗**」。這不解除 M7／L84：上雲要由另一台裝置（iOS 正式版，同一 KVS identifier）讀到 nonce 並反向寫回才算。
+- 實跑前後唯讀比對 Launch Services 對 `tw.jackle.sayit` 的註冊路徑（`lsregister -dump`），確認正式 App 仍是唯一解析結果；暫存位置不保證零註冊，所以要比對、不靠假設。
+- 計劃閘（2026-11-30，codex gpt-6.1-sol，唯讀）：GO；HIGH 0、MED 2（本機結果不能證明上雲＝結論措辭限縮；Launch Services 隔離待證＝加前後比對）、LOW 1（iCloud token 不是 KVS 證據＝刪）；消融刪去 token 與 30 秒通知等待。
 - 不通過 → 依 M5：設定停在本機，不自動轉 CloudKit。
 
 **對正式 KVS 庫的影響**：探針和正式 App 共用同一個 KVS 庫（identifier 相同）。目前正式 App 不讀寫 KVS，測試鍵用 `sayit.probe.` 前綴且跑完刪除，不影響之後的設定同步白名單。
