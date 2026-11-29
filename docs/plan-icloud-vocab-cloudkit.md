@@ -28,40 +28,62 @@ R1 審查確認：只放行 3a 時，上述三條 HIGH 都不會被觸發。
 - 配對的 recordName ＝ `repl-` ＋ SHA-256(詞的 recordName ＋ `\n` ＋ misheard 原字串) 完整十六進位，同樣不正規化。
 - 兩台各自新增同一個詞（逐字相同）→ 同一個 recordName，自然合併。
 
-### 刪除：軟刪除＋刪除記號
-- 詞與配對都不從雲端真正刪除，改寫 `deletedAt`（使用者操作時間）。本機刪除時同時記一筆「待上傳刪除」，離線也保留。
-- 下載到 `deletedAt` 有值的紀錄 → 本機刪除該詞（與其配對）；**不會**把本機那筆再傳上去。
-- 首次同步：先下載整個 zone（含已刪記號），再比對：
-  | 雲端 | 本機 | 動作 |
+### R3 核心：一條判定函式，三條路共用
+首次同步、增量下載、上傳衝突重試，全部呼叫同一個 `resolve(local, remote)`，先判定結果，再動本機或雲端（修 R2 HIGH 1）。本機刪除也只能經這個結果發生，不再有「下載到 deletedAt 就直接刪」的捷徑。
+
+### 刪除：墓碑＋只有明確新增能解除（修 R2 HIGH 2，採 R2 簡化建議）
+- 詞與配對都不從雲端真正刪除，改寫 `deletedAt`。本機刪除時寫進待上傳佇列（離線也保留）。
+- **刪除勝過一般編輯，不比時間**：雲端有墓碑時，本機的確認、改來源、計數變動一律不復活它。這條規則不看時鐘，時鐘偏差無從作用。
+- **只有「明確新增」能解除墓碑**：使用者在新增詞的動作裡打入這個詞（包含刪掉後又加回來、或離線時新增同字），本機標記 `pendingAdd`；`resolve` 遇到「雲端墓碑＋本機 pendingAdd」→ 清掉墓碑、以本機資料重建。這是使用者明說要這個詞，接受它蓋過另一台的刪除。
+- 首次同步：先下載整個 zone，再對每一筆跑 `resolve`：
+  | 雲端 | 本機 | 結果 |
   |---|---|---|
-  | 有、未刪 | 有 | 依合併規則合併 |
-  | 有、已刪 | 有 | 本機「最後編輯時間」晚於 `deletedAt` → 視為重新新增（清掉 `deletedAt`）；否則刪本機 |
-  | 無 | 有 | 上傳（真的是新詞） |
-  | 有 | 無 | 下載（已刪的不下載） |
-  這樣 A 刪掉的詞，B 首次同步時會看到刪除記號而跟著刪，不會復活（修 R1 HIGH 2）。
-- 不用 Reference 的 `deleteSelf`（軟刪除不會觸發它）；配對以欄位 `termRecordName` 指向詞，詞被標刪時配對一起標刪、介面不顯示。
+  | 有、未刪 | 有 | 合併（下表） |
+  | 有、已刪 | 有、無 pendingAdd | 刪本機 |
+  | 有、已刪 | 有、pendingAdd | 解除墓碑、上傳本機 |
+  | 無 | 有 | 上傳 |
+  | 有、未刪 | 無 | 下載 |
+- 不用 Reference 的 `deleteSelf`；配對以 `termRecordName` 指向詞，詞成墓碑時配對一起成墓碑。
 
-### 編輯與合併
-每筆紀錄帶兩個由使用者裝置寫入的時間：`editedAt`（使用者明確編輯：改詞文、改來源、確認、改配對狀態）與 `deletedAt`。不用 CloudKit 的 `modificationDate` 判斷先後（那是伺服器收到的時間，離線較早的操作晚上傳會被誤判；R1 MED 2）。
-
+### 合併規則（雙方都未刪）
 | 欄位 | 規則 |
 |---|---|
-| source、isReviewed、配對 status | `editedAt` 較晚的那一台為準（修 R1 HIGH 3：A 離線改成手動詞，晚上傳也保留） |
-| correctionCount、hitCount、weight | 取較大值（接受最多少算一次，不做分散式計數器） |
+| source、isReviewed、配對 status、term 大小寫 | `editedAt` 較晚者為準；相同時比 `editedBy`（每台裝置首次同步時產生的隨機 ID）字典序較大者為準——結果與上傳順序無關（修 R2 MED 2） |
+| correctionCount、hitCount、weight | 取較大值。**這是近似值：兩台離線各自累加時會少算，少算量沒有上限**（修 R2 MED 3 措辭）。這三個數字只影響詞庫排序，少算的代價是排序慢一點跟上，不會刪資料 |
 | lastCorrectedAt | 取較晚 |
-| 刪除 vs 編輯 | 比 `deletedAt` 與 `editedAt`，較晚的贏 |
-- 寫入用 CloudKit 條件寫入（伺服器紀錄沒變才寫）；衝突時取回伺服器版、照上表合併後重寫。
+- 寫入用條件寫入（伺服器紀錄沒變才寫）；衝突時取回伺服器版、跑 `resolve`、重寫。
+- `editedAt` 只作合併時的先後參考；刪除不看它，所以時鐘偏差最壞只讓「兩台都沒刪」時的欄位編輯選錯一邊，不會刪錯或復活。
 
-### 改詞（rename）
-改詞文會換 recordName：舊紀錄標刪（`deletedAt`＝改詞時間）、新紀錄以新詞文建立（`editedAt`＝同一時間，帶過計數），配對改指新詞並以新 recordName 重建、舊配對標刪。本機 id 不變（R1 MED 1）。
+### 本機需要的欄位與佇列（修 R2 MED 1）
+- `vocabulary` 加 `edited_at TEXT`、`edited_by TEXT`、`pending_add INTEGER`；`vocabulary_replacements` 加 `edited_at`、`edited_by`。新 migration 追加，不改舊 migration。
+- **既有資料列 `edited_at` 留空（NULL），不用首次同步當下時間補值**；NULL 在比較時視為最早。
+- 新表 `vocabulary_sync_outbox`（recordName、動作 upsert／tombstone、建立時間）：本機每個使用者操作在同一個 SQLite 交易裡同時改資料與寫佇列。套用雲端變更時不寫佇列（避免回傳）。
+- 使用者操作清單（會寫 `edited_at` 的）：新增詞、改詞、確認、改來源、刪詞、配對套用／忽略。改字學習自動累加計數**不算**使用者編輯，不寫 `edited_at`。
+
+### Zone 與 change token（修 R2 MED 4）
+- 自訂 zone `Vocabulary`（私人庫）；第一次同步時建立（已存在則略過）。
+- 增量用 `CKFetchRecordZoneChangesOperation`：每一批結果在同一個 SQLite 交易裡跑 `resolve` 並寫入，**交易成功後**才存該批的 change token。中途失敗下次從上一個已存 token 重抓，`resolve` 冪等，重套沒有副作用。
+- token 過期（`changeTokenExpired`）→ 清 token、整個 zone 重抓，照首次同步規則跑。
+- 帳號切換（`CKAccountChanged` 或 `userRecordID` 改變）→ 停止同步、清 token 與 `edited_by` 以外的同步狀態；本機詞庫保留，不上傳到新帳號，等使用者在設定裡重新開同步（之後照首次同步規則）。
+
+### 改詞（rename，修 R2 MED 5）
+- 改詞在本機一個交易裡：舊詞標墓碑進佇列、新詞（新 recordName，`pendingAdd`）進佇列、配對改指新詞（舊配對墓碑＋新配對）。
+- 上傳時這組變更用同一個 `CKModifyRecordsOperation` 且 `isAtomic = true`（自訂 zone 支援），不會出現「只收到刪除、沒收到新詞」的中間狀態。
+- 兩台離線各自把同一個詞改成不同新詞：舊詞成墓碑，兩個新詞都保留（使用者會看到兩個詞，可再手動刪一個）。接受這個結果，不做跨裝置改名對應。
 
 ### 欄位與型別（3c 部署後不可改）
-**VocabularyTerm**：`term` String、`source` String、`weight` Int64、`isReviewed` Int64（0／1）、`correctionCount` Int64、`lastCorrectedAt` Date（可空）、`createdAt` Date、`editedAt` Date、`deletedAt` Date（可空）。
-**VocabularyReplacement**：`termRecordName` String、`misheard` String、`status` String、`hitCount` Int64、`editedAt` Date、`deletedAt` Date（可空）。
+**VocabularyTerm**：`term` String、`source` String、`weight` Int64、`isReviewed` Int64（0／1）、`correctionCount` Int64、`lastCorrectedAt` Date（可空）、`createdAt` Date、`editedAt` Date（可空）、`editedBy` String（可空）、`deletedAt` Date（可空）。
+**VocabularyReplacement**：`termRecordName` String、`misheard` String、`status` String、`hitCount` Int64、`editedAt` Date（可空）、`editedBy` String（可空）、`deletedAt` Date（可空）。
 - 本機 SQLite 時間字串一律以 UTC 轉 Date；布林固定寫 0／1。
 
+### 結構開發環境（依 3a 結果）
+Mac 的 Developer ID profile 只有 Production。結構先在 **iOS App 的 Development 簽章**（Xcode 自動簽）建出來、在 CloudKit Console 開發環境檢查，確定後才部署正式環境（3c，先問使用者）。Mac 端整合測試要等正式結構部署後。
+
 ### 首次同步保護
-首次同步前用 SQLite 線上備份 API（`VACUUM INTO`）備份 app.db 到同目錄 `app.db.before-icloud-<日期>`，失敗可整檔還原。
+首次同步前用 `VACUUM INTO` 備份 app.db 到同目錄 `app.db.before-icloud-<日期>`，失敗可整檔還原。
+
+### 3b 必備測試（`tests/unit/icloud-vocabulary-sync.test.ts`，純 `resolve` 與 SQLite 交易，不連 CloudKit）
+R1：NFC 兩列不折疊、首次同步不復活 A 刪的詞、離線改大小寫不被蓋回。R2：增量下載舊墓碑遇本機較新確認→仍刪（刪除勝過編輯）、時鐘快兩秒的舊編輯不解除墓碑、pendingAdd 解除墓碑、同 `editedAt` 兩種上傳順序收斂、兩台各 +20 取大值的結果符合「近似」說明、批次中途失敗重抓冪等、改詞原子上傳失敗時兩端都不見中間態（以假的 modify 介面模擬）。
 
 ## 3c、3d
 - 3c 正式結構部署：CloudKit Console「Deploy Schema Changes」——**永久，先問使用者**；部署前刪掉 `ProbeRecord` 型別。
@@ -78,6 +100,7 @@ R1 審查確認：只放行 3a 時，上述三條 HIGH 都不會被觸發。
 
 ## 計劃閘
 - R1（2026-11-30）：NO-GO，HIGH 3／MED 4／LOW 0。本版逐條回應如上。
+- R3（2026-11-30）：本版依 R2 改寫 3b（單一 resolve、刪除勝過編輯只認明確新增、本機欄位與佇列、決勝、zone／token、原子改詞），待重審。
 - R2（2026-11-30）：**3a GO**；3b 仍 HIGH 2（增量下載的刪除繞過合併規則、裝置時鐘偏差讓首次同步以舊編輯清掉墓碑）、MED 5（本機缺 editedAt／待上傳刪除的 migration、同時間戳無決勝、MAX 少算無上限需改措辭、change token／zone 協定未寫、rename 多筆寫入中斷語意）。3b 修訂後重審，實作前不動工。R2 簡化建議：拿掉「一般編輯即視為重新新增」，只有明確重新新增才解除墓碑。
 
 ## 3a 探針結果（2026-11-30 03:0x，使用者 Mac）
