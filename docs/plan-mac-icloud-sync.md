@@ -116,3 +116,18 @@
 - 不通過 → 依 M5：設定停在本機，不自動轉 CloudKit。
 
 **對正式 KVS 庫的影響**：探針和正式 App 共用同一個 KVS 庫（identifier 相同）。目前正式 App 不讀寫 KVS，測試鍵用 `sayit.probe.` 前綴且跑完刪除，不影響之後的設定同步白名單。
+
+### 階段 2 單機探針結果（2026-11-30 02:2x，使用者 Mac、macOS 27.2）
+| 項目 | 實驗組（帶 KVS entitlement） | 對照組（同程式、不帶 entitlement） |
+|---|---|---|
+| `codesign --verify --strict` | ✅ valid、符合 Designated Requirement | — |
+| 簽章 entitlement | application-identifier／team-identifier／`ubiquity-kvstore-identifier = G9J8D2T6DV.tw.jackle.sayit`，與 profile 授權一致 | 無 |
+| 程序啟動 | ✅ exit 0，`log show` 無 amfid 拒絕 | ✅ exit 0 |
+| 寫入後 `synchronize()` | **true** | **false** |
+| 讀回比對 | **true** | **false** |
+| 刪除後 `synchronize()` | true | false |
+
+- 結論：**本機探針通過；雲端未驗**。對照組全 false，證明實驗組的 true 不是「沒 entitlement 也回 true」的假成功：系統的 KVS 服務接受了 Developer ID 簽章＋內嵌 profile 的 KVS entitlement（未公證亦可）。
+- 未解除：M7／L84（上雲、首次同步規則）要等 iOS 正式版當第二端，用隨機 nonce 雙向驗。
+- Launch Services：`tw.jackle.sayit` 的註冊路徑執行前後相同（`/Applications/SayIt.app`，另有 11/29 debug 啟動檢查留下的暫存建置一筆，非本次造成）。探針與對照組 `.app` 跑完已刪；測試鍵兩組都已刪除。
+- 探針原碼（13 行 Foundation）保留在派工暫存區 `kvs-probe/src/main.swift`，不進 repo。
