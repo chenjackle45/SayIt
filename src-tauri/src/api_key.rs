@@ -48,7 +48,7 @@ pub enum KeyRead {
 enum LegacyAction {
     Keep,
     Remove,
-    Archive,
+    Conflict,
     Import,
 }
 
@@ -59,7 +59,7 @@ fn select_source(read: KeyRead, legacy: Option<&str>) -> (KeyRead, LegacyAction)
             let action = if value == old {
                 LegacyAction::Remove
             } else {
-                LegacyAction::Archive
+                LegacyAction::Conflict
             };
             (KeyRead::Available { value }, action)
         }
@@ -83,11 +83,13 @@ trait Keychain {
 
 trait LegacyStore {
     fn read(&self, provider: Provider) -> Option<String>;
-    // 失敗時保留原欄位；Archive 與待提示標記一起儲存。
+    // 失敗時還原原欄位與 Legacy；衝突刪除與待提示標記一起儲存。
     fn apply(&self, provider: Provider, action: LegacyAction) -> Result<(), String>;
 }
 
 fn read_key(keychain: &impl Keychain, legacy: &impl LegacyStore, provider: Provider) -> KeyRead {
+    // 只清除舊實作殘留的 Legacy 明文，不把它當成來源。
+    let _ = legacy.apply(provider, LegacyAction::Keep);
     let old = legacy.read(provider);
     let (read, action) = select_source(keychain.read(provider), old.as_deref());
     match action {
@@ -105,7 +107,7 @@ fn read_key(keychain: &impl Keychain, legacy: &impl LegacyStore, provider: Provi
                 }
                 Err(-25299) => {
                     let (current, action) = select_source(keychain.read(provider), old.as_deref());
-                    if matches!(action, LegacyAction::Remove | LegacyAction::Archive) {
+                    if matches!(action, LegacyAction::Remove | LegacyAction::Conflict) {
                         let _ = legacy.apply(provider, action);
                     }
                     return current;
@@ -113,7 +115,7 @@ fn read_key(keychain: &impl Keychain, legacy: &impl LegacyStore, provider: Provi
                 Err(_) => {}
             }
         }
-        LegacyAction::Remove | LegacyAction::Archive => {
+        LegacyAction::Remove | LegacyAction::Conflict => {
             let _ = legacy.apply(provider, action);
         }
         LegacyAction::Keep => {}
@@ -202,23 +204,25 @@ impl<S: SettingsBackend> LegacyStore for JsonLegacy<S> {
 
     fn apply(&self, provider: Provider, action: LegacyAction) -> Result<(), String> {
         let key = provider.legacy_key();
-        let Some(old) = self.0.get(&key) else {
-            return Ok(());
-        };
         let keys = [
             key.as_str(),
             provider.archived_key(),
             "keychainConflictNoticePending",
         ];
         let before: Vec<_> = keys.iter().map(|key| self.0.get(key)).collect();
-        if action == LegacyAction::Archive {
-            self.0.change(provider.archived_key(), Some(old));
+        if before[1].is_none() && (action == LegacyAction::Keep || before[0].is_none()) {
+            return Ok(());
+        }
+        if action == LegacyAction::Conflict {
             self.0.change(
                 "keychainConflictNoticePending",
                 Some(serde_json::Value::Bool(true)),
             );
         }
-        self.0.change(&key, None);
+        self.0.change(provider.archived_key(), None);
+        if action != LegacyAction::Keep {
+            self.0.change(&key, None);
+        }
         if let Err(error) = self.0.save() {
             for (key, value) in keys.iter().zip(before) {
                 self.0.change(key, value);
@@ -346,13 +350,11 @@ mod tests {
             if self.fail_save.get() {
                 return Err("SETTINGS_SAVE_ERROR".into());
             }
-            let Some(old) = self.values.borrow_mut().remove(&provider.legacy_key()) else {
-                return Ok(());
-            };
-            if action == LegacyAction::Archive {
-                self.values
-                    .borrow_mut()
-                    .insert(provider.archived_key().into(), old);
+            self.values.borrow_mut().remove(provider.archived_key());
+            if action != LegacyAction::Keep {
+                self.values.borrow_mut().remove(&provider.legacy_key());
+            }
+            if action == LegacyAction::Conflict {
                 self.pending.set(true);
             }
             Ok(())
@@ -372,35 +374,40 @@ mod tests {
         (MemoryKeychain::default(), legacy)
     }
 
+    #[derive(Default)]
+    struct MemorySettings {
+        values: RefCell<HashMap<String, serde_json::Value>>,
+        fail_save: Cell<bool>,
+        saved: RefCell<HashMap<String, serde_json::Value>>,
+        save_calls: Cell<usize>,
+    }
+    impl SettingsBackend for MemorySettings {
+        fn get(&self, key: &str) -> Option<serde_json::Value> {
+            self.values.borrow().get(key).cloned()
+        }
+        fn change(&self, key: &str, value: Option<serde_json::Value>) {
+            match value {
+                Some(value) => {
+                    self.values.borrow_mut().insert(key.into(), value);
+                }
+                None => {
+                    self.values.borrow_mut().remove(key);
+                }
+            }
+        }
+        fn save(&self) -> Result<(), String> {
+            self.save_calls.set(self.save_calls.get() + 1);
+            if self.fail_save.get() {
+                Err("disk full".into())
+            } else {
+                *self.saved.borrow_mut() = self.values.borrow().clone();
+                Ok(())
+            }
+        }
+    }
+
     #[test]
     fn json_adapter_restores_only_touched_fields_on_save_failure() {
-        #[derive(Default)]
-        struct MemorySettings {
-            values: RefCell<HashMap<String, serde_json::Value>>,
-            fail_save: Cell<bool>,
-        }
-        impl SettingsBackend for MemorySettings {
-            fn get(&self, key: &str) -> Option<serde_json::Value> {
-                self.values.borrow().get(key).cloned()
-            }
-            fn change(&self, key: &str, value: Option<serde_json::Value>) {
-                match value {
-                    Some(value) => {
-                        self.values.borrow_mut().insert(key.into(), value);
-                    }
-                    None => {
-                        self.values.borrow_mut().remove(key);
-                    }
-                }
-            }
-            fn save(&self) -> Result<(), String> {
-                if self.fail_save.get() {
-                    Err("disk full".into())
-                } else {
-                    Ok(())
-                }
-            }
-        }
         let backend = MemorySettings::default();
         let original = serde_json::json!({"groqApiKey":" local ","openaiApiKey":"other", "apiKeyGroqLegacy":"previous", "keychainConflictNoticePending":false});
         backend
@@ -411,7 +418,7 @@ mod tests {
         assert_eq!(legacy.read(Provider::Groq).as_deref(), Some("local"));
         assert_eq!(legacy.read(Provider::Gemini), None);
         legacy.0.fail_save.set(true);
-        for action in [LegacyAction::Archive, LegacyAction::Remove] {
+        for action in [LegacyAction::Conflict, LegacyAction::Remove] {
             assert_eq!(
                 legacy.apply(Provider::Groq, action).unwrap_err(),
                 "SETTINGS_SAVE_ERROR: disk full"
@@ -422,12 +429,11 @@ mod tests {
             );
         }
         legacy.0.fail_save.set(false);
-        legacy.apply(Provider::Groq, LegacyAction::Archive).unwrap();
+        legacy
+            .apply(Provider::Groq, LegacyAction::Conflict)
+            .unwrap();
         assert_eq!(legacy.0.get("groqApiKey"), None);
-        assert_eq!(
-            legacy.0.get("apiKeyGroqLegacy"),
-            Some(serde_json::json!(" local "))
-        );
+        assert_eq!(legacy.0.get("apiKeyGroqLegacy"), None);
         assert_eq!(
             legacy.0.get("keychainConflictNoticePending"),
             Some(serde_json::json!(true))
@@ -436,9 +442,222 @@ mod tests {
             legacy.0.get("openaiApiKey"),
             Some(serde_json::json!("other"))
         );
+        let saves = legacy.0.save_calls.get();
         legacy
             .apply(Provider::Gemini, LegacyAction::Remove)
             .unwrap();
+        assert_eq!(legacy.0.save_calls.get(), saves);
+    }
+
+    #[test]
+    fn json_conflicts_remove_all_provider_plaintext_and_keep_notice() {
+        for provider in [
+            Provider::Groq,
+            Provider::Openai,
+            Provider::Anthropic,
+            Provider::Gemini,
+        ] {
+            for value in ["local-secret", "cloud-secret"] {
+                let keychain = MemoryKeychain::default();
+                keychain
+                    .values
+                    .borrow_mut()
+                    .insert(provider.account(), value.into());
+                let legacy = JsonLegacy(MemorySettings::default());
+                legacy.0.change(
+                    &provider.legacy_key(),
+                    Some(serde_json::json!("local-secret")),
+                );
+                legacy.0.change(
+                    provider.archived_key(),
+                    Some(serde_json::json!("archived-secret")),
+                );
+                legacy.0.change(
+                    "keychainConflictNoticePending",
+                    Some(serde_json::json!(false)),
+                );
+                legacy.0.change("theme", Some(serde_json::json!("dark")));
+                assert_eq!(read_key(&keychain, &legacy, provider), available(value));
+                assert_eq!(
+                    serde_json::to_value(legacy.0.saved.borrow().clone()).unwrap(),
+                    serde_json::json!({
+                        "theme": "dark", "keychainConflictNoticePending": value == "cloud-secret"
+                    })
+                );
+                assert_eq!(*keychain.calls.borrow(), ["read"]);
+            }
+        }
+    }
+
+    #[test]
+    fn json_reads_clean_archived_keys_without_ever_importing_them() {
+        for provider in [
+            Provider::Groq,
+            Provider::Openai,
+            Provider::Anthropic,
+            Provider::Gemini,
+        ] {
+            for (read, original, failure, expected) in [
+                (KeyRead::Missing, None, None, KeyRead::Missing),
+                (
+                    available("cloud-secret"),
+                    None,
+                    None,
+                    available("cloud-secret"),
+                ),
+                (
+                    KeyRead::Error { code: -25308 },
+                    None,
+                    None,
+                    KeyRead::Error { code: -25308 },
+                ),
+                (
+                    KeyRead::Missing,
+                    Some("local-secret"),
+                    None,
+                    available("local-secret"),
+                ),
+                (
+                    KeyRead::Missing,
+                    Some("local-secret"),
+                    Some(-34018),
+                    available("local-secret"),
+                ),
+                (
+                    KeyRead::Error { code: -25308 },
+                    Some("local-secret"),
+                    None,
+                    available("local-secret"),
+                ),
+            ] {
+                let keychain = MemoryKeychain::default();
+                keychain.reads.borrow_mut().push_back(read.clone());
+                keychain.failure.set(failure);
+                let legacy = JsonLegacy(MemorySettings::default());
+                if let Some(value) = original {
+                    legacy
+                        .0
+                        .change(&provider.legacy_key(), Some(serde_json::json!(value)));
+                }
+                legacy.0.change(
+                    provider.archived_key(),
+                    Some(serde_json::json!("archived-secret")),
+                );
+                legacy.0.fail_save.set(true);
+                let before = legacy.0.values.borrow().clone();
+                assert_eq!(read_key(&keychain, &legacy, provider), expected);
+                assert_eq!(*legacy.0.values.borrow(), before);
+                // 存檔失敗後重讀，仍不可把 archived-secret 當作匯入來源。
+                keychain.values.borrow_mut().clear();
+                keychain.reads.borrow_mut().clear();
+                keychain.reads.borrow_mut().push_back(read.clone());
+                keychain.calls.borrow_mut().clear();
+                legacy.0.fail_save.set(false);
+                assert_eq!(read_key(&keychain, &legacy, provider), expected);
+                assert_eq!(legacy.0.get(provider.archived_key()), None);
+                assert!(!serde_json::to_string(&*legacy.0.saved.borrow())
+                    .unwrap()
+                    .contains("archived-secret"));
+                assert!(!keychain
+                    .values
+                    .borrow()
+                    .values()
+                    .any(|value| value == "archived-secret"));
+                assert_eq!(legacy.0.get("keychainConflictNoticePending"), None);
+                if original.is_none() {
+                    assert_eq!(*keychain.calls.borrow(), ["read"]);
+                }
+                if failure.is_some()
+                    || (original.is_some() && matches!(read, KeyRead::Error { .. }))
+                {
+                    // 讀取失敗／搬移失敗的原欄位不能因清理 Legacy 被刪掉。
+                    assert_eq!(
+                        legacy.0.get(&provider.legacy_key()),
+                        Some(serde_json::json!("local-secret"))
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn json_reads_without_cleanup_do_not_save_settings() {
+        for (read, original) in [
+            (KeyRead::Missing, None),
+            (available("cloud"), None),
+            (KeyRead::Error { code: -25308 }, Some("local")),
+        ] {
+            let keychain = MemoryKeychain::default();
+            keychain.reads.borrow_mut().push_back(read);
+            let legacy = JsonLegacy(MemorySettings::default());
+            if let Some(value) = original {
+                legacy
+                    .0
+                    .change(&Provider::Groq.legacy_key(), Some(serde_json::json!(value)));
+            }
+            read_key(&keychain, &legacy, Provider::Groq);
+            assert_eq!(legacy.0.save_calls.get(), 0);
+        }
+    }
+
+    #[test]
+    fn json_set_and_delete_clear_archived_keys_and_retry_save_failure() {
+        for provider in [
+            Provider::Groq,
+            Provider::Openai,
+            Provider::Anthropic,
+            Provider::Gemini,
+        ] {
+            for has_original in [false, true] {
+                for is_delete in [false, true] {
+                    let keychain = MemoryKeychain::default();
+                    keychain
+                        .values
+                        .borrow_mut()
+                        .insert(provider.account(), "current-secret".into());
+                    let legacy = JsonLegacy(MemorySettings::default());
+                    if has_original {
+                        legacy.0.change(
+                            &provider.legacy_key(),
+                            Some(serde_json::json!("local-secret")),
+                        );
+                    }
+                    legacy.0.change(
+                        provider.archived_key(),
+                        Some(serde_json::json!("archived-secret")),
+                    );
+                    legacy.0.change("theme", Some(serde_json::json!("dark")));
+                    let before = legacy.0.values.borrow().clone();
+                    legacy.0.fail_save.set(true);
+                    let operation = || {
+                        if is_delete {
+                            delete_key(&keychain, &legacy, provider)
+                        } else {
+                            set_key(&keychain, &legacy, provider, "new-secret")
+                        }
+                    };
+                    assert_eq!(operation().unwrap_err(), "SETTINGS_SAVE_ERROR: disk full");
+                    assert_eq!(*legacy.0.values.borrow(), before);
+                    if is_delete {
+                        assert!(keychain.calls.borrow().is_empty());
+                    }
+                    legacy.0.fail_save.set(false);
+                    assert_eq!(operation(), Ok(()));
+                    assert_eq!(
+                        serde_json::to_value(legacy.0.saved.borrow().clone()).unwrap(),
+                        serde_json::json!({"theme":"dark"})
+                    );
+                    assert_eq!(
+                        keychain.read(provider),
+                        if is_delete {
+                            KeyRead::Missing
+                        } else {
+                            available("new-secret")
+                        }
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -491,7 +710,7 @@ mod tests {
                 available("cloud"),
                 Some("local"),
                 available("cloud"),
-                LegacyAction::Archive,
+                LegacyAction::Conflict,
             ),
             (
                 KeyRead::Error { code: -25308 },
@@ -580,7 +799,7 @@ mod tests {
     }
 
     #[test]
-    fn existing_cloud_value_wins_and_conflict_archives_only_local_plaintext() {
+    fn existing_cloud_value_wins_and_conflict_removes_local_plaintext() {
         for value in ["local", "cloud"] {
             let (keychain, legacy) = fixture();
             keychain.values.borrow_mut().insert("groq", value.into());
@@ -595,11 +814,7 @@ mod tests {
                     .borrow()
                     .get("apiKeyGroqLegacy")
                     .map(String::as_str),
-                if value == "cloud" {
-                    Some("local")
-                } else {
-                    None
-                }
+                None
             );
             assert_eq!(legacy.pending.get(), value == "cloud");
             assert_eq!(*keychain.calls.borrow(), ["read"]);
@@ -624,7 +839,8 @@ mod tests {
             read_key(&keychain, &legacy, Provider::Groq),
             available("arrived-from-cloud")
         );
-        assert_eq!(legacy.values.borrow()["apiKeyGroqLegacy"], "local");
+        assert!(legacy.values.borrow().is_empty());
+        assert!(legacy.pending.get());
         assert_eq!(*keychain.calls.borrow(), ["read", "add", "read"]);
     }
 
