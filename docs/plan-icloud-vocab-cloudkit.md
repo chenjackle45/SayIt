@@ -79,3 +79,11 @@ R1 審查確認：只放行 3a 時，上述三條 HIGH 都不會被觸發。
 ## 計劃閘
 - R1（2026-11-30）：NO-GO，HIGH 3／MED 4／LOW 0。本版逐條回應如上。
 - R2（2026-11-30）：**3a GO**；3b 仍 HIGH 2（增量下載的刪除繞過合併規則、裝置時鐘偏差讓首次同步以舊編輯清掉墓碑）、MED 5（本機缺 editedAt／待上傳刪除的 migration、同時間戳無決勝、MAX 少算無上限需改措辭、change token／zone 協定未寫、rename 多筆寫入中斷語意）。3b 修訂後重審，實作前不動工。R2 簡化建議：拿掉「一般編輯即視為重新新增」，只有明確重新新增才解除墓碑。
+
+## 3a 探針結果（2026-11-30 03:0x，使用者 Mac）
+- portal：建立容器 `iCloud.tw.jackle.sayit`；App ID `tw.jackle.sayit` 的 iCloud 改「Include CloudKit support」並指派容器；Developer ID profile 重新產生（授權 icloud-services `*`、container `iCloud.tw.jackle.sayit`、**environment 只有 `Production`**、原 KVS／鑰匙圈不變），已換進 `~/.tauri/` 與 `src-tauri/profiles/`。
+- **偏離計畫**：Developer ID profile 不能用 Development 環境，探針改成不需結構的操作——`accountStatus` → `userRecordID` → 私人庫建暫時 zone → 讀回 → 刪除；不建 `ProbeRecord`，正式環境沒有留下任何型別。
+- 第 1、2 次（建容器後 0、5 分鐘）：`accountStatus=1`、`userRecordID` 成功，建 zone 失敗 `Permission Failure (10/2007) Invalid bundle ID for container`。在 CloudKit Console 開過一次容器後第 3 次：**全部成功**（zoneSaved／zoneFetchedBack／zoneDeleted＝true）。
+- 結論：**Developer ID 簽章＋內嵌 profile 的 App 可存取 `iCloud.tw.jackle.sayit` 私人庫（正式環境）**。教訓：新容器要先在 CloudKit Console 開一次。
+- 影響 3b：Mac 版只能用正式環境，3b 開發測試需先部署結構（永久）或改用 iOS／Xcode 的 Development 簽章做結構開發——3b 計畫要寫明，部署前先問使用者。
+- Launch Services：這次探針**被註冊**（KVS 探針沒有）；刪除 `.app` 後以 `lsregister -u` 移除，前後比對已回到實驗前（`/Applications/SayIt.app`＋11/29 debug 建置）。
