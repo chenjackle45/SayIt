@@ -117,3 +117,15 @@ Mac iCloud 同步需要受管制 entitlement，必須用已註冊的 explicit Ap
 ### 驗收發現（2026-11-29 23:4x）
 - 缺權限時按「之後再說」關掉說明後，側欄仍顯示「就緒」，但快捷鍵完全沒反應（使用者實測）。使用者沒有任何提示可循。建議修法：側欄在缺輔助使用權限時改顯示「缺輔助使用權限」＋「開啟設定」按鈕；未修前列為 v0.18 已知問題，發版前需決定修或延後。
 - 驗收後還原：App 換回正式 0.17.0（com.sayit.app，簽章驗證通過）；新資料夾移到 `~/sayit-accept-backup-20261129/tw.jackle.sayit-after-accept`（不刪）；舊資料夾詞庫 151、歷史 10,113、四把金鑰皆在。驗收期間在新版錄的 3 句不帶回。
+
+## 正式版實機驗收（2026-11-30，公開版 v0.18.1，GitHub 自動更新）
+| 項目 | 結果 |
+|---|---|
+| 正式 0.17.0（com.sayit.app）自動更新到 0.18.1 | ✅ 使用者 App 內更新；`/Applications/SayIt.app` 的 CFBundleIdentifier＝tw.jackle.sayit、版本 0.18.1 |
+| 搬移標記 | ✅ `.migrated-from-com.sayit.app` 01:57:52 建立；`migratedFromLegacyId: true` |
+| 詞庫／歷史／用量 | ✅ 詞庫 151＝151；歷史 10,126→10,127、用量 17,846→17,847（各多 1＝更新後的測試錄音） |
+| 錄音 | ✅ 222→167：少的 56 檔最新 11-27 01:56、留下的最舊 11-27 02:23，正好是「3 天自動清理」的切點；新增 1 檔＝測試錄音 |
+| 舊資料夾保留 | ✅ com.sayit.app 原樣在，四把金鑰欄位仍在舊 settings.json |
+| 金鑰進鑰匙圈 | ✅ 新 settings.json 四個金鑰欄位移除，測試錄音轉文字 status＝success（金鑰只剩鑰匙圈可讀）；`security` 指令看不到 data-protection 項目屬預期，其餘三家金鑰未逐一實測 |
+| 權限說明 | ✅ 使用者重開權限後錄音貼上成功；`migrationNoticePending: false` |
+| 開機啟動 | ⚠️ 未重開機實測。檢查 LaunchAgent 時發現它指向 11/29 啟動檢查用的 debug 測試版（我造成的污染，不是產品行為）；0.18.1 啟動沒有改寫它＝正式使用者的 LaunchAgent 維持指向 `/Applications/SayIt.app`，路徑不變。待使用者還原後重開機實測 |
