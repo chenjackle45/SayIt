@@ -108,3 +108,19 @@ portal 註冊 `tw.jackle.sayit.keyboard`、App Group；新增 entitlement（App 
 | 確認寫入的失敗吞收 | 改為 `try!` 後，假寫入丟出 OSStatus，XCTest process signal 5 終止；原版不逸出。 |
 
 未驗：使用者實機以正式簽章／群組讀到 Mac 寫入的金鑰（主 App → 鍵盤）、遠端換 key／刪 key；全新 Apple 帳號無 Mac 的手動金鑰流程；完整取用開啟→關閉→重啟鍵盤且本機按鍵正常；iPhone／iPad 模擬器執行、iOS 17 收音與權限、完整 archive／TestFlight。後續介面、引導、打字鍵盤不在本刀。
+
+## App 隱私標籤草案（2026-11-30，未填，等使用者過目）
+查證來源（2026-11-30 讀取）：
+- Groq〈Your Data〉https://console.groq.com/docs/your-data ：預設不保留推論資料（含語音轉錄）；排查錯誤或調查濫用時可暫存輸入輸出，最多 30 天；金鑰持有者可在 Data Controls 開零資料保留。
+- Groq Services Agreement（2026-06-22）§4.2：未經客戶同意不得用 inputs／outputs 訓練；資料屬於金鑰所屬帳號。
+- Apple App Privacy Details：資料離開裝置、且你或第三方夥伴保留超過即時處理所需時間，就算收集。頁面沒寫「用使用者自己的金鑰直連第三方」這種情況。
+
+草案（保守申報）：
+| 項目 | 答案 | 理由 |
+|---|---|---|
+| 收集類型 | 音訊資料（Audio Data） | Groq 可能暫存最多 30 天，開發者無法保證關閉 |
+| 用途 | App 功能 | 只用來轉文字 |
+| 連結到使用者 | 否 | 開發者沒有伺服器、拿不到身分；資料歸使用者自己的 Groq 帳號 |
+| 追蹤 | 否 | 不放廣告、不追蹤；Groq 合約不得訓練 |
+| AI 整理（使用者選的服務） | 文字內容（Other User Content），同上 | 依使用者選的服務各自政策 |
+未確認：Groq 算不算 Apple 定義的「第三方夥伴」。不申報「不收集」，避免審核風險；送審時可在備註說明。
