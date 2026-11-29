@@ -441,7 +441,8 @@ fn compute_wav_energy(wav_data: &[u8]) -> (f32, f32) {
 
 #[command]
 pub async fn transcribe_audio(
-    #[cfg(target_os = "macos")] app: tauri::AppHandle,
+    // #[command] 巨集不認參數上的 #[cfg]（Windows 仍會傳 7 個引數），所以一律接收；非 macOS 不使用
+    app: tauri::AppHandle,
     state: State<'_, AudioRecorderState>,
     transcription_state: State<'_, TranscriptionState>,
     api_key: String,
@@ -449,6 +450,8 @@ pub async fn transcribe_audio(
     model_id: Option<String>,
     language: Option<String>,
 ) -> Result<TranscriptionResult, TranscriptionError> {
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
     if api_key.trim().is_empty() {
         return Err(TranscriptionError::ApiKeyMissing);
     }
