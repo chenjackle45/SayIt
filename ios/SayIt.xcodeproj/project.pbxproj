@@ -20,6 +20,7 @@
 		7D61354E97122E17E7122D12 /* RecordingSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13FAA358B9001F7C2B9F8827 /* RecordingSessionTests.swift */; };
 		8890C15F83D3E83F4AAADA52 /* RecordingSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = E71105F940FA173888851F0D /* RecordingSession.swift */; };
 		91F0AD470DD48AA28E1AE205 /* RecordingSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = E71105F940FA173888851F0D /* RecordingSession.swift */; };
+		AB5F838453BA60E980CC0E72 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C2EA3894CE66833EDC087BDA /* Assets.xcassets */; };
 		C23F852CEFF3DB118055FCDB /* SayItApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F5CC94442559864C0F18908 /* SayItApp.swift */; };
 		CD84734ECF514BD9F436CB89 /* InsertionLedgerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC4E8E60F785EE3E6C17153B /* InsertionLedgerTests.swift */; };
 		E5FEEB1B95775C4A7FCC46E7 /* TrialKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 850C5075A6C7F504B285F873 /* TrialKeychain.swift */; };
@@ -67,6 +68,7 @@
 		A4C89A5B481FD2EB2999D31C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		A89BAB57F71A7F5E2FBB982E /* SayIt.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SayIt.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AD25A3742E036B1EB723B9F8 /* GroqTranscription.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroqTranscription.swift; sourceTree = "<group>"; };
+		C2EA3894CE66833EDC087BDA /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		E71105F940FA173888851F0D /* RecordingSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingSession.swift; sourceTree = "<group>"; };
 		EC4E8E60F785EE3E6C17153B /* InsertionLedgerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsertionLedgerTests.swift; sourceTree = "<group>"; };
 		FFACADAE41C831EF23C8BA0A /* SayItTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SayItTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -129,6 +131,7 @@
 		F4464986458E8384DFA28F4F /* App */ = {
 			isa = PBXGroup;
 			children = (
+				C2EA3894CE66833EDC087BDA /* Assets.xcassets */,
 				A4C89A5B481FD2EB2999D31C /* Info.plist */,
 				5A6FE47D19FF3A5C5E0C9B6E /* SayIt.entitlements */,
 				3F5CC94442559864C0F18908 /* SayItApp.swift */,
@@ -161,6 +164,7 @@
 			buildConfigurationList = 76E435C3A55525CAF1B56369 /* Build configuration list for PBXNativeTarget "SayIt" */;
 			buildPhases = (
 				C1677C6EF28168D8AC39C93E /* Sources */,
+				6157E05CD609748F7BB2FB19 /* Resources */,
 				592EAE8A2305E93B6E718EDA /* Embed Foundation Extensions */,
 			);
 			buildRules = (
@@ -235,6 +239,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		6157E05CD609748F7BB2FB19 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AB5F838453BA60E980CC0E72 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		08328346264B79276603957A /* Sources */ = {
