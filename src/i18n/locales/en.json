@@ -58,6 +58,8 @@
       }
     },
     "apiKey": {
+      "iCloudDescription": "Keys are stored in iCloud Keychain and sync to Macs using the same Apple Account. Deleting or changing a key on any Mac also changes it on the others. The Windows version does not sync.",
+      "iCloudConflict": "The old local key differs from iCloud. The iCloud key is now in use.",
       "title": "Groq API Key",
       "set": "Set",
       "notSet": "Not Set",
@@ -406,6 +408,7 @@
     }
   },
   "errors": {
+    "keychainReadFailed": "Unable to read Keychain",
     "databaseInitFailed": "Database initialization failed. History is temporarily unavailable. Please restart the app.",
     "apiKeyEmpty": "API Key cannot be empty",
     "promptEmpty": "Prompt cannot be empty",

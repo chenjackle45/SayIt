@@ -731,3 +731,31 @@ describe("enhanceWithAnomalyGuard", () => {
     expect(result.wasDrift).toBe(false);
   });
 });
+
+
+describe("階段 1：每次 HTTP（含整理重試）即時取鑰", () => {
+  beforeEach(() => { vi.resetModules(); mockFetch.mockReset(); });
+  it("整理異常重試採用另一台剛換的金鑰", async () => {
+    const { enhanceWithAnomalyGuard } = await import("../../src/lib/enhancer");
+    const source = vi.fn().mockResolvedValueOnce("old-key").mockResolvedValueOnce("new-key");
+    mockFetch.mockResolvedValueOnce(createSuccessResponse("異常內容".repeat(300))).mockResolvedValueOnce(createSuccessResponse("原始內容"));
+    await enhanceWithAnomalyGuard("原始內容", source, undefined, 1);
+    expect(source).toHaveBeenCalledTimes(2);
+    expect(mockFetch.mock.calls[0][1].headers.Authorization).toBe("Bearer old-key");
+    expect(mockFetch.mock.calls[1][1].headers.Authorization).toBe("Bearer new-key");
+  });
+  it("另一台刪除後，重試停止送 HTTP", async () => {
+    const { enhanceWithAnomalyGuard } = await import("../../src/lib/enhancer");
+    const source = vi.fn().mockResolvedValueOnce("old-key").mockResolvedValueOnce("");
+    mockFetch.mockResolvedValueOnce(createSuccessResponse("異常內容".repeat(300)));
+    await expect(enhanceWithAnomalyGuard("原始內容", source, undefined, 1)).rejects.toThrow("API Key not configured");
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+  it("鑰匙圈讀取錯誤不送 HTTP，也不轉成未設定", async () => {
+    const { enhanceText } = await import("../../src/lib/enhancer");
+    const { ApiKeyReadError } = await import("../../src/lib/apiKeyError");
+    const error = new ApiKeyReadError("-25308");
+    await expect(enhanceText("原始內容", async () => { throw error; })).rejects.toBe(error);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});

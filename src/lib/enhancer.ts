@@ -103,11 +103,14 @@ export function stripReasoningTags(text: string): string {
   return text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
 }
 
+export type ApiKeySource = string | (() => Promise<string>);
+
 export async function enhanceText(
   rawText: string,
-  apiKey: string,
+  apiKey: ApiKeySource,
   options?: EnhanceOptions,
 ): Promise<EnhanceResult> {
+  apiKey = typeof apiKey === "function" ? await apiKey() : apiKey;
   if (!apiKey || apiKey.trim() === "") {
     throw new Error("API Key not configured");
   }
@@ -198,7 +201,7 @@ export interface EnhanceWithGuardResult {
  */
 export async function enhanceWithAnomalyGuard(
   rawText: string,
-  apiKey: string,
+  apiKey: ApiKeySource,
   options?: EnhanceOptions,
   maxRetries = DEFAULT_ENHANCEMENT_RETRY_COUNT,
 ): Promise<EnhanceWithGuardResult> {

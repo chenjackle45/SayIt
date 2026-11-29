@@ -5,7 +5,7 @@ describe("macOS 打包身分與遷移時機", () => {
   it("只覆寫 macOS ID，正式設定不啟用不安全 updater transport", () => {
     const base = readFileSync("src-tauri/tauri.conf.json", "utf8");
     const mac = readFileSync("src-tauri/tauri.macos.conf.json", "utf8");
-    expect(JSON.parse(mac)).toEqual({ identifier: "tw.jackle.sayit" });
+    expect(JSON.parse(mac).identifier).toBe("tw.jackle.sayit");
     expect(JSON.parse(base).identifier).toBe("com.sayit.app");
     for (const config of [base, mac]) expect(config).not.toContain("dangerousInsecureTransportProtocol");
   });

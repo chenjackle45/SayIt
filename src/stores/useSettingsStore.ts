@@ -3,6 +3,7 @@ import { ref, computed } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { load } from "@tauri-apps/plugin-store";
 import { getDatabase } from "../lib/database";
+import { ApiKeyReadError } from "../lib/apiKeyError";
 import type { TriggerMode } from "../types";
 import {
   type HotkeyConfig,
@@ -136,6 +137,64 @@ export const useSettingsStore = defineStore("settings", () => {
   const openaiApiKey = ref<string>("");
   const anthropicApiKey = ref<string>("");
   const geminiApiKey = ref<string>("");
+  const providerKeyRefs = { groq: apiKey, openai: openaiApiKey, anthropic: anthropicApiKey, gemini: geminiApiKey };
+  const keychainReadErrors = ref<Partial<Record<LlmProviderId, string>>>({});
+  const keychainConflictNoticePending = ref(false);
+  const usesICloudKeychain = IS_MACOS;
+
+  async function refreshProviderKey(provider: LlmProviderId) {
+    if (!IS_MACOS) {
+      const store = await load(STORE_NAME);
+      providerKeyRefs[provider].value = (await store.get<string>(`${provider}ApiKey`))?.trim() ?? "";
+      return;
+    }
+    try {
+      const result = await invoke<
+        { status: "available"; value: string } | { status: "missing" } | { status: "error"; code: number }
+      >("get_api_key", { provider });
+      providerKeyRefs[provider].value = result.status === "available" ? result.value : "";
+      if (result.status === "error") {
+        keychainReadErrors.value[provider] = String(result.code);
+      } else {
+        delete keychainReadErrors.value[provider];
+      }
+    } catch {
+      // IPC 失敗也不能沿用上一次讀取的金鑰。
+      providerKeyRefs[provider].value = "";
+      keychainReadErrors.value[provider] = "IPC";
+    }
+  }
+
+  async function refreshAllApiKeys() {
+    for (const provider of Object.keys(providerKeyRefs) as LlmProviderId[]) {
+      await refreshProviderKey(provider);
+    }
+    if (IS_MACOS) {
+      const store = await load(STORE_NAME);
+      keychainConflictNoticePending.value = await store.get<boolean>("keychainConflictNoticePending") === true;
+    }
+  }
+
+  async function consumeKeychainConflictNotice() {
+    const store = await load(STORE_NAME);
+    await store.delete("keychainConflictNoticePending");
+    try {
+      await store.save();
+      keychainConflictNoticePending.value = false;
+    } catch (error) {
+      await store.set("keychainConflictNoticePending", true);
+      throw error;
+    }
+  }
+
+  async function readApiKeyForRequest(provider: LlmProviderId = "groq"): Promise<string> {
+    await refreshProviderKey(provider);
+    if (keychainReadErrors.value[provider]) {
+      throw new ApiKeyReadError(keychainReadErrors.value[provider]);
+    }
+    return providerKeyRefs[provider].value;
+  }
+
   const hasLlmApiKey = computed(() => {
     switch (selectedLlmProviderId.value) {
       case "groq":
@@ -232,14 +291,12 @@ export const useSettingsStore = defineStore("settings", () => {
       migrationNoticePending.value = navigator.userAgent.includes("Mac") && await store.get<boolean>("migrationNoticePending") === true;
       const savedKey = await store.get<TriggerKey>("hotkeyTriggerKey");
       const savedMode = await store.get<TriggerMode>("hotkeyTriggerMode");
-      const savedApiKey = await store.get<string>("groqApiKey");
 
       // Backward-compatible key parsing: string → PresetTriggerKey, object → CustomTriggerKey
       const key = savedKey ?? getDefaultTriggerKey();
       const mode = savedMode ?? "hold";
 
       hotkeyConfig.value = { triggerKey: key, triggerMode: mode };
-      apiKey.value = savedApiKey?.trim() ?? "";
 
       // Load independently persisted custom/combo key
       const savedCustomKey =
@@ -334,12 +391,8 @@ export const useSettingsStore = defineStore("settings", () => {
       selectedLlmProviderId.value = savedLlmProviderId ?? DEFAULT_LLM_PROVIDER_ID;
 
       // OpenAI / Anthropic API keys
-      const savedOpenaiApiKey = await store.get<string>("openaiApiKey");
-      openaiApiKey.value = savedOpenaiApiKey?.trim() ?? "";
-      const savedAnthropicApiKey = await store.get<string>("anthropicApiKey");
-      anthropicApiKey.value = savedAnthropicApiKey?.trim() ?? "";
-      const savedGeminiApiKey = await store.get<string>("geminiApiKey");
-      geminiApiKey.value = savedGeminiApiKey?.trim() ?? "";
+
+      await refreshAllApiKeys();
 
       // LLM Model ID（含 Kimi K2 遷移）
       const savedLlmModelId = await store.get<string>("llmModelId");
@@ -593,14 +646,19 @@ export const useSettingsStore = defineStore("settings", () => {
     }
 
     try {
-      const store = await load(STORE_NAME);
-      await store.set("groqApiKey", trimmedKey);
-      await store.save();
+      if (IS_MACOS) {
+        await invoke("set_api_key", { provider: "groq", value: trimmedKey });
+        delete keychainReadErrors.value.groq;
+      } else {
+        const store = await load(STORE_NAME);
+        await store.set("groqApiKey", trimmedKey);
+        await store.save();
+      }
       apiKey.value = trimmedKey;
 
       const payload: SettingsUpdatedPayload = {
         key: "apiKey",
-        value: trimmedKey,
+        value: IS_MACOS ? null : trimmedKey,
       };
       await emitEvent(SETTINGS_UPDATED, payload);
 
@@ -616,23 +674,19 @@ export const useSettingsStore = defineStore("settings", () => {
   }
 
   async function refreshApiKey() {
-    try {
-      const store = await load(STORE_NAME);
-      const savedApiKey = await store.get<string>("groqApiKey");
-      apiKey.value = savedApiKey?.trim() ?? "";
-    } catch (err) {
-      console.error(
-        "[useSettingsStore] refreshApiKey failed:",
-        extractErrorMessage(err),
-      );
-    }
+    await refreshProviderKey("groq");
   }
 
   async function deleteApiKey() {
     try {
-      const store = await load(STORE_NAME);
-      await store.delete("groqApiKey");
-      await store.save();
+      if (IS_MACOS) {
+        await invoke("delete_api_key", { provider: "groq" });
+        delete keychainReadErrors.value.groq;
+      } else {
+        const store = await load(STORE_NAME);
+        await store.delete("groqApiKey");
+        await store.save();
+      }
       apiKey.value = "";
 
       const payload: SettingsUpdatedPayload = { key: "apiKey", value: "" };
@@ -699,7 +753,7 @@ export const useSettingsStore = defineStore("settings", () => {
       const store = await load(STORE_NAME);
       if (await store.get<boolean>("onboardingCompleted")) return false;
       const lastSeenVersion = await store.get<string>("lastSeenVersion");
-      const existingKey = await store.get<string>("groqApiKey");
+      const existingKey = IS_MACOS ? await readApiKeyForRequest() : await store.get<string>("groqApiKey");
       // 設定就能判定是舊使用者時不讀 DB；DB 只用來區分「全新」與「無設定但有歷史」
       if (lastSeenVersion != null || existingKey?.trim()) return false;
       const rows = await getDatabase().select<{ count: number }[]>(
@@ -711,6 +765,7 @@ export const useSettingsStore = defineStore("settings", () => {
       return null;
     }
   }
+
 
   async function completeOnboarding() {
     const store = await load(STORE_NAME);
@@ -754,7 +809,7 @@ export const useSettingsStore = defineStore("settings", () => {
 
       if (lastSeenVersion === null || lastSeenVersion === undefined) {
         // 區分首次安裝 vs 舊版升級：有 API key = 老使用者
-        const existingApiKey = await store.get<string>("groqApiKey");
+        const existingApiKey = IS_MACOS ? await readApiKeyForRequest() : await store.get<string>("groqApiKey");
         if (existingApiKey) {
           showPromptUpgradeNotice.value = true;
         }
@@ -925,9 +980,14 @@ export const useSettingsStore = defineStore("settings", () => {
       throw new Error(i18n.global.t("errors.apiKeyEmpty"));
     }
     try {
-      const store = await load(STORE_NAME);
-      await store.set("openaiApiKey", trimmedKey);
-      await store.save();
+      if (IS_MACOS) {
+        await invoke("set_api_key", { provider: "openai", value: trimmedKey });
+        delete keychainReadErrors.value.openai;
+      } else {
+        const store = await load(STORE_NAME);
+        await store.set("openaiApiKey", trimmedKey);
+        await store.save();
+      }
       openaiApiKey.value = trimmedKey;
       await emitSettingsChanged("providerApiKey");
       console.log("[useSettingsStore] OpenAI API Key saved");
@@ -943,9 +1003,14 @@ export const useSettingsStore = defineStore("settings", () => {
 
   async function deleteOpenaiApiKey() {
     try {
-      const store = await load(STORE_NAME);
-      await store.delete("openaiApiKey");
-      await store.save();
+      if (IS_MACOS) {
+        await invoke("delete_api_key", { provider: "openai" });
+        delete keychainReadErrors.value.openai;
+      } else {
+        const store = await load(STORE_NAME);
+        await store.delete("openaiApiKey");
+        await store.save();
+      }
       openaiApiKey.value = "";
       await emitSettingsChanged("providerApiKey");
       console.log("[useSettingsStore] OpenAI API Key deleted");
@@ -964,9 +1029,14 @@ export const useSettingsStore = defineStore("settings", () => {
       throw new Error(i18n.global.t("errors.apiKeyEmpty"));
     }
     try {
-      const store = await load(STORE_NAME);
-      await store.set("anthropicApiKey", trimmedKey);
-      await store.save();
+      if (IS_MACOS) {
+        await invoke("set_api_key", { provider: "anthropic", value: trimmedKey });
+        delete keychainReadErrors.value.anthropic;
+      } else {
+        const store = await load(STORE_NAME);
+        await store.set("anthropicApiKey", trimmedKey);
+        await store.save();
+      }
       anthropicApiKey.value = trimmedKey;
       await emitSettingsChanged("providerApiKey");
       console.log("[useSettingsStore] Anthropic API Key saved");
@@ -985,9 +1055,14 @@ export const useSettingsStore = defineStore("settings", () => {
 
   async function deleteAnthropicApiKey() {
     try {
-      const store = await load(STORE_NAME);
-      await store.delete("anthropicApiKey");
-      await store.save();
+      if (IS_MACOS) {
+        await invoke("delete_api_key", { provider: "anthropic" });
+        delete keychainReadErrors.value.anthropic;
+      } else {
+        const store = await load(STORE_NAME);
+        await store.delete("anthropicApiKey");
+        await store.save();
+      }
       anthropicApiKey.value = "";
       await emitSettingsChanged("providerApiKey");
       console.log("[useSettingsStore] Anthropic API Key deleted");
@@ -1006,9 +1081,14 @@ export const useSettingsStore = defineStore("settings", () => {
       throw new Error(i18n.global.t("errors.apiKeyEmpty"));
     }
     try {
-      const store = await load(STORE_NAME);
-      await store.set("geminiApiKey", trimmedKey);
-      await store.save();
+      if (IS_MACOS) {
+        await invoke("set_api_key", { provider: "gemini", value: trimmedKey });
+        delete keychainReadErrors.value.gemini;
+      } else {
+        const store = await load(STORE_NAME);
+        await store.set("geminiApiKey", trimmedKey);
+        await store.save();
+      }
       geminiApiKey.value = trimmedKey;
       await emitSettingsChanged("providerApiKey");
       console.log("[useSettingsStore] Gemini API Key saved");
@@ -1027,9 +1107,14 @@ export const useSettingsStore = defineStore("settings", () => {
 
   async function deleteGeminiApiKey() {
     try {
-      const store = await load(STORE_NAME);
-      await store.delete("geminiApiKey");
-      await store.save();
+      if (IS_MACOS) {
+        await invoke("delete_api_key", { provider: "gemini" });
+        delete keychainReadErrors.value.gemini;
+      } else {
+        const store = await load(STORE_NAME);
+        await store.delete("geminiApiKey");
+        await store.save();
+      }
       geminiApiKey.value = "";
       await emitSettingsChanged("providerApiKey");
       console.log("[useSettingsStore] Gemini API Key deleted");
@@ -1043,36 +1128,7 @@ export const useSettingsStore = defineStore("settings", () => {
   }
 
   async function refreshLlmApiKey() {
-    try {
-      const store = await load(STORE_NAME);
-      switch (selectedLlmProviderId.value) {
-        case "groq": {
-          const savedApiKey = await store.get<string>("groqApiKey");
-          apiKey.value = savedApiKey?.trim() ?? "";
-          break;
-        }
-        case "openai": {
-          const savedKey = await store.get<string>("openaiApiKey");
-          openaiApiKey.value = savedKey?.trim() ?? "";
-          break;
-        }
-        case "anthropic": {
-          const savedKey = await store.get<string>("anthropicApiKey");
-          anthropicApiKey.value = savedKey?.trim() ?? "";
-          break;
-        }
-        case "gemini": {
-          const savedKey = await store.get<string>("geminiApiKey");
-          geminiApiKey.value = savedKey?.trim() ?? "";
-          break;
-        }
-      }
-    } catch (err) {
-      console.error(
-        "[useSettingsStore] refreshLlmApiKey failed:",
-        extractErrorMessage(err),
-      );
-    }
+    await refreshProviderKey(selectedLlmProviderId.value);
   }
 
   async function saveWhisperModel(id: WhisperModelId) {
@@ -1478,7 +1534,6 @@ export const useSettingsStore = defineStore("settings", () => {
       const savedCustomDomCode = await store.get<string>(
         "customTriggerKeyDomCode",
       );
-      const savedApiKey = await store.get<string>("groqApiKey");
       const savedPrompt = await store.get<string>("aiPrompt");
       const savedThresholdEnabled = await store.get<boolean>(
         "enhancementThresholdEnabled",
@@ -1490,9 +1545,6 @@ export const useSettingsStore = defineStore("settings", () => {
         await store.get<LlmProviderId>("llmProviderId");
       const savedLlmModelId = await store.get<string>("llmModelId");
       const savedWhisperModelId = await store.get<string>("whisperModelId");
-      const savedOpenaiKey = await store.get<string>("openaiApiKey");
-      const savedAnthropicKey = await store.get<string>("anthropicApiKey");
-      const savedGeminiKey = await store.get<string>("geminiApiKey");
       const savedMuteOnRecording = await store.get<boolean>("muteOnRecording");
       const savedSoundEffects = await store.get<boolean>("soundEffectsEnabled");
       const savedHideDockIcon = await store.get<boolean>("hideDockIcon");
@@ -1542,7 +1594,6 @@ export const useSettingsStore = defineStore("settings", () => {
           ? (savedPromptMode as PromptMode)
           : DEFAULT_PROMPT_MODE;
 
-      apiKey.value = savedApiKey?.trim() ?? "";
       aiPrompt.value =
         savedPrompt?.trim() ||
         getMinimalPromptForLocale(getEffectivePromptLocale());
@@ -1560,9 +1611,7 @@ export const useSettingsStore = defineStore("settings", () => {
         crossWindowModelConfig?.providerId === selectedLlmProviderId.value
           ? effectiveCrossWindowModelId
           : getDefaultModelIdForProvider(selectedLlmProviderId.value);
-      openaiApiKey.value = savedOpenaiKey?.trim() ?? "";
-      anthropicApiKey.value = savedAnthropicKey?.trim() ?? "";
-      geminiApiKey.value = savedGeminiKey?.trim() ?? "";
+      await refreshAllApiKeys();
       selectedWhisperModelId.value = getEffectiveWhisperModelId(
         savedWhisperModelId ?? null,
       );
@@ -1636,6 +1685,12 @@ export const useSettingsStore = defineStore("settings", () => {
   }
 
   return {
+    usesICloudKeychain,
+    keychainReadErrors,
+    keychainConflictNoticePending,
+    consumeKeychainConflictNotice,
+    refreshAllApiKeys,
+    readApiKeyForRequest,
     hotkeyConfig,
     triggerMode,
     hasApiKey,

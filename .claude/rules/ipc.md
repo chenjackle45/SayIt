@@ -16,6 +16,9 @@ paths:
 | `set_file_logging_enabled` | `plugins/logging.rs` | useSettingsStore（logger.ts） | `enabled: bool, app: AppHandle` | `Result<(), String>`（關閉時清掉記錄檔） |
 | `open_log_folder` | `plugins/logging.rs` | useSettingsStore（logger.ts） | `app: AppHandle` | `Result<(), String>` |
 | `get_hotkey_recording_diagnostics` | `plugins/logging.rs` | SettingsView | — | `Vec<String>`（自訂鍵錄製診斷緩衝快照，只含 `[hotkey-listener]`／`[SettingsView] hotkey` 前綴的日誌；gh-30） |
+| `get_api_key` | `api_key.rs` | useSettingsStore | `provider: groq / openai / anthropic / gemini` | `Result<KeyRead, String>`；`{status: available, value}` / `{status: missing}` / `{status: error, code: OSStatus}`；macOS 逐服務搬移；僅 macOS 註冊；Windows 前端分流沿用 JSON |
+| `set_api_key` | `api_key.rs` | useSettingsStore | `provider, value: String` | `Result<(), String>`；macOS Update／Add、讀回相同才清 JSON；僅 macOS 註冊；Windows 前端分流沿用 JSON |
+| `delete_api_key` | `api_key.rs` | useSettingsStore | `provider` | `Result<(), String>`；macOS 先移除 JSON 匯入來源、再刪鑰匙圈；僅 macOS 註冊；Windows 前端分流沿用 JSON |
 | `request_app_restart` | `lib.rs` | main-window.ts | — | `()` |
 | `update_hotkey_config` | `lib.rs` | useSettingsStore | `trigger_key: TriggerKey, trigger_mode: TriggerMode` | `Result<(), String>` |
 | `get_hud_target_position` | `lib.rs` | — | `app: AppHandle` | `Result<HudTargetPosition, String>` |
@@ -47,8 +50,9 @@ paths:
 | `read_recording_file` | `plugins/audio_recorder.rs` | HistoryView | `id: String, app: AppHandle` | `Result<Response, String>` |
 | `delete_all_recordings` | `plugins/audio_recorder.rs` | SettingsView | `app: AppHandle` | `Result<u32, String>` |
 | `cleanup_old_recordings` | `plugins/audio_recorder.rs` | main-window.ts | `days: u32, app: AppHandle` | `Result<Vec<String>, String>` |
-| `transcribe_audio` | `plugins/transcription.rs` | useVoiceFlowStore | `state: State<AudioRecorderState>, transcription_state: State<TranscriptionState>, api_key: String, vocabulary_term_list: Option<Vec<String>>, model_id: Option<String>, language: Option<String>` | `Result<TranscriptionResult, TranscriptionError>` |
-| `retranscribe_from_file` | `plugins/transcription.rs` | useVoiceFlowStore | `transcription_state: State<TranscriptionState>, file_path: String, api_key: String, vocabulary_term_list: Option<Vec<String>>, model_id: Option<String>, language: Option<String>`；macOS 另由 Tauri 注入 `app: AppHandle` | `Result<TranscriptionResult, TranscriptionError>` |
+| `transcribe_audio` | `plugins/transcription.rs` | useVoiceFlowStore | `state: State<AudioRecorderState>, transcription_state: State<TranscriptionState>, api_key: String, vocabulary_term_list: Option<Vec<String>>, model_id: Option<String>, language: Option<String>`；macOS 注入 `app: AppHandle`、每次 HTTP（含重試）重讀金鑰 | `Result<TranscriptionResult, TranscriptionError>` |
+| `retranscribe_from_file` | `plugins/transcription.rs` | useVoiceFlowStore | `transcription_state: State<TranscriptionState>, file_path: String, api_key: String, vocabulary_term_list: Option<Vec<String>>, model_id: Option<String>, language: Option<String>`；macOS 另由 Tauri 注入 `app: AppHandle`、每次 HTTP（含重試）重讀金鑰 | `Result<TranscriptionResult, TranscriptionError>` |
+| `test_whisper_connection` | `plugins/transcription.rs` | connectionTest（SettingsView／OnboardingDialog） | `api_key: String, model_id: Option<String>` | `Result<(), TranscriptionError>`；設定頁先從鑰匙圈即時讀取，首次引導測試尚未儲存的候選金鑰 |
 | `play_start_sound` | `plugins/sound_feedback.rs` | useVoiceFlowStore | — | `()` |
 | `play_stop_sound` | `plugins/sound_feedback.rs` | useVoiceFlowStore | — | `()` |
 | `play_error_sound` | `plugins/sound_feedback.rs` | useVoiceFlowStore | — | `()` |
@@ -89,7 +93,7 @@ paths:
 
 - **❌ 直接 import Tauri event API** → 一律經 `useTauriEvents.ts` 封裝；事件 payload 型別以 `*Payload` 後綴放 `src/types/events.ts`
 - Rust 端不要 panic，回 `Result<T, E>` 或 `Result<T, String>`；平台特化用 `#[cfg(target_os = "...")]`
-- API Key 只走參數傳入 Rust、不落 SQLite 也不落日誌
+- API Key 不落 SQLite 也不落日誌；macOS 由鑰匙圈 commands 讀寫並在轉錄每次 HTTP 前重讀，Windows 維持 settings.json 與參數傳入
 
 ## Tauri v2 macOS 注意事項
 

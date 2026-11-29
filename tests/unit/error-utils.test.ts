@@ -189,3 +189,13 @@ describe("getHotkeyErrorMessage", () => {
     expect(getHotkeyErrorMessage("unknown_error")).toBe("快捷鍵發生錯誤");
   });
 });
+
+
+it("鑰匙圈三態錯誤保持正確訊息（含 Rust 重試錯誤）", async () => {
+  const { ApiKeyReadError } = await import("../../src/lib/apiKeyError");
+  const error = new ApiKeyReadError("-25308");
+  expect(getTranscriptionErrorMessage(error)).toBe("無法讀取鑰匙圈");
+  expect(getTranscriptionErrorMessage("KEYCHAIN_READ_ERROR (-34018)")).toBe("無法讀取鑰匙圈");
+  expect(getEnhancementErrorMessage(error)).toBe("無法讀取鑰匙圈");
+  expect(getTranscriptionErrorMessage("API_KEY_MISSING")).toBe("請設定 API Key");
+});

@@ -58,6 +58,9 @@ pub enum TranscriptionError {
     ApiError(u16, String),
     #[error("Failed to parse API response: {0}")]
     ParseError(String),
+    #[cfg(target_os = "macos")]
+    #[error("{0}")]
+    KeychainRead(String),
     #[error("Lock poisoned")]
     LockPoisoned,
 }
@@ -297,7 +300,10 @@ async fn send_transcription_request(
     vocabulary_term_list: Option<Vec<String>>,
     model_id: Option<String>,
     language: Option<String>,
+    #[cfg(target_os = "macos")] app: tauri::AppHandle,
 ) -> Result<TranscriptionResult, TranscriptionError> {
+    #[cfg(target_os = "macos")]
+    let _ = api_key;
     if wav_data.len() < MINIMUM_AUDIO_SIZE {
         return Err(TranscriptionError::AudioTooSmall(wav_data.len()));
     }
@@ -321,6 +327,9 @@ async fn send_transcription_request(
     let mut wav_data = Some(wav_data);
 
     for attempt in 1..=MAX_TRANSCRIPTION_ATTEMPTS {
+        #[cfg(target_os = "macos")]
+        let api_key =
+            crate::api_key::request_key(app.clone()).map_err(TranscriptionError::KeychainRead)?;
         // 最後一次嘗試 move 原始資料，clone 只發生在還有重試機會時
         let data = if attempt < MAX_TRANSCRIPTION_ATTEMPTS {
             wav_data.as_ref().expect("wav_data taken early").clone()
@@ -432,6 +441,7 @@ fn compute_wav_energy(wav_data: &[u8]) -> (f32, f32) {
 
 #[command]
 pub async fn transcribe_audio(
+    #[cfg(target_os = "macos")] app: tauri::AppHandle,
     state: State<'_, AudioRecorderState>,
     transcription_state: State<'_, TranscriptionState>,
     api_key: String,
@@ -459,6 +469,8 @@ pub async fn transcribe_audio(
         vocabulary_term_list,
         model_id,
         language,
+        #[cfg(target_os = "macos")]
+        app,
     )
     .await
 }
@@ -500,6 +512,8 @@ pub async fn retranscribe_from_file(
         vocabulary_term_list,
         model_id,
         language,
+        #[cfg(target_os = "macos")]
+        app,
     )
     .await?;
     result.peak_energy_level = peak_energy_level;
@@ -551,6 +565,8 @@ pub async fn retranscribe_from_file(
         vocabulary_term_list,
         model_id,
         language,
+        #[cfg(target_os = "macos")]
+        app,
     )
     .await?;
     result.peak_energy_level = peak_energy_level;
@@ -575,6 +591,7 @@ pub async fn test_whisper_connection(
 
     let model = model_id.unwrap_or_else(|| DEFAULT_WHISPER_MODEL_ID.to_string());
 
+    // 設定頁先即時讀鑰匙圈；首次引導則傳尚未儲存的候選金鑰。
     // 連線測試走單次嘗試——要的就是即時真實結果，不重試
     attempt_transcription_request(wav_data, &transcription_state, &api_key, None, &model, None)
         .await
@@ -586,6 +603,16 @@ pub async fn test_whisper_connection(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn keychain_read_error_ipc_preserves_status_and_missing() {
+        for message in ["KEYCHAIN_READ_ERROR (-25308)", "KEYCHAIN_READ_ERROR (-34018)", "API_KEY_MISSING"] {
+            let error = super::TranscriptionError::KeychainRead(message.into());
+            assert_eq!(error.to_string(), message);
+            assert_eq!(serde_json::to_value(error).unwrap(), serde_json::json!(message));
+        }
+    }
+
     use super::*;
 
     #[test]
@@ -622,7 +649,11 @@ mod tests {
         // 日文長片假名 50 個（每個 24 位元組以上）遠超 Groq 896 位元組上限
         let terms: Vec<String> = (0..50).map(|i| format!("アクセシビリティ{i:02}")).collect();
         let result = format_whisper_prompt(&terms);
-        assert!(result.len() <= MAX_WHISPER_PROMPT_BYTES, "len={}", result.len());
+        assert!(
+            result.len() <= MAX_WHISPER_PROMPT_BYTES,
+            "len={}",
+            result.len()
+        );
         let parts: Vec<&str> = result
             .strip_prefix(WHISPER_PROMPT_PREFIX)
             .unwrap()
@@ -657,7 +688,10 @@ mod tests {
     fn test_format_whisper_prompt_exactly_at_byte_cap_is_kept() {
         let filler_len = MAX_WHISPER_PROMPT_BYTES - WHISPER_PROMPT_PREFIX.len();
         let terms = vec!["a".repeat(filler_len)];
-        assert_eq!(format_whisper_prompt(&terms).len(), MAX_WHISPER_PROMPT_BYTES);
+        assert_eq!(
+            format_whisper_prompt(&terms).len(),
+            MAX_WHISPER_PROMPT_BYTES
+        );
         let too_long = vec!["a".repeat(filler_len + 1)];
         assert_eq!(format_whisper_prompt(&too_long), WHISPER_PROMPT_PREFIX);
     }

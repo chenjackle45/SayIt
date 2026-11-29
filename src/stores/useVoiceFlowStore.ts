@@ -1,3 +1,5 @@
+import { ApiKeyReadError } from "../lib/apiKeyError";
+import { getProviderIdForModel } from "../lib/llmProvider";
 import { invoke } from "@tauri-apps/api/core";
 import { LogicalPosition } from "@tauri-apps/api/dpi";
 import type { UnlistenFn } from "@tauri-apps/api/event";
@@ -583,7 +585,6 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
   function startCorrectionDetectionFlow(
     pastedText: string,
     transcriptionId: string,
-    apiKey: string,
   ) {
     void (async () => {
       try {
@@ -696,12 +697,15 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
                     `[correction] 文字已修改，送交 AI 分析\n  原文: ${pastedText.slice(0, 80)}\n  改後: ${fieldText.slice(0, 80)}`,
                   );
 
+                  const modelId = settingsStore.selectedLlmModelId;
+                  const analysisKey = await settingsStore.readApiKeyForRequest(getProviderIdForModel(modelId));
+                  if (!analysisKey) return;
                   const analysisResult = await analyzeCorrections(
                     pastedText,
                     fieldText,
-                    apiKey,
+                    analysisKey,
                     {
-                      modelId: settingsStore.selectedLlmModelId,
+                      modelId,
                       locale: settingsStore.selectedLocale,
                     },
                   );
@@ -838,10 +842,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       updateVocabularyWeightsAfterPaste(finalText);
 
       // 修正偵測（fire-and-forget，需 LLM API key）
-      const llmApiKey = settingsStore.getLlmApiKey();
-      if (llmApiKey) {
-        startCorrectionDetectionFlow(params.text, params.record.id, llmApiKey);
-      }
+      startCorrectionDetectionFlow(params.text, params.record.id);
     } catch (pasteError) {
       isRecording.value = false;
       failRecordingFlow(
@@ -1247,12 +1248,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
 
       transitionTo("transcribing", t("voiceFlow.transcribing"));
       const settingsStore = useSettingsStore();
-      let apiKey = settingsStore.getApiKey();
-
-      if (!apiKey) {
-        await settingsStore.refreshApiKey();
-        apiKey = settingsStore.getApiKey();
-      }
+      const apiKey = await settingsStore.readApiKeyForRequest();
 
       if (!apiKey) {
         failRecordingFlow(
@@ -1406,11 +1402,9 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         const enhancementStartTime = performance.now();
 
         try {
-          await settingsStore.refreshLlmApiKey();
-          const llmApiKey = settingsStore.getLlmApiKey();
-          if (!llmApiKey) {
-            throw new Error(t("errors.apiKeyMissing"));
-          }
+          const modelId = settingsStore.selectedLlmModelId;
+      const provider = getProviderIdForModel(modelId);
+          const llmApiKey = () => settingsStore.readApiKeyForRequest(provider);
 
           const enhancementTermList =
             await vocabularyStore.getAiTermList(result.rawText);
@@ -1418,7 +1412,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             systemPrompt: settingsStore.getAiPrompt(),
             vocabularyTermList:
               enhancementTermList.length > 0 ? enhancementTermList : undefined,
-            modelId: settingsStore.selectedLlmModelId,
+            modelId,
             signal: abortController?.signal,
             transcriptLocale: getEffectiveTranscriptLocale(),
             promptLocale: settingsStore.getAiPromptLocale(),
@@ -1528,7 +1522,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
 
           await completePasteFlow({
             text: result.rawText,
-            successMessage: t("voiceFlow.pasteSuccessUnenhanced"),
+            successMessage: enhanceError instanceof ApiKeyReadError ? enhanceError.message : t("voiceFlow.pasteSuccessUnenhanced"),
             record: fallbackRecord,
             chatUsage: null,
           });
@@ -1608,11 +1602,9 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
 
     try {
       const settingsStore = useSettingsStore();
-      await settingsStore.refreshLlmApiKey();
-      const llmApiKey = settingsStore.getLlmApiKey();
-      if (!llmApiKey) {
-        throw new Error(t("errors.apiKeyMissing"));
-      }
+      const modelId = settingsStore.selectedLlmModelId;
+      const provider = getProviderIdForModel(modelId);
+      const llmApiKey = () => settingsStore.readApiKeyForRequest(provider);
 
       const locale = i18n.global.locale.value as SupportedLocale;
       const basePrompt = getEditModePromptForLocale(locale);
@@ -1622,7 +1614,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
 
       const editResult = await enhanceText(params.selectedText, llmApiKey, {
         systemPrompt,
-        modelId: settingsStore.selectedLlmModelId,
+        modelId,
         signal: abortController?.signal,
         maxTokens: EDIT_MODE_MAX_TOKENS,
       });
@@ -1665,7 +1657,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
 
       // 編輯失敗不貼上任何東西（避免語音指令覆蓋選取文字）
       failRecordingFlow(
-        t("voiceFlow.editFailed"),
+        editError instanceof ApiKeyReadError ? editError.message : t("voiceFlow.editFailed"),
         `useVoiceFlowStore: edit mode LLM call failed`,
         editError,
       );
@@ -1691,12 +1683,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
 
     try {
       const settingsStore = useSettingsStore();
-      let apiKey = settingsStore.getApiKey();
-
-      if (!apiKey) {
-        await settingsStore.refreshApiKey();
-        apiKey = settingsStore.getApiKey();
-      }
+      const apiKey = await settingsStore.readApiKeyForRequest();
 
       if (!apiKey) {
         transitionTo("error", t("errors.apiKeyMissing"));
@@ -1765,11 +1752,9 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         const enhancementStartTime = performance.now();
 
         try {
-          await settingsStore.refreshLlmApiKey();
-          const llmApiKey = settingsStore.getLlmApiKey();
-          if (!llmApiKey) {
-            throw new Error(t("errors.apiKeyMissing"));
-          }
+          const modelId = settingsStore.selectedLlmModelId;
+      const provider = getProviderIdForModel(modelId);
+          const llmApiKey = () => settingsStore.readApiKeyForRequest(provider);
 
           const enhancementTermList =
             await vocabularyStore.getAiTermList(result.rawText);
@@ -1777,7 +1762,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             systemPrompt: settingsStore.getAiPrompt(),
             vocabularyTermList:
               enhancementTermList.length > 0 ? enhancementTermList : undefined,
-            modelId: settingsStore.selectedLlmModelId,
+            modelId,
             signal: abortController?.signal,
             transcriptLocale: getEffectiveTranscriptLocale(),
             promptLocale: settingsStore.getAiPromptLocale(),
@@ -1876,7 +1861,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
 
           await completePasteFlow({
             text: result.rawText,
-            successMessage: t("voiceFlow.pasteSuccessUnenhanced"),
+            successMessage: enhanceError instanceof ApiKeyReadError ? enhanceError.message : t("voiceFlow.pasteSuccessUnenhanced"),
             record: fallbackRecord,
             chatUsage: null,
             skipRecordSaving: true,
@@ -1955,7 +1940,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     } catch (error) {
       if (isAborted.value) return;
       // 重送也失敗（API 錯誤等）→ 不再提供重送
-      transitionTo("error", t("voiceFlow.retryFailed"));
+      transitionTo("error", error instanceof ApiKeyReadError || extractErrorMessage(error).includes("KEYCHAIN_READ_ERROR") ? t("errors.keychainReadFailed") : t("voiceFlow.retryFailed"));
       playSoundIfEnabled("play_error_sound");
       lastFailedAudioFilePath.value = null;
       isRetryAttempt.value = false;

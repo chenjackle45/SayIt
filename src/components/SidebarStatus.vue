@@ -41,7 +41,7 @@ const promptModeLabel = computed(() => {
         :class="isReady ? 'bg-success' : 'bg-warning'"
         aria-hidden="true"
       />
-      <span>{{ isReady ? $t("mainApp.status.ready") : $t("mainApp.status.needsApiKey") }}</span>
+      <span>{{ settingsStore.keychainReadErrors.groq ? $t("errors.keychainReadFailed") : isReady ? $t("mainApp.status.ready") : $t("mainApp.status.needsApiKey") }}</span>
     </div>
     <div v-if="triggerKeyLabel" class="flex flex-wrap items-center gap-1 text-muted-foreground">
       <span>{{ talkHint }}</span>

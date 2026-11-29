@@ -1,4 +1,5 @@
 import i18n from "../i18n";
+import { ApiKeyReadError } from "./apiKeyError";
 import { EnhancerApiError } from "./enhancer";
 
 function t(key: string, params?: Record<string, unknown>): string {
@@ -43,6 +44,7 @@ const NETWORK_ERROR_PATTERN =
   /network|connect|dns|resolve|offline|timed?\s*out|ECONNREFUSED|ENOTFOUND|os error/i;
 
 export function getTranscriptionErrorMessage(error: unknown): string {
+  if (error instanceof ApiKeyReadError || extractErrorMessage(error).includes("KEYCHAIN_READ_ERROR")) return t("errors.keychainReadFailed");
   if (error instanceof TypeError) {
     return t("errors.network");
   }
@@ -50,6 +52,7 @@ export function getTranscriptionErrorMessage(error: unknown): string {
   // Rust TranscriptionError 透過 Tauri invoke 以「字串」reject（serialize_str），
   // 不能依賴 error instanceof Error；一律用 extractErrorMessage 取訊息字串比對。
   const message = extractErrorMessage(error);
+  if (message === "API_KEY_MISSING") return t("errors.apiKeyMissing");
 
   // ApiError 的 Display 為 "Groq API returned error ({status}): {body}"
   //（同時相容舊字串 "Groq API error"）
@@ -89,6 +92,7 @@ export function getTranscriptionErrorMessage(error: unknown): string {
 }
 
 export function getEnhancementErrorMessage(error: unknown): string {
+  if (error instanceof ApiKeyReadError) return t("errors.keychainReadFailed");
   if (error instanceof TypeError) {
     return t("errors.network");
   }

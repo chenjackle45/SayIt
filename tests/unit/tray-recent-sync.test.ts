@@ -13,6 +13,8 @@ const h = vi.hoisted(() => ({
   listeners: new Map<string, () => void>(),
   settingsStub: {
     getApiKey: () => "whisper-key",
+    readApiKeyForRequest: vi.fn(async (provider?: string) => provider ? "llm-key" : "whisper-key"),
+    selectedLlmProviderId: "groq",
     refreshApiKey: vi.fn().mockResolvedValue(undefined),
     selectedWhisperModelId: "whisper-large-v3-turbo",
     getWhisperLanguageCode: () => "zh",

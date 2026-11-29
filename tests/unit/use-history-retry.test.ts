@@ -11,6 +11,8 @@ const h = vi.hoisted(() => {
   const mockTransform = vi.fn();
   const settingsStub = {
     getApiKey: () => "whisper-key",
+    readApiKeyForRequest: vi.fn(async (provider?: string) => provider ? "llm-key" : "whisper-key"),
+    selectedLlmProviderId: "groq",
     refreshApiKey: vi.fn(),
     selectedWhisperModelId: "whisper-large-v3-turbo",
     getWhisperLanguageCode: () => "zh",
@@ -373,7 +375,7 @@ describe("useHistoryStore retry", () => {
 
         expect(h.mockEnhanceGuard).toHaveBeenCalledWith(
           "原始口語內容",
-          expect.any(String),
+          expect.any(Function),
           expect.objectContaining({
             transcriptLocale: expected,
             promptLocale: "ja",
@@ -433,7 +435,7 @@ describe("useHistoryStore retry", () => {
       expect(store.transcriptionList[0].wasEnhanced).toBe(true);
       expect(h.mockGetAiTerms).toHaveBeenCalledWith(record.rawText);
       expect(h.mockGetTopTerms).not.toHaveBeenCalled();
-      expect(h.mockEnhanceGuard).toHaveBeenCalledWith(record.rawText, "llm-key", expect.objectContaining({ vocabularyTermList: ["AiOnly"] }));
+      expect(h.mockEnhanceGuard).toHaveBeenCalledWith(record.rawText, expect.any(Function), expect.objectContaining({ vocabularyTermList: ["AiOnly"] }));
     });
 
     it("[P1] 空原文 → 不呼叫 LLM 並回失敗", async () => {
@@ -560,4 +562,21 @@ describe("useHistoryStore retry", () => {
       expect(store.transcriptionList[0].processedText).toBe("既有的整理結果");
     });
   });
+  it("每次歷史重新整理取鑰失敗與缺項，分別回讀取錯誤與未設定", async () => {
+    const { ApiKeyReadError } = await import("../../src/lib/apiKeyError");
+    const record = createRecord({ status: "success", rawText: "原始內容" });
+    const store = useHistoryStore();
+    h.mockEnhanceGuard.mockImplementationOnce(async (_text, source) => { await source(); });
+    h.settingsStub.readApiKeyForRequest.mockRejectedValueOnce(new ApiKeyReadError("-25308"));
+    expect(await store.reEnhanceRecord(record)).toMatchObject({ ok: false, errorKey: "errors.keychainReadFailed" });
+    h.mockEnhanceGuard.mockImplementationOnce(async (_text, source) => {
+      expect(await source()).toBe("");
+      throw new Error("API Key not configured");
+    });
+    h.settingsStub.readApiKeyForRequest.mockResolvedValueOnce("");
+    expect(await store.reEnhanceRecord(record)).toMatchObject({ ok: false, errorKey: "errors.apiKeyMissing" });
+    h.settingsStub.readApiKeyForRequest.mockRejectedValueOnce(new ApiKeyReadError("-34018"));
+    expect(await store.retranscribeRecord(createRecord())).toMatchObject({ ok: false, errorKey: "errors.keychainReadFailed" });
+  });
+
 });

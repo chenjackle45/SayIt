@@ -1,3 +1,5 @@
+import { getProviderIdForModel } from "../lib/llmProvider";
+import { ApiKeyReadError } from "../lib/apiKeyError";
 import { defineStore } from "pinia";
 import { ref, watch } from "vue";
 import i18n from "../i18n";
@@ -685,7 +687,7 @@ export const useHistoryStore = defineStore("history", () => {
       return result;
     } catch (err) {
       captureError(err, { source: "history", step: "retranscribe" });
-      return { ok: false, errorKey: "history.retranscribeFailed" };
+      return { ok: false, errorKey: err instanceof ApiKeyReadError || extractErrorMessage(err).includes("KEYCHAIN_READ_ERROR") ? "errors.keychainReadFailed" : "history.retranscribeFailed" };
     } finally {
       releaseRetryLock();
     }
@@ -697,10 +699,7 @@ export const useHistoryStore = defineStore("history", () => {
     const settingsStore = useSettingsStore();
     const vocabularyStore = useVocabularyStore();
 
-    if (!settingsStore.getApiKey()) {
-      await settingsStore.refreshApiKey();
-    }
-    const apiKey = settingsStore.getApiKey();
+    const apiKey = await settingsStore.readApiKeyForRequest();
     if (!apiKey) {
       return { ok: false, errorKey: "errors.apiKeyMissing" };
     }
@@ -720,7 +719,7 @@ export const useHistoryStore = defineStore("history", () => {
       });
     } catch (err) {
       captureError(err, { source: "history", step: "retranscribe-invoke" });
-      return { ok: false, errorKey: "history.retranscribeFailed" };
+      return { ok: false, errorKey: err instanceof ApiKeyReadError || extractErrorMessage(err).includes("KEYCHAIN_READ_ERROR") ? "errors.keychainReadFailed" : "history.retranscribeFailed" };
     }
 
     // #39：轉譯語言為繁中時，把 Whisper 的簡體輸出轉成繁體（與即時流程一致，落地前一次到位）。
@@ -806,7 +805,8 @@ export const useHistoryStore = defineStore("history", () => {
       return result;
     } catch (err) {
       captureError(err, { source: "history", step: "reenhance" });
-      return { ok: false, errorKey: "history.reEnhanceFailed" };
+      if (extractErrorMessage(err) === "API Key not configured") return { ok: false, errorKey: "errors.apiKeyMissing" };
+      return { ok: false, errorKey: err instanceof ApiKeyReadError || extractErrorMessage(err).includes("KEYCHAIN_READ_ERROR") ? "errors.keychainReadFailed" : "history.reEnhanceFailed" };
     } finally {
       releaseRetryLock();
     }
@@ -818,11 +818,9 @@ export const useHistoryStore = defineStore("history", () => {
     const settingsStore = useSettingsStore();
     const vocabularyStore = useVocabularyStore();
 
-    await settingsStore.refreshLlmApiKey();
-    const llmApiKey = settingsStore.getLlmApiKey();
-    if (!llmApiKey) {
-      return { ok: false, errorKey: "errors.apiKeyMissing" };
-    }
+    const modelId = settingsStore.selectedLlmModelId;
+    const provider = getProviderIdForModel(modelId);
+    const llmApiKey = () => settingsStore.readApiKeyForRequest(provider);
 
     const termList = await vocabularyStore.getAiTermList(record.rawText);
     const startTime = performance.now();
@@ -835,7 +833,7 @@ export const useHistoryStore = defineStore("history", () => {
         {
           systemPrompt: settingsStore.getAiPrompt(),
           vocabularyTermList: termList.length > 0 ? termList : undefined,
-          modelId: settingsStore.selectedLlmModelId,
+          modelId,
           transcriptLocale: getEffectiveTranscriptLocale(settingsStore),
           promptLocale: settingsStore.getAiPromptLocale(),
           isRevisedBuiltinPrompt: settingsStore.promptMode === "minimal",
@@ -843,7 +841,8 @@ export const useHistoryStore = defineStore("history", () => {
       );
     } catch (err) {
       captureError(err, { source: "history", step: "reenhance" });
-      return { ok: false, errorKey: "history.reEnhanceFailed" };
+      if (extractErrorMessage(err) === "API Key not configured") return { ok: false, errorKey: "errors.apiKeyMissing" };
+      return { ok: false, errorKey: err instanceof ApiKeyReadError || extractErrorMessage(err).includes("KEYCHAIN_READ_ERROR") ? "errors.keychainReadFailed" : "history.reEnhanceFailed" };
     }
 
     const enhancementDurationMs = Math.round(performance.now() - startTime);

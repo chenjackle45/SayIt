@@ -58,6 +58,8 @@
       }
     },
     "apiKey": {
+      "iCloudDescription": "キーは iCloud キーチェーンに保存され、同じ Apple Account の Mac に同期されます。いずれかの Mac で削除・変更すると、ほかの Mac にも反映されます。Windows 版は同期しません。",
+      "iCloudConflict": "この Mac の古いキーが iCloud と異なるため、iCloud のキーに切り替えました",
       "title": "Groq API Key",
       "set": "設定済み",
       "notSet": "未設定",
@@ -406,6 +408,7 @@
     }
   },
   "errors": {
+    "keychainReadFailed": "キーチェーンを読み取れません",
     "databaseInitFailed": "データベースの初期化に失敗しました。履歴が一時的に使用できません。アプリを再起動してください。",
     "apiKeyEmpty": "API Key は空にできません",
     "promptEmpty": "Prompt は空にできません",

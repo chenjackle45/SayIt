@@ -5,6 +5,7 @@ import i18n from "../../src/i18n";
 
 const settingsState = reactive({
   hasApiKey: true,
+  keychainReadErrors: {} as Record<string, string>,
   hotkeyConfig: { triggerKey: "fn", triggerMode: "hold" } as {
     triggerKey: string;
     triggerMode: string;
@@ -30,6 +31,7 @@ describe("SidebarStatus 側欄狀態", () => {
     i18n.global.locale.value = "zh-TW";
     Object.assign(settingsState, {
       hasApiKey: true,
+      keychainReadErrors: {},
       hotkeyConfig: { triggerKey: "fn", triggerMode: "hold" },
       triggerMode: "hold",
       promptMode: "minimal",
@@ -62,4 +64,12 @@ describe("SidebarStatus 側欄狀態", () => {
     await wrapper.vm.$nextTick();
     expect(wrapper.text()).toContain("OpenAI · 積極");
   });
+});
+
+it("鑰匙圈讀取失敗顯示讀取錯誤，不稱未設定", () => {
+  settingsState.hasApiKey = false;
+  settingsState.keychainReadErrors = { groq: "-25308" };
+  const text = mountStatus().text();
+  expect(text).toContain("無法讀取鑰匙圈");
+  expect(text).not.toContain("尚未設定 API 金鑰");
 });

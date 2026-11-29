@@ -1,6 +1,6 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { reactive, ref } from "vue";
+import { h, reactive, ref } from "vue";
 import i18n from "../../src/i18n";
 import SettingsView from "../../src/views/SettingsView.vue";
 
@@ -52,6 +52,8 @@ const settingsState = reactive<Record<string, unknown>>({
   themeMode: "system",
   selectedLocale: "zh-TW",
   hasApiKey: true,
+  usesICloudKeychain: false,
+  keychainReadErrors: {},
   getAiPrompt: () => "",
   getApiKey: () => "",
   loadAutoStartStatus: vi.fn().mockResolvedValue(undefined),
@@ -79,6 +81,10 @@ function mountTab(tab: string) {
 
 beforeEach(() => {
   i18n.global.locale.value = "zh-TW";
+  settingsState.usesICloudKeychain = false;
+  settingsState.keychainReadErrors = {};
+  settingsState.keychainConflictNoticePending = false;
+  settingsState.getApiKey = () => "";
   startPreview.mockClear();
   stopPreview.mockClear();
   stopKeyRecording.mockClear();
@@ -215,4 +221,185 @@ describe("SettingsView 下拉選單跟著介面語言換字", () => {
     expect(wrapper.get("#theme-select").text()).not.toContain("跟隨系統");
     wrapper.unmount();
   });
+});
+
+
+it("衝突提示只在金鑰頁顯示並消費一次，其他設定頁先不消費", async () => {
+  settingsState.usesICloudKeychain = true;
+  settingsState.keychainConflictNoticePending = true;
+  settingsState.refreshAllApiKeys = vi.fn().mockResolvedValue(undefined);
+  const consume = vi.fn(async () => { settingsState.keychainConflictNoticePending = false; });
+  settingsState.consumeKeychainConflictNotice = consume;
+  const wrapper = mountTab("general");
+  await flushPromises();
+  expect(consume).not.toHaveBeenCalled();
+  await wrapper.setProps({ tab: "ai" });
+  await flushPromises();
+  expect(wrapper.text()).toContain("本機舊金鑰與 iCloud 不同，已改用 iCloud 的");
+  expect(wrapper.text()).toContain("Windows 版不同步");
+  expect(consume).toHaveBeenCalledTimes(1);
+  wrapper.unmount();
+  const next = mountTab("ai");
+  await flushPromises();
+  expect(next.text()).not.toContain("本機舊金鑰與 iCloud 不同，已改用 iCloud 的");
+  next.unmount();
+  settingsState.usesICloudKeychain = false;
+});
+
+it.each(["ai", "general"])("%s 開啟金鑰頁：先等雲端刷新，再顯示與儲存最新值", async (initialTab) => {
+  let cachedKey = "old-cache";
+  let releaseRefresh!: () => void;
+  let shouldWait = initialTab === "ai";
+  settingsState.usesICloudKeychain = true;
+  settingsState.keychainConflictNoticePending = false;
+  settingsState.getApiKey = () => cachedKey;
+  const saveKey = vi.fn().mockResolvedValue(undefined);
+  settingsState.saveApiKey = saveKey;
+  settingsState.refreshAllApiKeys = vi.fn(async () => {
+    if (!shouldWait) return;
+    await new Promise<void>((resolve) => { releaseRefresh = resolve; });
+    cachedKey = "new-cloud";
+  });
+  const wrapper = mountTab(initialTab);
+  await flushPromises();
+  if (initialTab === "general") {
+    shouldWait = true;
+    await wrapper.setProps({ tab: "ai" });
+    await flushPromises();
+  }
+  const input = wrapper.get<HTMLInputElement>("#groq-api-key");
+  const saveButton = wrapper.findAll("button").find((button) => button.text() === i18n.global.t("common.save"))!;
+  expect(input.attributes("disabled")).toBeDefined();
+  if (initialTab === "ai") expect(input.element.value).toBe("");
+  expect(saveButton.attributes("disabled")).toBeDefined();
+  const deleteButton = wrapper.findAll("button").find((button) => button.text() === i18n.global.t("settings.apiKey.delete"))!;
+  expect(deleteButton.attributes("disabled")).toBeDefined();
+  expect(saveKey).not.toHaveBeenCalled();
+  releaseRefresh();
+  await flushPromises();
+  expect(input.element.value).toBe("new-cloud");
+  await saveButton.trigger("click");
+  await flushPromises();
+  expect(saveKey).toHaveBeenCalledExactlyOnceWith("new-cloud");
+  wrapper.unmount();
+  settingsState.usesICloudKeychain = false;
+});
+
+it("掛載與切頁刷新合併成一次；遠端刪除後清空舊輸入", async () => {
+  let cachedKey = "old-cache";
+  let releaseRefresh!: () => void;
+  settingsState.usesICloudKeychain = true;
+  settingsState.keychainConflictNoticePending = false;
+  settingsState.getApiKey = () => cachedKey;
+  const refresh = vi.fn(async () => {
+    await new Promise<void>((resolve) => { releaseRefresh = resolve; });
+    cachedKey = "";
+  });
+  settingsState.refreshAllApiKeys = refresh;
+  const wrapper = mountTab("general");
+  await flushPromises();
+  await wrapper.setProps({ tab: "ai" });
+  await flushPromises();
+  expect(refresh).toHaveBeenCalledTimes(1);
+  const saveButton = wrapper.findAll("button").find((button) => button.text() === i18n.global.t("common.save"))!;
+  expect(saveButton.attributes("disabled")).toBeDefined();
+  releaseRefresh();
+  await flushPromises();
+  expect(wrapper.get<HTMLInputElement>("#groq-api-key").element.value).toBe("");
+  expect(saveButton.attributes("disabled")).toBeUndefined();
+  wrapper.unmount();
+  settingsState.usesICloudKeychain = false;
+});
+
+
+it("Windows 金鑰仍從原快取預填，編輯與儲存維持可用", async () => {
+  settingsState.usesICloudKeychain = false;
+  settingsState.getApiKey = () => "windows-json-key";
+  const save = vi.fn().mockResolvedValue(undefined);
+  settingsState.saveApiKey = save;
+  const wrapper = mountTab("ai");
+  await flushPromises();
+  const input = wrapper.get<HTMLInputElement>("#groq-api-key");
+  expect(input.element.value).toBe("windows-json-key");
+  expect(input.attributes("disabled")).toBeUndefined();
+  const saveButton = wrapper.findAll("button").find((button) => button.text() === i18n.global.t("common.save"))!;
+  expect(saveButton.attributes("disabled")).toBeUndefined();
+  await input.setValue("windows-new-key");
+  await saveButton.trigger("click");
+  await flushPromises();
+  expect(save).toHaveBeenCalledExactlyOnceWith("windows-new-key");
+  wrapper.unmount();
+});
+
+
+it.each(["已卸載", "父層排隊卸載"])("%s：刷新回覆不能消費尚未看見的衝突提示", async (mode) => {
+  let release!: () => void;
+  settingsState.usesICloudKeychain = true;
+  settingsState.keychainConflictNoticePending = true;
+  settingsState.refreshAllApiKeys = () => new Promise<void>((resolve) => { release = resolve; });
+  const consume = vi.fn(async () => { settingsState.keychainConflictNoticePending = false; });
+  settingsState.consumeKeychainConflictNotice = consume;
+  const show = ref(true);
+  const Parent = () => show.value ? h(SettingsView, { tab: "ai" }) : null;
+  const wrapper = mount(Parent, { global: { plugins: [i18n], stubs: { AlertDialog: true, ConnectionTestButton: true, Select: true } } });
+  await flushPromises();
+  if (mode === "已卸載") {
+    wrapper.unmount();
+    release();
+  } else {
+    release();
+    show.value = false;
+  }
+  await flushPromises();
+  expect(consume).not.toHaveBeenCalled();
+  expect(settingsState.keychainConflictNoticePending).toBe(true);
+  if (mode !== "已卸載") wrapper.unmount();
+  settingsState.refreshAllApiKeys = vi.fn().mockResolvedValue(undefined);
+  const next = mountTab("ai");
+  await flushPromises();
+  expect(next.text()).toContain("本機舊金鑰與 iCloud 不同，已改用 iCloud 的");
+  expect(consume).toHaveBeenCalledTimes(1);
+  next.unmount();
+});
+
+
+it("衝突提示寫入已消費前，必須已出現在 DOM", async () => {
+  settingsState.usesICloudKeychain = true;
+  settingsState.keychainConflictNoticePending = true;
+  settingsState.refreshAllApiKeys = vi.fn().mockResolvedValue(undefined);
+  let textAtConsumption = "";
+  settingsState.consumeKeychainConflictNotice = vi.fn(async () => {
+    textAtConsumption = wrapper.text();
+    settingsState.keychainConflictNoticePending = false;
+  });
+  const wrapper = mountTab("ai");
+  await flushPromises();
+  expect(settingsState.consumeKeychainConflictNotice).toHaveBeenCalledTimes(1);
+  expect(textAtConsumption).toContain("本機舊金鑰與 iCloud 不同，已改用 iCloud 的");
+  wrapper.unmount();
+});
+
+
+it("父層切離 AI 已排隊時不消費提示，回 AI 才顯示一次", async () => {
+  let release!: () => void;
+  settingsState.usesICloudKeychain = true;
+  settingsState.keychainConflictNoticePending = true;
+  settingsState.refreshAllApiKeys = () => new Promise<void>((resolve) => { release = resolve; });
+  const consume = vi.fn(async () => { settingsState.keychainConflictNoticePending = false; });
+  settingsState.consumeKeychainConflictNotice = consume;
+  const tab = ref("ai");
+  const Parent = () => h(SettingsView, { tab: tab.value as "ai" | "general" });
+  const wrapper = mount(Parent, { global: { plugins: [i18n], stubs: { AlertDialog: true, ConnectionTestButton: true, Select: true } } });
+  await flushPromises();
+  release();
+  tab.value = "general";
+  await flushPromises();
+  expect(consume).not.toHaveBeenCalled();
+  expect(settingsState.keychainConflictNoticePending).toBe(true);
+  settingsState.refreshAllApiKeys = vi.fn().mockResolvedValue(undefined);
+  tab.value = "ai";
+  await flushPromises();
+  expect(wrapper.text()).toContain("本機舊金鑰與 iCloud 不同，已改用 iCloud 的");
+  expect(consume).toHaveBeenCalledTimes(1);
+  wrapper.unmount();
 });

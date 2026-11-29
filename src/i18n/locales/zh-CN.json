@@ -58,6 +58,8 @@
       }
     },
     "apiKey": {
+      "iCloudDescription": "密钥保存在 iCloud 钥匙串，会同步到同一 Apple 账户的 Mac；在任一台删除或更换，其他台也会随之更改。Windows 版不同步。",
+      "iCloudConflict": "本机旧密钥与 iCloud 不同，已改用 iCloud 的",
       "title": "Groq API Key",
       "set": "已设置",
       "notSet": "未设置",
@@ -406,6 +408,7 @@
     }
   },
   "errors": {
+    "keychainReadFailed": "无法读取钥匙串",
     "databaseInitFailed": "数据库初始化失败，历史记录暂时无法使用。请重新启动应用程序。",
     "apiKeyEmpty": "API Key 不可为空",
     "promptEmpty": "Prompt 不可为空",

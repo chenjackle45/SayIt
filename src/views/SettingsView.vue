@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -116,6 +116,29 @@ const { t } = useI18n();
 
 // ── 快捷鍵設定 ──────────────────────────────────────────────
 const isMac = navigator.userAgent.includes("Mac");
+const showKeychainConflictNotice = ref(false);
+const isRefreshingApiKeys = ref(false);
+
+async function refreshKeychainSettings() {
+  if (!settingsStore.usesICloudKeychain || isRefreshingApiKeys.value) return;
+  isRefreshingApiKeys.value = true;
+  try {
+    await settingsStore.refreshAllApiKeys();
+    apiKeyInput.value = settingsStore.getApiKey();
+    if (props.tab === "ai" && settingsStore.keychainConflictNoticePending) {
+      showKeychainConflictNotice.value = true;
+      await nextTick();
+      if (isViewUnmounted || props.tab !== "ai") return;
+      try {
+        await settingsStore.consumeKeychainConflictNotice();
+      } catch {
+        // 提示已顯示；持久化失敗時保留待提示，下一次開設定再試。
+      }
+    }
+  } finally {
+    isRefreshingApiKeys.value = false;
+  }
+}
 
 const triggerKeyOptions = computed<{ value: PresetTriggerKey; label: string }[]>(() =>
   isMac
@@ -390,14 +413,14 @@ watch(
 let resetPromptConfirmTimeoutId: ReturnType<typeof setTimeout> | undefined;
 
 const apiKeyStatusLabel = computed(() =>
-  settingsStore.hasApiKey ? t("settings.apiKey.set") : t("settings.apiKey.notSet"),
+  settingsStore.keychainReadErrors.groq ? t("errors.keychainReadFailed") : settingsStore.hasApiKey ? t("settings.apiKey.set") : t("settings.apiKey.notSet"),
 );
 const apiKeyStatusClass = computed(() =>
   settingsStore.hasApiKey
     ? "bg-success/15 text-success"
     : "bg-destructive/15 text-destructive",
 );
-const shouldShowOnboardingHint = computed(() => !settingsStore.hasApiKey);
+const shouldShowOnboardingHint = computed(() => !settingsStore.hasApiKey && !settingsStore.keychainReadErrors.groq);
 
 function toggleApiKeyVisibility() {
   isApiKeyVisible.value = !isApiKeyVisible.value;
@@ -974,6 +997,7 @@ async function handleAudioInputDeviceChange(deviceName: string) {
 watch(
   () => props.tab,
   (tab, previousTab) => {
+    if (tab === "ai") void refreshKeychainSettings();
     if (previousTab === "mic") void stopPreview();
     if (previousTab === "hotkey") stopKeyRecording();
     if (tab === "mic") {
@@ -999,11 +1023,12 @@ function handleEscapeKey(event: KeyboardEvent) {
 
 onMounted(async () => {
   window.addEventListener("keydown", handleEscapeKey);
+  void refreshKeychainSettings();
   selectedPromptMode.value = settingsStore.promptMode;
   promptInput.value = settingsStore.getAiPrompt();
   isPresetDirty.value = false;
 
-  if (settingsStore.hasApiKey) {
+  if (!settingsStore.usesICloudKeychain && settingsStore.hasApiKey) {
     apiKeyInput.value = settingsStore.getApiKey();
   }
   thresholdEnabled.value = settingsStore.isEnhancementThresholdEnabled;
@@ -1304,6 +1329,16 @@ onBeforeUnmount(() => {
             {{ $t("settings.apiKey.instruction") }}
           </p>
 
+          <p v-if="settingsStore.usesICloudKeychain" class="text-xs text-muted-foreground">
+            {{ $t("settings.apiKey.iCloudDescription") }}
+          </p>
+          <p v-if="showKeychainConflictNotice" role="status" class="text-sm text-muted-foreground">
+            {{ $t("settings.apiKey.iCloudConflict") }}
+          </p>
+          <p v-if="Object.keys(settingsStore.keychainReadErrors).length" role="alert" class="text-sm text-destructive">
+            {{ $t("errors.keychainReadFailed") }}
+          </p>
+
           <p
             v-if="shouldShowOnboardingHint"
             class="rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-sm text-foreground"
@@ -1316,6 +1351,7 @@ onBeforeUnmount(() => {
               <Input
                 id="groq-api-key"
                 v-model="apiKeyInput"
+                :disabled="isRefreshingApiKeys"
                 :type="isApiKeyVisible ? 'text' : 'password'"
                 placeholder="gsk_..."
                 autocomplete="off"
@@ -1331,7 +1367,7 @@ onBeforeUnmount(() => {
               </Button>
             </div>
             <Button
-              :disabled="isSubmittingApiKey"
+              :disabled="isSubmittingApiKey || isRefreshingApiKeys"
               @click="handleSaveApiKey"
             >
               {{ $t("common.save") }}
@@ -1356,7 +1392,7 @@ onBeforeUnmount(() => {
                   ? 'bg-destructive text-destructive-foreground border-destructive hover:bg-destructive/90'
                   : 'text-destructive border-destructive hover:bg-destructive/10'
               "
-              :disabled="isSubmittingApiKey"
+              :disabled="isSubmittingApiKey || isRefreshingApiKeys"
               @click="requestDeleteApiKey"
             >
               {{ isConfirmingDeleteApiKey ? $t('settings.apiKey.confirmDelete') : $t('settings.apiKey.delete') }}
@@ -1417,8 +1453,8 @@ onBeforeUnmount(() => {
         </div>
 
         <ConnectionTestButton
-          :on-test="() => testWhisperConnection(settingsStore.selectedWhisperModelId, settingsStore.getApiKey())"
-          :disabled="!settingsStore.hasApiKey"
+          :on-test="() => testWhisperConnection(settingsStore.selectedWhisperModelId, () => settingsStore.readApiKeyForRequest())"
+          :disabled="!settingsStore.usesICloudKeychain && !settingsStore.hasApiKey"
         />
 
         <transition name="feedback-fade">
@@ -1472,7 +1508,7 @@ onBeforeUnmount(() => {
         <!-- Provider-specific API Key -->
         <div v-if="settingsStore.selectedLlmProviderId === 'groq'" class="rounded-md bg-muted/50 p-3">
           <p class="text-xs text-muted-foreground">
-            {{ settingsStore.hasApiKey ? $t("settings.provider.groqNote") : $t("settings.provider.groqNoteNotSet") }}
+            {{ settingsStore.keychainReadErrors.groq ? $t("errors.keychainReadFailed") : settingsStore.hasApiKey ? $t("settings.provider.groqNote") : $t("settings.provider.groqNoteNotSet") }}
           </p>
         </div>
 
@@ -1582,8 +1618,8 @@ onBeforeUnmount(() => {
         </div>
 
         <ConnectionTestButton
-          :on-test="() => testLlmConnection(settingsStore.selectedLlmModelId, settingsStore.getLlmApiKey())"
-          :disabled="!settingsStore.hasLlmApiKey"
+          :on-test="() => testLlmConnection(settingsStore.selectedLlmModelId, () => settingsStore.readApiKeyForRequest(settingsStore.selectedLlmProviderId))"
+          :disabled="!settingsStore.usesICloudKeychain && !settingsStore.hasLlmApiKey"
         />
 
         <transition name="feedback-fade">

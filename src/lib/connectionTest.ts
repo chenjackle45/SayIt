@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { enhanceText } from "./enhancer";
+import { enhanceText, type ApiKeySource } from "./enhancer";
 import {
   getEnhancementErrorMessage,
   getTranscriptionErrorMessage,
@@ -21,7 +21,7 @@ export type TestResult = TestSuccess | TestFailure;
 
 export async function testLlmConnection(
   modelId: LlmModelId,
-  apiKey: string,
+  apiKey: ApiKeySource,
 ): Promise<TestResult> {
   const start = performance.now();
   try {
@@ -42,11 +42,12 @@ export async function testLlmConnection(
 
 export async function testWhisperConnection(
   modelId: WhisperModelId,
-  apiKey: string,
+  apiKey: ApiKeySource,
 ): Promise<TestResult> {
   const start = performance.now();
   try {
-    await invoke("test_whisper_connection", { apiKey, modelId });
+    const value = typeof apiKey === "function" ? await apiKey() : apiKey;
+    await invoke("test_whisper_connection", { apiKey: value, modelId });
     return { ok: true, durationMs: elapsed(start) };
   } catch (err) {
     return {

@@ -185,6 +185,8 @@ vi.mock("../../src/stores/useSettingsStore", () => ({
   useSettingsStore: () => ({
     loadSettings: mockLoadSettings,
     getApiKey: () => mockSettingsState.apiKey,
+    readApiKeyForRequest: vi.fn(async () => mockSettingsState.apiKey),
+    selectedLlmProviderId: "groq",
     getLlmApiKey: () => mockSettingsState.apiKey,
     getAiPrompt: () => mockSettingsState.aiPrompt,
     getAiPromptLocale: () => "ja",
@@ -1278,7 +1280,7 @@ describe("useVoiceFlowStore", () => {
 
         expect(mockEnhanceText).toHaveBeenCalledWith(
           longText,
-          "test-api-key-123",
+          expect.any(Function),
           expect.objectContaining({
             transcriptLocale: expected,
             promptLocale: "ja",
@@ -1324,7 +1326,7 @@ describe("useVoiceFlowStore", () => {
 
       expect(mockEnhanceText).toHaveBeenCalledWith(
         longText,
-        "test-api-key-123",
+        expect.any(Function),
         expect.objectContaining({
           systemPrompt: "自訂 prompt 內容",
         }),
@@ -1605,7 +1607,7 @@ describe("useVoiceFlowStore", () => {
 
       expect(mockEnhanceText).toHaveBeenCalledWith(
         longText,
-        "test-api-key-123",
+        expect.any(Function),
         expect.objectContaining({
           systemPrompt: "自訂 prompt 內容",
         }),
@@ -1670,7 +1672,7 @@ describe("useVoiceFlowStore", () => {
 
       expect(mockEnhanceText).toHaveBeenCalledWith(
         longText,
-        "test-api-key-123",
+        expect.any(Function),
         expect.objectContaining({
           vocabularyTermList: ["TypeScript", "Vue.js"],
         }),
@@ -1712,7 +1714,7 @@ describe("useVoiceFlowStore", () => {
 
       expect(mockEnhanceText).toHaveBeenCalledWith(
         longText,
-        "test-api-key-123",
+        expect.any(Function),
         expect.objectContaining({
           vocabularyTermList: undefined,
         }),
@@ -1868,7 +1870,7 @@ describe("useVoiceFlowStore", () => {
       expect(mockVocabularyState.getAiTermList).toHaveBeenCalledWith(longText);
       expect(mockEnhanceText).toHaveBeenCalledWith(
         longText,
-        "test-api-key-123",
+        expect.any(Function),
         expect.objectContaining({
           vocabularyTermList: ["Vitest"],
           modelId: "llama-3.3-70b-versatile",
@@ -1899,10 +1901,11 @@ describe("useVoiceFlowStore", () => {
         triggerHotkeyEvent("hotkey:released");
         await vi.waitFor(() => expect(listenerCallbackMap.has("correction-monitor:result")).toBe(true));
         expect(mockInvoke).toHaveBeenCalledWith("paste_text", expect.objectContaining({ text: pasted }));
+        if (shouldAnalyze) mockSettingsState.apiKey = "changed-after-paste";
         triggerHotkeyEvent("correction-monitor:result", { anyKeyPressed: true, enterPressed: false });
         await vi.waitFor(() => expect(logInfoLine).toHaveBeenCalledWith(expect.stringMatching(/略過分析|skipping analysis|AI raw:/)));
         if (shouldAnalyze) {
-          expect(analyzeCorrections).toHaveBeenCalledExactlyOnceWith(pasted, fieldText, "test-api-key-123", expect.any(Object));
+          expect(analyzeCorrections).toHaveBeenCalledExactlyOnceWith(pasted, fieldText, "changed-after-paste", expect.any(Object));
         } else {
           expect.soft(analyzeCorrections).not.toHaveBeenCalled();
           expect.soft(mockVocabularyState.recordCorrections).not.toHaveBeenCalled();
@@ -2701,14 +2704,14 @@ describe("useVoiceFlowStore", () => {
       await vi.waitFor(() => {
         expect(mockEnhanceText).toHaveBeenCalledWith(
           longText,
-          "test-api-key-123",
+          expect.any(Function),
           expect.objectContaining({ transcriptLocale: "en", promptLocale: "ja" }),
         );
       });
       expect(mockVocabularyState.getWhisperTermList).toHaveBeenCalledWith(false);
       expect(mockVocabularyState.getAiTermList).toHaveBeenCalledWith(longText);
       expect(mockInvoke).toHaveBeenCalledWith("retranscribe_from_file", expect.objectContaining({ vocabularyTermList: ["WhisperOnly"] }));
-      expect(mockEnhanceText).toHaveBeenCalledWith(longText, expect.any(String), expect.objectContaining({ vocabularyTermList: ["AiOnly"] }));
+      expect(mockEnhanceText).toHaveBeenCalledWith(longText, expect.any(Function), expect.objectContaining({ vocabularyTermList: ["AiOnly"] }));
     });
 
     it("[P0] 重送失敗（空轉錄）不再提供重送按鈕", async () => {

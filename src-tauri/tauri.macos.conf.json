@@ -1,3 +1,10 @@
 {
-  "identifier": "tw.jackle.sayit"
+  "identifier": "tw.jackle.sayit",
+  "bundle": {
+    "macOS": {
+      "files": {
+        "embedded.provisionprofile": "./profiles/SayIt_Mac_Developer_ID.provisionprofile"
+      }
+    }
+  }
 }

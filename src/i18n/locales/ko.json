@@ -58,6 +58,8 @@
       }
     },
     "apiKey": {
+      "iCloudDescription": "키는 iCloud 키체인에 저장되며 동일한 Apple 계정을 사용하는 Mac에 동기화됩니다. 어느 Mac에서든 키를 삭제하거나 변경하면 다른 Mac에도 반영됩니다. Windows 버전은 동기화되지 않습니다.",
+      "iCloudConflict": "이 Mac의 이전 키가 iCloud와 달라 iCloud 키로 전환했습니다",
       "title": "Groq API Key",
       "set": "설정됨",
       "notSet": "미설정",
@@ -406,6 +408,7 @@
     }
   },
   "errors": {
+    "keychainReadFailed": "키체인을 읽을 수 없습니다",
     "databaseInitFailed": "데이터베이스 초기화에 실패했습니다. 기록을 일시적으로 사용할 수 없습니다. 앱을 다시 시작해 주세요.",
     "apiKeyEmpty": "API Key는 비워둘 수 없습니다",
     "promptEmpty": "Prompt는 비워둘 수 없습니다",

@@ -58,6 +58,8 @@
       }
     },
     "apiKey": {
+      "iCloudDescription": "金鑰存在 iCloud 鑰匙圈，會同步到同一 Apple 帳號的 Mac；在任一台刪除或更換，其他台也會跟著變。Windows 版不同步。",
+      "iCloudConflict": "本機舊金鑰與 iCloud 不同，已改用 iCloud 的",
       "title": "Groq API Key",
       "set": "已設定",
       "notSet": "未設定",
@@ -406,6 +408,7 @@
     }
   },
   "errors": {
+    "keychainReadFailed": "無法讀取鑰匙圈",
     "databaseInitFailed": "資料庫初始化失敗，歷史記錄暫時無法使用。請重新啟動應用程式。",
     "apiKeyEmpty": "API Key 不可為空白",
     "promptEmpty": "Prompt 不可為空白",
