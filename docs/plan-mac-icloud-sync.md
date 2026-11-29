@@ -100,3 +100,17 @@
 - 使用者同意 KVS entitlement。App ID `tw.jackle.sayit` 開 iCloud，選「Compatible with Xcode 5」（只 KVS／文件，**不開 CloudKit、不建容器**；CloudKit 留到階段 3 另問）。
 - 改功能後舊 profile 變 Invalid → 重新產生同名 profile（到期 2044-11-24），新授權多 `ubiquity-kvstore-identifier`、`ubiquity-container-identifiers`（皆 `G9J8D2T6DV.*`）。已換進 `~/.tauri/` 與 `src-tauri/profiles/`；App 的 Entitlements.plist 尚未加 KVS（實驗打包才加）。
 - 使用者只有一台 Mac：跨裝置驗證改在 iOS 正式版（同一 KVS identifier）做；Mac 單機只能驗「entitlement 被接受、寫入讀回、synchronize 不報錯」。
+- 啟動檢查（2026-11-30，HEAD 9127ce4 簽章 debug 版）：內嵌 profile 與 repo 逐位元相同、codesign 通過、三個 entitlement 在；啟動 8 秒仍在執行、系統日誌無 AMFI 拒絕。主視窗未自動彈出（程式只在缺金鑰時彈出）→ 推論金鑰由 iCloud 鑰匙圈讀到，未直接驗。測試產生的 tw.jackle.sayit 資料夾已移到備份區，避免擋住 v0.18 正式更新的搬移。
+
+## 階段 2 單機實驗計畫（2026-11-30 草稿，待計劃閘）
+
+**為什麼不用整個 App 做實驗**：0.18.1 公開後，`tw.jackle.sayit` 資料夾已是使用者正式資料；11/29 用 debug 版做啟動檢查時，實驗版還改寫了開機啟動設定（LaunchAgent 指向暫存資料夾的測試版）。用同 ID 的整個 App 做實驗會再碰正式資料與開機啟動。
+
+**做法**：獨立的最小探針，不是 SayIt 本體。
+- 一支 Swift 小程式（約 60 行），包成 `.app`：bundle ID `tw.jackle.sayit`（profile 只授權這個 App ID）、內嵌現行 Developer ID profile、entitlements 只放 `application-identifier`、`team-identifier`、`ubiquity-kvstore-identifier = G9J8D2T6DV.tw.jackle.sayit`。不放鑰匙圈群組、不碰 Application Support、不註冊開機啟動。
+- 放在暫存資料夾、以絕對路徑直接執行（不放 /Applications、不用 `open`），跑完刪掉整個 `.app`。
+- 探針步驟：①印 `FileManager.ubiquityIdentityToken` 是否為 nil（有無登入 iCloud）②註冊外部變更通知 ③寫 `sayit.probe.<時間戳>` ④`synchronize()` 回傳值 ⑤讀回比對 ⑥等 30 秒記錄是否收到通知與原因碼 ⑦刪掉測試鍵再 `synchronize()`。全程輸出 JSON。
+- 判定：簽章後 `codesign -d --entitlements` 與 profile 授權一致、執行時沒有 AMFI 拒絕（`log show` 查 `amfid`）、步驟 ④⑤ 成功 → 單機通過。外部變更通知單機收不到屬預期，跨裝置留到 iOS 正式版（同一 KVS identifier）驗。
+- 不通過 → 依 M5：設定停在本機，不自動轉 CloudKit。
+
+**對正式 KVS 庫的影響**：探針和正式 App 共用同一個 KVS 庫（identifier 相同）。目前正式 App 不讀寫 KVS，測試鍵用 `sayit.probe.` 前綴且跑完刪除，不影響之後的設定同步白名單。
