@@ -502,6 +502,7 @@
     "status": {
       "ready": "Ready",
       "needsApiKey": "API key not set",
+      "needsAccessibility": "Accessibility permission needed",
       "holdToTalk": "Hold to talk",
       "pressToTalk": "Press to start talking"
     }

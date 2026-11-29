@@ -1,14 +1,21 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
+import { Button } from "@/components/ui/button";
+import { useAccessibilityPermission } from "@/composables/useAccessibilityPermission";
 import { useSettingsStore } from "@/stores/useSettingsStore";
 
 // 側欄底部狀態：是否就緒、怎麼開始說話、目前整理服務與模式。
 // 一律讀實際設定（不寫死 Right ⌘），快捷鍵或模式在任何視窗改了都會跟著更新。
 const { t } = useI18n();
 const settingsStore = useSettingsStore();
+const isMac = navigator.userAgent.includes("Macintosh");
+const { hasPermission, hasCheckedPermission, openSettings } = useAccessibilityPermission(isMac, undefined, () => needsAccessibility.value);
 
-const isReady = computed(() => settingsStore.hasApiKey);
+const needsAccessibility = computed(() => hasCheckedPermission.value && !hasPermission.value);
+const isReady = computed(() =>
+  !settingsStore.keychainReadErrors.groq && !needsAccessibility.value && settingsStore.hasApiKey,
+);
 
 const triggerKeyLabel = computed(() => {
   const key = settingsStore.hotkeyConfig?.triggerKey;
@@ -41,8 +48,11 @@ const promptModeLabel = computed(() => {
         :class="isReady ? 'bg-success' : 'bg-warning'"
         aria-hidden="true"
       />
-      <span>{{ settingsStore.keychainReadErrors.groq ? $t("errors.keychainReadFailed") : isReady ? $t("mainApp.status.ready") : $t("mainApp.status.needsApiKey") }}</span>
+      <span>{{ settingsStore.keychainReadErrors.groq ? $t("errors.keychainReadFailed") : needsAccessibility ? $t("mainApp.status.needsAccessibility") : isReady ? $t("mainApp.status.ready") : $t("mainApp.status.needsApiKey") }}</span>
     </div>
+    <Button v-if="needsAccessibility" size="sm" variant="outline" @click="openSettings">
+      {{ $t("accessibility.openSettings") }}
+    </Button>
     <div v-if="triggerKeyLabel" class="flex flex-wrap items-center gap-1 text-muted-foreground">
       <span>{{ talkHint }}</span>
       <kbd

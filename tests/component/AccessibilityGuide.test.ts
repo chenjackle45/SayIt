@@ -11,7 +11,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: mockInvoke,
 }));
 
-import AccessibilityGuide from "../../src/components/AccessibilityGuide.vue";
+let AccessibilityGuide: typeof import("../../src/components/AccessibilityGuide.vue").default;
 
 const i18n = createI18n({
   legacy: false,
@@ -22,7 +22,9 @@ const i18n = createI18n({
 enableAutoUnmount(afterEach);
 
 describe("AccessibilityGuide", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    vi.resetModules();
+    AccessibilityGuide = (await import("../../src/components/AccessibilityGuide.vue")).default;
     mockInvoke.mockReset().mockImplementation((command: string) =>
       Promise.resolve(command === "check_accessibility_permission_command" ? false : undefined),
     );

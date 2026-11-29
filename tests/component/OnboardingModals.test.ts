@@ -3,9 +3,9 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { nextTick } from "vue";
-import MainApp from "../../src/MainApp.vue";
+let MainApp: typeof import("../../src/MainApp.vue").default;
 import PreferencesView from "../../src/views/PreferencesView.vue";
-import { useSettingsStore } from "../../src/stores/useSettingsStore";
+let useSettingsStore: typeof import("../../src/stores/useSettingsStore").useSettingsStore;
 import i18n from "../../src/i18n";
 
 const h = vi.hoisted(() => ({
@@ -33,7 +33,7 @@ const stubs = Object.fromEntries(["SidebarProvider", "Sidebar", "SidebarHeader",
 const wrappers: VueWrapper[] = [];
 const modals = () => Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]'));
 const press = (key: string) => window.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true, cancelable: true }));
-async function render() {
+async function render(realSidebar = false) {
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: "/records", component: { template: "<p>記錄</p>" } },
     { path: "/dictionary", component: { template: "<p>詞庫</p>" } },
@@ -41,10 +41,13 @@ async function render() {
     { path: "/settings", redirect: "/settings/general" },
   ] });
   await router.push("/records");
-  const wrapper = mount(MainApp, { attachTo: document.body, global: { plugins: [i18n, router], stubs: { ...stubs, SidebarStatus: true, SiteHeader: true, Toaster: true } } });
+  const wrapper = mount(MainApp, { attachTo: document.body, global: { plugins: [i18n, router], stubs: { ...stubs, SidebarStatus: !realSidebar, SiteHeader: true, Toaster: true } } });
   wrappers.push(wrapper); await flushPromises(); return { wrapper, router };
 }
-beforeEach(() => {
+beforeEach(async () => {
+  vi.resetModules();
+  MainApp = (await import("../../src/MainApp.vue")).default;
+  ({ useSettingsStore } = await import("../../src/stores/useSettingsStore"));
   setActivePinia(createPinia()); h.data.clear(); h.listeners.clear();
   h.save.mockReset().mockResolvedValue(undefined); h.invoke.mockReset().mockResolvedValue(false); h.download.mockReset().mockResolvedValue(undefined);
   vi.stubGlobal("__APP_VERSION__", "0.17.0");
@@ -55,6 +58,32 @@ beforeEach(() => {
   i18n.global.locale.value = "zh-TW";
 });
 afterEach(() => { wrappers.splice(0).forEach((w) => w.unmount()); document.body.innerHTML = ""; vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it.each(["upgrade", "manual-update", "auto-install"])("%s 開著時，側欄觀察缺權限後授權仍重啟一次", async (modal) => {
+  let granted = false;
+  h.invoke.mockImplementation(async (command: string) => command === "check_accessibility_permission_command" ? granted : undefined);
+  const settings = useSettingsStore();
+  settings.onboardingState = "done";
+  const { wrapper } = await render(true);
+  wrapper.getComponent({ name: "AccessibilityGuide" }).vm.$emit("close");
+  await flushPromises();
+  if (modal === "upgrade") settings.showPromptUpgradeNotice = true;
+  else if (modal === "manual-update") {
+    const checkUpdate = Array.from(wrapper.element.querySelectorAll("button")).find((button) => button.textContent?.trim() === i18n.global.t("mainApp.update.checkUpdate"))!;
+    checkUpdate.click();
+  } else await vi.advanceTimersByTimeAsync(5000);
+  await flushPromises();
+  await vi.waitFor(() => expect(modals()).toHaveLength(1));
+  const title = modal === "upgrade" ? "mainApp.upgradeNotice.title" : modal === "manual-update" ? "mainApp.update.newVersionTitle" : "mainApp.update.autoInstallTitle";
+  expect(modals()[0].textContent).toContain(i18n.global.t(title));
+  expect(wrapper.get('[data-testid="sidebar-status"]').text()).toContain("缺輔助使用權限");
+  granted = true;
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(h.invoke.mock.calls.filter(([command]) => command === "reinitialize_hotkey_listener")).toHaveLength(1);
+  expect(wrapper.get('[data-testid="sidebar-status"]').text()).not.toContain("缺輔助使用權限");
+  expect(modals()).toHaveLength(1);
+  expect(modals()[0].textContent).toContain(i18n.global.t(title));
+});
 
 it("慢載入、權限false先回、引導中快捷鍵／原生導頁與下載完成：最多一個模態；done先權限後更新", async () => {
   const { wrapper, router } = await render();

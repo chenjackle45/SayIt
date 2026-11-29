@@ -502,6 +502,7 @@
     "status": {
       "ready": "就绪",
       "needsApiKey": "尚未设置 API 密钥",
+      "needsAccessibility": "缺少辅助功能权限",
       "holdToTalk": "按住说话",
       "pressToTalk": "按一下开始说话"
     }

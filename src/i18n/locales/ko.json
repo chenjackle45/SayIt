@@ -502,6 +502,7 @@
     "status": {
       "ready": "준비됨",
       "needsApiKey": "API 키 미설정",
+      "needsAccessibility": "손쉬운 사용 권한 필요",
       "holdToTalk": "누른 채로 말하기",
       "pressToTalk": "눌러서 말하기 시작"
     }

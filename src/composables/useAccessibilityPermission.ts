@@ -5,12 +5,15 @@ import { useI18n } from "vue-i18n";
 import { captureError } from "@/lib/sentry";
 
 const PERMISSION_CHECK_INTERVAL_MS = 2000;
+let hasReinitializedForPermission = false;
 
 export function useAccessibilityPermission(
   active: MaybeRefOrGetter<boolean>,
   onGranted?: () => void,
+  shouldReinitialize: MaybeRefOrGetter<boolean> = true,
 ) {
   const hasPermission = ref(false);
+  const hasCheckedPermission = ref(false);
   const isReinitializing = ref(false);
   const reinitializeError = ref<string | null>(null);
   const { t } = useI18n();
@@ -19,6 +22,7 @@ export function useAccessibilityPermission(
     () => toValue(active),
     (isActive, _previous, onCleanup) => {
       hasPermission.value = false;
+      hasCheckedPermission.value = false;
       isReinitializing.value = false;
       reinitializeError.value = null;
       if (!isActive) return;
@@ -42,12 +46,27 @@ export function useAccessibilityPermission(
           const granted = await invoke<boolean>(
             "check_accessibility_permission_command",
           );
-          if (isCancelled || !granted) return;
+          if (isCancelled) return;
+          // 先同步取樣再標記已查詢，避免側欄把啟動時已有權限誤認成缺權限後恢復。
+          const needsReinitialize = toValue(shouldReinitialize);
+          hasCheckedPermission.value = true;
+          if (!granted) {
+            hasReinitializedForPermission = false;
+            return;
+          }
 
           clearInterval(pollingTimer);
-          isReinitializing.value = true;
-          await invoke("reinitialize_hotkey_listener");
-          if (isCancelled) return;
+          if (needsReinitialize && !hasReinitializedForPermission) {
+            hasReinitializedForPermission = true;
+            isReinitializing.value = true;
+            try {
+              await invoke("reinitialize_hotkey_listener");
+            } catch (error) {
+              hasReinitializedForPermission = false;
+              throw error;
+            }
+            if (isCancelled) return;
+          }
 
           hasPermission.value = true;
           onGranted?.();
@@ -86,5 +105,5 @@ export function useAccessibilityPermission(
     }
   }
 
-  return { hasPermission, isReinitializing, reinitializeError, openSettings };
+  return { hasPermission, hasCheckedPermission, isReinitializing, reinitializeError, openSettings };
 }

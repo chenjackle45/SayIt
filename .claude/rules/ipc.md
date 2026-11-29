@@ -29,9 +29,9 @@ paths:
 | `paste_text` | `plugins/clipboard_paste.rs` | useVoiceFlowStore | `text: String` | `Result<(), ClipboardError>` |
 | `copy_to_clipboard` | `plugins/clipboard_paste.rs` | HistoryView | `text: String` | `Result<(), ClipboardError>` |
 | `capture_target_window` | `plugins/clipboard_paste.rs` | useVoiceFlowStore | — | `()` |
-| `check_accessibility_permission_command` | `plugins/hotkey_listener.rs` | AccessibilityGuide.vue | — | `bool` |
-| `open_accessibility_settings` | `plugins/hotkey_listener.rs` | AccessibilityGuide.vue | — | `Result<(), String>` |
-| `reinitialize_hotkey_listener` | `plugins/hotkey_listener.rs` | AccessibilityGuide.vue | `app: AppHandle` | `Result<(), String>` |
+| `check_accessibility_permission_command` | `plugins/hotkey_listener.rs` | AccessibilityGuide.vue、SidebarStatus.vue（透過 useAccessibilityPermission） | — | `bool` |
+| `open_accessibility_settings` | `plugins/hotkey_listener.rs` | AccessibilityGuide.vue、SidebarStatus.vue（透過 useAccessibilityPermission） | — | `Result<(), String>` |
+| `reinitialize_hotkey_listener` | `plugins/hotkey_listener.rs` | AccessibilityGuide.vue、OnboardingDialog.vue、MigrationNoticeDialog.vue、SidebarStatus.vue（透過 useAccessibilityPermission 共用授權輪次去重） | `app: AppHandle` | `Result<(), String>` |
 | `reset_hotkey_state` | `plugins/hotkey_listener.rs` | useVoiceFlowStore | `state: State<HotkeyListenerState>` | `()` |
 | `start_quality_monitor` | `plugins/keyboard_monitor.rs` | useVoiceFlowStore | `app: AppHandle` | `()` |
 | `start_correction_monitor` | `plugins/keyboard_monitor.rs` | useVoiceFlowStore | `app: AppHandle` | `()` |

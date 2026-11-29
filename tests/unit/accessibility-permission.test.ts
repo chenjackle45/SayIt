@@ -13,7 +13,7 @@ const { mockInvoke, mockCaptureError } = vi.hoisted(() => ({
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mockInvoke }));
 vi.mock("../../src/lib/sentry", () => ({ captureError: mockCaptureError }));
 
-import { useAccessibilityPermission } from "../../src/composables/useAccessibilityPermission";
+let useAccessibilityPermission: typeof import("../../src/composables/useAccessibilityPermission").useAccessibilityPermission;
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -48,7 +48,9 @@ function mountPermission(active: Ref<boolean>, onGranted?: () => void) {
 }
 
 describe("useAccessibilityPermission", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    vi.resetModules();
+    ({ useAccessibilityPermission } = await import("../../src/composables/useAccessibilityPermission"));
     vi.useFakeTimers();
     mockInvoke.mockReset().mockImplementation((command: string) =>
       Promise.resolve(command === "check_accessibility_permission_command" ? false : undefined),
@@ -123,9 +125,12 @@ describe("useAccessibilityPermission", () => {
     const { permission } = mountPermission(active);
     await flushPromises();
     expect(permission.hasPermission.value).toBe(true);
+    expect(permission.hasCheckedPermission.value).toBe(true);
     active.value = false;
     expect(permission.hasPermission.value).toBe(false);
+    expect(permission.hasCheckedPermission.value).toBe(false);
     active.value = true;
+    expect(permission.hasCheckedPermission.value).toBe(false);
     await flushPromises();
     expect(permission.hasPermission.value).toBe(false);
   });
@@ -167,6 +172,58 @@ describe("useAccessibilityPermission", () => {
     expect(permission.reinitializeError.value).toBeNull();
     await flushPromises();
     expect(mockInvoke).toHaveBeenCalledTimes(3);
+  });
+
+  it("兩個實例重啟在途時去重，完成後同輪仍只重啟一次", async () => {
+    const restart = deferred<void>();
+    mockInvoke.mockImplementation((command: string) => command === "check_accessibility_permission_command"
+      ? Promise.resolve(true) : restart.promise);
+    const first = mountPermission(ref(true));
+    await flushPromises();
+    const second = mountPermission(ref(true));
+    await flushPromises();
+    expect(first.permission.isReinitializing.value).toBe(true);
+    expect(second.permission.hasPermission.value).toBe(true);
+    restart.resolve();
+    await flushPromises();
+    mountPermission(ref(true));
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([command]) => command === "reinitialize_hotkey_listener")).toHaveLength(1);
+  });
+
+  it("重啟失敗後另一實例可再試，完成一次後缺權限會重置下一輪", async () => {
+    mockInvoke.mockResolvedValueOnce(true).mockRejectedValueOnce(new Error("重啟失敗"));
+    const first = mountPermission(ref(true));
+    await flushPromises();
+    expect(first.permission.reinitializeError.value).toBe(zhTW.accessibility.reinitializeError);
+    mockInvoke.mockResolvedValueOnce(true).mockResolvedValueOnce(undefined);
+    const second = mountPermission(ref(true));
+    await flushPromises();
+    expect(second.permission.hasPermission.value).toBe(true);
+    expect(mockInvoke.mock.calls.filter(([command]) => command === "reinitialize_hotkey_listener")).toHaveLength(2);
+    const third = mountPermission(ref(true));
+    await flushPromises();
+    expect(third.permission.hasPermission.value).toBe(false);
+    mockInvoke.mockResolvedValueOnce(true).mockResolvedValueOnce(undefined);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(third.permission.hasPermission.value).toBe(true);
+    expect(mockInvoke.mock.calls.filter(([command]) => command === "reinitialize_hotkey_listener")).toHaveLength(3);
+  });
+
+  it("重啟在途卸載後才失敗也會釋放，另一實例可再試", async () => {
+    const restart = deferred<void>();
+    mockInvoke.mockResolvedValueOnce(true).mockReturnValueOnce(restart.promise);
+    const first = mountPermission(ref(true));
+    await flushPromises();
+    first.wrapper.unmount();
+    restart.reject(new Error("離開後才失敗"));
+    await flushPromises();
+    expect(mockCaptureError).not.toHaveBeenCalled();
+    mockInvoke.mockResolvedValueOnce(true).mockResolvedValueOnce(undefined);
+    const second = mountPermission(ref(true));
+    await flushPromises();
+    expect(second.permission.hasPermission.value).toBe(true);
+    expect(mockInvoke.mock.calls.filter(([command]) => command === "reinitialize_hotkey_listener")).toHaveLength(2);
   });
 
   it("開啟系統設定沿用 IPC，失敗保留錯誤上報", async () => {
@@ -214,7 +271,7 @@ describe("useAccessibilityPermission", () => {
     const oldReinitialize = deferred<void>();
     const newReinitialize = deferred<void>();
     mockInvoke.mockResolvedValueOnce(true).mockReturnValueOnce(oldReinitialize.promise)
-      .mockResolvedValueOnce(true).mockReturnValueOnce(newReinitialize.promise);
+      .mockResolvedValueOnce(false).mockResolvedValueOnce(true).mockReturnValueOnce(newReinitialize.promise);
     const active = ref(true);
     const onGranted = vi.fn();
     const { permission } = mountPermission(active, onGranted);
@@ -223,6 +280,7 @@ describe("useAccessibilityPermission", () => {
     expect(permission.isReinitializing.value).toBe(false);
     active.value = true;
     await flushPromises();
+    await vi.advanceTimersByTimeAsync(2000);
     oldReinitialize.resolve();
     await flushPromises();
     expect(permission.isReinitializing.value).toBe(true);

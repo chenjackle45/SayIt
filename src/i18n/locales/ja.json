@@ -502,6 +502,7 @@
     "status": {
       "ready": "準備完了",
       "needsApiKey": "API キー未設定",
+      "needsAccessibility": "アクセシビリティ権限が必要",
       "holdToTalk": "押している間に話す",
       "pressToTalk": "押して話し始める"
     }
