@@ -95,3 +95,8 @@
 
 ## 安全審查修訂（2026-11-29，自動安全審查 MEDIUM credential-retention；本段優先）
 代決：「有、不同」**不再保留舊金鑰明文**（原 R1 H2 的 `apiKey<Provider>Legacy`）。改為：鑰匙圈優先、刪除 JSON 原欄位、只寫一次性提示旗標；設定／刪除金鑰時一併清掉任何殘留的 `apiKey<Provider>Legacy` 欄位。理由：保留明文違背搬進鑰匙圈的目的；舊值對使用者的回復價值低（另一台的金鑰才是現用的）。換 ID 時保留的舊資料夾明文（M2）不在本修訂範圍。
+
+## 階段 2 前置（2026-11-29）
+- 使用者同意 KVS entitlement。App ID `tw.jackle.sayit` 開 iCloud，選「Compatible with Xcode 5」（只 KVS／文件，**不開 CloudKit、不建容器**；CloudKit 留到階段 3 另問）。
+- 改功能後舊 profile 變 Invalid → 重新產生同名 profile（到期 2044-11-24），新授權多 `ubiquity-kvstore-identifier`、`ubiquity-container-identifiers`（皆 `G9J8D2T6DV.*`）。已換進 `~/.tauri/` 與 `src-tauri/profiles/`；App 的 Entitlements.plist 尚未加 KVS（實驗打包才加）。
+- 使用者只有一台 Mac：跨裝置驗證改在 iOS 正式版（同一 KVS identifier）做；Mac 單機只能驗「entitlement 被接受、寫入讀回、synchronize 不報錯」。

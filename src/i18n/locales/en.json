@@ -494,9 +494,9 @@
     },
     "upgradeNotice": {
       "title": "What's New in SayIt",
-      "item1": "Smarter Words list — only terms that sound or look like what you said are sent, self-corrections keep just your final wording, and words you fix take effect right away",
-      "item2": "Inbox — learned \"heard X → meant Y\" pairs wait on the Words page; once you Apply one, X is always rewritten as Y",
-      "item3": "Press ⌘K (Ctrl+K on Windows) for the command palette — search records, copy the last line, or switch enhancement mode",
+      "item1": "New system identity on Mac — your data has been moved over automatically; follow the prompt to turn microphone and Accessibility permissions back on",
+      "item2": "API keys on Mac now live in iCloud Keychain — set a key on one Mac and your other Macs on the same Apple Account get it too",
+      "item3": "Sharper Words hints — terms that are already transcribed correctly give their slots to terms that still get misheard",
       "dismiss": "Got it"
     },
     "status": {
