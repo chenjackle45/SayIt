@@ -110,6 +110,8 @@ pnpm build                    # vue-tsc --noEmit && vite build → dist/
 ```bash
 pnpm tauri build              # release 模式，產出 macOS .dmg / Windows .exe
 pnpm tauri build --debug      # debug 模式（保留 symbols，產出較大但可 debug）
+# ⚠️ macOS：release 打包的識別碼是 tw.jackle.sayit，第一次開啟會從 com.sayit.app 搬資料。
+#    本機想試正式行為請用 --debug（不搬），或先備份 ~/Library/Application Support/com.sayit.app。
 ```
 
 > ⚠️ 安全相關功能（CSP、AX 權限、自動更新）必須用 `--debug` 模式測，因為 dev mode 不受 CSP 影響。
