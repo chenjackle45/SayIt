@@ -112,6 +112,8 @@ pnpm tauri build              # release 模式，產出 macOS .dmg / Windows .ex
 pnpm tauri build --debug      # debug 模式（保留 symbols，產出較大但可 debug）
 # ⚠️ macOS：release 打包的識別碼是 tw.jackle.sayit，第一次開啟會從 com.sayit.app 搬資料。
 #    本機想試正式行為請用 --debug（不搬），或先備份 ~/Library/Application Support/com.sayit.app。
+# ⚠️ macOS 金鑰存在 iCloud 鑰匙圈（需 entitlements＋內嵌 profile）：`pnpm tauri dev` 沒套 entitlements，
+#    存取鑰匙圈會回 -34018、設定頁顯示「無法讀取鑰匙圈」。鑰匙圈相關驗收用簽章的 `pnpm tauri build --debug`。
 ```
 
 > ⚠️ 安全相關功能（CSP、AX 權限、自動更新）必須用 `--debug` 模式測，因為 dev mode 不受 CSP 影響。
