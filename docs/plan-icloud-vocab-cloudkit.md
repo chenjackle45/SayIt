@@ -1,63 +1,80 @@
 # 詞庫進 CloudKit 私人庫（iCloud 同步階段 3）細部計畫
 
 > 建立：2026-11-30。上層計畫：`docs/plan-mac-icloud-sync.md` 階段 3。使用者 2026-11-30 同意容器名稱 `iCloud.tw.jackle.sayit`（先寫本計畫、過計劃閘、給使用者看過才在開發環境建立；**正式結構部署另問**）。
+> R1 計劃閘（codex gpt-6.1-sol，唯讀）：NO-GO，HIGH 3（身分正規化折疊、首次聯集復活已刪詞、先到者優先蓋掉使用者編輯）。本版（R2）依此改寫身分、刪除與編輯規則。
 
 ## 要解決什麼
-同一個 Apple 帳號的 Mac（之後加 iOS）看到同一份詞庫：新增、刪除、改字配對、AI 學到的詞都會出現在另一台。歷史記錄、錄音、用量統計**不同步**；Windows 不同步。
+同一個 Apple 帳號的 Mac（之後加 iOS）看到同一份詞庫：新增、刪除、改詞、改字配對、AI 學到的詞都會出現在另一台。歷史記錄、錄音、用量統計**不同步**；Windows 不同步。
 
-## 永久決定（建了收不回）
-| 項目 | 值 | 為什麼 |
+## 分兩張卡
+| 卡 | 內容 | 碰使用者資料 |
 |---|---|---|
-| 容器 | `iCloud.tw.jackle.sayit` | 與 App ID 同名，Mac 與 iOS 共用 |
-| 資料庫 | 私人庫（private database） | 只有使用者自己看得到，不佔開發者配額 |
-| 區域 | 自訂 zone `Vocabulary` | 自訂 zone 才能用變更權杖（change token）只拉差異 |
-| 紀錄型別 | `VocabularyTerm`、`VocabularyReplacement`（欄位見下） | 正式環境部署後只能加欄位、不能改名或刪 |
+| **3a 開發環境探針**（本次申請放行） | 驗 Developer ID 簽章的 App 能存取 `iCloud.tw.jackle.sayit` 私人庫 | 否 |
+| **3b 同步協定＋實作**（本計畫下半部，實作前再過一次計劃閘） | 詞庫雙向同步 | 是 |
 
-## 紀錄結構
-**VocabularyTerm**：recordName ＝ `term-` ＋ 正規化詞文（NFC、去頭尾空白、英文小寫）的 SHA-256 前 32 字。兩台各自加同一個詞時，算出同一個 recordName，自然合併，不會出現兩筆。
-| 欄位 | 型別 | 對應本機欄位 |
-|---|---|---|
-| term | String | term（保留原大小寫） |
-| source | String | source |
-| weight | Int64 | weight |
-| isReviewed | Int64（0／1） | is_reviewed |
-| correctionCount | Int64 | correction_count |
-| lastCorrectedAt | Date／空 | last_corrected_at |
-| createdAt | Date | created_at |
+R1 審查確認：只放行 3a 時，上述三條 HIGH 都不會被觸發。
 
-**VocabularyReplacement**（錯字配對）：recordName ＝ `repl-` ＋ SHA-256(詞的 recordName ＋ 正規化 misheard) 前 32 字；欄位 `term`（Reference → VocabularyTerm，刪詞時連帶刪除）、`misheard`、`status`、`hitCount`。
+## 3a 開發環境探針
+- 使用者在 portal：App ID `tw.jackle.sayit` 勾 iCloud 的 CloudKit、建立容器 `iCloud.tw.jackle.sayit` 並指派 → 重新產生 Developer ID profile（我帶步驟）。
+- 獨立 Foundation 探針（不是 SayIt 本體，同 KVS 探針做法：暫存資料夾、絕對路徑執行、跑完刪除、前後比對 Launch Services），entitlements：`application-identifier`、`team-identifier`、`com.apple.developer.icloud-services = [CloudKit]`、`com.apple.developer.icloud-container-identifiers = [iCloud.tw.jackle.sayit]`、`com.apple.developer.icloud-container-environment = Development`。
+- 步驟：`accountStatus` → 私人庫存一筆 `ProbeRecord`（等伺服器回應成功）→ 用 recordID 重新 fetch、比對 nonce → 刪除並等伺服器確認。三個遠端操作都成功＝通過；任一失敗＝詞庫停在本機，回報。
+- 不做對照組（遠端操作結果本身就是證據；R1 MED 4）。
+- `ProbeRecord` 型別只存在開發環境；3c 部署正式結構前，在 CloudKit Console 刪除這個型別並檢查部署差異，不帶進正式環境（R1 MED 3）。
 
-本機 `id`（UUID）不上雲：兩台的 UUID 不同沒關係，比對靠 recordName。
+## 3b 同步協定（草案，實作前再過閘）
 
-## 合併規則（兩台同時改同一筆）
-| 欄位 | 規則 | 理由 |
-|---|---|---|
-| correctionCount、hitCount、weight | 取較大值 | 加總會在每次同步重複累加；取大值最多少算，不會暴增 |
-| lastCorrectedAt | 取較晚 | |
-| isReviewed | 任一台已確認就算確認 | 使用者確認過的詞不該又跑回收件匣 |
-| source、term 大小寫 | 先存在的為準 | 同一個詞，不改來源 |
-| Replacement status | `applied`／`dismissed` 勝過 `suggested`；兩者衝突取較晚修改 | 使用者動作勝過自動建議 |
-| 刪除 | 刪除勝過修改 | 使用者刪掉的詞不該被另一台的計數更新復活 |
+### 身分
+- **詞的 recordName ＝ `term-` ＋ SHA-256(詞文的 UTF-8 位元組) 完整十六進位**。不做 NFC、大小寫、空白正規化，和本機 `UNIQUE(term)`（逐字比對）完全一致：本機能並存的兩個詞，在雲端也是兩筆（修 R1 HIGH 1）。
+- 配對的 recordName ＝ `repl-` ＋ SHA-256(詞的 recordName ＋ `\n` ＋ misheard 原字串) 完整十六進位，同樣不正規化。
+- 兩台各自新增同一個詞（逐字相同）→ 同一個 recordName，自然合併。
 
-## 首次同步（新裝置或第一次開同步）
-- 只做聯集：雲端有、本機沒有 → 加到本機；本機有、雲端沒有 → 上傳。**首次同步不刪任何東西。**
-- 首次同步前先備份 app.db（同目錄 `app.db.before-icloud-<日期>`），失敗可整檔還原。
-- 之後的同步用變更權杖：只拉差異、刪除以 CloudKit 回報的已刪 recordID 為準。
+### 刪除：軟刪除＋刪除記號
+- 詞與配對都不從雲端真正刪除，改寫 `deletedAt`（使用者操作時間）。本機刪除時同時記一筆「待上傳刪除」，離線也保留。
+- 下載到 `deletedAt` 有值的紀錄 → 本機刪除該詞（與其配對）；**不會**把本機那筆再傳上去。
+- 首次同步：先下載整個 zone（含已刪記號），再比對：
+  | 雲端 | 本機 | 動作 |
+  |---|---|---|
+  | 有、未刪 | 有 | 依合併規則合併 |
+  | 有、已刪 | 有 | 本機「最後編輯時間」晚於 `deletedAt` → 視為重新新增（清掉 `deletedAt`）；否則刪本機 |
+  | 無 | 有 | 上傳（真的是新詞） |
+  | 有 | 無 | 下載（已刪的不下載） |
+  這樣 A 刪掉的詞，B 首次同步時會看到刪除記號而跟著刪，不會復活（修 R1 HIGH 2）。
+- 不用 Reference 的 `deleteSelf`（軟刪除不會觸發它）；配對以欄位 `termRecordName` 指向詞，詞被標刪時配對一起標刪、介面不顯示。
 
-## 分階段（每段一個停點）
-1. **3a 開發環境探針**（同 KVS 做法）：使用者在 portal 給 `tw.jackle.sayit` 開 CloudKit、建立容器並指派 → 重新產生 profile → 獨立 Foundation 探針（不是 SayIt 本體）以 Developer ID 簽章，帶 `com.apple.developer.icloud-services = [CloudKit]`、`com.apple.developer.icloud-container-identifiers = [iCloud.tw.jackle.sayit]`、`com.apple.developer.icloud-container-environment = Development`，在開發環境寫一筆 `ProbeRecord` 再讀回、刪除；加對照組（不帶 entitlement）排除假成功。**探針不建立正式紀錄型別。** 不通過 → 詞庫停在本機，回報。
-2. **3b 實作**（另寫實作卡）：Rust 端經 Swift 橋接（或 objc2 CloudKit 綁定，計劃閘時再選）做上傳／拉差異；前端只多一個開關與狀態列。開發環境測。
-3. **3c 正式結構部署**：CloudKit Console「Deploy Schema Changes」把兩個紀錄型別推上正式環境——**永久，先問使用者**。
-4. **3d 跨裝置驗收**：Mac ↔ iOS（iOS 正式版）新增、刪除、配對、離線修改後合併。
+### 編輯與合併
+每筆紀錄帶兩個由使用者裝置寫入的時間：`editedAt`（使用者明確編輯：改詞文、改來源、確認、改配對狀態）與 `deletedAt`。不用 CloudKit 的 `modificationDate` 判斷先後（那是伺服器收到的時間，離線較早的操作晚上傳會被誤判；R1 MED 2）。
+
+| 欄位 | 規則 |
+|---|---|
+| source、isReviewed、配對 status | `editedAt` 較晚的那一台為準（修 R1 HIGH 3：A 離線改成手動詞，晚上傳也保留） |
+| correctionCount、hitCount、weight | 取較大值（接受最多少算一次，不做分散式計數器） |
+| lastCorrectedAt | 取較晚 |
+| 刪除 vs 編輯 | 比 `deletedAt` 與 `editedAt`，較晚的贏 |
+- 寫入用 CloudKit 條件寫入（伺服器紀錄沒變才寫）；衝突時取回伺服器版、照上表合併後重寫。
+
+### 改詞（rename）
+改詞文會換 recordName：舊紀錄標刪（`deletedAt`＝改詞時間）、新紀錄以新詞文建立（`editedAt`＝同一時間，帶過計數），配對改指新詞並以新 recordName 重建、舊配對標刪。本機 id 不變（R1 MED 1）。
+
+### 欄位與型別（3c 部署後不可改）
+**VocabularyTerm**：`term` String、`source` String、`weight` Int64、`isReviewed` Int64（0／1）、`correctionCount` Int64、`lastCorrectedAt` Date（可空）、`createdAt` Date、`editedAt` Date、`deletedAt` Date（可空）。
+**VocabularyReplacement**：`termRecordName` String、`misheard` String、`status` String、`hitCount` Int64、`editedAt` Date、`deletedAt` Date（可空）。
+- 本機 SQLite 時間字串一律以 UTC 轉 Date；布林固定寫 0／1。
+
+### 首次同步保護
+首次同步前用 SQLite 線上備份 API（`VACUUM INTO`）備份 app.db 到同目錄 `app.db.before-icloud-<日期>`，失敗可整檔還原。
+
+## 3c、3d
+- 3c 正式結構部署：CloudKit Console「Deploy Schema Changes」——**永久，先問使用者**；部署前刪掉 `ProbeRecord` 型別。
+- 3d 跨裝置驗收：Mac ↔ iOS 新增、刪除、改詞、配對、離線修改後合併，含上面三條 HIGH 的重現案例（`tests/unit/icloud-vocabulary-sync.test.ts`：NFC 兩列不折疊、首次同步不復活、離線改大小寫不被蓋回）。
 
 ## 不做
 - 不同步歷史、錄音、用量、設定（設定走 KVS）。
-- 不做共享（shared database）、不做多人協作。
+- 不做共享庫、不做多人協作。
 - 不在 Windows 做任何同步。
 
 ## 需使用者動手
-- 3a 前：portal 給 `tw.jackle.sayit` 勾 iCloud 的 CloudKit、建立容器 `iCloud.tw.jackle.sayit` 並指派、重新產生 Developer ID profile（我帶步驟）。
+- 3a 前：portal 開 CloudKit、建立並指派容器、重新產生 profile。
 - 3c：同意正式結構部署。
 
 ## 計劃閘
-（待填）
+- R1（2026-11-30）：NO-GO，HIGH 3／MED 4／LOW 0。本版逐條回應如上。
