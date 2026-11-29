@@ -67,3 +67,8 @@ portal 註冊 `tw.jackle.sayit.keyboard`、App Group；新增 entitlement（App 
 **H 裝置範圍**：主 App `TARGETED_DEVICE_FAMILY = 1`（只 iPhone，商店截圖只需 iPhone）；**鍵盤 extension 保留 `1,2`**（Apple 規定 extension 須支援 iPhone 與 iPad），版面用自動排版適應 iPad 寬度與橫直向，驗收加 iPad 模擬器直／橫向各一輪（大按鈕、切換打字、地球鍵可用）。
 **M 完整取用旗標**：只在完整取用**開啟**時寫入「上次確認已開＋時間」；主 App 顯示「上次確認：已開（時間）」或「尚未確認」，不顯示「未開」，不宣稱即時狀態。實機驗一次「開啟→關閉→重啟鍵盤」：寫入失敗不影響鍵盤打字。
 - 計劃閘 R3（2026-11-29）：**GO**（R2 的 HIGH、MED 收斂）。
+
+## Apple 網站設定進度
+- 2026-11-30：portal 註冊 `tw.jackle.sayit.keyboard`（Explicit，未勾任何功能；鑰匙圈群組不需 portal 功能）。
+- 2026-11-30：App Store Connect 建立 App 記錄「SayIt:語音鍵盤」（使用者定名）：平台 iOS、主要語言繁體中文、Bundle ID `tw.jackle.sayit`、SKU `sayit-ios`、Full Access；Apple ID `6840703161`。
+- 待辦：隱私政策網址；送審前在「價格與供應狀況」關掉「在 Apple silicon Mac 上供應」（M7）；EU 交易者身分（DSA）未提供前 EU 區不能上架。
