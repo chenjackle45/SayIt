@@ -67,6 +67,7 @@ async function bootstrap() {
 
   const settingsStore = useSettingsStore();
   await settingsStore.loadSettings();
+  const showMigrationNoticeOnStartup = settingsStore.migrationNoticePending;
   await settingsStore.prepareOnboarding();
   await settingsStore.initializeAutoStart();
 
@@ -75,8 +76,8 @@ async function bootstrap() {
     await useHistoryStore().startTrayRecentSync();
   }
 
-  if (settingsStore.onboardingState === "showing" || !settingsStore.hasApiKey) {
-    if (settingsStore.onboardingState !== "showing") await router.push("/settings/ai");
+  if (showMigrationNoticeOnStartup || settingsStore.onboardingState === "showing" || !settingsStore.hasApiKey) {
+    if (settingsStore.onboardingState !== "showing" && !settingsStore.hasApiKey) await router.push("/settings/ai");
     await nextTick();
     const currentWindow = getCurrentWindow();
     await currentWindow.show();

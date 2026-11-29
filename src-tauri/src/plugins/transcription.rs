@@ -463,6 +463,7 @@ pub async fn transcribe_audio(
     .await
 }
 
+#[cfg(not(target_os = "macos"))]
 #[command]
 pub async fn retranscribe_from_file(
     transcription_state: State<'_, TranscriptionState>,
@@ -490,6 +491,57 @@ pub async fn retranscribe_from_file(
 
     // Compute energy from the WAV before the bytes are moved into the request,
     // so the frontend hallucination detector can run on this history retry.
+    let (peak_energy_level, rms_energy_level) = compute_wav_energy(&wav_data);
+
+    let mut result = send_transcription_request(
+        wav_data,
+        &transcription_state,
+        api_key,
+        vocabulary_term_list,
+        model_id,
+        language,
+    )
+    .await?;
+    result.peak_energy_level = peak_energy_level;
+    result.rms_energy_level = rms_energy_level;
+    Ok(result)
+}
+
+#[cfg(target_os = "macos")]
+#[command]
+pub async fn retranscribe_from_file(
+    app: tauri::AppHandle,
+    transcription_state: State<'_, TranscriptionState>,
+    file_path: String,
+    api_key: String,
+    vocabulary_term_list: Option<Vec<String>>,
+    model_id: Option<String>,
+    language: Option<String>,
+) -> Result<TranscriptionResult, TranscriptionError> {
+    if api_key.trim().is_empty() {
+        return Err(TranscriptionError::ApiKeyMissing);
+    }
+
+    let file_path = {
+        use tauri::Manager;
+        let app_data = app.path().app_data_dir().map_err(|error| {
+            TranscriptionError::RequestFailed(format!("無法取得錄音資料夾：{error}"))
+        })?;
+        super::legacy_migration::resolve_recording_path(std::path::Path::new(&file_path), &app_data)
+    };
+
+    // 注意：std::fs::read 是同步 I/O，但 WAV 檔案通常很小（< 1MB），
+    // 在 Tauri command 的 async context 中可接受。
+    let wav_data = std::fs::read(&file_path)
+        .map_err(|e| TranscriptionError::RequestFailed(format!("Failed to read WAV file: {e}")))?;
+
+    log::info!(
+        "[transcription] Retranscribing from file: {} ({} bytes)",
+        std::path::Path::new(&file_path).display(),
+        wav_data.len()
+    );
+
+    // 送出前計算 WAV 能量，讓前端幻覺偵測也能套用到歷史重試。
     let (peak_energy_level, rms_energy_level) = compute_wav_energy(&wav_data);
 
     let mut result = send_transcription_request(

@@ -115,6 +115,7 @@ export const useSettingsStore = defineStore("settings", () => {
   const aiPrompt = ref<string>(getDefaultSystemPrompt());
   const promptMode = ref<PromptMode>(DEFAULT_PROMPT_MODE);
   const showPromptUpgradeNotice = ref(false);
+  const migrationNoticePending = ref(false);
   const onboardingState = ref("pending");
   const isAutoStartEnabled = ref(false);
   const isEnhancementThresholdEnabled = ref(
@@ -228,6 +229,7 @@ export const useSettingsStore = defineStore("settings", () => {
 
     try {
       const store = await load(STORE_NAME);
+      migrationNoticePending.value = navigator.userAgent.includes("Mac") && await store.get<boolean>("migrationNoticePending") === true;
       const savedKey = await store.get<TriggerKey>("hotkeyTriggerKey");
       const savedMode = await store.get<TriggerMode>("hotkeyTriggerMode");
       const savedApiKey = await store.get<string>("groqApiKey");
@@ -450,6 +452,13 @@ export const useSettingsStore = defineStore("settings", () => {
       isCopyTranscriptionToClipboardEnabled.value =
         DEFAULT_COPY_TRANSCRIPTION_TO_CLIPBOARD;
     }
+  }
+
+  async function clearMigrationNotice() {
+    const store = await load(STORE_NAME);
+    await store.set("migrationNoticePending", false);
+    await store.save();
+    migrationNoticePending.value = false;
   }
 
   async function saveHotkeyConfig(key: TriggerKey, mode: TriggerMode) {
@@ -1633,6 +1642,8 @@ export const useSettingsStore = defineStore("settings", () => {
     aiPrompt,
     promptMode,
     showPromptUpgradeNotice,
+    migrationNoticePending,
+    clearMigrationNotice,
     onboardingState,
     shouldShowOnboarding,
     prepareOnboarding,

@@ -618,10 +618,14 @@ pub fn run() {
         None
     };
 
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let builder =
+        tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
-        }))
+        }));
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(plugins::legacy_migration::init());
+
+    builder
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_sql::Builder::default().build())
@@ -710,6 +714,12 @@ pub fn run() {
                     Box::new(plugins::logging::GatedLogger::new(logger)),
                 )?;
             }
+
+            #[cfg(target_os = "macos")]
+            log::info!(
+                "[legacy-migration] {:?}",
+                app.state::<plugins::legacy_migration::MigrationResult>().inner()
+            );
 
             // gh-56：啟動時套用「隱藏 Dock 圖示」設定（讀取失敗一律視為未啟用，不影響啟動）；
             // gh-82 起改走啟用策略，叫出主視窗後圖示不會回來

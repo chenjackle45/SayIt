@@ -557,5 +557,14 @@
       "toggle": "按一下 {key} 开始说话，再按一下停止并粘贴。",
       "input": "试讲输入框"
     }
+  },
+  "migrationNotice": {
+    "saveError": "无法保存授权完成状态，请稍后重试。",
+    "title": "SayIt 换了新的系统身份",
+    "description": "数据已迁移，请重新开启系统权限。",
+    "microphone": "第一次录音时系统会询问麦克风权限，请点“允许”。",
+    "accessibility": "请重新开启 SayIt 的辅助功能权限，以继续使用快捷键与自动粘贴。",
+    "oldApp": "系统设置可能会看到旧的 SayIt，可以移除。",
+    "later": "以后再说"
   }
 }

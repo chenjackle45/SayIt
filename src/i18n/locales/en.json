@@ -557,5 +557,14 @@
       "toggle": "Press {key} to start speaking. Press again to stop and paste.",
       "input": "Try speaking here"
     }
+  },
+  "migrationNotice": {
+    "saveError": "Could not save the permission status. Please retry.",
+    "title": "SayIt has a new system identity",
+    "description": "Your data has been moved. Please enable system permissions again.",
+    "microphone": "The first time you record, macOS will ask for microphone access. Choose Allow.",
+    "accessibility": "Enable Accessibility for SayIt again to use shortcuts and automatic paste.",
+    "oldApp": "You may see the old SayIt in System Settings. You can remove it.",
+    "later": "Later"
   }
 }

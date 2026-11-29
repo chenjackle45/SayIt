@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({
   startTrayRecentSync: vi.fn(),
   prepareOnboarding: vi.fn(),
   push: vi.fn(), show: vi.fn(), focus: vi.fn(),
-  settings: { hasApiKey: true, onboardingState: "pending" },
+  settings: { hasApiKey: true, onboardingState: "pending", migrationNoticePending: false, isStartHiddenEnabled: true },
 }));
 
 vi.mock("../../src/MainApp.vue", () => ({ default: defineComponent({ render: () => render("div") }) }));
@@ -42,6 +42,8 @@ vi.mock("../../src/stores/useSettingsStore", () => ({
     get onboardingState() { return h.settings.onboardingState; },
     initializeAutoStart: vi.fn().mockResolvedValue(undefined),
     get hasApiKey() { return h.settings.hasApiKey; },
+    get migrationNoticePending() { return h.settings.migrationNoticePending; },
+    get isStartHiddenEnabled() { return h.settings.isStartHiddenEnabled; },
     isRecordingAutoCleanupEnabled: false,
   }),
 }));
@@ -54,6 +56,7 @@ describe("主視窗啟動：選單列最近 5 句", () => {
     vi.resetModules();
     document.body.innerHTML = '<div id="app"></div>';
     h.order.length = 0;
+    h.settings.migrationNoticePending = false;
     h.settings.hasApiKey = true; h.settings.onboardingState = "pending";
     h.push.mockReset().mockResolvedValue(undefined); h.show.mockClear(); h.focus.mockClear();
     h.prepareOnboarding.mockReset().mockImplementation(async () => { h.settings.onboardingState = "done"; });
@@ -89,4 +92,17 @@ describe("主視窗啟動：選單列最近 5 句", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(h.startTrayRecentSync).not.toHaveBeenCalled();
   });
+
+  it("隱藏啟動＋引導完成＋已有金鑰，遷移提示仍強制顯示；授權提早清旗標也不漏顯示", async () => {
+    h.settings.migrationNoticePending = true;
+    h.prepareOnboarding.mockImplementation(async () => {
+      h.settings.onboardingState = "done";
+      h.settings.migrationNoticePending = false;
+    });
+    await import("../../src/main-window");
+    await vi.waitFor(() => expect(h.focus).toHaveBeenCalled());
+    expect(h.show).toHaveBeenCalledOnce();
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
 });

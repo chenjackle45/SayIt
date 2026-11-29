@@ -17,6 +17,7 @@ import { useI18n } from "vue-i18n";
 import { computed, markRaw, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink, RouterView, useRoute } from "vue-router";
 import AccessibilityGuide from "./components/AccessibilityGuide.vue";
+import MigrationNoticeDialog from "./components/MigrationNoticeDialog.vue";
 import OnboardingDialog from "./components/OnboardingDialog.vue";
 import CommandPalette from "./components/CommandPalette.vue";
 import SiteHeader from "./components/SiteHeader.vue";
@@ -262,9 +263,12 @@ let unlistenMainWindowNavigate: UnlistenFn | null = null;
 
 const isCommandPaletteOpen = ref(false);
 const permissionChecked = ref(false);
+const migrationNoticeDismissed = ref(false);
 // 只掛載最高優先的模態，避免對話框離場動畫與下一個面板疊在一起。
 const activeModal = computed(() => {
   if (settingsStore.onboardingState === "showing") return "onboarding";
+  if (settingsStore.onboardingState === "pending") return null;
+  if (settingsStore.migrationNoticePending && !migrationNoticeDismissed.value) return "migration";
   if (!permissionChecked.value) return null;
   if (showAccessibilityGuide.value) return "accessibility";
   if (showUpgradeNoticeDialog.value) return "upgrade";
@@ -282,6 +286,11 @@ watch(() => settingsStore.onboardingState, async (state, _previous, onCleanup) =
   onCleanup(() => { isCurrent = false; });
   permissionChecked.value = false;
   if (state !== "done") return;
+  if (settingsStore.migrationNoticePending) {
+    showAccessibilityGuide.value = false;
+    permissionChecked.value = true;
+    return;
+  }
   let hasPermission = true;
   if (navigator.userAgent.includes("Macintosh")) {
     try {
@@ -471,6 +480,11 @@ onUnmounted(() => {
   <Toaster position="bottom-right" :duration="2500" />
   <OnboardingDialog v-if="activeModal === 'onboarding'" />
   <CommandPalette v-if="activeModal === null" v-model:open="isCommandPaletteOpen" />
+
+  <MigrationNoticeDialog
+    v-if="activeModal === 'migration'"
+    @later="migrationNoticeDismissed = true"
+  />
 
   <AccessibilityGuide
     v-if="activeModal === 'accessibility'"

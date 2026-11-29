@@ -161,3 +161,114 @@ it("前次已驗權限，重開引導後done仍須等這次權限才顯示排隊
   resolve(false); await flushPromises(); expect(modals()).toHaveLength(1);
   expect(modals()[0].textContent).toContain("需要輔助使用權限");
 });
+
+it("遷移提示優先於一般權限／更新；稍後只關本次，重新掛載仍顯示", async () => {
+  const settings = useSettingsStore();
+  settings.onboardingState = "done";
+  settings.migrationNoticePending = true;
+  const { wrapper } = await render();
+  expect(modals()).toHaveLength(1);
+  expect(modals()[0].textContent).toContain(i18n.global.t("migrationNotice.title"));
+  expect(modals()[0].textContent).toContain(i18n.global.t("migrationNotice.microphone"));
+  expect(modals()[0].textContent).toContain(i18n.global.t("migrationNotice.description"));
+  expect(modals()[0].textContent).toContain(i18n.global.t("migrationNotice.accessibility"));
+  expect(modals()[0].textContent).toContain(i18n.global.t("migrationNotice.oldApp"));
+  Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === i18n.global.t("accessibility.openSettings"))!.click();
+  await flushPromises(); expect(h.invoke).toHaveBeenCalledWith("open_accessibility_settings");
+  Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === i18n.global.t("migrationNotice.later"))!.click();
+  await flushPromises();
+  expect(modals()).toHaveLength(0); expect(settings.migrationNoticePending).toBe(true);
+  expect(h.save).not.toHaveBeenCalled();
+  wrapper.unmount();
+  await render();
+  expect(modals()).toHaveLength(1);
+  expect(modals()[0].textContent).toContain(i18n.global.t("migrationNotice.title"));
+});
+
+it("遷移提示輪詢授權成功才持久清旗標，重開不再出現", async () => {
+  h.data.set("migrationNoticePending", true);
+  h.data.set("onboardingCompleted", true);
+  const settings = useSettingsStore();
+  await settings.loadSettings(); await settings.prepareOnboarding();
+  const { wrapper } = await render();
+  expect(modals()[0].textContent).toContain(i18n.global.t("migrationNotice.title"));
+  expect(h.data.get("migrationNoticePending")).toBe(true);
+  h.invoke.mockImplementation(async (command: string) => command === "check_accessibility_permission_command" ? true : undefined);
+  await vi.advanceTimersByTimeAsync(2000); await flushPromises();
+  expect(h.invoke).toHaveBeenCalledWith("reinitialize_hotkey_listener");
+  expect(h.data.get("migrationNoticePending")).toBe(false);
+  expect(settings.migrationNoticePending).toBe(false);
+  expect(h.save).toHaveBeenCalled(); expect(modals()).toHaveLength(0);
+  wrapper.unmount(); await render(); expect(modals()).toHaveLength(0);
+});
+
+it("未授權時即使關閉 Dialog 也不清旗標；卸載後晚回的授權不得清除", async () => {
+  const settings = useSettingsStore(); settings.onboardingState = "done"; settings.migrationNoticePending = true;
+  const { wrapper } = await render();
+  document.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')?.click();
+  await flushPromises(); expect(modals()).toHaveLength(0); expect(settings.migrationNoticePending).toBe(true); expect(h.save).not.toHaveBeenCalled();
+  wrapper.unmount();
+  let resolve!: (value: boolean) => void;
+  h.invoke.mockImplementation((command: string) => command === "check_accessibility_permission_command" ? new Promise<boolean>((r) => { resolve = r; }) : Promise.resolve());
+  const second = await render(); second.wrapper.unmount(); resolve(true); await flushPromises();
+  expect(settings.migrationNoticePending).toBe(true); expect(h.save).not.toHaveBeenCalled();
+});
+
+it("遷移稍後不擋更新提示，持久化失敗也不誤清旗標", async () => {
+  const settings = useSettingsStore(); settings.onboardingState = "done"; settings.migrationNoticePending = true;
+  const { wrapper } = await render();
+  Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === i18n.global.t("migrationNotice.later"))!.click();
+  await flushPromises();
+  await vi.advanceTimersByTimeAsync(5000); await flushPromises();
+  expect(modals()).toHaveLength(1);
+  expect(modals()[0].textContent).toContain(i18n.global.t("mainApp.update.autoInstallTitle"));
+  wrapper.unmount();
+  h.save.mockRejectedValueOnce(new Error("disk full"));
+  h.invoke.mockImplementation(async (command: string) => command === "check_accessibility_permission_command" ? true : undefined);
+  await render(); await flushPromises();
+  expect(settings.migrationNoticePending).toBe(true);
+  expect(modals()[0].textContent).toContain(i18n.global.t("migrationNotice.saveError"));
+  // 重試必須重新檢查系統授權，不能沿用存檔失敗前的 true。
+  h.invoke.mockResolvedValue(false);
+  Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === i18n.global.t("records.retry"))!.click();
+  await flushPromises(); expect(settings.migrationNoticePending).toBe(true);
+  h.invoke.mockImplementation(async (command: string) => command === "check_accessibility_permission_command" ? true : undefined);
+  await vi.advanceTimersByTimeAsync(2000); await flushPromises();
+  expect(settings.migrationNoticePending).toBe(false);
+});
+
+it("Windows 即使設定中有遷移旗標也不啟動 macOS 提示", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows");
+  h.data.set("migrationNoticePending", true);
+  const settings = useSettingsStore(); await settings.loadSettings();
+  expect(settings.migrationNoticePending).toBe(false);
+  expect(h.data.get("migrationNoticePending")).toBe(true);
+});
+
+it("遷移授權檢查為真時沿用重新初始化流程，失敗顯示既有錯誤且不清旗標", async () => {
+  const settings = useSettingsStore(); settings.onboardingState = "done"; settings.migrationNoticePending = true;
+  let reject!: (error: Error) => void;
+  h.invoke.mockImplementation((command: string) => {
+    if (command === "check_accessibility_permission_command") return Promise.resolve(true);
+    if (command === "reinitialize_hotkey_listener") return new Promise<void>((_resolve, fail) => { reject = fail; });
+    return Promise.resolve();
+  });
+  await render();
+  expect(modals()[0].textContent).toContain(i18n.global.t("accessibility.reinitializing"));
+  const open = Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === i18n.global.t("accessibility.openSettings"))!;
+  expect(open.disabled).toBe(true); expect(settings.migrationNoticePending).toBe(true);
+  reject(new Error("fixture reinitialization failure")); await flushPromises();
+  expect(modals()[0].textContent).toContain(i18n.global.t("accessibility.reinitializeError"));
+  expect(settings.migrationNoticePending).toBe(true); expect(h.save).not.toHaveBeenCalled();
+});
+
+it("設定尚在載入時即使遷移旗標已讀到，也等啟動快照與引導判定後才檢查授權", async () => {
+  const settings = useSettingsStore(); settings.migrationNoticePending = true;
+  h.invoke.mockImplementation(async (command: string) => command === "check_accessibility_permission_command" ? true : undefined);
+  await render();
+  expect(settings.onboardingState).toBe("pending");
+  expect(modals()).toHaveLength(0); expect(settings.migrationNoticePending).toBe(true);
+  expect(h.invoke).not.toHaveBeenCalledWith("check_accessibility_permission_command");
+  settings.onboardingState = "done"; await flushPromises();
+  expect(settings.migrationNoticePending).toBe(false);
+});

@@ -24,7 +24,13 @@ output.mkdir(parents=True, exist_ok=True)
 profile = plistlib.loads(subprocess.check_output(["security", "cms", "-D", "-i", str(profile_path)]))
 prefix = profile["ApplicationIdentifierPrefix"][0].rstrip(".")
 team = profile["TeamIdentifier"][0]
-bundle_id = json.loads((tauri / "tauri.conf.json").read_text())["identifier"]
+# Tauri 平台設定覆寫基本 ID，實驗 --config 再覆寫平台 ID。
+mac_config = json.loads((tauri / "tauri.macos.conf.json").read_text())
+config = json.loads((tauri / "tauri.keychain-exp.conf.json").read_text())
+bundle_id = config.get("identifier", mac_config["identifier"])
+application_id = f"{prefix}.{bundle_id}"
+if profile["Entitlements"].get("com.apple.application-identifier") != application_id:
+    sys.exit("profile 的 application identifier 與有效 macOS ID 不符。")
 entitlements = plistlib.loads((tauri / "Entitlements.keychain-exp.plist").read_bytes())
 entitlements["com.apple.application-identifier"] = f"{prefix}.{bundle_id}"
 entitlements["com.apple.developer.team-identifier"] = team
@@ -50,7 +56,6 @@ def compare_restricted(declared, label):
 compare_restricted(entitlements, "打包前")
 entitlements_path = output / "Entitlements.plist"
 entitlements_path.write_bytes(plistlib.dumps(entitlements))
-config = json.loads((tauri / "tauri.keychain-exp.conf.json").read_text())
 config["bundle"]["macOS"]["entitlements"] = str(entitlements_path)
 config["bundle"]["macOS"]["files"]["embedded.provisionprofile"] = str(profile_path)
 config_path = output / "tauri.conf.json"
@@ -66,7 +71,20 @@ app = tauri / "target/release/bundle/macos/SayIt.app"
 signed = subprocess.check_output(["codesign", "-d", "--entitlements", ":-", str(app)])
 print("\n最終 codesign -d --entitlements :-：", flush=True)
 print(signed.decode(), flush=True)
-compare_restricted(plistlib.loads(signed), "最終簽章")
+signed_entitlements = plistlib.loads(signed)
+compare_restricted(signed_entitlements, "最終簽章")
+info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+signature_details = subprocess.check_output(["codesign", "-dv", str(app)], stderr=subprocess.STDOUT).decode()
+signature_id = next((line.removeprefix("Identifier=") for line in signature_details.splitlines() if line.startswith("Identifier=")), None)
+identities = {
+    "CFBundleIdentifier": info.get("CFBundleIdentifier"),
+    "簽章 identifier": signature_id,
+    "application identifier": signed_entitlements.get("com.apple.application-identifier"),
+    "profile": profile["Entitlements"].get("com.apple.application-identifier"),
+}
+if list(identities.values()) != [bundle_id, bundle_id, application_id, application_id]:
+    sys.exit(f"最終四項身分不一致：{identities!r}")
+print(f"\n最終四項身分一致：{identities!r}", flush=True)
 embedded = app / "Contents/embedded.provisionprofile"
 if embedded.read_bytes() != profile_path.read_bytes():
     sys.exit("內嵌 profile 與輸入檔案不符。")
