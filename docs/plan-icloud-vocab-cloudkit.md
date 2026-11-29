@@ -110,3 +110,10 @@ R1：NFC 兩列不折疊、首次同步不復活 A 刪的詞、離線改大小�
 - 結論：**Developer ID 簽章＋內嵌 profile 的 App 可存取 `iCloud.tw.jackle.sayit` 私人庫（正式環境）**。教訓：新容器要先在 CloudKit Console 開一次。
 - 影響 3b：Mac 版只能用正式環境，3b 開發測試需先部署結構（永久）或改用 iOS／Xcode 的 Development 簽章做結構開發——3b 計畫要寫明，部署前先問使用者。
 - Launch Services：這次探針**被註冊**（KVS 探針沒有）；刪除 `.app` 後以 `lsregister -u` 移除，前後比對已回到實驗前（`/Applications/SayIt.app`＋11/29 debug 建置）。
+
+## 三方定案（2026-11-30）：3b 重推導
+- 第 1 步（原作者自我檢討）：硬刪除、不做墓碑與 pendingAdd、計數不同步、首次同步取聯集、引擎放原生層。
+- 第 2 步（codex 獨立版，未看第 1 版與原規格）：逐筆同步、統計取大、刪除優先、無自訂墓碑、CKSyncEngine＋原生端自持連線；「全不做」可接受為 MVP 但持續重工。
+- 第 3 步（Fable 仲裁）：**「現在做雙向同步」本身過度**。三輪 NO-GO 的機制都在服務「第二個寫入者」，iPhone 寫入者查證為零、第二台 Mac 無資料。唯一有生產者的需求：iPhone 辨識時帶上 Mac 的專有名詞。
+**仲裁建議（待使用者拍板）**：Mac 單向發布、iPhone 唯讀——Mac 原生端把已組好的 Whisper 提示字串（≤896 bytes／50 詞）在變動時寫進一個 iCloud KVS 鍵；iPhone 主 App 讀到後放到鍵盤讀得到的本機位置。不建 CloudKit 型別、不部署永久結構、不同步配對與計數。退路：要多 Mac 或 iPhone 加詞，改「硬刪除＋增量、無墓碑」，不回本規格。
+先跑實驗：SayIt 本體加 KVS 後寫讀一鍵；Mac 寫、iPhone 讀；鍵盤讀到主 App 放的名單；鍵盤能否自己讀 KVS；10 句專有名詞錄音帶不帶提示的差別。
