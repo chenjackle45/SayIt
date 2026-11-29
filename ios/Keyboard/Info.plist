@@ -41,6 +41,6 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>SayIt 需要麥克風來把你說的話轉成文字。</string>
 	<key>SayItKeychainAccessGroup</key>
-	<string>$(AppIdentifierPrefix)com.sayit.ios.trial.shared</string>
+	<string>$(AppIdentifierPrefix)tw.jackle.sayit.shared</string>
 </dict>
 </plist>

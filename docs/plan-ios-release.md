@@ -72,3 +72,39 @@ portal 註冊 `tw.jackle.sayit.keyboard`、App Group；新增 entitlement（App 
 - 2026-11-30：portal 註冊 `tw.jackle.sayit.keyboard`（Explicit，未勾任何功能；鑰匙圈群組不需 portal 功能）。
 - 2026-11-30：App Store Connect 建立 App 記錄「SayIt:語音鍵盤」（使用者定名）：平台 iOS、主要語言繁體中文、Bundle ID `tw.jackle.sayit`、SKU `sayit-ios`、Full Access；Apple ID `6840703161`。
 - 待辦：隱私政策網址；送審前在「價格與供應狀況」關掉「在 Apple silicon Mac 上供應」（M7）；EU 交易者身分（DSA）未提供前 EU 區不能上架。
+
+## 第一刀實作（2026-11-30）
+
+正式身分與鑰匙圈契約已實作；Swift 純單元測試 27/27、JS 18/18 通過。指定 iPhone 模擬器測試受沙箱限制未能執行，不能視為 iOS 模擬器驗收通過；Mac → iPhone 實際同步仍待使用者實機。未 commit、未 push。
+
+| 要做 | 檔案與結果 |
+|---|---|
+| 1、2、6：ID／群組／裝置／產生專案 | `ios/project.yml`、`ios/SayIt.xcodeproj/project.pbxproj`、`ios/App/Info.plist`、`ios/App/SayIt.entitlements`、`ios/Keyboard/Info.plist`、`ios/Keyboard/SayItKeyboard.entitlements`：主 App `tw.jackle.sayit`／family `1`；鍵盤 `tw.jackle.sayit.keyboard`／family `1,2`。兩個 target 的 Info 與 entitlement 都只用 `$(AppIdentifierPrefix)tw.jackle.sayit.shared`，未加 App Group、iCloud 或 CloudKit entitlement。Debug／Release 均已核對。 |
+| 3、5：金鑰契約／手動填入 | `ios/Shared/TrialKeychain.swift` 改名為 `SharedKeychain.swift`；read／update／add／delete 共用純 query builder，與 Mac 的 class／group／service／account／sync／Data Protection 契約一致，API 寫入 `AfterFirstUnlock`。`ios/App/SayItApp.swift` 手動填入與刪除已走新項目，修正同步文案；`ios/Keyboard/KeyboardViewController.swift` 所有呼叫點同步改名，真正送出前仍重新讀金鑰。只有 `errSecItemNotFound` 回 nil，其他 OSStatus 拋錯；成功卻無法解碼回 `errSecDecode`，不當作沒有。 |
+| 4：本機同意與完整取用紀錄 | 同群組的 `tw.jackle.sayit.local`、`Synchronizable=false`、`WhenUnlockedThisDeviceOnly`，與 API 金鑰分開；保留原哨兵。鍵盤出現時只在完整取用開啟才記錄確認時間，關閉不覆寫、不刪除；寫入錯誤不逸出、不擋本機按鍵。未新增介面或引導。 |
+| 7、8：測試與進度 | 新增 `ios/Tests/SharedKeychainTests.swift` 共 8 條：完整 query 每個屬性／寫入屬性、讀取三態與錯誤訊息、local 不同步、確認時間與寫入失敗；`ios/README.md` 更新契約與測試方式，本段記錄驗證界線。 |
+
+代決：完整取用「上次確認已開＋時間」存 ISO 8601 字串；時間存在即代表曾確認已開，關閉時保留歷史。若後續需要不同顯示格式，由引導畫面讀取後轉換，不另加同步項目。
+
+測試指令與結果原文摘要：
+- `xcodegen generate --spec ios/project.yml --project ios`：exit 0，`Created project at …/ios/SayIt.xcodeproj`。
+- `xcrun simctl list devices available`：exit 1，`CoreSimulatorService connection became invalid`／`Operation not permitted`，無法取得可用裝置名稱。
+- `xcodebuild test -project ios/SayIt.xcodeproj -scheme SayIt -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO`：exit 70，`Unable to find a device matching the provided destination specifier`；前置原因為 CoreSimulator 沙箱連線失敗，未執行測試。
+- 替代純單元驗證：`python3 /private/tmp/sayit-ios-first-cut/verify.py --baseline` 以 Xcode 的 macOS XCTest framework／Swift overlay 將目前所有 Shared 與 `*Tests.swift` 編成 bundle，再跑 `xcrun xctest /private/tmp/sayit-ios-first-cut/baseline/SharedTests.xctest`：`Executed 27 tests, with 0 failures (0 unexpected)`，其中既有 19 條、新增 8 條；獨立複查也重跑最新 bundle 27/27。此為相同測試的 macOS 執行結果，不取代 iOS 執行。
+- `node --test ios/Tests/web-audio-capture.test.cjs`：exit 0，`tests 18`／`pass 18`／`fail 0`。
+- `xcrun --sdk iphonesimulator swiftc -sdk /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk -target arm64-apple-ios17.0-simulator -module-cache-path /private/tmp/sayit-ios-first-cut/keyboard-module-cache -typecheck ios/Shared/*.swift ios/Keyboard/*.swift`：exit 0。主 App 以相同 SDK／target，對 Shared＋`ios/App/SayItApp.swift` 加 `-Xfrontend -disable-sandbox` 通過（避免 SwiftUI macro 的巢狀 sandbox 啟動失敗）；Shared＋所有 Swift 測試也以 iOS XCTest framework／Swift overlay 型別檢查通過。型別檢查不代表完整 App build／執行通過。
+- `git diff --check` 與 `plutil -lint`（兩 Info、兩 entitlement、project.pbxproj）：全通過。計劃閘與兩輪獨立唯讀實作複查均 GO，零 finding。
+
+消融：在 `/private/tmp/sayit-ios-first-cut/` 的副本逐項拿掉／退化，共 32 個變體；6 個編譯拒絕、25 個測試斷言失敗、1 個強制寫入遇錯崩潰，無仍綠項目。工作樹不曾套入變體；完整指令、各變體與原文日誌在該暫存目錄的 `verify.py`、`ablation-results.json`、各變體 `build.log`／`tests.log`（本機暫存證據，非長期測試依賴）。
+
+| 元素 | 拿掉後結果 |
+|---|---|
+| `SharedKeychain` 型別、四個新靜態 helper、完整取用 account | 各自拿掉共 6 個，編譯失敗，實際呼叫或測試找不到必要元素。 |
+| query 的 class／group／service／account／sync／Data Protection 六屬性 | 分別移除後，精確字典測試失敗。 |
+| group 參數、API／local service 分流、sync true／false 分流 | 各自改成固定值後，另一 prefix 或對應 API／local 測試失敗。 |
+| value 參數、API／local accessibility 分流 | 移除值或分流後，資料／`AfterFirstUnlock`／`ThisDeviceOnly` 屬性測試失敗。 |
+| not-found 分支、成功狀態守衛、status／result 參數、解碼守衛、解碼原因碼、OSStatus 訊息 | 各自拿掉或退化後，三態／值／失敗原因與訊息測試失敗；保留所有分支及原因碼。 |
+| 完整取用 guard、date 參數、確認 account、寫入動作 | 各自拿掉或退化後，關閉不寫／確認時間／正確 account／確實嘗試寫入的測試失敗。 |
+| 確認寫入的失敗吞收 | 改為 `try!` 後，假寫入丟出 OSStatus，XCTest process signal 5 終止；原版不逸出。 |
+
+未驗：使用者實機以正式簽章／群組讀到 Mac 寫入的金鑰（主 App → 鍵盤）、遠端換 key／刪 key；全新 Apple 帳號無 Mac 的手動金鑰流程；完整取用開啟→關閉→重啟鍵盤且本機按鍵正常；iPhone／iPad 模擬器執行、iOS 17 收音與權限、完整 archive／TestFlight。後續介面、引導、打字鍵盤不在本刀。

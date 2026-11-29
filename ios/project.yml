@@ -16,17 +16,18 @@ targets:
     sources: [App, Shared]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.sayit.ios.trial
+        PRODUCT_BUNDLE_IDENTIFIER: tw.jackle.sayit
+        TARGETED_DEVICE_FAMILY: '1'
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     entitlements:
       path: App/SayIt.entitlements
       properties:
         keychain-access-groups:
-          - $(AppIdentifierPrefix)com.sayit.ios.trial.shared
+          - $(AppIdentifierPrefix)tw.jackle.sayit.shared
     info:
       path: App/Info.plist
       properties:
-        SayItKeychainAccessGroup: $(AppIdentifierPrefix)com.sayit.ios.trial.shared
+        SayItKeychainAccessGroup: $(AppIdentifierPrefix)tw.jackle.sayit.shared
         CFBundleDisplayName: SayIt
         NSMicrophoneUsageDescription: SayIt 需要麥克風來把你說的話轉成文字。
         UILaunchScreen: {}
@@ -41,16 +42,16 @@ targets:
     sources: [Keyboard, Shared]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.sayit.ios.trial.keyboard
+        PRODUCT_BUNDLE_IDENTIFIER: tw.jackle.sayit.keyboard
     entitlements:
       path: Keyboard/SayItKeyboard.entitlements
       properties:
         keychain-access-groups:
-          - $(AppIdentifierPrefix)com.sayit.ios.trial.shared
+          - $(AppIdentifierPrefix)tw.jackle.sayit.shared
     info:
       path: Keyboard/Info.plist
       properties:
-        SayItKeychainAccessGroup: $(AppIdentifierPrefix)com.sayit.ios.trial.shared
+        SayItKeychainAccessGroup: $(AppIdentifierPrefix)tw.jackle.sayit.shared
         CFBundleDisplayName: SayIt
         NSMicrophoneUsageDescription: SayIt 需要麥克風來把你說的話轉成文字。
         NSExtension:
@@ -70,7 +71,7 @@ targets:
       - path: Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.sayit.ios.trial.tests
+        PRODUCT_BUNDLE_IDENTIFIER: tw.jackle.sayit.tests
         GENERATE_INFOPLIST_FILE: YES
 schemes:
   SayIt:

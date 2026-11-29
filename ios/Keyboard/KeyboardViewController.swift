@@ -4,7 +4,7 @@ import Security
 @MainActor
 final class KeyboardViewController: UIInputViewController {
     private let capture = WebAudioCapture()
-    private let keychain = TrialKeychain()
+    private let keychain = SharedKeychain()
     private var recording = RecordingSession()
     private let network: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -108,6 +108,8 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        // 只記上次確認已開；寫入失敗不影響本機按鍵，也不抹除舊紀錄。
+        SharedKeychain.confirmFullAccess(hasFullAccess: hasFullAccess, at: Date(), write: keychain.write)
         refreshCredentials()
     }
 
@@ -128,7 +130,7 @@ final class KeyboardViewController: UIInputViewController {
         let sentinelStatus: String
         do {
             if let value = try keychain.read(.sentinel) {
-                sentinelStatus = value == TrialKeychain.sentinelValue ? "一致（OSStatus=0）" : "內容不一致（OSStatus=0）"
+                sentinelStatus = value == SharedKeychain.sentinelValue ? "一致（OSStatus=0）" : "內容不一致（OSStatus=0）"
             } else { sentinelStatus = "未寫入（OSStatus=\(errSecItemNotFound)）" }
         } catch { sentinelStatus = error.localizedDescription }
         credentialLabel.text = "金鑰：\(keyStatus)；哨兵：\(sentinelStatus)"

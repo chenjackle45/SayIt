@@ -10,7 +10,7 @@ struct SayItApp: App {
     @State private var keyStatus = ""
     @State private var consentStatus = ""
     @State private var keychainMessage = ""
-    private let keychain = TrialKeychain()
+    private let keychain = SharedKeychain()
 
     var body: some Scene {
         WindowGroup {
@@ -35,7 +35,7 @@ struct SayItApp: App {
                         }
                     }
                 }
-                Section("Groq 金鑰（只存於本機 Keychain）") {
+                Section("Groq 金鑰（iCloud 鑰匙圈同步）") {
                     Text("金鑰：\(keyStatus)")
                     SecureField("輸入 Groq API Key", text: $apiKey)
                         .textInputAutocapitalization(.never)
@@ -60,7 +60,7 @@ struct SayItApp: App {
                     Text("先寫入非秘密哨兵，在鍵盤確認完整存取開啟時讀回一致；關閉時記錄 OSStatus。通過後再存真金鑰。")
                     Button("寫入哨兵") {
                         do {
-                            try keychain.write(TrialKeychain.sentinelValue, for: .sentinel)
+                            try keychain.write(SharedKeychain.sentinelValue, for: .sentinel)
                             keychainMessage = "哨兵已寫入（OSStatus=0）"
                         } catch { keychainMessage = error.localizedDescription }
                     }

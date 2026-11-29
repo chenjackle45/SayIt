@@ -1,12 +1,14 @@
-# SayIt iOS 試作（方案 A：鍵盤內 WebKit 收音）
+# SayIt iOS（方案 A：鍵盤內 WebKit 收音）
 
-更新：2026-11-29。規格與實機紀錄：`docs/plan-ios-keyboard-trial.md`。
+更新：2026-11-30。正式版進度：`docs/plan-ios-release.md`；試作規格與實機紀錄：`docs/plan-ios-keyboard-trial.md`。
 
 ## 目前能做什麼
 - 鍵盤按「🎙 錄音」→ 說話 → 按「停止」→ 音訊包成 WAV 送 Groq `whisper-large-v3` → 鍵盤顯示文字 → 按「插入」打進當下游標，每筆結果只能插一次。
 - **只有按「停止」才上傳**。取消、收起鍵盤、切 App、心跳逾時、30 秒上限都直接丟掉錄音、不送出；已送出的請求無法撤回。
 - 首次錄音前，鍵盤內顯示「同意傳送 Groq 並錄音／取消」；主 App 可撤回同意。
-- Groq 金鑰在主 App 輸入，存在 Keychain 共用群組 `$(AppIdentifierPrefix)com.sayit.ios.trial.shared`（`WhenUnlockedThisDeviceOnly`），鍵盤讀取。主 App 的「寫入哨兵」用來先驗共用群組讀得到。
+- 主 App 正式 ID 為 `tw.jackle.sayit`（只支援 iPhone），鍵盤為 `tw.jackle.sayit.keyboard`（保留 iPhone／iPad）。
+- Groq 金鑰可在主 App 手動輸入，存在共用群組 `$(AppIdentifierPrefix)tw.jackle.sayit.shared`；service `tw.jackle.sayit.apikey`、account `groq`、`Synchronizable=true`、`UseDataProtectionKeychain=true`、`AfterFirstUnlock`，與 Mac 共用 iCloud 鑰匙圈契約。讀取分有值／確定沒有／OSStatus 失敗；不把失敗當未設定。
+- 傳送同意、哨兵與「上次確認完整取用已開」時間使用同群組的 `tw.jackle.sayit.local` service（不同步、`WhenUnlockedThisDeviceOnly`）；確認時間只在完整取用開啟時更新，寫入失敗不影響本機按鍵。主 App 的「寫入哨兵」用來先驗共用群組讀得到。
 - 沒開完整取用時不載入 WebView；固定字元、空白、刪除、換行、地球鍵照常可用（App Review 4.4.1）。
 - 本 App 不在手機上保存音訊；Groq 的資料留存依其政策（可靠性／濫用調查可能留存，ZDR 需另申請）。
 
@@ -25,7 +27,7 @@ xcrun devicectl device install app --device <裝置 UDID> <DerivedData>/Build/Pr
 
 測試：
 - JS 收音邏輯：`node ios/Tests/web-audio-capture.test.cjs`
-- 共用 Swift（Ledger、WAV、multipart、錄音狀態）：模擬器跑 `xcodebuild test`，或在 macOS 用 `swiftc` 編 `ios/Shared/{InsertionLedger,GroqTranscription,RecordingSession}.swift` 加 `ios/Tests/*Tests.swift` 與 XCTest 主程式執行。
+- 共用 Swift（Ledger、WAV、multipart、錄音狀態、鑰匙圈純契約）：模擬器跑 `xcodebuild test`；無法連模擬器時可在 macOS 用 `swiftc -emit-library` 將 `ios/Shared/*.swift` 與 `ios/Tests/*Tests.swift` 編成 XCTest bundle，再用 `xcrun xctest` 執行。鑰匙圈測試只組查詢／轉換結果與注入假寫入，不接觸真實鑰匙圈。
 
 ## 實機驗收（Release、不接 Xcode）
 1. 加入鍵盤：第一次從「設定 → 一般 → 鍵盤 → 鍵盤 → 新增鍵盤」；之後主 App「前往設定加入鍵盤」可直達開關完整取用。
