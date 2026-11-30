@@ -7,6 +7,7 @@ export {
 export { listen as listenToEvent } from "@tauri-apps/api/event";
 
 export const VOICE_FLOW_STATE_CHANGED = "voice-flow:state-changed" as const;
+export const HISTORY_CHANGED = "history:changed" as const;
 export const TRANSCRIPTION_COMPLETED = "transcription:completed" as const;
 export const SETTINGS_UPDATED = "settings:updated" as const;
 export const VOCABULARY_CHANGED = "vocabulary:changed" as const;

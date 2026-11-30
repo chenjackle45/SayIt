@@ -163,7 +163,8 @@ describe("useHistoryStore", () => {
       });
       await store.addTranscription(record);
 
-      expect(mockEmitTo).toHaveBeenCalledTimes(1);
+      expect(mockEmitTo).toHaveBeenCalledTimes(2);
+      expect(mockEmitTo).toHaveBeenCalledWith("main-window", "history:changed");
       expect(mockEmitTo).toHaveBeenCalledWith(
         "main-window",
         "transcription:completed",
@@ -391,7 +392,8 @@ describe("useHistoryStore", () => {
         charCount: 5,
       });
 
-      expect(mockEmitTo).toHaveBeenCalledTimes(1);
+      expect(mockEmitTo).toHaveBeenCalledTimes(2);
+      expect(mockEmitTo).toHaveBeenCalledWith("main-window", "history:changed");
       expect(mockEmitTo).toHaveBeenCalledWith(
         "main-window",
         "transcription:completed",
@@ -940,6 +942,19 @@ describe("useHistoryStore", () => {
       expect(params[6]).toBe(150); // totalTokens
       expect(params[10]).toBeNull(); // audioDurationMs
     });
+  });
+
+  it("刪除成功後觸發快照，SQL失敗不發事件；事件失敗不影響已成功刪除", async () => {
+    const { useHistoryStore } = await import("../../src/stores/useHistoryStore");
+    const store = useHistoryStore();
+    await store.deleteTranscription("removed");
+    expect(mockEmitTo).toHaveBeenCalledWith("main-window", "history:changed");
+    mockEmitTo.mockClear();
+    mockDbExecute.mockRejectedValueOnce(new Error("fixture-delete"));
+    await expect(store.deleteTranscription("missing")).rejects.toThrow("fixture-delete");
+    expect(mockEmitTo).not.toHaveBeenCalled();
+    mockEmitTo.mockRejectedValueOnce(new Error("fixture-event"));
+    await expect(store.deleteTranscription("removed2")).resolves.toBeUndefined();
   });
 
 });

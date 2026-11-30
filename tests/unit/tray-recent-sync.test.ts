@@ -39,6 +39,7 @@ vi.mock("../../src/composables/useTauriEvents", () => ({
     return () => {};
   }),
   TRANSCRIPTION_COMPLETED: "transcription:completed",
+  HISTORY_CHANGED: "history:changed",
 }));
 vi.mock("../../src/lib/sentry", () => ({ captureError: vi.fn() }));
 vi.mock("../../src/lib/enhancer", () => ({ enhanceWithAnomalyGuard: h.mockEnhanceGuard }));

@@ -6,6 +6,9 @@ import SettingsView from "../../src/views/SettingsView.vue";
 
 // 主視窗設定模式分頁生命週期（C1）：麥克風預覽只在「麥克風」分頁、錄鍵離開「快捷鍵」分頁就停；Esc 離開設定
 
+const iosSnapshotState = reactive<{ snapshotError: string | null; dictionaryError: string | null }>({ snapshotError: null, dictionaryError: null });
+vi.mock("../../src/stores/useIosSnapshotStore", () => ({ useIosSnapshotStore: () => iosSnapshotState }));
+
 const startPreview = vi.fn().mockResolvedValue(undefined);
 const stopPreview = vi.fn().mockResolvedValue(undefined);
 vi.mock("../../src/composables/useAudioPreview", () => ({
@@ -80,6 +83,8 @@ function mountTab(tab: string) {
 }
 
 beforeEach(() => {
+  iosSnapshotState.snapshotError = null;
+  iosSnapshotState.dictionaryError = null;
   i18n.global.locale.value = "zh-TW";
   settingsState.usesICloudKeychain = false;
   settingsState.keychainReadErrors = {};
@@ -402,4 +407,29 @@ it("父層切離 AI 已排隊時不消費提示，回 AI 才顯示一次", async
   expect(wrapper.text()).toContain("本機舊金鑰與 iCloud 不同，已改用 iCloud 的");
   expect(consume).toHaveBeenCalledTimes(1);
   wrapper.unmount();
+});
+
+it("Mac設定頁的快照容量與兩項發布錯誤皆有五語系提示；Windows不顯示", async () => {
+  const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mac");
+  try {
+    for (const locale of ["zh-TW", "zh-CN", "en", "ja", "ko"] as const) {
+      i18n.global.locale.value = locale;
+      iosSnapshotState.snapshotError = "IOS_SNAPSHOT_TOO_LARGE";
+      iosSnapshotState.dictionaryError = "fixture-dictionary";
+      const wrapper = mountTab("general");
+      await flushPromises();
+      const alert = wrapper.get('[role="alert"]');
+      expect(alert.text()).toContain(i18n.global.t("settings.iosSync.promptTooLong"));
+      expect(alert.text()).toContain(i18n.global.t("settings.iosSync.dictionaryFailed"));
+      expect(alert.text()).not.toContain("settings.iosSync.");
+      iosSnapshotState.snapshotError = "fixture-write";
+      await flushPromises();
+      expect(alert.text()).toContain(i18n.global.t("settings.iosSync.snapshotFailed"));
+      wrapper.unmount();
+    }
+    userAgent.mockReturnValue("Windows");
+    const wrapper = mountTab("general");
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    wrapper.unmount();
+  } finally { userAgent.mockRestore(); }
 });

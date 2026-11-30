@@ -5,6 +5,11 @@
     "cancel": "취소"
   },
   "settings": {
+    "iosSync": {
+      "promptTooLong": "사용자 지정 프롬프트가 너무 길어 iPhone이 업데이트되지 않습니다. 프롬프트를 줄여 주세요.",
+      "snapshotFailed": "iPhone 설정을 게시하지 못했습니다. 이전 설정을 유지하며 다음 변경 시 다시 시도합니다.",
+      "dictionaryFailed": "iPhone 사전을 게시하지 못했습니다. 이전 사전을 유지하며 다음 변경 시 다시 시도합니다."
+    },
     "about": {
       "title": "SayIt 정보",
       "description": "길게 눌러 말하고, 놓으면 붙여넣기. SayIt은 MIT 라이선스의 오픈소스 데스크톱 음성 텍스트 변환 도구입니다.",

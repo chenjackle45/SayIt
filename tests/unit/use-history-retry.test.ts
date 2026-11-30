@@ -26,6 +26,7 @@ const h = vi.hoisted(() => {
     promptMode: "minimal",
   };
   return {
+    mockEmitToWindow: vi.fn().mockResolvedValue(undefined),
     mockDbExecute,
     mockInvoke,
     mockEnhanceGuard,
@@ -41,8 +42,9 @@ vi.mock("../../src/lib/database", () => ({
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: h.mockInvoke }));
 vi.mock("../../src/composables/useTauriEvents", () => ({
-  emitToWindow: vi.fn().mockResolvedValue(undefined),
+  emitToWindow: h.mockEmitToWindow,
   TRANSCRIPTION_COMPLETED: "transcription:completed",
+  HISTORY_CHANGED: "history:changed",
 }));
 vi.mock("../../src/lib/sentry", () => ({ captureError: vi.fn() }));
 vi.mock("../../src/lib/enhancer", () => ({
@@ -95,6 +97,7 @@ const GOOD_TRANSCRIBE_RESULT = {
 describe("useHistoryStore retry", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    h.mockEmitToWindow.mockClear();
     h.mockDbExecute
       .mockReset()
       .mockResolvedValue({ rowsAffected: 1, lastInsertId: 0 });
@@ -120,6 +123,7 @@ describe("useHistoryStore retry", () => {
       const res = await store.retranscribeRecord(record);
 
       expect(res.ok).toBe(true);
+      expect(h.mockEmitToWindow).toHaveBeenCalledWith("main-window", "history:changed");
       expect(h.mockInvoke).toHaveBeenCalledWith(
         "retranscribe_from_file",
         expect.objectContaining({ filePath: record.audioFilePath }),

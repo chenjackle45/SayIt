@@ -5,6 +5,11 @@
     "cancel": "取消"
   },
   "settings": {
+    "iosSync": {
+      "promptTooLong": "自定义提示词太长，iPhone 不会更新。请缩短提示词。",
+      "snapshotFailed": "iPhone 设置发布失败；保留上次成功的设置，下次更改时重试。",
+      "dictionaryFailed": "iPhone 字典发布失败；保留上次成功的字典，下次更改时重试。"
+    },
     "about": {
       "title": "关于 SayIt",
       "description": "按住说话，放开贴上。SayIt 是开源的桌面语音转文字工具，采用 MIT 授权。",

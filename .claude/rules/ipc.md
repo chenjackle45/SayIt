@@ -19,6 +19,7 @@ paths:
 | `get_api_key` | `api_key.rs` | useSettingsStore | `provider: groq / openai / anthropic / gemini` | `Result<KeyRead, String>`；`{status: available, value}` / `{status: missing}` / `{status: error, code: OSStatus}`；macOS 逐服務搬移；僅 macOS 註冊；Windows 前端分流沿用 JSON |
 | `set_api_key` | `api_key.rs` | useSettingsStore | `provider, value: String` | `Result<(), String>`；macOS Update／Add、讀回相同才清 JSON；僅 macOS 註冊；Windows 前端分流沿用 JSON |
 | `delete_api_key` | `api_key.rs` | useSettingsStore | `provider` | `Result<(), String>`；macOS 先移除 JSON 匯入來源、再刪鑰匙圈；僅 macOS 註冊；Windows 前端分流沿用 JSON |
+| `build_ios_snapshot` | `ios_snapshot.rs` | 主視窗 useIosSnapshotStore | `input`（詞候選與整理設定）、`terms`（含新增時間）、`updatedAt`、兩項上次成功 identity | `{ snapshot, dictionary }` 各為 `{identity, error}`；Rust 格式化 Whisper 後去除 updatedAt 去重、64/48 KB、各自寫同步鑰匙圈；非 macOS 同簽名不寫入 |
 | `request_app_restart` | `lib.rs` | main-window.ts | — | `()` |
 | `update_hotkey_config` | `lib.rs` | useSettingsStore | `trigger_key: TriggerKey, trigger_mode: TriggerMode` | `Result<(), String>` |
 | `get_hud_target_position` | `lib.rs` | — | `app: AppHandle` | `Result<HudTargetPosition, String>` |
@@ -86,6 +87,7 @@ paths:
 | `voice-flow:state-changed` | `VOICE_FLOW_STATE_CHANGED` | HUD VoiceFlow | Dashboard |
 | `transcription:completed` | `TRANSCRIPTION_COMPLETED` | VoiceFlow | Main Window |
 | `settings:updated` | `SETTINGS_UPDATED` | SettingsStore | All Windows（收到只 refresh；金鑰類只送 `{ key, value: null }`） |
+| `history:changed` | `HISTORY_CHANGED` | HistoryStore（新增、刪除、重送與重新辨識改寫原文成功後） | Main Window useIosSnapshotStore（2 秒 debounce） |
 | `vocabulary:changed` | `VOCABULARY_CHANGED` | VocabularyStore | All Windows |
 | `vocabulary:learned` | `VOCABULARY_LEARNED` | VoiceFlowStore | HUD NotchHud |
 

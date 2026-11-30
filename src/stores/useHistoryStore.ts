@@ -33,6 +33,7 @@ import {
   emitToWindow,
   listenToEvent,
   TRANSCRIPTION_COMPLETED,
+  HISTORY_CHANGED,
 } from "../composables/useTauriEvents";
 
 /** 歷史紀錄重試（重新辨識／重新整理）的結果；errorKey 為 i18n key，供 UI 顯示。 */
@@ -42,6 +43,12 @@ export interface HistoryRetryResult {
   ok: boolean;
   record?: TranscriptionRecord;
   errorKey?: string;
+}
+
+function notifyHistoryChanged() {
+  void emitToWindow("main-window", HISTORY_CHANGED).catch((error) => {
+    captureError(error, { source: "history", step: "ios-snapshot-event" });
+  });
 }
 
 const PAGE_SIZE = 20;
@@ -381,6 +388,7 @@ export const useHistoryStore = defineStore("history", () => {
       throw err;
     }
 
+    notifyHistoryChanged();
     try {
       const payload: TranscriptionCompletedPayload = {
         id: record.id,
@@ -558,6 +566,7 @@ export const useHistoryStore = defineStore("history", () => {
       throw err;
     }
 
+    notifyHistoryChanged();
     try {
       const payload: TranscriptionCompletedPayload = {
         id: params.id,
@@ -584,6 +593,7 @@ export const useHistoryStore = defineStore("history", () => {
     try {
       await db.execute(DELETE_API_USAGE_BY_TRANSCRIPTION_SQL, [id]);
       await db.execute(DELETE_TRANSCRIPTION_SQL, [id]);
+      notifyHistoryChanged();
       transcriptionList.value = transcriptionList.value.filter(
         (r) => r.id !== id,
       );
@@ -766,6 +776,7 @@ export const useHistoryStore = defineStore("history", () => {
       return { ok: false, errorKey: "history.retranscribeFailed" };
     }
 
+    notifyHistoryChanged();
     const updated = applyLocalRecordUpdate(record.id, {
       status: "success",
       rawText: result.rawText,

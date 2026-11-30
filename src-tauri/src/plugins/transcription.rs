@@ -109,7 +109,7 @@ struct WhisperSegment {
 /// `term_list` 依優先度由高到低。Whisper 的 prompt 只看尾端（OpenAI 文件：最後 224 token），
 /// 前段會被捨棄，所以取完名額後反轉，讓優先度最高的詞落在尾端（#84）。
 /// 整段不超過 Groq 上限 `MAX_WHISPER_PROMPT_BYTES`：依優先度往下收，收不下的詞跳過、繼續試後面較短的詞。
-fn format_whisper_prompt(term_list: &[String]) -> String {
+pub(crate) fn format_whisper_prompt(term_list: &[String]) -> String {
     let mut total_bytes = WHISPER_PROMPT_PREFIX.len();
     let mut terms: Vec<&str> = Vec::new();
     for term in term_list {

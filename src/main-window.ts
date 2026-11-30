@@ -15,6 +15,7 @@ import { extractErrorMessage } from "./lib/errorUtils";
 import { initSentryForDashboard, captureError } from "./lib/sentry";
 import { initThemeFromStore } from "./lib/theme";
 import { useSettingsStore } from "./stores/useSettingsStore";
+import { useIosSnapshotStore } from "./stores/useIosSnapshotStore";
 import { useHistoryStore } from "./stores/useHistoryStore";
 import { installConsoleForwarding } from "./lib/logger";
 import i18n from "./i18n";
@@ -74,6 +75,7 @@ async function bootstrap() {
   // 選單列最近 5 句：設定載入後（語系已定）才建，標題才是使用者的語言
   if (isDatabaseReady) {
     await useHistoryStore().startTrayRecentSync();
+    await useIosSnapshotStore().start();
   }
 
   if (showMigrationNoticeOnStartup || settingsStore.onboardingState === "showing" || !settingsStore.hasApiKey) {

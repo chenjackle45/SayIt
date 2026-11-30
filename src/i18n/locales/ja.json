@@ -5,6 +5,11 @@
     "cancel": "キャンセル"
   },
   "settings": {
+    "iosSync": {
+      "promptTooLong": "カスタム指示が長すぎるため、iPhone は更新されません。指示を短くしてください。",
+      "snapshotFailed": "iPhone の設定を送信できませんでした。前回の設定を保持し、次の変更時に再試行します。",
+      "dictionaryFailed": "iPhone の辞書を送信できませんでした。前回の辞書を保持し、次の変更時に再試行します。"
+    },
     "about": {
       "title": "SayIt について",
       "description": "押して話し、離して貼り付け。SayIt はオープンソースのデスクトップ音声入力ツールで、MIT ライセンスで提供されています。",

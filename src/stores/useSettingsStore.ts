@@ -236,7 +236,7 @@ export const useSettingsStore = defineStore("settings", () => {
   const isCopyTranscriptionToClipboardEnabled = ref<boolean>(
     DEFAULT_COPY_TRANSCRIPTION_TO_CLIPBOARD,
   );
-  let isLoaded = false;
+  const isLoaded = ref(false);
 
   /** Resolve which prompt locale to use for prompt default (shared logic); 廣東話直接透傳（gh-74）. */
   function getEffectivePromptLocale(): PromptLocale {
@@ -284,7 +284,7 @@ export const useSettingsStore = defineStore("settings", () => {
   }
 
   async function loadSettings() {
-    if (isLoaded) return;
+    if (isLoaded.value) return;
 
     try {
       const store = await load(STORE_NAME);
@@ -480,7 +480,7 @@ export const useSettingsStore = defineStore("settings", () => {
 
       // Sync saved (or default) config to Rust on startup
       await syncHotkeyConfigToRust(key, mode);
-      isLoaded = true;
+      isLoaded.value = true;
       console.log(
         `[useSettingsStore] Settings loaded: key=${JSON.stringify(key)}, mode=${mode}`,
       );
@@ -1685,6 +1685,7 @@ export const useSettingsStore = defineStore("settings", () => {
   }
 
   return {
+    isLoaded,
     usesICloudKeychain,
     keychainReadErrors,
     keychainConflictNoticePending,

@@ -272,6 +272,11 @@ pub fn request_key(app: tauri::AppHandle) -> Result<String, String> {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub fn write_ios_sync(account: &str, value: &str) -> Result<(), String> {
+    native::write_sync_item(account, value)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

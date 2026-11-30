@@ -30,6 +30,10 @@ extern "C" {
 pub(super) struct SecurityKeychain;
 
 fn query(provider: Provider) -> Vec<(CFString, CFType)> {
+    item_query("tw.jackle.sayit.apikey", provider.account())
+}
+
+fn item_query(service: &str, account: &str) -> Vec<(CFString, CFType)> {
     unsafe {
         vec![
             (
@@ -42,11 +46,11 @@ fn query(provider: Provider) -> Vec<(CFString, CFType)> {
             ),
             (
                 CFString::wrap_under_get_rule(kSecAttrService),
-                CFString::new("tw.jackle.sayit.apikey").as_CFType(),
+                CFString::new(service).as_CFType(),
             ),
             (
                 CFString::wrap_under_get_rule(kSecAttrAccount),
-                CFString::new(provider.account()).as_CFType(),
+                CFString::new(account).as_CFType(),
             ),
             (
                 CFString::wrap_under_get_rule(kSecAttrSynchronizable),
@@ -145,9 +149,142 @@ impl Keychain for SecurityKeychain {
     }
 }
 
+/// 快照與字典沿用金鑰的群組、Data Protection 與同步屬性，不讀取或記錄內容。
+pub(super) fn write_sync_item(account: &str, value: &str) -> Result<(), String> {
+    write_sync_item_with(
+        account,
+        value,
+        |query, attributes| unsafe {
+            SecItemUpdate(
+                query.as_concrete_TypeRef(),
+                attributes.as_concrete_TypeRef(),
+            )
+        },
+        |attributes| unsafe { SecItemAdd(attributes.as_concrete_TypeRef(), ptr::null_mut()) },
+    )
+}
+
+fn write_sync_item_with(
+    account: &str,
+    value: &str,
+    update: impl FnOnce(&CFDictionary<CFString, CFType>, &CFDictionary<CFString, CFType>) -> i32,
+    add: impl FnOnce(&CFDictionary<CFString, CFType>) -> i32,
+) -> Result<(), String> {
+    let query = item_query("tw.jackle.sayit.sync", account);
+    let attributes = value_attributes(value);
+    let query_dictionary = CFDictionary::from_CFType_pairs(&query);
+    let attributes_dictionary = CFDictionary::from_CFType_pairs(&attributes);
+    let mut status = update(&query_dictionary, &attributes_dictionary);
+    if status == -25300 {
+        let mut all = query;
+        all.extend(attributes);
+        status = add(&CFDictionary::from_CFType_pairs(&all));
+    }
+    check_status(status).map_err(|code| format!("KEYCHAIN_WRITE_ERROR ({code})"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sync_write_contract_and_update_add_errors_use_only_injected_calls() {
+        for account in ["iosSnapshot.v1", "iosDictionary.v1"] {
+            let sync: std::collections::HashMap<_, _> = item_query("tw.jackle.sayit.sync", account)
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v))
+                .collect();
+            unsafe {
+                for (key, expected) in [
+                    (kSecAttrAccessGroup, "G9J8D2T6DV.tw.jackle.sayit.shared"),
+                    (kSecAttrService, "tw.jackle.sayit.sync"),
+                    (kSecAttrAccount, account),
+                ] {
+                    assert_eq!(
+                        sync[&CFString::wrap_under_get_rule(key).to_string()]
+                            .downcast::<CFString>()
+                            .unwrap()
+                            .to_string(),
+                        expected
+                    );
+                }
+                for key in [kSecAttrSynchronizable, kSecUseDataProtectionKeychain] {
+                    assert_eq!(
+                        sync[&CFString::wrap_under_get_rule(key).to_string()]
+                            .downcast::<CFBoolean>()
+                            .unwrap(),
+                        CFBoolean::true_value()
+                    );
+                }
+            }
+            assert_eq!(
+                write_sync_item_with(
+                    account,
+                    "fixture",
+                    |query, attributes| {
+                        assert_eq!(query.len(), 6);
+                        assert_eq!(attributes.len(), 2);
+                        unsafe {
+                            assert_eq!(
+                                query
+                                    .get(CFString::wrap_under_get_rule(kSecAttrService))
+                                    .downcast::<CFString>()
+                                    .unwrap()
+                                    .to_string(),
+                                "tw.jackle.sayit.sync"
+                            );
+                            assert_eq!(
+                                query
+                                    .get(CFString::wrap_under_get_rule(kSecAttrAccount))
+                                    .downcast::<CFString>()
+                                    .unwrap()
+                                    .to_string(),
+                                account
+                            );
+                            assert_eq!(
+                                attributes
+                                    .get(CFString::wrap_under_get_rule(kSecValueData))
+                                    .downcast::<CFData>()
+                                    .unwrap()
+                                    .bytes(),
+                                b"fixture"
+                            );
+                        }
+                        0
+                    },
+                    |_| panic!("更新成功不新增")
+                ),
+                Ok(())
+            );
+            for status in [0, -34018] {
+                assert_eq!(
+                    write_sync_item_with(
+                        account,
+                        "fixture",
+                        |_, _| -25300,
+                        |attributes| {
+                            assert_eq!(attributes.len(), 8);
+                            status
+                        }
+                    ),
+                    if status == 0 {
+                        Ok(())
+                    } else {
+                        Err("KEYCHAIN_WRITE_ERROR (-34018)".into())
+                    }
+                );
+            }
+            assert_eq!(
+                write_sync_item_with(
+                    account,
+                    "fixture",
+                    |_, _| -25308,
+                    |_| panic!("一般失敗不新增")
+                ),
+                Err("KEYCHAIN_WRITE_ERROR (-25308)".into())
+            );
+        }
+    }
+
     #[test]
     fn read_status_preserves_missing_and_errors_without_security_calls() {
         assert_eq!(decode_read(-25300, None), KeyRead::Missing);

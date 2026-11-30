@@ -5,6 +5,11 @@
     "cancel": "Cancel"
   },
   "settings": {
+    "iosSync": {
+      "promptTooLong": "Your custom prompt is too long. Shorten it to update iPhone settings.",
+      "snapshotFailed": "Could not publish iPhone settings. The previous settings remain; changes will trigger another attempt.",
+      "dictionaryFailed": "Could not publish the iPhone dictionary. The previous dictionary remains; changes will trigger another attempt."
+    },
     "about": {
       "title": "About SayIt",
       "description": "Hold to speak, release to paste. SayIt is an open-source desktop speech-to-text tool, licensed under MIT.",

@@ -8,6 +8,7 @@ import type { TranscriptionRecord } from "../../src/types/transcription";
 vi.mock("../../src/composables/useTauriEvents", () => ({
   listenToEvent: vi.fn().mockResolvedValue(vi.fn()),
   TRANSCRIPTION_COMPLETED: "transcription:completed",
+  HISTORY_CHANGED: "history:changed",
 }));
 
 const invokeMock = vi.fn().mockResolvedValue(undefined);

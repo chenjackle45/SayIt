@@ -9,6 +9,7 @@ extern crate objc;
 mod plugins;
 #[cfg(any(target_os = "macos", test))]
 mod api_key;
+mod ios_snapshot;
 
 #[cfg(all(target_os = "macos", any(sayit_keychain_exp, test)))]
 mod keychain_probe;
@@ -641,6 +642,7 @@ pub fn run() {
         .plugin(plugins::hotkey_listener::init())
         .invoke_handler(tauri::generate_handler![
             request_app_restart,
+            ios_snapshot::build_ios_snapshot,
             #[cfg(target_os = "macos")]
             api_key::get_api_key,
             #[cfg(target_os = "macos")]

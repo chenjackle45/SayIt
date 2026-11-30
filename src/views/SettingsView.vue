@@ -16,6 +16,7 @@ import {
   type HotkeyRecordingFailureKind,
 } from "../composables/useHotkeyDiagnostics";
 import { open as openExternalUrl } from "@tauri-apps/plugin-shell";
+import { useIosSnapshotStore } from "../stores/useIosSnapshotStore";
 import { useHistoryStore } from "../stores/useHistoryStore";
 import { useHotkeyRecordingSession } from "../composables/useHotkeyRecordingSession";
 import {
@@ -111,6 +112,7 @@ const props = defineProps<{ tab: PreferencesTab }>();
 const emit = defineEmits<{ exit: [] }>();
 
 const settingsStore = useSettingsStore();
+const iosSnapshotStore = useIosSnapshotStore();
 const historyStore = useHistoryStore();
 const { t } = useI18n();
 
@@ -1079,6 +1081,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="p-6 space-y-6 text-foreground">
+    <div v-if="isMac && (iosSnapshotStore.snapshotError || iosSnapshotStore.dictionaryError)" role="alert" class="rounded-md border border-destructive p-3 text-sm text-destructive space-y-1">
+      <p v-if="iosSnapshotStore.snapshotError">{{ $t(iosSnapshotStore.snapshotError === 'IOS_SNAPSHOT_TOO_LARGE' ? 'settings.iosSync.promptTooLong' : 'settings.iosSync.snapshotFailed') }}</p>
+      <p v-if="iosSnapshotStore.dictionaryError">{{ $t('settings.iosSync.dictionaryFailed') }}</p>
+    </div>
     <!-- 關於 SayIt -->
     <Card v-if="tab === 'about'">
       <CardHeader class="border-b border-border">
