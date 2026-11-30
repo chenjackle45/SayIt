@@ -227,7 +227,7 @@ final class KeyboardSurface: UIView {
     enum Action {
         case text(String), delete, word, cursor(Int), returnKey, microphone, cancel, insert
         case mode(KeyboardPresentation.Mode), tab(Bool), shift, characters(Int)
-        case settings, typing, acceptConsent, dismissConsent
+        case settings, typing, acceptConsent, dismissConsent, hideKeyboard
     }
     var onAction: ((Action) -> Void)?
     var onGlobe: ((UIButton) -> Void)?
@@ -319,6 +319,16 @@ final class KeyboardSurface: UIView {
         top.addArrangedSubview(spacer)
         if mode == .voice && badge == .pending { addBadge(badge, to: top) }
         top.addArrangedSubview(modeToggle(mode, issue: issue))
+        // 收起鍵盤（使用者 2026-11-30 要求）；鍵盤收起時進行中的錄音照既有規則作廢。
+        let hide = UIButton(type: .custom)
+        hide.setImage(UIImage(systemName: "keyboard.chevron.compact.down",
+                              withConfiguration: UIImage.SymbolConfiguration(pointSize: L.toggleIcon * 0.9)), for: .normal)
+        hide.tintColor = KeyboardColors.value(\.toggleOff)
+        hide.accessibilityLabel = "收起鍵盤"
+        hide.widthAnchor.constraint(equalToConstant: L.touchHeight).isActive = true
+        hide.heightAnchor.constraint(equalToConstant: L.touchHeight).isActive = true
+        hide.addAction(UIAction { [weak self] _ in self?.onAction?(.hideKeyboard) }, for: .touchUpInside)
+        top.addArrangedSubview(hide)
         stack.addArrangedSubview(top)
         if mode == .voice {
             voice(state: state, badge: badge, issue: issue, consent: consent, notice: notice,

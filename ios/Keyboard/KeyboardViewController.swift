@@ -187,6 +187,7 @@ final class KeyboardViewController: UIInputViewController {
         case .insert: insertResult(); render()
         case .typing: mode = .typing; render()
         case .settings: openSettings()
+        case .hideKeyboard: dismissKeyboard()
         case .acceptConsent:
             do {
                 try keychain.write("agreed", for: .consent)
