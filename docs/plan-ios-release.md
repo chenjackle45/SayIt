@@ -430,3 +430,9 @@ xcrun devicectl device process launch --device <UDID> tw.jackle.sayit -- -keyboa
 - ⚠️ 錄音波形固定不動 → 已改：波形跟著實際收音音量（WebKit 每段 RMS）由右往左捲動
 - 使用者要求：語音頁空白鍵太長 → 兩側加游標左／右（長按連續）
 - 未逐項記錄：2a 九項實驗面板數據（撤銷／重講規則要用，2c 前補）
+- ✅ 使用者實機確認（2026-11-30）：錄音波形跟著聲音動、語音頁游標鍵 OK。
+
+## 使用者拍板（2026-11-30）：iOS 加 AI 整理
+- 跟 Mac 一樣：Groq 轉文字 → AI 整理。第一版固定用 Mac 上選的服務與模型，iPhone 上不能改。
+- 順序：2c（撤銷／重講）之後、送審之前。
+- 依賴：Mac 選的服務／模型要帶到 iPhone → 與「詞庫單向帶到 iPhone」同一張卡，都走 iCloud 鍵值儲存（KVS，entitlement 已同意）；金鑰沿用 iCloud 鑰匙圈。
