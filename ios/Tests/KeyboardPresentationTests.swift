@@ -69,11 +69,10 @@ final class KeyboardSurfaceTests: XCTestCase {
     private func surface(width: CGFloat = 320, mode: KeyboardPresentation.Mode = .voice,
                          page: Int = 0, isFix: Bool = false,
                          state: RecordingSession.State = .idle,
-                         issue: KeyboardEnvironmentIssue? = nil,
-                         settingsFailed: Bool = false) -> KeyboardSurface {
+                         issue: KeyboardEnvironmentIssue? = nil) -> KeyboardSurface {
         let surface = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: width, height: 261))
         surface.render(mode: mode, isFix: isFix, page: page, shifted: false, state: state,
-                       issue: issue, consent: false, notice: nil, settingsFailed: settingsFailed,
+                       issue: issue, consent: false, notice: nil,
                        returnTitle: "換行", globe: true)
         surface.layoutIfNeeded()
         return surface
@@ -403,7 +402,7 @@ final class KeyboardSurfaceTests: XCTestCase {
             let surface = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: 393, height: 261))
             surface.render(mode: .voice, isFix: false, page: 0, shifted: false,
                            state: .readyToInsert(automatically: false), issue: issue, consent: false,
-                           notice: nil, settingsFailed: false, returnTitle: "換行", globe: false,
+                           notice: nil, returnTitle: "換行", globe: false,
                            replacesSelection: true)
             surface.layoutIfNeeded()
             let buttons = descendants(surface, of: UIButton.self)
@@ -424,23 +423,19 @@ final class KeyboardSurfaceTests: XCTestCase {
         XCTAssertTrue(cancelled)
     }
 
-    func testMicrophoneSettingsAndFailedFallback() throws {
-        let available = surface(issue: .microphoneDenied)
-        let settings = try XCTUnwrap(descendants(available, of: KeyboardKey.self).first { $0.accessibilityLabel == "前往設定" })
-        var openedSettings = false
-        available.onAction = { if case .settings = $0 { openedSettings = true } }
-        settings.sendActions(for: .touchUpInside)
-        XCTAssertTrue(openedSettings)
-
-        let failed = surface(issue: .microphoneDenied, settingsFailed: true)
-        let keys = descendants(failed, of: KeyboardKey.self)
-        XCTAssertFalse(keys.contains { $0.accessibilityLabel == "前往設定" })
-        XCTAssertTrue(descendants(failed, of: UILabel.self).contains { $0.text == "設定 › SayIt › 麥克風" })
-        let typing = try XCTUnwrap(keys.first { $0.accessibilityLabel == "先用打字" })
-        var switchedToTyping = false
-        failed.onAction = { if case .typing = $0 { switchedToTyping = true } }
-        typing.sendActions(for: .touchUpInside)
-        XCTAssertTrue(switchedToTyping)
+    func testPermissionCardsShowPathAndTypingWithoutSettingsButton() throws {
+        // 鍵盤擴充開不了系統設定：卡片不能放按了沒反應的「前往設定」，只給完整路徑與「先用打字」。
+        for issue in [KeyboardEnvironmentIssue.microphoneDenied, .fullAccessRequired] {
+            let card = surface(issue: issue)
+            let keys = descendants(card, of: KeyboardKey.self)
+            XCTAssertFalse(keys.contains { $0.accessibilityLabel == "前往設定" })
+            let typing = try XCTUnwrap(keys.first { $0.accessibilityLabel == "先用打字" })
+            var switchedToTyping = false
+            card.onAction = { if case .typing = $0 { switchedToTyping = true } }
+            typing.sendActions(for: .touchUpInside)
+            XCTAssertTrue(switchedToTyping)
+        }
+        XCTAssertTrue(descendants(surface(issue: .microphoneDenied), of: UILabel.self).contains { $0.text == "設定 › SayIt › 麥克風" })
     }
 
     func testPendingOfflineCardRetainsInsertAndCancel() throws {

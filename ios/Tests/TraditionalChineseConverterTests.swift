@@ -178,7 +178,7 @@ final class EnhancementSurfaceTests: XCTestCase {
             for mode: KeyboardPresentation.Mode in [.voice, .typing] {
                 let surface = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: 393, height: 261))
                 surface.render(mode: mode, isFix: false, page: 0, shifted: false, state: state,
-                               issue: nil, consent: false, notice: nil, settingsFailed: false,
+                               issue: nil, consent: false, notice: nil,
                                returnTitle: "換行", globe: true, enhancementNotice: "未整理：字數未達門檻")
                 surface.layoutIfNeeded()
                 let caption = descendants(surface).compactMap { $0 as? UILabel }.first { $0.accessibilityIdentifier == "enhancementNotice" }
@@ -192,7 +192,7 @@ final class EnhancementSurfaceTests: XCTestCase {
     func testEnhancementConsentCardNamesProviderAndBothChoices() {
         let surface = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: 393, height: 261))
         surface.render(mode: .voice, isFix: false, page: 0, shifted: false, state: .idle,
-                       issue: nil, consent: true, notice: nil, settingsFailed: false,
+                       issue: nil, consent: true, notice: nil,
                        returnTitle: "換行", globe: true, consentProvider: .groq)
         let views = descendants(surface)
         XCTAssertTrue(views.compactMap { $0 as? UILabel }.contains { ($0.text ?? "").contains("錄音送 Groq 轉文字；文字再送 Groq 整理") })

@@ -180,7 +180,7 @@ private struct KeyboardPreviewSurface: UIViewRepresentable {
         }
         surface.render(mode: fixture.mode, isFix: fixture.isFix, page: fixture.page,
                        shifted: false, state: fixture.state, issue: fixture.issue,
-                       consent: false, notice: nil, settingsFailed: false,
+                       consent: false, notice: nil,
                        returnTitle: "傳送", globe: false, selectedText: fixture.selectedText)
         surface.updateTime(fixture.seconds)
     }

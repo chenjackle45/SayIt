@@ -19,7 +19,6 @@ final class KeyboardViewController: UIInputViewController {
     private var enhancementNoticeUntil: Date?
     private var consentReplacesSelection = false
     private var notice: String?
-    private var settingsFailed = false
     private var mode: KeyboardPresentation.Mode = .voice
     private var isFix = false
     private var characterPage = 0
@@ -156,7 +155,6 @@ final class KeyboardViewController: UIInputViewController {
     private func render() {
         surface.render(mode: mode, isFix: isFix, page: characterPage, shifted: isShifted,
             state: recording.state, issue: issue, consent: consent, notice: notice,
-            settingsFailed: settingsFailed,
             returnTitle: KeyboardPresentation.returnTitle(rawValue: textDocumentProxy.returnKeyType?.rawValue),
             globe: showsGlobe, selectedText: textDocumentProxy.selectedText,
             replacesSelection: recording.replacesSelection, consentProvider: consentProvider,
@@ -216,7 +214,6 @@ final class KeyboardViewController: UIInputViewController {
         case .cancel: invalidate(reason: .cancelled); render()
         case .insert: insertResult(); render()
         case .typing: mode = .typing; render()
-        case .settings: openSettings()
         case .hideKeyboard: dismissKeyboard()
         case .acceptConsent:
             do {
@@ -387,17 +384,6 @@ final class KeyboardViewController: UIInputViewController {
         recording.insertResult { text in
             self.textDocumentProxy.insertText(text)
             UserDefaults(suiteName: RecordPreferences.group)?.set(UUID().uuidString, forKey: "lastVoiceInsertionID")
-        }
-    }
-
-    private func openSettings() {
-        let url = URL(string: UIApplication.openSettingsURLString)!
-        guard let context = extensionContext else { settingsFailed = true; render(); return }
-        context.open(url) { [weak self] accepted in
-            Task { @MainActor [weak self] in
-                self?.settingsFailed = !accepted
-                self?.render()
-            }
         }
     }
 

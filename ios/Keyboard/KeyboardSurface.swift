@@ -247,7 +247,7 @@ final class KeyboardSurface: UIView {
         case text(String), delete, word, cursor(Int), returnKey, microphone, cancel, insert
         case respeakSelection, retry
         case mode(KeyboardPresentation.Mode), tab(Bool), shift, characters(Int)
-        case settings, typing, acceptConsent, dismissConsent, hideKeyboard
+        case typing, acceptConsent, dismissConsent, hideKeyboard
     }
     var onAction: ((Action) -> Void)?
     var onGlobe: ((UIButton) -> Void)?
@@ -299,7 +299,7 @@ final class KeyboardSurface: UIView {
 
     func render(mode: KeyboardPresentation.Mode, isFix: Bool, page: Int, shifted: Bool,
                 state: RecordingSession.State, issue: KeyboardEnvironmentIssue?, consent: Bool,
-                notice: String?, settingsFailed: Bool, returnTitle: String, globe: Bool,
+                notice: String?, returnTitle: String, globe: Bool,
                 selectedText: String? = nil, replacesSelection: Bool = false,
                 consentProvider: EnhancementProvider? = nil, enhancementNotice: String? = nil) {
         stopRepeating()
@@ -368,7 +368,7 @@ final class KeyboardSurface: UIView {
         stack.addArrangedSubview(top)
         if mode == .voice {
             voice(state: state, badge: badge, issue: issue, consent: consent, consentProvider: consentProvider, notice: notice,
-                  settingsFailed: settingsFailed, returnTitle: returnTitle, globe: globe)
+                  returnTitle: returnTitle, globe: globe)
         } else {
             if isFix { correction(); updateSelection(selectedText) } else { alphabet() }
             bottom(returnTitle: returnTitle, globe: globe, editing: false, typing: true)
@@ -476,7 +476,7 @@ final class KeyboardSurface: UIView {
 
     private func voice(state: RecordingSession.State, badge: KeyboardPresentation.Badge,
                        issue: KeyboardEnvironmentIssue?, consent: Bool, consentProvider: EnhancementProvider?, notice: String?,
-                       settingsFailed: Bool, returnTitle: String, globe: Bool) {
+                       returnTitle: String, globe: Bool) {
         let hasCard = KeyboardPresentation.movesEditingKeysToBottom(issue: issue, consent: consent)
         if hasCard {
             let region = UIView()
@@ -554,9 +554,7 @@ final class KeyboardSurface: UIView {
                 if case .error = state {
                     actions.append(cardAction("放棄", primary: false) { .cancel })
                 }
-                if (issue == .fullAccessRequired || issue == .microphoneDenied) && !settingsFailed {
-                    actions.append(cardAction("前往設定", symbol: "gearshape", primary: false) { .settings })
-                }
+                // 鍵盤擴充不能開系統設定（extensionContext.open 只開放給小工具），卡片只寫完整路徑。
                 actions.append(cardAction("先用打字", symbol: "keyboard", primary: true) { .typing })
             }
             let actionRow = row([UIView()] + actions, height: L.touchHeight)
