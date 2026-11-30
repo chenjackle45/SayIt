@@ -229,8 +229,10 @@ final class TextEnhancementTests: XCTestCase {
                 XCTAssertTrue(String(decoding: request.httpBody!, as: UTF8.self).contains("原繁體"))
                 return (self.response("<think>x</think><transcript>结果</transcript>"), 200)
             })
+            XCTAssertEqual(result.rawText, "原繁體")
             XCTAssertEqual(converted, ["原简体", "结果"]); XCTAssertEqual(result.text, "結果繁體"); XCTAssertNil(result.reason)
             let fallback = await TextEnhancement.process(raw: "原简体", snapshot: .success(snapshot(locale: locale, threshold: 99)), read: read, isCurrent: { true }, hasFullAccess: { true }, convert: { _ in "原繁體" })
+            XCTAssertEqual(fallback.rawText, "原繁體")
             XCTAssertEqual(fallback.text, "原繁體"); XCTAssertEqual(fallback.reason, "字數未達門檻")
         }
         let result = await TextEnhancement.process(raw: "原文", snapshot: .success(snapshot()), read: read, isCurrent: { true }, hasFullAccess: { true }, convert: { _ in XCTFail("非繁中不轉換"); return "" }, send: { _ in (self.response("整理"), 200) })

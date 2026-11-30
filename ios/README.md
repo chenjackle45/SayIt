@@ -1,6 +1,6 @@
 # SayIt iOS（方案 A：鍵盤內 WebKit 收音）
 
-更新：2026-11-30。正式版進度：`docs/plan-ios-release.md`；試作規格與實機紀錄：`docs/plan-ios-keyboard-trial.md`。
+更新：2026-12-01。正式版進度：`docs/plan-ios-release.md`；試作規格與實機紀錄：`docs/plan-ios-keyboard-trial.md`。
 
 ## 目前能做什麼
 - 鍵盤按「🎙 錄音」→ 說話 → 按「停止」→ 音訊包成 WAV 送 Groq（採 Mac 快照的 Whisper 模型／提示／語言；無快照用 `whisper-large-v3`）→ 依 Mac 服務與模型整理文字 → 沿原有自動／待插入判定，每筆結果只能插一次。
@@ -8,8 +8,9 @@
 - 首次錄音前先詢問 Groq 音訊傳送同意，再獨立詢問所選服務的文字整理同意；可選「只轉文字、不整理」。換服務重新詢問，主 App 可分別撤回或改同意。整理送出前重讀同意、金鑰與錄音資格；缺設定／金鑰、拒絕、未達門檻、錯誤與逾時會用原文並在頂列顯示原因 4 秒。
 - 主 App 正式 ID 為 `tw.jackle.sayit`（只支援 iPhone），鍵盤為 `tw.jackle.sayit.keyboard`（保留 iPhone／iPad）。
 - Groq 金鑰可在主 App 手動輸入，存在共用群組 `$(AppIdentifierPrefix)tw.jackle.sayit.shared`；service `tw.jackle.sayit.apikey`、account `groq`、`Synchronizable=true`、`UseDataProtectionKeychain=true`、`AfterFirstUnlock`，與 Mac 共用 iCloud 鑰匙圈契約。讀取分有值／確定沒有／OSStatus 失敗；不把失敗當未設定。
-- 傳送同意、哨兵與「上次確認完整取用已開」時間使用同群組的 `tw.jackle.sayit.local` service（不同步、`WhenUnlockedThisDeviceOnly`）；確認時間只在完整取用開啟時更新，寫入失敗不影響本機按鍵。主 App 的「寫入哨兵」用來先驗共用群組讀得到。
+- 傳送同意、哨兵與「上次確認完整取用已開」時間使用同群組的 `tw.jackle.sayit.local` service（不同步、`WhenUnlockedThisDeviceOnly`）；確認時間只在完整取用開啟時更新，寫入失敗不影響本機按鍵。正式主 App 不再提供「寫入哨兵」。
 - 沒開完整取用時不載入 WebView；固定字元、空白、刪除、換行、地球鍵照常可用（App Review 4.4.1）。
+- 主 App 首次引導後提供頂部「記錄｜詞庫」與五組設定。鍵盤在結果交回時將逐筆 JSON 原子寫入 App Group `group.tw.jackle.sayit/records/`；保存與清理在背景執行，不等待插字。預設保存開啟、保留永遠，可選 30 天／7 天／不保留及刪除；App 啟動、回前景、改期限與鍵盤寫前清理，沒使用時不保證準時刪除。資料夾建立時標記排除備份，不代表裝置限定保證。
 - 本 App 不在手機上保存音訊；Groq 的資料留存依其政策（可靠性／濫用調查可能留存，ZDR 需另申請）。
 
 ## 建置
@@ -93,7 +94,7 @@ node --test ios/Tests/web-audio-capture.test.cjs
 
 ## 實機驗收（Release、不接 Xcode）
 1. 加入鍵盤：第一次從「設定 → 一般 → 鍵盤 → 鍵盤 → 新增鍵盤」；之後主 App「前往設定加入鍵盤」可直達開關完整取用。
-2. 主 App 允許麥克風 → 按「寫入哨兵」→ 鍵盤狀態列應顯示「哨兵：一致」（完整取用關閉時記下 OSStatus）→ 通過才儲存真金鑰。
+2. 主 App 引導中允許麥克風、帶入／儲存金鑰，切到 SayIt 鍵盤更新完整取用的上次確認時間；完成一次實際語音插入。金鑰頁的 Groq 驗證只查模型清單，不送錄音或文字。
 3. 首次錄音：按取消不啟動；按同意才開始；主 App 撤回後再錄會重新詢問。
 4. 備忘錄、訊息、Safari 各連續 5 次「說話 → 停止 → 插入」：文字正確、不重複、插入連按只插一次。
 5. 非手動停止不送出：錄音中收起鍵盤／切 App／取消／等 30 秒 → 不出現結果。

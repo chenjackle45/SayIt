@@ -16,7 +16,7 @@ targets:
     platform: iOS
     sources:
       - path: App
-        includes: ["**/*.swift", "**/*.xcassets"]
+        includes: ["**/*.swift", "**/*.xcassets", "**/*.xcprivacy"]
       - path: Shared
         includes: ["**/*.swift"]
       - path: Keyboard/KeyboardSurface.swift
@@ -29,6 +29,8 @@ targets:
     entitlements:
       path: App/SayIt.entitlements
       properties:
+        com.apple.security.application-groups:
+          - group.tw.jackle.sayit
         keychain-access-groups:
           - $(AppIdentifierPrefix)tw.jackle.sayit.shared
     info:
@@ -57,7 +59,7 @@ targets:
         basedOnDependencyAnalysis: false
     sources:
       - path: Keyboard
-        includes: ["**/*.swift", "**/*.xcassets"]
+        includes: ["**/*.swift", "**/*.xcassets", "**/*.xcprivacy"]
       - path: Shared
         includes: ["**/*.swift"]
       - path: Generated/OpenCC
@@ -68,6 +70,8 @@ targets:
     entitlements:
       path: Keyboard/SayItKeyboard.entitlements
       properties:
+        com.apple.security.application-groups:
+          - group.tw.jackle.sayit
         keychain-access-groups:
           - $(AppIdentifierPrefix)tw.jackle.sayit.shared
     info:

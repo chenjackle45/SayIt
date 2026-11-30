@@ -123,7 +123,6 @@ final class KeyboardExperiment {
         documentContextAfterInput：\(ExperimentDiagnostics.lengthSummary(proxy.documentContextAfterInput))
         documentIdentifier：\(proxy.documentIdentifier)
         ③ selectedText：\(ExperimentDiagnostics.lengthSummary(proxy.selectedText))
-        ④ \(SyncProbe.read(group: Bundle.main.object(forInfoDictionaryKey: "SayItKeychainAccessGroup") as! String))
         """
         render()
     }

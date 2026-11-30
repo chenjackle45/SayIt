@@ -693,3 +693,181 @@ Mac（設定或詞庫變動時）──寫 iCloud KVS 一個鍵 `iosSnapshot.v1`
   - **Xcode 找不到 node**：鍵盤 target 的建置腳本依 `.nvmrc` 把 nvm 的 node 與 Homebrew 路徑加進 PATH，找不到時印明確錯誤。已用只含 `/usr/bin:/bin` 的乾淨環境實跑，能找到 node，內容相同時字表未被重寫。
   - **相容字正規化測試**：黃金向量與正規化測試改比 Unicode scalar 陣列（`String ==` 會把 U+FA19 與 U+795E 視為相等）。消融：拿掉正規化後 2 項紅，還原後全綠。
 - 驗證：macOS XCTest 正式 99／99、實驗 110／110；iOS 正式（不簽章）與實驗（簽章）Release 均建置成功，實驗版已安裝到 iPhone。
+
+## 第四刀實作（2026-12-01）
+
+- 狀態：1–7 已實作，程式／自動驗收通過；實機畫面比對交派工端。計畫以第四刀 R1／R2 優先，不使用 SQLite、不加鎖、不做損壞檔計數、不承諾裝置限定。
+- 範圍：本任務未 commit／push、未新增第三方依賴。`src-tauri/Cargo.lock` SHA-1 `655dd4a5544a3a2bd3013e406b7c2308c9f1783c`、`pnpm-lock.yaml` SHA-1 `679d7add28c47b35aaf19f625da6a224e62e712e` 與起始相同。開始 HEAD `a754138`；途中外部來源建立 `0f60cb3` 並繼續更新三份聲波檔，本任務未寫入、未還原那些檔案；既有第三刀報告也未改。
+
+### 修改對照 1–7
+
+| 要求 | 檔案與結果 |
+|---|---|
+| 1 App Group | `ios/project.yml`、兩份 `.entitlements`、生成的 `ios/SayIt.xcodeproj/project.pbxproj`；兩個 target 加 `group.tw.jackle.sayit`；已跑 `xcodegen generate --spec ios/project.yml --project ios` |
+| 2 記錄儲存 | 新增 `ios/Shared/LocalRecords.swift`、`ios/Tests/LocalRecordsTests.swift`；每筆 UUID JSON、atomic、只建立資料夾時排除備份、App Group prefs、預設保存開／永遠、每頁最多 50、壞檔與消失檔略過 |
+| 3 鍵盤接線 | `ios/Keyboard/KeyboardViewController.swift`；receive 接受後排入背景 writer，不等保存即沿原插入判定；失敗原因「記錄沒存到」沿用 4 秒機制。`ios/Shared/TextEnhancement.swift`／對應測試帶出轉換後原文，原文與最終交回文字都正確保存；跳過整理也保存最終文字 |
+| 4 清理 | Shared writer 寫前、App 啟動／回前景、調整保留期間清理；列表與統計過濾過期；永遠不做過期掃描；清理後寫前重讀保存／不保留設定。刪除全部只刪列舉 `.json`，保留資料夾 |
+| 5 主 App | 重寫 `ios/App/SayItApp.swift`；新增 `AppStyle.swift`、`AppModel.swift`、`OnboardingView.swift`、`MainAppView.swift`、`SettingsView.swift`、`Assets.xcassets/AppSeal.imageset/{Contents.json,AppSeal.jpg}`。言字印章直接取自樣張；保留原金鑰與同意功能，正式 UI 移除哨兵，實驗設定保留 SyncProbe；五組設定含觸覺回饋與外觀 |
+| 5 金鑰狀態 | 新增 `ios/Shared/GroqKeyValidation.swift`、`ios/Tests/GroqKeyValidationTests.swift`；引導儲存 Groq 前查模型清單，401 留在編輯頁顯示原因與紅框，不做轉錄。API 來源：[Groq List models](https://console.groq.com/docs/api-reference#models-list)。測試注入回應，無真實 API 請求 |
+| 6 統計 | Shared 原文 UTF-16、本地午夜、本地週一、每分鐘 40 字扣錄音毫秒、負值歸零；測試含 emoji、原文／整理後不同長度、星期日跨週、跨午夜及注入時區 |
+| 7 隱私 | 新增 App／Keyboard 各自 `PrivacyInfo.xcprivacy`：UserDefaults `1C8F.1`、`CA92.1`；程式不讀檔案時間戳，故不申報 C617.1。`PRIVACY.md` 中英文同步補本機記錄、備份標記、期限與刪除；`ios/README.md` 更新新介面與驗收說明 |
+
+### 自動驗收
+
+| 項目 | 結果 |
+|---|---|
+| macOS XCTest 正式／實驗 | 128／128、139／139，零失敗；依 README `swiftc -emit-library`＋`xcrun xctest`，正式去掉 `-D SAYIT_EXPERIMENT` |
+| 本機記錄／統計 | round-trip／重開讀取、保存關／不保留不寫、固定 7／30 天時鐘與邊界、清理後重讀設定、列表／統計過濾、壞檔、100 筆及同時刻分頁、提交前後刪全部、讀取途中消失、刪全部保留資料夾／備份旗標、失敗訊息、背景非阻塞均通過 |
+| 備份屬性 | macOS `/tmp` 的 URLResourceValues 讀回 false；獨立小實驗證實實際 `com.apple.metadata:com_apple_backup_excludeItem` 存在且值為 `com.apple.backupd`，XCTest 核對此值。iOS 仍走 isExcludedFromBackup API；沒有還原／裝置限定保證 |
+| iOS Release 正式／實驗 | 兩者 `BUILD SUCCEEDED`，不簽章、generic iOS destination，皆使用 README 允許的 `OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -disable-sandbox'`。本輪未跑不帶此旗標的建置；CoreSimulator 服務警告未阻擋 device SDK 編譯 |
+| 封裝 manifest | 兩個 Release 成品各自 App＋Keyboard，共 4／4 份存在、plist 可解析，兩個理由碼正確 |
+| 前端 | `npx vitest run`：77 檔、1199 通過／1 略過；`npx vue-tsc --noEmit`：exit 0；JS 收音 `node --test ios/Tests/web-audio-capture.test.cjs`：18／18 |
+| 差異檢查 | `git diff --check` 通過；兩份 lockfile hash 未變；沒有本任務的 Git 寫入操作 |
+| 清理壓力 | XCTest 10,000 筆約 1.0–1.4 秒。另以純 Swift 同程序保留 2,880,000 bytes PCM（48 kHz、30 秒）＋載入 OpenCC，清 10,000 筆 1.0176 秒、餘 0；resident 77,545,472 → 98,041,856 bytes、phys_footprint 70,730,304 → 91,177,560 bytes；60,800 次模擬按鍵／轉換運算最長 0.114 ms。此為 macOS 代理量測，非 WebKit 真收音／iPhone 鍵盤反應 |
+
+- 審查：獨立計畫增量 GO；三路唯讀審查、獨立 triage、修復者修正後以全新 context 重審。保存期限競態已用實際程式重現並修復，分頁舊回呼、繁中退路、返回列表、複製標示、引導返回入口與試講插入證明均收斂；最後修復重審 GO，無待修 HIGH／MED。詞庫來源分組的 MED 不採納：本次使用者明令分「手動加的／自動學的」，優先於樣張的來源交錯順序。
+
+### 畫面與樣張對照
+
+下列為程式／樣張靜態對照，未做 iPhone 截圖；CSS 色票、字級、圓角與主要間距已依樣張 v2 實作。
+
+| 畫面 | 樣張段落（data-s） | 差異／理由 |
+|---|---|---|
+| 歡迎 | 1 welcome | 原文案、132 pt 言字印章；無刻意差異 |
+| 加入鍵盤 | 2 kb | 使用 SwiftUI 設定示意圖，實際開啟公開 App Settings URL；保留完整手動路徑，非私有深連結 |
+| 完整取用 | 3 ax | 增加小型輸入框供切換 SayIt，才能產生上次確認；明示歷史確認不代表目前仍開啟 |
+| 麥克風 | 4 mic | 未詢問／允許／拒絕皆對應；授權彈窗由 iOS 系統呈現 |
+| 帶入設定／金鑰 | 5 key | 用真實服務／模型／更新／詞庫，不放樣張假資料；整理指示快照沒有內建／自訂 provenance，所以顯示已帶入字數與唯讀全文，不猜分類 |
+| 試一次 | 6 try | 真正 TextEditor＋系統載入的鍵盤；完成依本輪實際語音插入事件，不以手打／待插入冒充；另加「返回設定金鑰」，讓稍後再設與 401 可恢復 |
+| 記錄 | 7 rec | 無底部分頁／統計首頁；動態統計、提醒、日期分組、空／保存關閉、累計展開、50 筆分頁；預設永遠依 R1／本次要求，非樣張演示的 30 天 |
+| 細節 | 8 recd | 原文／整理後、複製、字數與耗時；加明確刪除按鈕（本次要求） |
+| 詞庫 | 9 dict | 搜尋、三段過濾、Mac 遺漏詞數；額外來源區段依本次明令「手動加的／自動學的」，未照樣張交錯順序 |
+| 設定根頁 | 10 set | 五組推進式清單、缺項警示；實驗版另保留同步探針 |
+| 轉錄與整理 | 11 s-ai | 真實四服務金鑰狀態／刪除、從 Mac 帶入資訊、提示詞全文；手動保存的狀態明示未驗證有效性 |
+| 鍵盤 | 12 s-kb | 加入／完整取用仍以自行確認與歷史時間呈現，不偽稱即時狀態；加試用框與手動路徑 |
+| 隱私 | 13 s-pv | 保存、四種期限、刪全部、兩項同意可撤回／重同意；隱私文案依 R1 修訂取代「只存在」與「按說話就傳送」 |
+| 一般／關於 | 14 s-gen／15 s-ab | 外觀三態與實際版本、說明／回報問題連結；系統 Picker／確認表單採原生元件 |
+
+- 共同差異：圖示採 SF Symbols 替代樣張 SVG；真實鍵盤／麥克風／確認對話框由 iOS 呈現，不用假的手機框、狀態列或鍵盤畫面。
+
+### 消融實驗
+
+- 暫存副本逐項改動，沒有覆蓋工作樹：共 96 次變體執行，最終 92 個元素＝53 測試紅、38 編譯紅、1 非阻塞測試逾時紅。下表為去重後最終結果，編譯紅與 runtime 紅分列，不把編譯失敗算功能測試通過。
+- 第一輪「只建立時標記」仍綠，補副作用呼叫次數斷言；7／30 天變體仍綠，發現測試曾跟著實作 days 推導預期，改為獨立固定 7／30 向量後兩者皆紅。
+- 仍綠且查無生產者／未列需求而刪除：可配置 limit、負 offset／limit 守衛、UUID 檔名額外驗證、同時刻 UUID 排序支線、吞掉清理錯誤的退路、LocalRecord 的 Identifiable 與 RecordStatistics 的 Equatable 宣告。App 只送非負 offset；保存檔由唯一 UUID writer 生產，暫存檔以副檔名篩除；日期相同不承諾 UUID 次序。清理失敗仍由背景 writer 回報，不擋插字。
+- 讀／寫／備份標記注入點對應指定的「讀中刪除／提交前後／只建立標記」AC，讓測試操作真實 Store 控制交錯，不使用第二份存儲實作。保留有現實生產者的壞檔／消失檔／I/O 失敗處理；不是把錯誤訊息依消融刪掉。
+- SwiftUI 畫面、AppModel UI 狀態／生命週期、UIKit 接線／觸覺回饋／試講事件與預設 App Group resolver：原生未驗；未逐一做 SwiftUI 編譯變異。Release 編譯不代表像素與實機行為已驗。
+
+| 元素 | 拿掉後結果 |
+|---|---|
+| 預設保存 | 測試紅 |
+| 預設永遠 | 測試紅 |
+| 建立資料夾 | 測試紅 |
+| 備份排除 | 測試紅 |
+| 只建立時標記 | 測試紅 |
+| 保存關閉守衛 | 測試紅 |
+| 不保留守衛 | 測試紅 |
+| 提交前重讀 | 測試紅 |
+| 寫前清理 | 測試紅 |
+| atomic選項 | 測試紅 |
+| 完成檔篩選 | 測試紅 |
+| 壞檔略過 | 測試紅 |
+| 讀中消失略過 | 測試紅 |
+| 列表過期過濾 | 測試紅 |
+| 新到舊排序 | 測試紅 |
+| 50筆上限 | 測試紅 |
+| 分頁offset | 測試紅 |
+| 統計過期過濾 | 測試紅 |
+| 永遠不掃描 | 測試紅 |
+| 清理過期判斷 | 測試紅 |
+| 刪除單筆 | 測試紅 |
+| 只刪列舉檔 | 測試紅 |
+| 刪除消失略過 | 測試紅 |
+| 非消失錯誤傳遞 | 測試紅 |
+| UTF16原文字數 | 測試紅 |
+| 只算原文 | 測試紅 |
+| 本地週一 | 測試紅 |
+| 今天午夜 | 測試紅 |
+| 每分鐘40字 | 測試紅 |
+| 扣錄音時間 | 測試紅 |
+| 省時負值歸零 | 測試紅 |
+| 背景非阻塞 | 逾時紅 |
+| 寫入失敗原因 | 測試紅 |
+| 成功不警告 | 測試紅 |
+| Groq401原因 | 測試紅 |
+| Groq非成功不寫 | 測試紅 |
+| Groq儲存 | 測試紅 |
+| Groq驗證金鑰 | 測試紅 |
+| Groq修剪輸入 | 測試紅 |
+| Groq請求時限 | 測試紅 |
+| 保存繁中原文 | 測試紅 |
+| 保留7天 | 測試紅 |
+| 保留30天 | 測試紅 |
+| 不保留過濾 | 測試紅 |
+| 保留期限邊界 | 測試紅 |
+| 本地午夜起點 | 測試紅 |
+| 今天句數 | 測試紅 |
+| 今天字數 | 測試紅 |
+| 本週字數 | 測試紅 |
+| 總次數 | 測試紅 |
+| 總字數 | 測試紅 |
+| 注入時鐘 | 測試紅 |
+| 注入讀取 | 測試紅 |
+| 統計時區 | 測試紅 |
+| struct LocalRecord: | 編譯紅 |
+| enum RecordRetention: | 編譯紅 |
+| struct RecordPreferences { | 編譯紅 |
+| struct LocalRecordStore { | 編譯紅 |
+| struct RecordStatistics: | 編譯紅 |
+| final class LocalRecordWriter { | 編譯紅 |
+| func includes( | 編譯紅 |
+| init(defaults: | 編譯紅 |
+| init(container: | 編譯紅 |
+| func append( | 編譯紅 |
+| func recordFiles( | 編譯紅 |
+| func read( | 編譯紅 |
+| func list( | 編譯紅 |
+| func statistics( | 編譯紅 |
+| func removeExpired( | 編譯紅 |
+| func delete( | 編譯紅 |
+| func deleteAll( | 編譯紅 |
+| func deleteFiles( | 編譯紅 |
+| private func url( | 編譯紅 |
+| init(now: | 編譯紅 |
+| mutating func add( | 編譯紅 |
+| func enqueue( | 編譯紅 |
+| 記錄欄位 id: UUID | 編譯紅 |
+| 記錄欄位 createdAt: Date | 編譯紅 |
+| 記錄欄位 rawText: String | 編譯紅 |
+| 記錄欄位 finalText: String? | 編譯紅 |
+| 記錄欄位 wasEnhanced: Bool | 編譯紅 |
+| 記錄欄位 recordMs: Int | 編譯紅 |
+| 記錄欄位 transcribeMs: Int | 編譯紅 |
+| 記錄欄位 enhanceMs: Int? | 編譯紅 |
+| 儲存注入 directory: URL | 編譯紅 |
+| 儲存注入 now: () -> Date | 編譯紅 |
+| 儲存注入 readData: (URL) throws -> Data | 編譯紅 |
+| 儲存注入 writeData: (Data, URL, Data.WritingOptions) throws -> Void | 編譯紅 |
+| GroqKeyValidation 型別 | 編譯紅 |
+| GroqKeyValidation.save | 編譯紅 |
+| 整理結果 rawText | 編譯紅 |
+| 整理結果 init | 編譯紅 |
+
+### 驗證證據與未驗
+
+- 主要 logs：`/private/tmp/sayit-fourth-{formal-xctest,xctest,release,experiment,vitest,tsc,web-audio,perf}.log`；測試 runner：`/private/tmp/sayit-fourth-{formal-test,test}.sh`。消融腳本與逐變體 logs：`/private/tmp/sayit-fourth-ablat*.py`、`/private/tmp/sayit-fourth-*-ablate.py`、`/private/tmp/sayit-fourth-{ablation,ablation-supplement,ablation-final,api-ablation,extra-ablation}/`。均未納入 repo。
+- 未驗：實機截圖逐畫面比對、真實 App Group provisioning／跨程序容器與 UserDefaults 更新、真正 iCloud 鑰匙圈／真實 Groq 與整理服務、iPhone 收音＋OpenCC＋10,000 筆清理的峰值記憶體與 UIKit 按鍵延遲、裝置重啟保存、還原及 iCloud Backup 實際行為。沒使用時不保證準時清理；備份排除標記不是裝置限定保證。
+- 代決：試講與完整取用頁要能自行恢復／增加切換鍵盤輸入框與返回金鑰入口／否則無法產生完整取用歷史或在無金鑰時繼續處理；要改可移除這兩個純 UI 入口。未新增產品設定或資料遷移。
+
+### 第四刀實作閘與修復批（2026-12-01）
+- 實作閘（活動模式：全新 context 的 Claude Opus 唯讀審）GO，HIGH 0／MED 5／LOW 3。處理：
+  - **MED 1 引導沒有出口 → 使用者拍板加「略過」**：完整取用、麥克風兩步沒完成時顯示「先略過」；試一次沒成功時顯示「略過，之後再試」直接進主畫面。缺的項目由記錄頁提醒條列出。樣張 v2「說完才亮完成」改為「說完才亮完成，或略過」。
+  - **MED 2 讀取錯誤跳視窗**：refresh 期間（含鍵盤出現時）的錯誤不再跳 alert——Mac 設定／詞庫／傳送同意讀取失敗寫 `syncError`，顯示在設定頁「從 Mac 帶入」與引導帶入頁；記錄讀取失敗寫 `recordsError`，顯示在記錄頁；金鑰驗證失敗只顯示在輸入框下方。alert 只留給刪除、撤回等使用者主動操作。
+  - **MED 3 隱私標籤（待拍板，送審前）**：兩份 `PrivacyInfo.xcprivacy` 的收集資料類型目前為空，與本文件「隱私標籤草案」（音訊、其他使用者內容）不一致；送審準備時與 App Store Connect 標籤一起定案。
+  - **MED 4 App Group 開通**：已由 Xcode 自動簽章開通；主 App、鍵盤與描述檔皆含 `group.tw.jackle.sayit`（2026-12-01 以 codesign 與 embedded.mobileprovision 確認）。
+  - **MED 5 清理失敗擋列表**：無現實生產者，不修（審查同意）。
+  - LOW 1 排除備份標記失敗 → 刪資料夾、下次重建重標（加測試，消融拿掉退路 2 項紅）；LOW 2 「不保留」時底部顯示「目前沒有保存」；LOW 3 關閉保存時清理失敗不提示「記錄沒存到」。
+- 使用者實機回饋同批修正：歡迎頁標語改「說好話，打好字」（樣張同步）；設定子頁跑版（容器與卡片撐滿寬、底色鋪滿）；「一般」外觀改單列；移除實驗版同步探針（設定按鈕、鍵盤面板第 ④ 行、`SyncProbe.swift`），iCloud 鑰匙圈兩筆探針資料已刪除、Mac 探針 `.app` 已自 Launch Services 移除。
+- 兩輪修復複審（全新 context）皆 GO。macOS XCTest 正式 129／實驗 140；iOS 正式（不簽章）與實驗（簽章）Release 建置成功，實驗版已安裝 iPhone。
+- **待使用者驗收**：「帶入 Mac 的設定」端到端（使用者拍板：等 Mac 正式發版後再測，不跑測試版）；每個畫面實機目視；鍵盤說 3 句 → 記錄頁 3 筆、關閉保存不新增、重開機仍在。
+- 使用者提問紀錄：沒有 Mac 的人可在引導第 4 步與設定「轉錄與整理」自行貼金鑰，但只能轉文字；AI 整理的服務／模型／指示只從 Mac 帶入（維持既有拍板，未改）。

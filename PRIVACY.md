@@ -1,6 +1,6 @@
 # SayIt 隱私權政策 / Privacy Policy
 
-最後更新：2026-11-30
+最後更新：2026-12-01
 
 ## 中文
 
@@ -19,6 +19,11 @@ SayIt（Mac、Windows、iOS 鍵盤）是把你說的話轉成文字的工具。S
 - 設定、詞庫、歷史記錄、錄音檔存在你的裝置上。Mac 版錄音預設 3 天後自動刪除，可在設定調整。
 - API 金鑰：Mac 與 iOS 存在 iCloud 鑰匙圈，會在同一個 Apple 帳號的裝置之間同步；Windows 存在本機設定檔。
 - 自訂提示詞、整理設定與詞庫透過 iCloud 鑰匙圈同步到你自己的裝置（端對端加密，開發者看不到）。歷史記錄與錄音**不同步**。
+
+### iOS 本機記錄
+- 口述記錄（原文、整理後文字與處理時間）存在這支手機，SayIt 不上傳、不同步；記錄資料夾已標記不納入 iCloud 備份。
+- 預設保存記錄、保留永遠。你可以在 App 的「設定 → 隱私」關閉保存，選擇永遠／30 天／7 天／不保留，或刪除單筆與全部記錄。關閉保存不刪除既有記錄；「不保留」不新增並清除既有可讀記錄。
+- 過期記錄在鍵盤收到新結果、App 啟動與回前景、縮短保留期間時清理；列表也會過濾過期記錄。沒打開時不保證準時刪除。本 App 不在手機上保存音訊。
 
 ### iOS 鍵盤
 - 鍵盤需要「完整取用」才能連網送出錄音。鍵盤不記錄你打的其他字。
@@ -49,6 +54,11 @@ SayIt (Mac, Windows, and iOS keyboard) turns your speech into text. SayIt **has 
 - Settings, vocabulary, history, and recordings stay on your device. On Mac, recordings are deleted after 3 days by default (adjustable).
 - API keys: on Mac and iOS they are stored in iCloud Keychain and sync across devices signed in to the same Apple Account; on Windows they are stored in a local settings file.
 - Custom prompts, cleanup settings, and vocabulary sync to your own devices through iCloud Keychain (end-to-end encrypted; the developer cannot see them). History and recordings **do not sync**.
+
+### iOS local records
+- Dictation records (original text, final text, and processing times) are stored on this phone. SayIt does not upload or sync these records. The records folder is marked as excluded from iCloud Backup.
+- Saving is on by default, with retention set to forever. In Settings → Privacy you can turn saving off, choose forever / 30 days / 7 days / no retention, or delete individual or all records. Turning saving off keeps existing records. No retention prevents new records and clears existing readable records.
+- Expired records are cleaned when the keyboard receives a new result, when the app launches or returns to the foreground, and when retention is shortened. Lists also filter expired records. Deletion is not guaranteed to happen on schedule while unused. The app does not save audio on this phone.
 
 ### iOS keyboard
 - The keyboard needs "Full Access" to send audio over the network. It does not record anything else you type.

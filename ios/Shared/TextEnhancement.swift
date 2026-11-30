@@ -5,6 +5,13 @@ enum TextEnhancement {
     struct Result: Equatable {
         let text: String
         let reason: String?
+        let rawText: String
+
+        init(text: String, reason: String?, rawText: String? = nil) {
+            self.text = text
+            self.reason = reason
+            self.rawText = rawText ?? text
+        }
     }
 
     static func makeRequest(raw: String, snapshot: IosSnapshot, key: String) throws -> URLRequest {
@@ -146,7 +153,7 @@ enum TextEnhancement {
             guard !text.isEmpty else { return Result(text: original, reason: "整理結果空白") }
             if traditional { text = try await convert(text) }
             guard !isLengthExplosion(raw: original, enhanced: text) else { return Result(text: original, reason: "整理結果過長") }
-            return Result(text: text, reason: nil)
+            return Result(text: text, reason: nil, rawText: original)
         } catch {
             let reason: String
             if error is CancellationError || (error as NSError).code == NSURLErrorCancelled { reason = "錄音已取消" }

@@ -24,6 +24,9 @@ final class KeyboardViewController: UIInputViewController {
     private var isFix = false
     private var characterPage = 0
     private var isShifted = false
+    private let recordWriter = LocalRecordWriter()
+    private var recordDurationMs = 0
+    private var transcribeBegan = Date()
     private var recordingBegan: Date?
     private var ticker: Timer?
     private var captureAttached = false
@@ -173,6 +176,9 @@ final class KeyboardViewController: UIInputViewController {
 
     private func perform(_ action: KeyboardSurface.Action) {
         observeKey()
+        if UserDefaults(suiteName: RecordPreferences.group)?.object(forKey: "hapticFeedback") as? Bool ?? true {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
         notice = nil
         switch action {
         case .text(let text):
@@ -208,7 +214,7 @@ final class KeyboardViewController: UIInputViewController {
             recordingSnapshot = Result { try IosSyncedSettings.snapshot(read: keychain.read) }
             upload(wav: wav, id: id)
         case .cancel: invalidate(reason: .cancelled); render()
-        case .insert: recording.insertResult(insertText: textDocumentProxy.insertText); render()
+        case .insert: insertResult(); render()
         case .typing: mode = .typing; render()
         case .settings: openSettings()
         case .hideKeyboard: dismissKeyboard()
@@ -270,6 +276,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func finish(id: UUID, reason: RecordingEndReason) {
         guard recording.id == id else { return }
+        if let began = recordingBegan { recordDurationMs = Int(Date().timeIntervalSince(began) * 1000) }
         recordingBegan = nil
         let wav = recording.finish(id: id, reason: reason)
         guard let wav else {
@@ -297,6 +304,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let key = try keychain.read(.apiKey) else {
                 invalidate(reason: .cancelled); refreshEnvironment(); render(); return
             }
+            transcribeBegan = Date()
             uploadTask = network.dataTask(with: GroqTranscription.makeRequest(wav: wav, key: key, snapshot: try? recordingSnapshot.get())) { [weak self] data, response, error in
                 Task { @MainActor [weak self] in
                     guard let self, self.recording.id == id else { return }
@@ -338,6 +346,8 @@ final class KeyboardViewController: UIInputViewController {
 
     private func enhance(text: String, id: UUID) {
         let snapshot = recordingSnapshot
+        let transcribeMs = Int(Date().timeIntervalSince(transcribeBegan) * 1000)
+        let enhanceBegan = Date()
         enhancementTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let result = await TextEnhancement.process(raw: text, snapshot: snapshot,
@@ -349,15 +359,34 @@ final class KeyboardViewController: UIInputViewController {
             guard self.recording.receive(id: id, text: result.text,
                 documentIdentifier: self.textDocumentProxy.documentIdentifier,
                 hasSelection: !(self.textDocumentProxy.selectedText ?? "").isEmpty) else { return }
+            let record = LocalRecord(id: id, createdAt: Date(), rawText: result.rawText,
+                finalText: result.text, wasEnhanced: result.reason == nil,
+                recordMs: self.recordDurationMs, transcribeMs: transcribeMs,
+                enhanceMs: result.reason == nil ? Int(Date().timeIntervalSince(enhanceBegan) * 1000) : nil)
+            self.recordWriter.enqueue(record) { [weak self] failure in
+                guard let failure else { return }
+                Task { @MainActor [weak self] in
+                    self?.enhancementNotice = failure
+                    self?.enhancementNoticeUntil = Date().addingTimeInterval(4)
+                    self?.render()
+                }
+            }
             if let reason = result.reason {
                 self.enhancementNotice = "未整理：\(reason)"
                 self.enhancementNoticeUntil = Date().addingTimeInterval(4)
             }
             if self.recording.state == .readyToInsert(automatically: true) {
-                self.recording.insertResult(insertText: self.textDocumentProxy.insertText)
+                self.insertResult()
             }
             self.refreshEnvironment()
             self.render()
+        }
+    }
+
+    private func insertResult() {
+        recording.insertResult { text in
+            self.textDocumentProxy.insertText(text)
+            UserDefaults(suiteName: RecordPreferences.group)?.set(UUID().uuidString, forKey: "lastVoiceInsertionID")
         }
     }
 
