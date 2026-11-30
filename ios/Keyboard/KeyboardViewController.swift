@@ -12,6 +12,11 @@ final class KeyboardViewController: UIInputViewController {
     private var microphoneDenied = false
     private var issue: KeyboardEnvironmentIssue?
     private var consent = false
+    private var consentProvider: EnhancementProvider?
+    private var recordingSnapshot: Result<IosSnapshot?, Error> = .success(nil)
+    private var enhancementTask: Task<Void, Never>?
+    private var enhancementNotice: String?
+    private var enhancementNoticeUntil: Date?
     private var consentReplacesSelection = false
     private var notice: String?
     private var settingsFailed = false
@@ -102,6 +107,11 @@ final class KeyboardViewController: UIInputViewController {
         ticker = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                if let until = self.enhancementNoticeUntil, Date() >= until {
+                    self.enhancementNotice = nil
+                    self.enhancementNoticeUntil = nil
+                    self.render()
+                }
                 self.recording.observe(.document(self.textDocumentProxy.documentIdentifier))
                 self.surface.updateSelection(self.textDocumentProxy.selectedText)
                 if let began = self.recordingBegan {
@@ -146,7 +156,8 @@ final class KeyboardViewController: UIInputViewController {
             settingsFailed: settingsFailed,
             returnTitle: KeyboardPresentation.returnTitle(rawValue: textDocumentProxy.returnKeyType?.rawValue),
             globe: showsGlobe, selectedText: textDocumentProxy.selectedText,
-            replacesSelection: recording.replacesSelection)
+            replacesSelection: recording.replacesSelection, consentProvider: consentProvider,
+            enhancementNotice: enhancementNotice)
         if let began = recordingBegan { surface.updateTime(Int(Date().timeIntervalSince(began))) }
     }
 
@@ -194,6 +205,7 @@ final class KeyboardViewController: UIInputViewController {
         case .retry:
             let id = UUID()
             guard let wav = recording.retry(id: id) else { return }
+            recordingSnapshot = Result { try IosSyncedSettings.snapshot(read: keychain.read) }
             upload(wav: wav, id: id)
         case .cancel: invalidate(reason: .cancelled); render()
         case .insert: recording.insertResult(insertText: textDocumentProxy.insertText); render()
@@ -202,11 +214,18 @@ final class KeyboardViewController: UIInputViewController {
         case .hideKeyboard: dismissKeyboard()
         case .acceptConsent:
             do {
-                try keychain.write("agreed", for: .consent)
+                if let provider = consentProvider { try keychain.write(provider.rawValue, for: .enhanceConsent) }
+                else { try keychain.write("agreed", for: .consent) }
                 consent = false
                 requestRecording(replacesSelection: consentReplacesSelection)
             } catch { notice = error.localizedDescription; consent = false; render() }
-        case .dismissConsent: consent = false; render()
+        case .dismissConsent:
+            if let provider = consentProvider {
+                do {
+                    try keychain.write("declined:\(provider.rawValue)", for: .enhanceConsent)
+                    requestRecording(replacesSelection: consentReplacesSelection)
+                } catch { notice = error.localizedDescription; consent = false; consentProvider = nil; render() }
+            } else { consent = false; render() }
         }
     }
 
@@ -215,10 +234,15 @@ final class KeyboardViewController: UIInputViewController {
         mode = .voice
         refreshEnvironment()
         guard issue == nil else { render(); return }
+        recordingSnapshot = Result { try IosSyncedSettings.snapshot(read: keychain.read) }
         do {
-            if try keychain.read(.consent) == "agreed" { beginRecording(replacesSelection: replacesSelection); return }
-            consent = true
             consentReplacesSelection = replacesSelection
+            if try keychain.read(.consent) != "agreed" { consent = true }
+            else if let snapshot = try? recordingSnapshot.get(),
+                    IosSyncedSettings.needsEnhancementConsent(provider: snapshot.provider, value: try keychain.read(.enhanceConsent)) {
+                consent = true
+                consentProvider = snapshot.provider
+            } else { beginRecording(replacesSelection: replacesSelection); return }
         } catch { notice = error.localizedDescription }
         render()
     }
@@ -234,7 +258,11 @@ final class KeyboardViewController: UIInputViewController {
 
     private func invalidate(reason: RecordingEndReason) {
         consent = false
+        consentProvider = nil
+        enhancementNotice = nil
+        enhancementNoticeUntil = nil
         recording.cancel()
+        enhancementTask?.cancel(); enhancementTask = nil
         uploadTask?.cancel(); uploadTask = nil
         recordingBegan = nil
         capture.stop(reason: reason)
@@ -269,7 +297,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let key = try keychain.read(.apiKey) else {
                 invalidate(reason: .cancelled); refreshEnvironment(); render(); return
             }
-            uploadTask = network.dataTask(with: GroqTranscription.makeRequest(wav: wav, key: key)) { [weak self] data, response, error in
+            uploadTask = network.dataTask(with: GroqTranscription.makeRequest(wav: wav, key: key, snapshot: try? recordingSnapshot.get())) { [weak self] data, response, error in
                 Task { @MainActor [weak self] in
                     guard let self, self.recording.id == id else { return }
                     self.uploadTask = nil
@@ -286,13 +314,7 @@ final class KeyboardViewController: UIInputViewController {
                         else {
                             do {
                                 let text = try GroqTranscription.readResponse(data: data, status: http.statusCode)
-                                self.recording.observe(.document(self.textDocumentProxy.documentIdentifier))
-                                guard self.recording.receive(id: id, text: text,
-                                    documentIdentifier: self.textDocumentProxy.documentIdentifier,
-                                    hasSelection: !(self.textDocumentProxy.selectedText ?? "").isEmpty) else { return }
-                                if self.recording.state == .readyToInsert(automatically: true) {
-                                    self.recording.insertResult(insertText: self.textDocumentProxy.insertText)
-                                }
+                                self.enhance(text: text, id: id)
                             } catch {
                                 if error.localizedDescription == "未辨識到文字，請重新錄音" {
                                     self.recording.fail(id: id, reason: .noSpeech)
@@ -311,6 +333,31 @@ final class KeyboardViewController: UIInputViewController {
             notice = error.localizedDescription
             refreshEnvironment()
             render()
+        }
+    }
+
+    private func enhance(text: String, id: UUID) {
+        let snapshot = recordingSnapshot
+        enhancementTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let result = await TextEnhancement.process(raw: text, snapshot: snapshot,
+                read: self.keychain.read,
+                isCurrent: { self.recording.id == id }, hasFullAccess: { self.hasFullAccess })
+            guard self.recording.id == id else { return }
+            self.enhancementTask = nil
+            self.recording.observe(.document(self.textDocumentProxy.documentIdentifier))
+            guard self.recording.receive(id: id, text: result.text,
+                documentIdentifier: self.textDocumentProxy.documentIdentifier,
+                hasSelection: !(self.textDocumentProxy.selectedText ?? "").isEmpty) else { return }
+            if let reason = result.reason {
+                self.enhancementNotice = "未整理：\(reason)"
+                self.enhancementNoticeUntil = Date().addingTimeInterval(4)
+            }
+            if self.recording.state == .readyToInsert(automatically: true) {
+                self.recording.insertResult(insertText: self.textDocumentProxy.insertText)
+            }
+            self.refreshEnvironment()
+            self.render()
         }
     }
 

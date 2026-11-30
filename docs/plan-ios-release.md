@@ -664,3 +664,32 @@ Mac（設定或詞庫變動時）──寫 iCloud KVS 一個鍵 `iosSnapshot.v1`
 | Launch Services | 執行前後 `tw.jackle.sayit` 註冊路徑清單相同 |
 - 結論：64 KB 項目可經 iCloud 鑰匙圈 Mac → iPhone 建立與更新，**第三刀繼續走鑰匙圈**；快照上限維持 64 KB、字典 48 KB。測試項目在鍵盤確認後以 `probe delete` 刪除。
 - 使用者同意第四刀的 App Group entitlement（2026-11-30 23:1x）。
+
+
+## 第三刀實作（2026-12-01）
+- 已實作：Mac 主視窗載入成功後首次發布，設定／詞庫／辨識紀錄新增、刪除與原文改寫後 debounce 2 秒；Rust 沿用 Whisper 格式化，快照 64 KiB、字典按新增時間保留最新前綴 48 KiB，分項內容去重與成功才記錄。沿用同步鑰匙圈，不加 entitlement。
+- 已實作：iOS 主 App／鍵盤直接讀取快照與字典；首次與重試轉錄帶入模型／提示／語言；四家整理、送出前重讀本機同意／金鑰／世代、原文退路與既有接收管線；JavaScriptCore 執行同版 OpenCC；原 Form 加最小帶入資訊與撤回同意，中英隱私說明同步更新。
+- 代決：發布讀詞庫採不吞錯的既有 DB 查詢，再用原選詞規則；避免讀取失敗被當成空詞庫覆寫。相同新增時間按詞排序，避免匯入同秒資料因查詢順序變化而重寫；需要調整可替換此排序，不改裁切依據。
+- 本機驗證：pnpm test 1199 通過／1 略過；vue-tsc 通過；eslint 全目錄 0 error、1 條既有 warning；cargo clippy 全目標通過、cargo test 192 通過。macOS XCTest 正式 94／94、實驗 105／105，JS 18／18；正式／實驗 Release 與測試編譯通過（README 的 -disable-sandbox）；OpenCC 240 組 Mac 黃金向量及實際 Bundle.main 三例通過，21 項封裝資源 hash 相符。
+- 消融：Mac 89 次變異有逐項收據；iOS Shared、資源與預設 bundle 路徑有紅測，仍綠且無必要機制已移除。UIKit 原生操作與 URLSession 真實成功／取消尚未取得 runtime 紅測，**完整原生消融門檻未通過**；不以編譯成功替代互動驗證。
+- 審查：乾淨 context 的盲審、邊界審查、驗收審查與額外金鑰／IPC 審查均完成，HIGH 0／MED 0；已獨立 triage，無修補需求。驗收另重跑 11 項 Vitest 與 94 項 XCTest；金鑰／IPC 審查另以純函式探針驗四組契約。此結果不替代原生消融與實機放行。
+- 未驗：iPhone 真實服務請求／同意撤回／完整取用／宿主游標與生命週期、converter 記憶體、正式快照與字典跨裝置同步及鍵盤讀取；前段第一步鍵盤探針仍待使用者確認，不改列完成。Windows CI 未執行；離線交叉檢查受 ring 缺 MSVC assert.h 阻擋。
+- 範圍：未新增依賴，兩份 lockfile 與起始 hash 一致；未 commit／push。第四刀 UI 與本機歷史未納入。
+- codex 的完整實作回報（HTML）描述的是已被修復批 1 取代的 JavaScriptCore 版，未放進 repo；最新狀態以本文件為準。
+
+### 修復批 1（2026-12-01）：純 Swift 繁中轉換與快照上限
+- 本段取代初版的 JavaScriptCore 轉換與快照 64 KiB 上限：`prepare-ios-opencc.mjs` 直接讀已安裝 opencc-js 1.4.0 的 `configs.s2tw`，匯出 5,219,104 bytes 緊湊 trie。順序為 CJK 相容字正規化 → STPhrases＋STPhrases_GeneratedFromRegionalPhrases 切詞 → 各詞段依序套用 STPhrases＋STPhrases_GeneratedFromRegionalPhrases＋STCharacters、TWVariantsPhrases＋TWVariants；保留反向載入的字典優先權、多值首項、Unicode scalar 最長匹配與 IDS 未匹配規則。
+- Swift 唯讀映射字表，序列化延後載入並重用；整理入口以背景 Task 執行，整理前原文與整理後結果皆轉換。未達門檻／拒絕整理仍先轉原文，非繁中不載入。保留同步轉換介面，鍵盤呼叫端不變；已移除 JSContext／cn2t.js，探針改查新字表與真正整理入口。
+- macOS 新程序、同 20 句與同 `task_info` 量法：Swift resident 25,346,048 → 26,705,920（增量 **1,359,872 bytes**），phys_footprint 5,440,088 → 5,522,008（增量 **81,920 bytes**）；兩者均低於 10,000,000 bytes。首次載入＋首句轉換 **0.209791 ms**。舊 JavaScriptCore 對照 resident 77,037,568 → 140,607,488（增量 **63,569,920 bytes**），phys_footprint 23,413,528 → 82,445,224（增量 **59,031,696 bytes**），首次載入＋首句 91.189875 ms；臨時對照程式及 bundle 已刪除。數字為 macOS、本機頁面快取條件，不等於 iPhone 鍵盤實測。
+- 主 App 與測試 target 不再打包字表，僅鍵盤 target 帶字表與原授權；已執行 `xcodegen generate --spec ios/project.yml --project ios`。正式／實驗 Release 成品主 App 根目錄資源為零，鍵盤三份資源 SHA-256 與來源相同、舊 JS 為零。快照上限改為 **65,000 bytes**，65,000 接受／65,001 拒絕；字典仍為 **48 KiB**。
+- 驗證：240 組既有 Mac 黃金向量逐字相同（包含「裡面的頭髮」「麵條」「臺灣週末發表回覆」）；macOS XCTest 正式 **99/99**、實驗 **110/110**，JS 收音 **18/18**；`npx vitest run` **1199 通過／1 略過**、`npx vue-tsc --noEmit` 通過；`cargo clippy --workspace --all-targets -- -D warnings` 通過、`cargo test` **193 通過**。iOS 正式／實驗 Release 均建置成功（不簽章，README 的 `-disable-sandbox` 變體）；本批未執行不帶該旗標的建置。XCTest 首輪因測試檔仍在更新而中止，凍結後上述兩組重跑全綠。
+- 獨立審查：計畫閘與盲審／邊界審查／驗收審查完成，無待修 HIGH／MED。邊界審查另做 118,327 筆 UTF-8 逐 byte 差異比對與 256 次首次並行轉換，零差異且只載入一次；驗收審查獨立重跑正式 99／實驗 110 項測試。盲審建議測試 target 包字表的 MED 不採納：本批明定只進鍵盤 target，Shared 測試從路徑讀；iOS 裝置 XCTest 尚未支援該資源路徑。核心消融／基準共83次執行，編譯紅與runtime紅分列留存；消融移除查無現實生產者的陣列字典退路、單次建置不需的字典群組複製、無需求的比較次數重置與目前 Swift 5 不需要的 Sendable 標註；映射與二分索引以規模紅測保留。
+- 未驗：**iPhone 實機鍵盤記憶體仍待量**；真實服務／同意撤回／完整取用／宿主與生命週期、正式快照及字典跨裝置驗收沿用前段未驗清單。本批無實機操作、真實 API 或鑰匙圈寫入，未新增依賴、未改 lockfile、未 commit／push。
+
+### 修復批 2（2026-12-01）：實作閘重審的兩條 MED 與一條 LOW
+- 實作閘第一輪（全新 context、唯讀）NO-GO：HIGH 1 條＝JavaScriptCore 字表記憶體，已由修復批 1 解決；MED-1 主 App 打包字表、LOW-3 快照上限，同批解決；LOW-1 JS 例外殘留隨 JavaScriptCore 移除而消失；LOW-2 Mac 每次啟動重寫一次快照，跳過（只多一次同步、資料不會錯，收益小於成本）。
+- 第二輪重審（全新 context）GO，Swift 對 Mac opencc-js 差分 260,015 筆零差異；另提 MED 2 條、LOW 2 條，本批處理：
+  - **字表寫入**：內容相同不改寫；不同時先寫暫存檔再 rename，平行建置不會打包到截斷的字表（截斷檔實測會讓鍵盤 SIGBUS 閃退）。Swift 端不另加表頭驗證：唯一生產者是建置競態，已由腳本解決（審查 LOW-2 同意可不做）。
+  - **Xcode 找不到 node**：鍵盤 target 的建置腳本依 `.nvmrc` 把 nvm 的 node 與 Homebrew 路徑加進 PATH，找不到時印明確錯誤。已用只含 `/usr/bin:/bin` 的乾淨環境實跑，能找到 node，內容相同時字表未被重寫。
+  - **相容字正規化測試**：黃金向量與正規化測試改比 Unicode scalar 陣列（`String ==` 會把 U+FA19 與 U+795E 視為相等）。消融：拿掉正規化後 2 項紅，還原後全綠。
+- 驗證：macOS XCTest 正式 99／99、實驗 110／110；iOS 正式（不簽章）與實驗（簽章）Release 均建置成功，實驗版已安裝到 iPhone。

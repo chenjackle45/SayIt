@@ -18,11 +18,11 @@ SayIt（Mac、Windows、iOS 鍵盤）是把你說的話轉成文字的工具。S
 ### 存在你裝置上的資料
 - 設定、詞庫、歷史記錄、錄音檔存在你的裝置上。Mac 版錄音預設 3 天後自動刪除，可在設定調整。
 - API 金鑰：Mac 與 iOS 存在 iCloud 鑰匙圈，會在同一個 Apple 帳號的裝置之間同步；Windows 存在本機設定檔。
-- 詞庫與設定可能透過你的 iCloud 帳號在你自己的裝置之間同步（Apple 的 iCloud 私人資料庫，開發者看不到）。歷史記錄與錄音**不同步**。
+- 自訂提示詞、整理設定與詞庫透過 iCloud 鑰匙圈同步到你自己的裝置（端對端加密，開發者看不到）。歷史記錄與錄音**不同步**。
 
 ### iOS 鍵盤
 - 鍵盤需要「完整取用」才能連網送出錄音。鍵盤不記錄你打的其他字。
-- 第一次錄音前會請你同意「錄音會送到 Groq」。你可以在 SayIt App 的設定裡撤回；撤回前已送出的錄音無法收回。
+- 第一次錄音前會請你同意「錄音會送到 Groq」。文字整理另行詢問是否同意將文字送往 Mac 選定的服務（Groq、OpenAI、Anthropic 或 Google Gemini）；即使兩者都是 Groq，也分別取得同意，換整理服務時會重新詢問。你可只轉文字、不整理，也可在 SayIt App 分別撤回或重新同意；已送出的錄音與文字無法收回。
 
 ### 不做的事
 - 不放廣告、不用追蹤或分析工具、不賣資料、不建立使用者帳號。
@@ -48,11 +48,11 @@ SayIt (Mac, Windows, and iOS keyboard) turns your speech into text. SayIt **has 
 ### Data stored on your device
 - Settings, vocabulary, history, and recordings stay on your device. On Mac, recordings are deleted after 3 days by default (adjustable).
 - API keys: on Mac and iOS they are stored in iCloud Keychain and sync across devices signed in to the same Apple Account; on Windows they are stored in a local settings file.
-- Vocabulary and settings may sync between your own devices through your iCloud account (Apple's iCloud private database; the developer cannot see it). History and recordings **do not sync**.
+- Custom prompts, cleanup settings, and vocabulary sync to your own devices through iCloud Keychain (end-to-end encrypted; the developer cannot see them). History and recordings **do not sync**.
 
 ### iOS keyboard
 - The keyboard needs "Full Access" to send audio over the network. It does not record anything else you type.
-- Before your first recording, SayIt asks you to agree that audio will be sent to Groq. You can withdraw consent in the SayIt app's settings; audio already sent cannot be recalled.
+- Before your first recording, SayIt asks you to agree that audio will be sent to Groq. Text cleanup requires separate consent to send text to the service selected on your Mac (Groq, OpenAI, Anthropic, or Google Gemini), even when Groq performs both tasks. Switching cleanup services prompts again. You can choose transcription only and can withdraw or grant each consent separately in the SayIt app. Audio and text already sent cannot be recalled.
 
 ### What SayIt does not do
 - No ads, no tracking or analytics SDKs, no selling data, no user accounts.

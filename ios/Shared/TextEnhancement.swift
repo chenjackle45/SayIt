@@ -1,0 +1,160 @@
+import Foundation
+
+/// URLRequest 與回應契約沿用 Mac；不帶詞庫段、不做語意守衛或重試。
+enum TextEnhancement {
+    struct Result: Equatable {
+        let text: String
+        let reason: String?
+    }
+
+    static func makeRequest(raw: String, snapshot: IosSnapshot, key: String) throws -> URLRequest {
+        let provider = snapshot.provider
+        let user = snapshot.wrapTranscript ? "<transcript>\n\(raw)\n</transcript>" : raw
+        var body: [String: Any]
+        var headers = ["Content-Type": "application/json"]
+        let url: String
+        switch provider {
+        case .groq, .openai:
+            url = provider == .groq ? "https://api.groq.com/openai/v1/chat/completions" : "https://api.openai.com/v1/chat/completions"
+            headers["Authorization"] = "Bearer \(key)"
+            body = ["model": snapshot.model,
+                    "messages": [["role": "system", "content": snapshot.systemPrompt], ["role": "user", "content": user]]]
+            if provider == .openai {
+                body["reasoning_effort"] = "none"
+                body["max_completion_tokens"] = 16384
+            } else {
+                body["temperature"] = 0.1
+                body["max_tokens"] = 8192
+                if snapshot.model.hasPrefix("openai/gpt-oss") {
+                    body["include_reasoning"] = false
+                    body["reasoning_effort"] = "low"
+                } else if snapshot.model.hasPrefix("qwen/") { body["reasoning_effort"] = "none" }
+            }
+        case .anthropic:
+            url = "https://api.anthropic.com/v1/messages"
+            headers["x-api-key"] = key
+            headers["anthropic-version"] = "2023-06-01"
+            body = ["model": snapshot.model, "messages": [["role": "user", "content": user]], "max_tokens": 8192]
+            if !snapshot.systemPrompt.isEmpty { body["system"] = snapshot.systemPrompt }
+            if snapshot.model.hasPrefix("claude-haiku-5") { body["thinking"] = ["type": "disabled"] }
+            else { body["temperature"] = 0.1 }
+        case .gemini:
+            url = "https://generativelanguage.googleapis.com/v1beta/models/\(snapshot.model):generateContent"
+            headers["x-goog-api-key"] = key
+            body = ["contents": [["role": "user", "parts": [["text": user]]]]]
+            if !snapshot.systemPrompt.isEmpty { body["system_instruction"] = ["parts": [["text": snapshot.systemPrompt]]] }
+            var generation: [String: Any] = ["temperature": 0.1, "maxOutputTokens": 16384]
+            if snapshot.model.hasPrefix("gemini-3") { generation["thinkingConfig"] = ["thinkingLevel": "MINIMAL"] }
+            body["generationConfig"] = generation
+        }
+        var request = URLRequest(url: URL(string: url)!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = provider == .groq ? 5 : 30
+        request.allHTTPHeaderFields = headers
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        return request
+    }
+
+    static func readResponse(data: Data, status: Int, provider: EnhancementProvider) throws -> String {
+        guard (200..<300).contains(status) else { throw GroqTranscription.Failure(message: "服務錯誤（HTTP \(status)）") }
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw GroqTranscription.Failure(message: "回應格式錯誤")
+        }
+        if json["error"] != nil || json["type"] as? String == "error" {
+            throw GroqTranscription.Failure(message: "服務回報錯誤")
+        }
+        let text: String?
+        switch provider {
+        case .groq, .openai:
+            let choices = json["choices"] as? [[String: Any]]
+            text = (choices?.first?["message"] as? [String: Any])?["content"] as? String
+        case .anthropic:
+            text = (json["content"] as? [[String: Any]])?.first(where: { $0["type"] as? String == "text" })?["text"] as? String
+        case .gemini:
+            let candidate = (json["candidates"] as? [[String: Any]])?.first
+            if let finish = candidate?["finishReason"] as? String, !["STOP", "MAX_TOKENS"].contains(finish) {
+                throw GroqTranscription.Failure(message: "服務未完成整理")
+            }
+            text = ((candidate?["content"] as? [String: Any])?["parts"] as? [[String: Any]])?.first?["text"] as? String
+        }
+        return trim(text ?? "")
+    }
+
+    // ECMAScript trim() 的 WhiteSpace + LineTerminator；不包含 U+0085，包含 BOM。
+    static func trim(_ text: String) -> String {
+        text.trimmingCharacters(in: CharacterSet(charactersIn: "\u{0009}\u{000A}\u{000B}\u{000C}\u{000D} \u{00A0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200A}\u{2028}\u{2029}\u{202F}\u{205F}\u{3000}\u{FEFF}"))
+    }
+
+    static func clean(_ text: String, wrapTranscript: Bool) -> String {
+        var text = text.replacingOccurrences(of: "<think>[\\s\\S]*?</think>", with: "", options: .regularExpression)
+        if wrapTranscript { text = text.replacingOccurrences(of: "</?transcript>", with: "", options: .regularExpression) }
+        return trim(text)
+    }
+
+    static func isLengthExplosion(raw: String, enhanced: String) -> Bool {
+        let length = trim(raw).utf16.count
+        return length > 0 && trim(enhanced).utf16.count >= length * 2
+    }
+
+    /// 資源時限涵蓋整段傳輸；Task 取消會傳到 URLSession.data(for:)。
+    static func networkConfiguration(for request: URLRequest) -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForResource = request.timeoutInterval
+        return configuration
+    }
+
+    static func send(_ request: URLRequest) async throws -> (Data, Int) {
+        let session = URLSession(configuration: networkConfiguration(for: request))
+        defer { session.invalidateAndCancel() }
+        let (data, response) = try await session.data(for: request)
+        guard let response = response as? HTTPURLResponse else { throw GroqTranscription.Failure(message: "未取得服務回應") }
+        return (data, response.statusCode)
+    }
+
+    @MainActor
+    static func process(raw: String, snapshot: Swift.Result<IosSnapshot?, Error>,
+                        read: (SharedKeychain.Account) throws -> String?,
+                        isCurrent: () -> Bool, hasFullAccess: () -> Bool,
+                        convert: @MainActor (String) async throws -> String = { text in
+                            try await Task.detached { try TraditionalChineseConverter.shared.convert(text) }.value
+                        },
+                        send: (URLRequest) async throws -> (Data, Int) = TextEnhancement.send) async -> Result {
+        let settings: IosSnapshot
+        switch snapshot {
+        case .success(let value?): settings = value
+        case .success(nil): return Result(text: raw, reason: "尚未收到 Mac 設定")
+        case .failure: return Result(text: raw, reason: "無法讀取 Mac 設定")
+        }
+        var original = raw
+        do {
+            let traditional = settings.transcriptLocale == "zh-TW" || settings.transcriptLocale == "yue"
+            if traditional { original = try await convert(raw) }
+            guard original.utf16.count >= settings.threshold else { return Result(text: original, reason: "字數未達門檻") }
+            // 以下同步檢查緊接 send；不沿用錄音開始時的同意或金鑰。
+            let consent = try read(.enhanceConsent)
+            guard consent == settings.provider.rawValue else {
+                return Result(text: original, reason: consent == "declined:\(settings.provider.rawValue)" ? "已選擇只轉文字" : "整理同意未提供或已撤回")
+            }
+            guard let key = try read(settings.provider.keyAccount), !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return Result(text: original, reason: "未設定 \(settings.provider.displayName) 金鑰")
+            }
+            guard hasFullAccess() else { return Result(text: original, reason: "完整取用已關閉") }
+            guard isCurrent() else { return Result(text: original, reason: "錄音已取消") }
+            let request = try makeRequest(raw: original, snapshot: settings, key: key)
+            let (data, status) = try await send(request)
+            var text = clean(try readResponse(data: data, status: status, provider: settings.provider), wrapTranscript: settings.wrapTranscript)
+            guard !text.isEmpty else { return Result(text: original, reason: "整理結果空白") }
+            if traditional { text = try await convert(text) }
+            guard !isLengthExplosion(raw: original, enhanced: text) else { return Result(text: original, reason: "整理結果過長") }
+            return Result(text: text, reason: nil)
+        } catch {
+            let reason: String
+            if error is CancellationError || (error as NSError).code == NSURLErrorCancelled { reason = "錄音已取消" }
+            else if (error as NSError).code == NSURLErrorTimedOut { reason = "整理逾時" }
+            else if let failure = error as? GroqTranscription.Failure { reason = failure.message }
+            else if error is SharedKeychain.Failure { reason = "無法讀取整理同意或金鑰" }
+            else { reason = "整理連線失敗" }
+            return Result(text: original, reason: reason)
+        }
+    }
+}

@@ -1,6 +1,7 @@
 name: SayIt
 options:
   minimumXcodeGenVersion: 2.46.0
+  preGenCommand: node ../scripts/prepare-ios-opencc.mjs
   deploymentTarget:
     iOS: '17.0'
 settings:
@@ -45,11 +46,22 @@ targets:
   SayItKeyboard:
     type: app-extension
     platform: iOS
+    preBuildScripts:
+      - name: 匯出 OpenCC 字表
+        script: |
+          # 從 Dock 開的 Xcode 不讀 shell profile，補上 nvm 與 Homebrew 的 node 路徑。
+          for dir in "$HOME"/.nvm/versions/node/v$(tr -d 'v \n' < "$SRCROOT/../.nvmrc")*/bin; do PATH="$dir:$PATH"; done
+          export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+          command -v node >/dev/null || { echo "error: 找不到 node，請先安裝 .nvmrc 指定的 Node.js"; exit 1; }
+          node "$SRCROOT/../scripts/prepare-ios-opencc.mjs"
+        basedOnDependencyAnalysis: false
     sources:
       - path: Keyboard
         includes: ["**/*.swift", "**/*.xcassets"]
       - path: Shared
         includes: ["**/*.swift"]
+      - path: Generated/OpenCC
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tw.jackle.sayit.keyboard
@@ -82,6 +94,8 @@ targets:
         includes: ["**/*.swift"]
       - path: Keyboard/KeyboardSurface.swift
       - path: Keyboard/Assets.xcassets
+      - path: Tests/Fixtures
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tw.jackle.sayit.tests

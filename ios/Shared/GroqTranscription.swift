@@ -24,22 +24,28 @@ enum GroqTranscription {
         return wav
     }
 
-    static func makeMultipart(wav: Data, boundary: String) -> Data {
-        var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nwhisper-large-v3\r\n".utf8)
+    static func makeMultipart(wav: Data, boundary: String, snapshot: IosSnapshot? = nil) -> Data {
+        var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n\(snapshot?.whisperModel ?? "whisper-large-v3")\r\n".utf8)
         body.append(contentsOf: "--\(boundary)\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\njson\r\n".utf8)
+        if let prompt = snapshot?.whisperPrompt, !prompt.isEmpty {
+            body.append(contentsOf: "--\(boundary)\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n\(prompt)\r\n".utf8)
+        }
+        if let language = snapshot?.language, language != "auto" {
+            body.append(contentsOf: "--\(boundary)\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n\(language)\r\n".utf8)
+        }
         body.append(contentsOf: "--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8)
         body.append(wav)
         body.append(contentsOf: "\r\n--\(boundary)--\r\n".utf8)
         return body
     }
 
-    static func makeRequest(wav: Data, key: String, boundary: String = UUID().uuidString) -> URLRequest {
+    static func makeRequest(wav: Data, key: String, boundary: String = UUID().uuidString, snapshot: IosSnapshot? = nil) -> URLRequest {
         var request = URLRequest(url: URL(string: "https://api.groq.com/openai/v1/audio/transcriptions")!)
         request.httpMethod = "POST"
         request.timeoutInterval = 30
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        request.httpBody = makeMultipart(wav: wav, boundary: boundary)
+        request.httpBody = makeMultipart(wav: wav, boundary: boundary, snapshot: snapshot)
         return request
     }
 

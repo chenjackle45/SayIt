@@ -28,6 +28,10 @@ private struct MainAppView: View {
     @State private var apiKey = ""
     @State private var keyStatus = ""
     @State private var consentStatus = ""
+    @State private var snapshot: IosSnapshot?
+    @State private var dictionary: IosDictionary?
+    @State private var syncMessage = ""
+    @State private var enhanceConsentStatus = ""
     @State private var keychainMessage = ""
     @State private var probeStatus = "尚未讀取"
     private let keychain = SharedKeychain()
@@ -70,6 +74,19 @@ private struct MainAppView: View {
                         }
                     }
                 }
+                Section("從 Mac 帶入") {
+                    if let snapshot {
+                        Text("整理服務：\(snapshot.provider.displayName)")
+                        Text("模型：\(snapshot.model)")
+                        Text("設定更新：\(snapshot.updatedAt)").font(.footnote)
+                    } else { Text("尚未取得 Mac 的設定，請在 Mac 開 SayIt 一次或查看下方讀取訊息") }
+                    if let dictionary {
+                        Text("詞庫：\(dictionary.terms.count) 個詞（唯讀）")
+                        Text("詞庫更新：\(dictionary.updatedAt)").font(.footnote)
+                        if dictionary.omittedCount > 0 { Text("另有 \(dictionary.omittedCount) 個詞只在 Mac 上") }
+                    } else { Text("尚未取得 Mac 詞庫") }
+                    if !syncMessage.isEmpty { Text(syncMessage).font(.footnote) }
+                }
                 Section("Groq 金鑰（iCloud 鑰匙圈同步）") {
                     Text("金鑰：\(keyStatus)")
                     SecureField("輸入 Groq API Key", text: $apiKey)
@@ -106,6 +123,10 @@ private struct MainAppView: View {
                 Section("Groq 傳送同意") {
                     Text("同意狀態：\(consentStatus)")
                     Text("首次錄音前會在鍵盤詢問第三方傳送同意；與麥克風授權、完整存取分開。")
+                    Button("同意傳送錄音到 Groq") {
+                        do { try keychain.write("agreed", for: .consent); refreshKeychain() }
+                        catch { keychainMessage = error.localizedDescription }
+                    }
                     Button("撤回同意", role: .destructive) {
                         do {
                             try keychain.delete(.consent)
@@ -114,6 +135,25 @@ private struct MainAppView: View {
                         } catch { keychainMessage = error.localizedDescription }
                     }
                 }
+                Section("文字整理傳送同意") {
+                    Text(enhanceConsentStatus)
+                    if let provider = snapshot?.provider {
+                        Text("錄音送 Groq 轉文字；文字再送 \(provider.displayName) 整理。與錄音傳送同意分開，換服務會再詢問。")
+                        Button("同意傳送文字到 \(provider.displayName)") {
+                            do { try keychain.write(provider.rawValue, for: .enhanceConsent); refreshKeychain() }
+                            catch { keychainMessage = error.localizedDescription }
+                        }
+                    }
+                    Button("撤回文字整理同意", role: .destructive) {
+                        do {
+                            try keychain.delete(.enhanceConsent)
+                            keychainMessage = "已撤回整理同意；已送出的文字無法收回"
+                            refreshKeychain()
+                        } catch { keychainMessage = error.localizedDescription }
+                    }
+                    Text("撤回後只轉文字；下次錄音前會重新詢問。已送出的錄音與文字無法收回。")
+                        .font(.footnote)
+                }
                 Section("試用鍵盤") {
                     TextEditor(text: $testText)
                         .frame(minHeight: 180)
@@ -121,6 +161,7 @@ private struct MainAppView: View {
                 }
                 Section("設定與隱私") {
                     Link("隱私政策", destination: URL(string: "https://github.com/chenjackle45/SayIt/blob/main/PRIVACY.md")!)
+                    Text("自訂提示詞與詞庫經 iCloud 鑰匙圈同步；同意整理時，文字會送到從 Mac 帶入的服務。")
                     Text("錄音會送到 Groq 轉文字；本 App 不在手機上保存音訊。只有按「停止」才傳送；取消、離開鍵盤或達到 30 秒上限均不送出。")
                 }
             }
@@ -143,6 +184,18 @@ private struct MainAppView: View {
         fullAccessStatus = KeyboardOnboarding.fullAccessMessage(Result { try keychain.read(.fullAccessLastConfirmed) })
         do { keyStatus = try keychain.read(.apiKey) == nil ? "未設定" : "已設定" }
         catch { keyStatus = error.localizedDescription }
+        syncMessage = ""
+        do { snapshot = try IosSyncedSettings.snapshot(read: keychain.read) }
+        catch { snapshot = nil; syncMessage = "無法讀取 Mac 設定：\(error.localizedDescription)" }
+        do { dictionary = try IosSyncedSettings.dictionary(read: keychain.read) }
+        catch { dictionary = nil; syncMessage += " 無法讀取 Mac 詞庫：\(error.localizedDescription)" }
+        do {
+            let value = try keychain.read(.enhanceConsent)
+            if let provider = snapshot?.provider {
+                enhanceConsentStatus = value == provider.rawValue ? "已同意 \(provider.displayName) 整理" :
+                    value == "declined:\(provider.rawValue)" ? "已選擇只轉文字、不整理" : "尚未同意目前服務／已撤回"
+            } else { enhanceConsentStatus = "尚未收到整理服務設定" }
+        } catch { enhanceConsentStatus = error.localizedDescription }
         do { consentStatus = try keychain.read(.consent) == "agreed" ? "已同意" : "未同意／已撤回" }
         catch { consentStatus = error.localizedDescription }
     }

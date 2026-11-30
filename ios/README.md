@@ -3,9 +3,9 @@
 更新：2026-11-30。正式版進度：`docs/plan-ios-release.md`；試作規格與實機紀錄：`docs/plan-ios-keyboard-trial.md`。
 
 ## 目前能做什麼
-- 鍵盤按「🎙 錄音」→ 說話 → 按「停止」→ 音訊包成 WAV 送 Groq `whisper-large-v3` → 鍵盤顯示文字 → 按「插入」打進當下游標，每筆結果只能插一次。
+- 鍵盤按「🎙 錄音」→ 說話 → 按「停止」→ 音訊包成 WAV 送 Groq（採 Mac 快照的 Whisper 模型／提示／語言；無快照用 `whisper-large-v3`）→ 依 Mac 服務與模型整理文字 → 沿原有自動／待插入判定，每筆結果只能插一次。
 - **只有按「停止」才上傳**。取消、收起鍵盤、切 App、心跳逾時、30 秒上限都直接丟掉錄音、不送出；已送出的請求無法撤回。
-- 首次錄音前，鍵盤內顯示「同意傳送 Groq 並錄音／取消」；主 App 可撤回同意。
+- 首次錄音前先詢問 Groq 音訊傳送同意，再獨立詢問所選服務的文字整理同意；可選「只轉文字、不整理」。換服務重新詢問，主 App 可分別撤回或改同意。整理送出前重讀同意、金鑰與錄音資格；缺設定／金鑰、拒絕、未達門檻、錯誤與逾時會用原文並在頂列顯示原因 4 秒。
 - 主 App 正式 ID 為 `tw.jackle.sayit`（只支援 iPhone），鍵盤為 `tw.jackle.sayit.keyboard`（保留 iPhone／iPad）。
 - Groq 金鑰可在主 App 手動輸入，存在共用群組 `$(AppIdentifierPrefix)tw.jackle.sayit.shared`；service `tw.jackle.sayit.apikey`、account `groq`、`Synchronizable=true`、`UseDataProtectionKeychain=true`、`AfterFirstUnlock`，與 Mac 共用 iCloud 鑰匙圈契約。讀取分有值／確定沒有／OSStatus 失敗；不把失敗當未設定。
 - 傳送同意、哨兵與「上次確認完整取用已開」時間使用同群組的 `tw.jackle.sayit.local` service（不同步、`WhenUnlockedThisDeviceOnly`）；確認時間只在完整取用開啟時更新，寫入失敗不影響本機按鍵。主 App 的「寫入哨兵」用來先驗共用群組讀得到。
@@ -13,9 +13,11 @@
 - 本 App 不在手機上保存音訊；Groq 的資料留存依其政策（可靠性／濫用調查可能留存，ZDR 需另申請）。
 
 ## 建置
-需要 Xcode 與 XcodeGen 2.46.0 以上。從 repo 根目錄：
+需要 Node.js 24、已安裝 repo 依賴（含 lockfile 的 `opencc-js`）、Xcode 與 XcodeGen 2.46.0 以上。從 repo 根目錄：
 
 ```sh
+# 從本機 node_modules 匯出字表，不下載或安裝套件；xcodegen 與每次 build 也會執行
+node scripts/prepare-ios-opencc.mjs
 (cd ios && xcodegen generate)
 # 模擬器（不簽章）
 xcodebuild -project ios/SayIt.xcodeproj -scheme SayIt -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build
@@ -25,9 +27,14 @@ xcodebuild -project ios/SayIt.xcodeproj -scheme SayIt -configuration Release \
 xcrun devicectl device install app --device <裝置 UDID> <DerivedData>/Build/Products/Release-iphoneos/SayIt.app
 ```
 
+OpenCC 依已安裝版本的 `configs.s2tw` 匯出 `cn2tw.bin`（緊湊 trie）與 MIT／第三方字表授權至 `ios/Generated/OpenCC/`（不進 Git），只有鍵盤 target 包入字表。純 Swift 依序正規化相容字、切詞、各詞段簡轉繁與台灣字形轉換；正式程式從 `Bundle.main` 延後載入並重用，整理流程在背景執行轉換。主 App 不包字表；Shared 測試直接從 repo 路徑讀。
+
+`ios/Tests/Fixtures/opencc-golden.json` 的 240 筆預期值由 Mac 正式 converter 產生並存檔；建置不更新。只有刻意更新基準時才執行 `node --experimental-strip-types scripts/generate-ios-opencc-fixtures.mjs`，並審查 fixture 差異。macOS XCTest 用 `#filePath` 定位 repo 中的 fixture 與已生成資源，先執行匯出腳本即可。
+
 測試：
+- 真正 `Bundle.main` 路徑：`node ios/Tools/check-opencc-bundle.mjs`。在暫存目錄編譯純 Foundation/Swift `.app`，用獨立 ID 直接執行 binary（不經 LaunchServices、不碰鑰匙圈／API）；驗三例與 Mac golden 相同，並驗真正整理入口的背景轉換、延後載入與重用、非繁中不載入、門檻／拒絕退路先轉原文。另編譯預設 URL=nil 與移除背景 Task 變體，兩者必須被檢查攔下。
 - JS 收音邏輯：`node ios/Tests/web-audio-capture.test.cjs`
-- 共用 Swift（Ledger、WAV、multipart、錄音狀態、鑰匙圈純契約）：模擬器跑 `xcodebuild test`；無法連模擬器時可在 macOS 用 `swiftc -emit-library` 將 `ios/Shared/*.swift` 與 `ios/Tests/*Tests.swift` 編成 XCTest bundle，再用 `xcrun xctest` 執行。鑰匙圈測試只組查詢／轉換結果與注入假寫入，不接觸真實鑰匙圈。
+- 共用 Swift（Ledger、WAV、multipart、錄音狀態、鑰匙圈純契約）：在 macOS 用 `swiftc -emit-library` 將 `ios/Shared/*.swift` 與 `ios/Tests/*Tests.swift` 編成 XCTest bundle，再用 `xcrun xctest` 執行。鑰匙圈測試只組查詢／轉換結果與注入假寫入，不接觸真實鑰匙圈。字表測試依 repo 路徑讀取（只有鍵盤 target 包字表），目前不支援在 iOS 裝置／模擬器執行這組字表測試。
 
 ## 2a 實驗版本（不進正式版）
 所有實驗程式以 `#if SAYIT_EXPERIMENT` 隔離；`project.yml` 不預設開啟。從 repo 根目錄建置（兩個 DerivedData 分開，避免裝錯版本）：
@@ -60,6 +67,7 @@ xcodebuild -project ios/SayIt.xcodeproj -scheme SayIt -configuration Release \
 無模擬器時的 macOS XCTest（不接觸真實鑰匙圈）：
 
 ```sh
+node scripts/prepare-ios-opencc.mjs
 IOS_XCTEST_ROOT="$(mktemp -d /private/tmp/sayit-ios-xctest.XXXXXX)"
 IOS_XCTEST_PLATFORM="$(xcrun --sdk macosx --show-sdk-platform-path)/Developer"
 mkdir -p "$IOS_XCTEST_ROOT/SharedTests.xctest/Contents/MacOS"
@@ -76,10 +84,12 @@ xcrun --sdk macosx swiftc -emit-library -module-name SayItSharedTests \
   ios/Shared/*.swift ios/Tests/*Tests.swift \
   -o "$IOS_XCTEST_ROOT/SharedTests.xctest/Contents/MacOS/SharedTests"
 xcrun xctest "$IOS_XCTEST_ROOT/SharedTests.xctest"
+# 可單跑記憶體測試，避免其他測試先載入字表影響量測
+xcrun xctest -XCTest SayItSharedTests.TraditionalChineseConverterTests/testMemoryFootprint "$IOS_XCTEST_ROOT/SharedTests.xctest"
 node --test ios/Tests/web-audio-capture.test.cjs
 ```
 
-移除 `-D SAYIT_EXPERIMENT` 再執行同一段，可驗正式版既有 Swift 測試；macOS 測試只驗純值邏輯，不能取代鍵盤／WebKit／Network 的實機觀察。
+移除 `-D SAYIT_EXPERIMENT` 再執行同一段，可驗正式版既有 Swift 測試；macOS 測試驗共用資料／請求契約、Swift 逐字向量與注入式非同步整理／插入交錯，不能取代鍵盤／WebKit／Network／iCloud 鑰匙圈的實機觀察。
 
 ## 實機驗收（Release、不接 Xcode）
 1. 加入鍵盤：第一次從「設定 → 一般 → 鍵盤 → 鍵盤 → 新增鍵盤」；之後主 App「前往設定加入鍵盤」可直達開關完整取用。

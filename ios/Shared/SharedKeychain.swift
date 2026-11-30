@@ -5,9 +5,27 @@ import Security
 struct SharedKeychain {
     enum Account: String {
         case apiKey = "groq"
+        case openai, anthropic, gemini
+        case snapshot = "iosSnapshot.v1"
+        case dictionary = "iosDictionary.v1"
+        case enhanceConsent
         case consent = "groq-consent"
         case sentinel = "shared-sentinel"
         case fullAccessLastConfirmed = "full-access-last-confirmed"
+
+        var synchronizes: Bool {
+            switch self {
+            case .apiKey, .openai, .anthropic, .gemini, .snapshot, .dictionary: return true
+            default: return false
+            }
+        }
+
+        var service: String {
+            switch self {
+            case .snapshot, .dictionary: return "tw.jackle.sayit.sync"
+            default: return synchronizes ? "tw.jackle.sayit.apikey" : "tw.jackle.sayit.local"
+            }
+        }
     }
 
     struct Failure: LocalizedError {
@@ -20,16 +38,16 @@ struct SharedKeychain {
 
     static func query(_ account: Account, group: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: account == .apiKey ? "tw.jackle.sayit.apikey" : "tw.jackle.sayit.local",
+         kSecAttrService as String: account.service,
          kSecAttrAccount as String: account.rawValue,
          kSecAttrAccessGroup as String: group,
-         kSecAttrSynchronizable as String: account == .apiKey,
+         kSecAttrSynchronizable as String: account.synchronizes,
          kSecUseDataProtectionKeychain as String: true]
     }
 
     static func valueAttributes(_ value: String, for account: Account) -> [String: Any] {
         [kSecValueData as String: Data(value.utf8),
-         kSecAttrAccessible as String: account == .apiKey
+         kSecAttrAccessible as String: account.synchronizes
             ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
     }
 
