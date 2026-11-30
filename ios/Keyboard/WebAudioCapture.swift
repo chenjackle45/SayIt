@@ -9,6 +9,9 @@ final class WebAudioCapture: NSObject, WKUIDelegate, WKNavigationDelegate {
     var onPCM: ((UUID, Data) -> Void)?
     var onEnd: ((UUID, RecordingEndReason) -> Void)?
     var onUnavailable: ((String) -> Void)?
+    #if SAYIT_EXPERIMENT
+    var onExperimentFailure: ((String) -> Void)?
+    #endif
     private var recordingID: UUID?
     private var deadline: Timer?
     private var isReady = false
@@ -113,6 +116,9 @@ final class WebAudioCapture: NSObject, WKUIDelegate, WKNavigationDelegate {
         case "stopped":
             finish(RecordingEndReason(webReason: message["reason"] as! String))
         case "failed":
+            #if SAYIT_EXPERIMENT
+            onExperimentFailure?(message["reason"] as! String)
+            #endif
             finish(.failure(message["reason"] as! String))
         default:
             break

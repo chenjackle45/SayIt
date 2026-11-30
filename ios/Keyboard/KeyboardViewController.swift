@@ -19,6 +19,9 @@ final class KeyboardViewController: UIInputViewController {
     private var insertButton: UIButton!
     private let globeButton = UIButton(type: .system)
     private var consentRow: UIStackView!
+    #if SAYIT_EXPERIMENT
+    private lazy var experiment = KeyboardExperiment(controller: self)
+    #endif
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -30,6 +33,9 @@ final class KeyboardViewController: UIInputViewController {
             label.adjustsFontSizeToFitWidth = true
         }
         capture.onStatus = { [weak self] status in self?.statusLabel.text = status }
+        #if SAYIT_EXPERIMENT
+        capture.onExperimentFailure = { [weak self] reason in self?.experiment.recordCaptureFailure(reason) }
+        #endif
         capture.onStarted = { [weak self] id, rate in self?.recording.started(id: id, sampleRate: rate) }
         capture.onPCM = { [weak self] id, chunk in
             guard let self else { return }
@@ -66,6 +72,9 @@ final class KeyboardViewController: UIInputViewController {
             makeButton("SayIt") { [weak self] in self?.textDocumentProxy.insertText("SayIt") },
             insertButton,
         ])
+        #if SAYIT_EXPERIMENT
+        characters.addArrangedSubview(experiment.makeToggleButton())
+        #endif
         globeButton.setImage(UIImage(systemName: "globe"), for: .normal)
         globeButton.accessibilityLabel = "下一個鍵盤"
         globeButton.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
@@ -225,7 +234,38 @@ final class KeyboardViewController: UIInputViewController {
     private func makeButton(_ title: String, action: @escaping () -> Void) -> UIButton {
         let button = UIButton(type: .system)
         button.setTitle(title, for: .normal)
+        #if SAYIT_EXPERIMENT
+        button.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.experiment.keyboardKeyPressed()
+            if title == "換行" { self.experiment.measureReturn(action) }
+            else { action() }
+        }, for: .touchUpInside)
+        #else
         button.addAction(UIAction { _ in action() }, for: .touchUpInside)
+        #endif
         return button
     }
+    #if SAYIT_EXPERIMENT
+
+    override func textWillChange(_ textInput: UITextInput?) {
+        super.textWillChange(textInput)
+        if isViewLoaded { experiment.record(.textWillChange) }
+    }
+
+    override func textDidChange(_ textInput: UITextInput?) {
+        super.textDidChange(textInput)
+        if isViewLoaded { experiment.record(.textDidChange) }
+    }
+
+    override func selectionWillChange(_ textInput: UITextInput?) {
+        super.selectionWillChange(textInput)
+        if isViewLoaded { experiment.record(.selectionWillChange) }
+    }
+
+    override func selectionDidChange(_ textInput: UITextInput?) {
+        super.selectionDidChange(textInput)
+        if isViewLoaded { experiment.record(.selectionDidChange) }
+    }
+    #endif
 }
