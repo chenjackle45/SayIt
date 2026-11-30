@@ -531,3 +531,49 @@ xcrun devicectl device process launch --device <UDID> tw.jackle.sayit -- -keyboa
 
 **未驗項目**：備忘錄／訊息／Safari／LINE 的實際 selectedText 與有／無選取插入、畫廊深淺色目視及窄寬頂列、首次同意後重講、真實 timeout／429／401／沒聽到重試、原生 URLSession 取消及 viewWillDisappear、30 秒錄音記憶體峰值。本輪的純值音訊大小與假宿主測試不能證明原生記憶體已立即回收或宿主接受插入；**未宣稱完整原生消融門檻通過**。未安裝 App、未送 TestFlight、未送審。
 - 2c 實作閘（獨立審查，2026-11-30）：**GO**，無 HIGH／MED。LOW 待實機觀察：L1 重講後逾時重試，頂列按鈕顯示「插入」而非「取代選取」（按下仍會取代當下選取，只是文字不符）；L2 有待插入結果時按重講且遇環境問題，舊結果先被丟；L3 同意卡未標示這次是重講。實機預覽截圖：修正頁（深淺）、429 重試畫面正確。
+
+## 第三刀計畫（2026-11-30）：iOS 加 AI 整理＋詞庫從 Mac 帶入
+依據：使用者拍板「AI 整理跟 Mac 一樣、固定用 Mac 選的服務與模型」「詞庫單向 Mac → iPhone」（docs/plan-icloud-vocab-cloudkit.md 三方定案）；KVS entitlement 已同意。
+
+### 資料流
+```
+Mac（設定或詞庫變動時）──寫 iCloud KVS 一個鍵 `iosSnapshot.v1`（JSON）──▶ iPhone 主 App（啟動、回前景、KVS 變更通知時讀）
+   ──寫共用鑰匙圈本機項目（service tw.jackle.sayit.local，account snapshot，不同步）──▶ 鍵盤（每次錄音前讀）
+```
+快照內容（Mac 端組好，iPhone 不重算）：
+| 欄位 | 來源（Mac） |
+|---|---|
+| `whisperPrompt` | Rust `format_whisper_prompt` 的結果（≤896 bytes／50 詞） |
+| `language` | `selectedTranscriptionLocale` 轉 Whisper language（auto 不送） |
+| `provider`、`model` | `llmProviderId`、`llmModelId` |
+| `systemPrompt` | `getAiPrompt()` 的結果（已含模式與語言規則；不含詞庫段） |
+| `wrapTranscript` | `isRevisedBuiltinPrompt`（minimal 模式要包 `<transcript>`） |
+| `toTraditional` | 轉文字語系為 zh-TW／yue 時 true |
+| `threshold` | 啟用時的最少字數，未啟用為 0 |
+| `updatedAt` | 寫入時間 |
+
+### iPhone 端行為
+- 轉文字請求帶 `prompt`＝`whisperPrompt`、`language`（有的話）。
+- AI 整理：照快照的 provider／model 打對應 API（四家請求形狀照 Mac 的 `llmProvider.ts`；Anthropic 不需 `dangerous-direct-browser-access`）。金鑰從 iCloud 鑰匙圈讀該家 account。
+- 防呆（照 Mac 的最小子集）：回應空白 → 用原文；結果長度 > 原文 3 倍＋50 字 → 用原文；去 `<think>`、`<transcript>` 標籤；`toTraditional` 時簡轉繁（iOS 用 `StringTransform`「Hans-Hant」）。
+- 低於 `threshold` 字數、沒有快照、該家沒有金鑰、整理失敗或逾時（Groq 5 秒、其他 30 秒）→ 直接插入原文，頂列短暫顯示「未整理：原因」。不擋插入。
+- 重講選取的字同樣走 AI 整理（Mac 的編輯模式不帶入，第一版不做）。
+
+### 刻意不做（第一版）
+- 增強時的「詞庫段」（Mac 依每句話模糊比對挑 20 詞）：iPhone 不做，只用 Whisper 提示的詞庫。理由：要搬模糊比對邏輯與配對資料，量大；先看實際效果。
+- 編輯模式、語意漂移守衛、重試 3 次：不做。
+- iPhone 上改服務／模型：不做（使用者拍板）。
+
+### Mac 端改動
+- `Entitlements.plist` 加 `com.apple.developer.ubiquity-kvstore-identifier = $(TeamIdentifierPrefix)tw.jackle.sayit`（實值 `G9J8D2T6DV.tw.jackle.sayit`，profile 已授權）。
+- Rust 新指令 `publish_ios_snapshot(json)`：以 objc2 呼叫 `NSUbiquitousKeyValueStore.defaultStore` `setString:forKey:` 與 `synchronize`；非 macOS 直接回傳（注意：`#[command]` 參數不可加 `#[cfg]`，非 macOS 用 `let _ =`）。
+- 前端：設定或詞庫改變時（debounce 2 秒）組快照、內容沒變就不寫。
+
+### iPhone 端改動
+- 主 App entitlement 加同一個 KVS identifier（App ID 已有 iCloud 能力）。鍵盤 extension 不加（由主 App 轉存）。
+- 主 App 設定頁顯示「從 Mac 帶入：服務／模型／詞庫 N 個詞／更新時間」，沒有就顯示「尚未收到 Mac 的設定，請在 Mac 開 SayIt 一次」。
+
+### 驗收
+- 單元測試：快照編解碼與版本欄位；四家請求形狀（URL、標頭、body 欄位）與回應解析；防呆各條；threshold；沒快照／沒金鑰退原文。
+- Mac：`cargo clippy`／`cargo test`／`pnpm test` 全綠；**Windows CI 的 rust-check 綠**（v0.18.0 教訓）。
+- 實機：Mac 改模型 → iPhone 主 App 回前景後顯示新模型 → 鍵盤錄音的結果有被整理；詞庫加一個專有名詞 → iPhone 錄音能寫對。
