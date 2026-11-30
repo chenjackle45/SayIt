@@ -1,271 +1,340 @@
 import UIKit
-import Security
+import Network
 
 @MainActor
 final class KeyboardViewController: UIInputViewController {
     private let capture = WebAudioCapture()
     private let keychain = SharedKeychain()
     private var recording = RecordingSession()
+    private let surface = KeyboardSurface()
+    private let monitor = NWPathMonitor()
+    private var isOnline = true
+    private var microphoneDenied = false
+    private var issue: KeyboardEnvironmentIssue?
+    private var consent = false
+    private var notice: String?
+    private var settingsFailed = false
+    private var mode: KeyboardPresentation.Mode = .voice
+    private var isFix = false
+    private var characterPage = 0
+    private var isShifted = false
+    private var recordingBegan: Date?
+    private var ticker: Timer?
+    private var captureAttached = false
+    private var showsGlobe = false
     private let network: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForResource = 30
         return URLSession(configuration: configuration)
     }()
     private var uploadTask: URLSessionDataTask?
-    private let credentialLabel = UILabel()
-    private let statusLabel = UILabel()
-    private let resultLabel = UILabel()
-    private var startButton: UIButton!
-    private var insertButton: UIButton!
-    private let globeButton = UIButton(type: .system)
-    private var consentRow: UIStackView!
     #if SAYIT_EXPERIMENT
     private lazy var experiment = KeyboardExperiment(controller: self)
     #endif
 
+    override func loadView() {
+        inputView = UIInputView(frame: .zero, inputViewStyle: .keyboard)
+        view = inputView
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
-
-        statusLabel.text = "已停止"
-        for label in [credentialLabel, statusLabel, resultLabel] {
-            label.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
-            label.numberOfLines = 2
-            label.adjustsFontSizeToFitWidth = true
+        surface.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(surface)
+        let height = view.heightAnchor.constraint(equalToConstant: 261)
+        height.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            height,
+            surface.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            surface.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            surface.topAnchor.constraint(equalTo: view.topAnchor),
+            surface.heightAnchor.constraint(equalToConstant: 261),
+            surface.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor),
+        ])
+        surface.onAction = { [weak self] in self?.perform($0) }
+        surface.onGlobe = { [weak self] button in
+            guard let self else { return }
+            button.addTarget(self, action: #selector(self.globePressed(_:)), for: .touchDown)
+            button.addTarget(self, action: #selector(self.handleInputModeList(from:with:)), for: .allTouchEvents)
         }
-        capture.onStatus = { [weak self] status in self?.statusLabel.text = status }
         #if SAYIT_EXPERIMENT
+        surface.onExperiment = { [weak self] in self?.experiment.makeToggleButton().sendActions(for: .touchUpInside) }
         capture.onExperimentFailure = { [weak self] reason in self?.experiment.recordCaptureFailure(reason) }
         #endif
-        capture.onStarted = { [weak self] id, rate in self?.recording.started(id: id, sampleRate: rate) }
+        capture.onStarted = { [weak self] id, rate in
+            self?.recording.started(id: id, sampleRate: rate)
+        }
         capture.onPCM = { [weak self] id, chunk in
             guard let self else { return }
             if !self.recording.append(id: id, chunk: chunk) { self.capture.stop(reason: .timeLimit) }
         }
         capture.onEnd = { [weak self] id, reason in self?.finish(id: id, reason: reason) }
         capture.onUnavailable = { [weak self] message in
-            self?.fail("已停止本機處理：\(message)；已送出的請求無法撤回")
+            self?.invalidate(reason: .pageHidden)
+            self?.notice = "\(message)；已停止本機處理"
+            self?.render()
         }
-        startButton = makeButton("🎙 錄音") { [weak self] in self?.requestRecording() }
-        insertButton = makeButton("插入") { [weak self] in
-            guard let self, let id = self.recording.id,
-                  let text = self.recording.consume(id: id) else { return }
-            // MainActor 上先消費再插入，中間沒有 await；插入當下游標。
-            self.textDocumentProxy.insertText(text)
-            self.resultLabel.text = nil
-            self.insertButton.isEnabled = false
-            self.statusLabel.text = "已插入"
+        monitor.pathUpdateHandler = { [weak self] path in
+            let online = path.status != .unsatisfied
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isOnline = online
+                self.refreshEnvironment()
+                self.render()
+            }
         }
-        insertButton.isEnabled = false
-        let recordingControls = UIStackView(arrangedSubviews: [
-            startButton,
-            makeButton("停止") { [weak self] in self?.capture.stop(reason: .userStop) },
-            makeButton("取消") { [weak self] in
-                self?.invalidate(reason: .cancelled)
-                self?.statusLabel.text = "已取消本機處理；已送出的請求無法撤回"
-            },
-        ])
-        // 沒有完整存取就不載入收音頁，本機字元鍵盤不受 WebKit 影響（4.4.1）。
-        if hasFullAccess { capture.attach(to: view) }
-
-        let characters = UIStackView(arrangedSubviews: [
-            makeButton("測試") { [weak self] in self?.textDocumentProxy.insertText("測試") },
-            makeButton("SayIt") { [weak self] in self?.textDocumentProxy.insertText("SayIt") },
-            insertButton,
-        ])
-        #if SAYIT_EXPERIMENT
-        characters.addArrangedSubview(experiment.makeToggleButton())
-        #endif
-        globeButton.setImage(UIImage(systemName: "globe"), for: .normal)
-        globeButton.accessibilityLabel = "下一個鍵盤"
-        globeButton.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
-        let controls = UIStackView(arrangedSubviews: [
-            globeButton,
-            makeButton("空白") { [weak self] in self?.textDocumentProxy.insertText(" ") },
-            makeButton("刪除") { [weak self] in self?.textDocumentProxy.deleteBackward() },
-            makeButton("換行") { [weak self] in self?.textDocumentProxy.insertText("\n") },
-        ])
-        // 鍵盤 extension 內 UIAlertController 不保證能顯示，同意改在鍵盤內嵌兩顆鍵。
-        consentRow = UIStackView(arrangedSubviews: [
-            makeButton("同意傳送 Groq 並錄音") { [weak self] in self?.acceptConsent() },
-            makeButton("取消") { [weak self] in
-                self?.consentRow.isHidden = true
-                self?.statusLabel.text = "未同意，不會錄音"
-            },
-        ])
-        consentRow.isHidden = true
-        for row in [consentRow!, recordingControls, characters, controls] {
-            row.distribution = .fillEqually
-            row.spacing = 8
-        }
-        let keyboard = UIStackView(arrangedSubviews: [credentialLabel, statusLabel, resultLabel, consentRow!, recordingControls, characters, controls])
-        keyboard.axis = .vertical
-        keyboard.distribution = .fillEqually
-        keyboard.spacing = 8
-        keyboard.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(keyboard)
-        // 多一列同意鍵時維持可點的列高。
-        let height = view.heightAnchor.constraint(equalToConstant: 300)
-        height.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            height,
-            keyboard.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
-            keyboard.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
-            keyboard.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
-            keyboard.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -8),
-        ])
+        monitor.start(queue: DispatchQueue(label: "tw.jackle.sayit.keyboard.network"))
+        render()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        // 只記上次確認已開；寫入失敗不影響本機按鍵，也不抹除舊紀錄。
+        // 權限可能已在設定改好；重新顯示時允許重試，失敗才再判拒。
+        microphoneDenied = false
         SharedKeychain.confirmFullAccess(hasFullAccess: hasFullAccess, at: Date(), write: keychain.write)
-        refreshCredentials()
+        refreshEnvironment()
+        isOnline = monitor.currentPath.status == .satisfied
+        showsGlobe = needsInputModeSwitchKey
+        ticker?.invalidate()
+        ticker = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.recording.observe(.document(self.textDocumentProxy.documentIdentifier))
+                if let began = self.recordingBegan {
+                    self.surface.updateTime(Int(Date().timeIntervalSince(began)))
+                }
+            }
+        }
+        render()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        ticker?.invalidate(); ticker = nil
+        surface.stopRepeating()
         invalidate(reason: .keyboardHidden)
         super.viewWillDisappear(animated)
     }
 
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
-        globeButton.isHidden = !needsInputModeSwitchKey
+        if showsGlobe != needsInputModeSwitchKey {
+            showsGlobe = needsInputModeSwitchKey
+            render()
+        }
+        surface.updateReturnTitle(KeyboardPresentation.returnTitle(rawValue: textDocumentProxy.returnKeyType?.rawValue))
     }
 
-    private func refreshCredentials() {
-        let keyStatus: String
-        do { keyStatus = try keychain.read(.apiKey) == nil ? "未設定" : "已設定" }
-        catch { keyStatus = error.localizedDescription }
-        let sentinelStatus: String
-        do {
-            if let value = try keychain.read(.sentinel) {
-                sentinelStatus = value == SharedKeychain.sentinelValue ? "一致（OSStatus=0）" : "內容不一致（OSStatus=0）"
-            } else { sentinelStatus = "未寫入（OSStatus=\(errSecItemNotFound)）" }
-        } catch { sentinelStatus = error.localizedDescription }
-        credentialLabel.text = "金鑰：\(keyStatus)；哨兵：\(sentinelStatus)"
+    deinit { monitor.cancel() }
+
+    private func refreshEnvironment() {
+        issue = KeyboardEnvironmentIssue.first(hasFullAccess: hasFullAccess,
+            key: Result { try keychain.read(.apiKey) }, microphoneDenied: microphoneDenied, isOnline: isOnline)
+        // 沒有完整取用就不載入收音頁；基本按鍵不依賴 WebKit。
+        if hasFullAccess && !captureAttached {
+            captureAttached = true
+            capture.attach(to: view)
+        }
+    }
+
+    private func render() {
+        surface.render(mode: mode, isFix: isFix, page: characterPage, shifted: isShifted,
+            state: recording.state, issue: issue, consent: consent, notice: notice,
+            settingsFailed: settingsFailed,
+            returnTitle: KeyboardPresentation.returnTitle(rawValue: textDocumentProxy.returnKeyType?.rawValue),
+            globe: showsGlobe)
+        if let began = recordingBegan { surface.updateTime(Int(Date().timeIntervalSince(began))) }
+    }
+
+    private func observeKey() {
+        recording.observe(.key)
+        recording.observe(.document(textDocumentProxy.documentIdentifier))
+        #if SAYIT_EXPERIMENT
+        experiment.keyboardKeyPressed()
+        #endif
+    }
+
+    @objc private func globePressed(_ button: UIButton) { observeKey() }
+
+    private func perform(_ action: KeyboardSurface.Action) {
+        observeKey()
+        notice = nil
+        switch action {
+        case .text(let text):
+            textDocumentProxy.insertText(text)
+            if isShifted { isShifted = false; render() }
+        case .delete: textDocumentProxy.deleteBackward()
+        case .word:
+            let count = KeyboardPresentation.previousWordDeleteCount(context: textDocumentProxy.documentContextBeforeInput,
+                                                                      selectedText: textDocumentProxy.selectedText)
+            for _ in 0..<count { textDocumentProxy.deleteBackward() }
+        case .cursor(let offset): textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+        case .returnKey:
+            #if SAYIT_EXPERIMENT
+            experiment.measureReturn { self.textDocumentProxy.insertText("\n") }
+            #else
+            textDocumentProxy.insertText("\n")
+            #endif
+        case .mode(let value): mode = value; render()
+        case .tab(let value): isFix = value; render()
+        case .shift: isShifted.toggle(); render()
+        case .characters(let value): characterPage = value; isShifted = false; render()
+        case .microphone:
+            if recording.state == .recording { capture.stop(reason: .userStop) }
+            else { requestRecording() }
+        case .cancel: invalidate(reason: .cancelled); render()
+        case .insert: insertResult(); render()
+        case .typing: mode = .typing; render()
+        case .settings: openSettings()
+        case .acceptConsent:
+            do {
+                try keychain.write("agreed", for: .consent)
+                consent = false
+                requestRecording()
+            } catch { notice = error.localizedDescription; consent = false; render() }
+        case .dismissConsent: consent = false; render()
+        }
     }
 
     private func requestRecording() {
-        guard hasFullAccess else {
-            statusLabel.text = "未開完整存取，請至設定開啟；本機按鍵仍可使用"
-            refreshCredentials()
-            return
-        }
+        refreshEnvironment()
+        guard issue == nil else { render(); return }
         do {
-            guard try keychain.read(.apiKey) != nil else {
-                statusLabel.text = "未設定 Groq 金鑰，請先在主 App 儲存"
-                return
-            }
             if try keychain.read(.consent) == "agreed" { beginRecording(); return }
-        } catch { statusLabel.text = error.localizedDescription; return }
-        statusLabel.text = "錄音會傳送到 Groq 轉成文字；可在主 App 撤回同意"
-        consentRow.isHidden = false
-    }
-
-    private func acceptConsent() {
-        consentRow.isHidden = true
-        do {
-            try keychain.write("agreed", for: .consent)
-            // 重跑守衛：同意列顯示期間完整取用或金鑰可能已變。
-            requestRecording()
-        } catch { statusLabel.text = error.localizedDescription }
+            consent = true
+        } catch { notice = error.localizedDescription }
+        render()
     }
 
     private func beginRecording() {
         invalidate(reason: .cancelled)
         let id = UUID()
-        recording.begin(id: id)
-        startButton.isEnabled = false
+        recording.begin(id: id, documentIdentifier: textDocumentProxy.documentIdentifier)
+        recordingBegan = Date()
+        render()
         capture.start(id: id)
     }
 
     private func invalidate(reason: RecordingEndReason) {
-        consentRow.isHidden = true
+        consent = false
         recording.cancel()
-        uploadTask?.cancel()
-        uploadTask = nil
-        resultLabel.text = nil
-        insertButton.isEnabled = false
+        uploadTask?.cancel(); uploadTask = nil
+        recordingBegan = nil
         capture.stop(reason: reason)
-        startButton.isEnabled = true
     }
 
     private func finish(id: UUID, reason: RecordingEndReason) {
         guard recording.id == id else { return }
+        recordingBegan = nil
         let wav = recording.finish(id: id, reason: reason)
-        startButton.isEnabled = true
         guard let wav else {
-            invalidate(reason: reason)
-            if reason == .timeLimit { statusLabel.text = "已達上限、未送出" }
-            else if reason == .userStop { statusLabel.text = "沒有錄到音訊，未送出" }
-            else { statusLabel.text = "已停止：\(reason.message)，未送出" }
+            if case .failure(let message) = reason {
+                microphoneDenied = KeyboardPresentation.isMicrophoneDenied(message)
+                notice = message
+            } else if reason == .userStop { notice = "沒有錄到音訊，未送出" }
+            else { notice = "\(reason.message)，未送出" }
+            refreshEnvironment()
+            render()
             return
         }
-        // 每次送出前重新讀取完整存取、同意與金鑰，不沿用錄音前的快照。
-        guard hasFullAccess else { fail("未開完整存取，未送出"); return }
+        // 送出前重讀授權與金鑰，不沿用錄音前的快照。
+        guard hasFullAccess else {
+            invalidate(reason: .cancelled); refreshEnvironment(); render(); return
+        }
         do {
-            guard try keychain.read(.consent) == "agreed" else { fail("傳送同意已撤回，未送出"); return }
-            guard let key = try keychain.read(.apiKey) else { fail("未設定 Groq 金鑰，未送出"); return }
-            let request = GroqTranscription.makeRequest(wav: wav, key: key)
-            statusLabel.text = "正在傳送至 Groq；已送出的請求無法撤回"
-            uploadTask = network.dataTask(with: request) { [weak self] data, response, error in
+            guard try keychain.read(.consent) == "agreed" else {
+                invalidate(reason: .cancelled); notice = "傳送同意已撤回，未送出"; render(); return
+            }
+            guard let key = try keychain.read(.apiKey) else {
+                invalidate(reason: .cancelled); refreshEnvironment(); render(); return
+            }
+            uploadTask = network.dataTask(with: GroqTranscription.makeRequest(wav: wav, key: key)) { [weak self] data, response, error in
                 Task { @MainActor [weak self] in
                     guard let self, self.recording.id == id else { return }
                     self.uploadTask = nil
-                    if let error { self.fail(GroqTranscription.networkMessage(error)); return }
-                    do {
-                        let text = try GroqTranscription.readResponse(data: data!, status: (response as! HTTPURLResponse).statusCode)
-                        guard self.recording.receive(id: id, text: text) else { return }
-                        self.resultLabel.text = text
-                        self.insertButton.isEnabled = true
-                        self.statusLabel.text = "轉文字完成，按插入寫到當下游標"
-                    } catch { self.fail(error.localizedDescription) }
+                    if let error {
+                        let code = (error as NSError).code
+                        if code == NSURLErrorTimedOut { self.recording.fail(id: id, reason: .timeout) }
+                        else {
+                            self.recording.cancel()
+                            self.notice = GroqTranscription.networkMessage(error)
+                        }
+                    } else if let http = response as? HTTPURLResponse, let data {
+                        if http.statusCode == 401 { self.recording.fail(id: id, reason: .unauthorized) }
+                        else if http.statusCode == 429 { self.recording.fail(id: id, reason: .rateLimited) }
+                        else {
+                            do {
+                                let text = try GroqTranscription.readResponse(data: data, status: http.statusCode)
+                                self.recording.observe(.document(self.textDocumentProxy.documentIdentifier))
+                                guard self.recording.receive(id: id, text: text,
+                                    documentIdentifier: self.textDocumentProxy.documentIdentifier,
+                                    hasSelection: !(self.textDocumentProxy.selectedText ?? "").isEmpty) else { return }
+                                if self.recording.state == .readyToInsert(automatically: true) { self.insertResult() }
+                            } catch {
+                                if error.localizedDescription == "未辨識到文字，請重新錄音" {
+                                    self.recording.fail(id: id, reason: .noSpeech)
+                                } else { self.recording.cancel(); self.notice = error.localizedDescription }
+                            }
+                        }
+                    } else { self.recording.cancel(); self.notice = "未取得 Groq 回應，請重新錄音" }
+                    self.refreshEnvironment()
+                    self.render()
                 }
             }
             uploadTask?.resume()
-        } catch { fail(error.localizedDescription) }
+            render()
+        } catch {
+            invalidate(reason: .cancelled)
+            notice = error.localizedDescription
+            refreshEnvironment()
+            render()
+        }
     }
 
-    private func fail(_ message: String) {
-        invalidate(reason: .cancelled)
-        statusLabel.text = message
+    private func insertResult() {
+        guard let id = recording.id, let text = recording.consume(id: id) else { return }
+        // 先消費再寫宿主，同一個 MainActor turn 內不 await，最多插入一次。
+        textDocumentProxy.insertText(text)
     }
 
-    private func makeButton(_ title: String, action: @escaping () -> Void) -> UIButton {
-        let button = UIButton(type: .system)
-        button.setTitle(title, for: .normal)
-        #if SAYIT_EXPERIMENT
-        button.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            self.experiment.keyboardKeyPressed()
-            if title == "換行" { self.experiment.measureReturn(action) }
-            else { action() }
-        }, for: .touchUpInside)
-        #else
-        button.addAction(UIAction { _ in action() }, for: .touchUpInside)
-        #endif
-        return button
+    private func openSettings() {
+        let url = URL(string: UIApplication.openSettingsURLString)!
+        guard let context = extensionContext else { settingsFailed = true; render(); return }
+        context.open(url) { [weak self] accepted in
+            Task { @MainActor [weak self] in
+                self?.settingsFailed = !accepted
+                self?.render()
+            }
+        }
     }
-    #if SAYIT_EXPERIMENT
 
     override func textWillChange(_ textInput: UITextInput?) {
         super.textWillChange(textInput)
+        #if SAYIT_EXPERIMENT
         if isViewLoaded { experiment.record(.textWillChange) }
+        #endif
     }
-
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        recording.observe(.text)
+        recording.observe(.document(textDocumentProxy.documentIdentifier))
+        surface.updateReturnTitle(KeyboardPresentation.returnTitle(rawValue: textDocumentProxy.returnKeyType?.rawValue))
+        #if SAYIT_EXPERIMENT
         if isViewLoaded { experiment.record(.textDidChange) }
+        #endif
     }
-
     override func selectionWillChange(_ textInput: UITextInput?) {
         super.selectionWillChange(textInput)
+        #if SAYIT_EXPERIMENT
         if isViewLoaded { experiment.record(.selectionWillChange) }
+        #endif
     }
-
     override func selectionDidChange(_ textInput: UITextInput?) {
         super.selectionDidChange(textInput)
+        recording.observe(.selection)
+        recording.observe(.document(textDocumentProxy.documentIdentifier))
+        surface.updateReturnTitle(KeyboardPresentation.returnTitle(rawValue: textDocumentProxy.returnKeyType?.rawValue))
+        #if SAYIT_EXPERIMENT
         if isViewLoaded { experiment.record(.selectionDidChange) }
+        #endif
     }
-    #endif
 }

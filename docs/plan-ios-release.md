@@ -289,3 +289,58 @@ xcodebuild -project ios/SayIt.xcodeproj -scheme SayIt -configuration Release \
 
 驗收複查：計劃閘 GO；三份乾淨 context 初審未發現 correctness 缺陷，消融可刪項經獨立 triage 後修復。刪除後另開全新 context 唯讀終審：GO、新增 HIGH／MED 為零，並獨立重跑既有正式／實驗 XCTest bundle 52/52、56/56。`git diff --check`、`plutil -lint ios/SayIt.xcodeproj/project.pbxproj` 通過；已做範圍及原文位元比對，本計畫只在末尾追加，既有 `docs/reports/` 未追蹤資料未改動。此 GO 僅限本輪程式範圍，不代表標準建置、完整原生消融、實機或完整 2b 驗收通過。
 - 2b 前半實作閘（獨立審查，2026-11-30）：**GO**，無 HIGH／MED。L1 已修（上次確認時間轉本地時區顯示）。待接線時處理：L3 `receive` 的 `hasSelection` 接線時一律明傳（預設值只為相容現行鍵盤）；L2 試用框刷新時機實機驗；L4 帶重音拉丁字母不算英數；L5 接打字頁時補「錄音中切頁」真測試；L6 送審前移除主 App「寫入哨兵」實驗 UI。
+
+## 2b 後半實作（2026-11-30）
+
+已重做 UIKit 鍵盤並接上前半純邏輯。原先試作按鈕／手動插入 → 語音、ABC／修正、環境卡與條件自動／待插入；SayIt 內容區固定 261pt。未執行實機、真實 Groq 或真實鑰匙圈操作，未 commit、未 push。2a 結果表仍未代填；本段優先於前面「鍵盤仍為試作畫面」的歷史進度。
+
+| 項目 | 本輪檔案與對應 |
+|---|---|
+| UIKit 視覺與操作 | 新增 `ios/Keyboard/KeyboardSurface.swift`：暖白／炭灰樣張色、系統外觀、8pt 鍵帽圓角與陰影、按壓高亮、中央 76pt 麥克風膠囊、頂列品牌及語音／打字切換。按鍵列高 44／54pt，字元鍵可比功能鍵窄；Auto Layout 等寬字母與自適應中間區，不用螢幕寬度定位。 |
+| 頂列及語音 | 錄音紅點＋秒數可回語音頁、轉錄 spinner、待插入／✕與 ABC／修正同列。錄音／轉錄左鍵取消、四錯誤只有重錄／放棄兩種恢復動作；已插入只顯示成功文字。環境卡出現時逗號與刪除移到底列，待插入操作仍可用。 |
+| ABC／修正 | QWERTY、單次 shift、123／符號頁、空白、return、長按刪除；修正頁全形標點、長按游標左右、刪前一詞、刪除。刪詞沿用前半 Character 切詞，有選取先只刪一次，避免把選取後的次數用來刪前文。沒有撤銷、重講或保留音訊重試。 |
+| 控制器接線 | `ios/Keyboard/KeyboardViewController.swift`：`UIInputView(.keyboard)` 系統材質；唯一 `RecordingSession`／ledger；開始記文件 ID、0.25 秒取樣文件、文字／選取通知及所有按鍵觀察；`receive` 明傳文件及有無選取。符合前半條件才立即消費並插入，否則留待插入；先消費再寫宿主、無 await。切頁不作廢錄音；收起鍵盤／取消作廢 UUID、PCM、上傳與結果，晚到結果先比 UUID。 |
+| 環境與權限 | 沿用第一順位卡及金鑰三態；`NWPathMonitor` 作離線提示，仍處理實際請求失敗；每次送出前重讀完整取用、同意及金鑰。WebKit 只有錯誤名稱 `NotAllowedError` 才判麥克風被拒，其他失敗保留原因。未開完整取用不載入收音頁，本機按鍵可用。 |
+| return／地球／實驗 | return 對照宿主類型，實際永遠只插入 `"\n"`；文字／選取通知及版面刷新只更新 return 鍵文字，不重建長按鍵。地球鍵依 `needsInputModeSwitchKey` 並使用 `handleInputModeList`。`SAYIT_EXPERIMENT` 長按品牌開既有實驗面板，面板仍有「實驗」標示、讀取、設定與觀察；正式版不含此入口與面板。 |
+| 品牌資產 | `ios/Keyboard/Assets.xcassets/Contents.json`、`KeyboardBrand.imageset/Contents.json`／`KeyboardBrand.png`：從 AppIcon 原 PNG 複製，鍵盤單獨資產；原 AppIcon 未改。 |
+| 純政策／測試／專案 | 新增 `ios/Shared/KeyboardPresentation.swift` 與 `ios/Tests/KeyboardPresentationTests.swift`：return、頂列選擇、環境卡／按鍵位置、設定路徑、精確錯誤名稱與選取刪詞純測試。另有 7 個 `canImport(UIKit)` 測試，涵蓋 320／393／768／1024pt、四錯誤中央重錄、按壓對比、return 不重建長按鍵、設定失敗退路及 pending＋offline。`ios/project.yml` 只把 Surface 加入測試 target；`ios/SayIt.xcodeproj/project.pbxproj` 由 XcodeGen 更新。 |
+
+**與樣張的差異**
+- SayIt 內容仍為 261pt；地球鍵放在本機底列，不硬畫樣張 75pt 系統底區／home indicator，系統實際下緣由宿主與安全區決定。
+- 修正頁未放 2c 的撤銷／重講，也未放不可用空槽；游標與刪除各用一整列填滿內容。
+- 沒有撤銷倒數、動態聲波、字母按下放大氣泡及觸覺回饋；錄音以停止方塊與秒數表示，轉錄以 spinner 表示。
+- 使用 SF Symbols、系統鍵盤材質及實際 PNG；系統材質顏色／透明度可能不同於 HTML 的固定背景。主要按鍵按下用較高對比的既有 hint 色，避免樣張色交換後文字對比不足。
+- 打字有狀態小標時品牌讓位，保留分頁；語音遇環境卡時待插入操作放卡片內。未取得原生畫面截圖，不能宣稱已完成「樣張 vs 實畫面」視覺驗收。
+
+**保守退路與代決**
+- 設定只用公開 `extensionContext.open(UIApplication.openSettingsURLString)`；完整取用與麥克風拒絕卡可嘗試開設定，回傳 false／context 不存在後不再顯示跳轉鍵，只留完整手動路徑與「先用打字」。麥克風路徑為「設定 › SayIt › 麥克風」；不以回傳 true 冒稱目視跳轉成功。
+- 麥克風拒絕不由任意 WebKit 失敗推測；回到鍵盤後允許重新嘗試，若設定尚未修好會再依 `NotAllowedError` 顯示拒絕卡。
+- 網路監測不視為即時網際網路保證；逾時、401、空結果、429 對應四錯誤，其餘網路／格式失敗顯示原因，不保留 PCM 或自動重送。
+- 自動插入依前半已拍板可觀察條件；任何觀察到的文件／文字／選取／按鍵變動都轉待插入。宿主是否完整提供通知與選取仍須 2a 實測；此實作不把取樣冒稱完整的宿主來源證明。
+- 讀不到前文時刪詞不猜；有選取只刪一次。return 只送換行字元，不用私有送出 API；實際送出／搜尋由宿主決定。
+- 代決：261pt 內地球鍵合入底列、修正頁用放大的現有操作填滿 2c 空位／維持觸控與可讀性／改回只需調整 Surface 排版。未新增 entitlement、bundle ID、儲存契約或主 App 行為。
+
+**驗證與原文摘要**（完整本機暫存：`/private/tmp/sayit-ios-2b-back/`；原生 SDK 型別檢查另在 `/private/tmp/sayit-keyboard-fix-20261130/`）
+- `xcodegen generate --spec ios/project.yml --project ios`：exit 0，`Created project at …/ios/SayIt.xcodeproj`。
+- README 的 macOS XCTest 方法（暫存 runner `python3 /private/tmp/sayit-ios-2b/verify.py back-verified`／`back-verified-experiment`）：正式 `Executed 57 tests, with 0 failures (0 unexpected)`；實驗 `Executed 61 tests, with 0 failures (0 unexpected)`。只用 fixtures，不讀寫真實鑰匙圈；新增 5 個純測試方法。
+- `node --test ios/Tests/web-audio-capture.test.cjs`：exit 0，`tests 18`、`pass 18`、`fail 0`；既有 JS 與 WebAudio 收音程式未改。
+- 正式／實驗兩條標準 Release 命令皆為 `xcodebuild -project ios/SayIt.xcodeproj -scheme SayIt -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath <各自目錄> build`，實驗另加 `SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) SAYIT_EXPERIMENT'`。皆 exit 65，`sandbox-exec: sandbox_apply: Operation not permitted`／`SwiftUIMacros.StateMacro … swift-plugin-server produced malformed response`，**標準命令未通過**。
+- 依 README 分別加 `OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -disable-sandbox'` 補驗；最終兩者 exit 0、`** BUILD SUCCEEDED **`，分別為 `release-verified.log`、`experiment-verified.log`。無簽章，不代表可裝機或實機驗收。
+- 原生正式／實驗 Keyboard、Shared＋Surface＋全部測試：iOS simulator SDK `swiftc -typecheck -target arm64-apple-ios17.0-simulator` 皆 exit 0（完整 argv 見 `typecheck-results.json`）。7 個 UIKit 測試只編譯，**未執行**；獨立 `SayItTests` target 的額外 build 嘗試受 `unable to write module session file at 'org.llvm.clang/ModuleCache.noindex/Session.modulevalidation'` 阻擋，未將它算通過。
+- `xcrun simctl list devices available`：exit 1，`CoreSimulatorService connection became invalid`／`Unable to locate device set`，因此沒有模擬器／UIKit 快照。
+- 樣張色票靜態對比計算：10 組鍵／功能／主要／主要按下／卡片的深淺配色皆 ≥4.5:1，最低 `5.898:1`（`contrast.json`）；系統材質上最終像素仍待原生截圖。
+- `git diff --check`、`plutil -lint ios/SayIt.xcodeproj/project.pbxproj` 通過；範圍檢查確認只改 `ios/` 與本段，原有未追蹤 `docs/reports/` 不動。
+
+**消融實驗**
+- Shared 新純政策共 56 個逐項移除／退化變體：31 編譯拒絕、25 XCTest 失敗、0 仍綠；未把變體套入工作樹。涵蓋新型別／enum case／函式／參數、每個 return 對照、頂列選擇、卡片分支、路徑文案、選取守衛及錯誤名稱。
+- 原生逐項移除共 246 個不同元素（AST 重複輸出 9 筆已排除）：152 個 iOS SDK 型別檢查拒絕、94 個仍可編譯；每個變體重跑 Shared XCTest 均綠。涵蓋新增／改寫函式、型別、參數列表內各參數、if／guard／switch case 與重要接線。94 個仍綠項直接對應畫面、按鍵、生命週期或實驗需求，保留並列原生未驗；沒有把編譯拒絕當作行為測試，也不把 Shared 綠燈當成 UIKit 必要性證明。逐元素與日誌見 `native-ablation/results.json`；純政策見 `ablation/results.json`。
+
+| 元素 | 拿掉後結果與處理 |
+|---|---|
+| Shared 型別／方法／參數與狀態映射 | 編譯拒絕或頂列／return／卡片／文案測試失敗，保留。 |
+| 選取刪詞守衛／精確 NotAllowedError 名稱 | 「前文 abcdef＋選取 XYZ 只刪一次」／其他 WebKit 名稱與晚出現的字樣測試失敗；生產者為宿主真實選取與 WebKit failed 訊息，保留。 |
+| Surface 未讀取的儲存 mode | 全檔查引用後確認只有賦值、沒有讀取；刪除後 SDK 編譯及 Shared XCTest 仍綠，保持刪除。caption 因 return 更新現在有真實讀寫，保留。 |
+| 原生排版／高亮／長按／插入與生命週期接線 | 直接對應本卡需求與已知 producer；已補 UIKit 案例但無 runtime，必要性僅有部分編譯／靜態證據，**未宣稱完整原生消融門檻通過**。 |
+
+**審查及未驗項目**：計劃唯讀複查 GO；實作三份乾淨 context 審查，findings 經獨立 triage，交未參與該輪審查的修復者修復；最後另開全新 context 窄審 GO，新增 HIGH／MED 為零。本 GO 只限本輪程式範圍。未驗：UIKit 7 項 runtime、真正 Controller「錄音中切打字頁」回歸、實際 44pt／對比／字級／材質／iPad 直橫向視覺快照、設定目視跳轉、麥克風拒絕歸屬與復原、網路提示時效、四宿主通知／選取、return 實際換行或送出、真 Groq、Mac → iPhone 金鑰同步與 Release 安裝。沒有宣稱已完成 2a 或整體 2b 實機驗收。
+- 2b 後半實作閘（獨立審查，2026-11-30）：**GO**，無 HIGH。MED-1（語音頁待插入列缺伸縮元素→Auto Layout 衝突）已修：補 spacer。MED-2（單次請求 -1009 把狀態改成離線、之後不恢復）已修：請求錯誤只顯示提示，不改網路狀態；`viewWillAppear` 重讀 `monitor.currentPath`；順帶修 LOW-2（建 ticker 前先停舊的）。MED-3 屬規格建議（錄音中打字也取消自動插入）→ **代決：不改**：錄音中打字仍在同一欄位、插在當下游標，不會插錯欄位；要改只需把觀察範圍擴到錄音中並補測試。其餘 LOW（重畫打斷長按、說明卡蓋錯誤、selectedText 為 nil、iPad 寬度）待實機觀察後處理。

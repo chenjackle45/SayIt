@@ -69,6 +69,7 @@ targets:
       - path: Tests
         excludes: ["*.cjs"]
       - path: Shared
+      - path: Keyboard/KeyboardSurface.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tw.jackle.sayit.tests
