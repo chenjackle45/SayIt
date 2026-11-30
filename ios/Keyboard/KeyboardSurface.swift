@@ -161,14 +161,10 @@ final class KeyboardSurface: UIView {
             let brand = UIButton(type: .system)
             var config = UIButton.Configuration.plain()
             config.image = UIImage(named: "KeyboardBrand")?.preparingThumbnail(of: CGSize(width: 26, height: 26))
-            config.imagePadding = 7
-            config.title = "SayIt"
-            config.baseForegroundColor = KeyboardColors.ink
-            config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-                var result = attributes; result.font = .systemFont(ofSize: 15.5, weight: .semibold); return result
-            }
             brand.configuration = config
-            brand.widthAnchor.constraint(equalToConstant: 100).isActive = true
+            // 使用者拍板（2026-11-30 v2.1）：頂列只放「言」圖示，不放 SayIt 字樣。
+            brand.accessibilityLabel = "SayIt"
+            brand.widthAnchor.constraint(equalToConstant: 44).isActive = true
             #if SAYIT_EXPERIMENT
             brand.accessibilityHint = "長按開啟實驗面板"
             brand.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(showExperiment(_:))))

@@ -128,7 +128,7 @@ portal 註冊 `tw.jackle.sayit.keyboard`、App Group；新增 entitlement（App 
 ## 鍵盤樣張拍板（2026-11-30）
 樣張：~/Documents/claude-html/2026-11/sayit-ios-keyboard-v2-2026-11-30.html（獨立審查兩輪，第二輪「可以給使用者挑」）。
 - Q1 打字模式保留「修正」頁（移游標、刪前一詞、撤銷剛才那段、重講、全形標點）。
-- Q2 頂列放「言」圖示＋SayIt 字樣。
+- Q2 頂列放「言」圖示＋SayIt 字樣（已於同日 v2.1 改為只放「言」圖示，見文末）。
 - 待實機確認 8 項（第二刀最先做的實機小實驗）：共用鑰匙圈讀金鑰、毛玻璃背景、撤銷整段／刪掉剛才那段再重講（含游標移動偵測）、LINE／微信讀選取、⑦ 前往設定的開法、⑧ 麥克風被拒的偵測與設定路徑、⑨ 離線偵測、鍵盤確切高度。
 - 代寫文字待改：⑥ 設定路徑「設定 › 語音服務」要對照主 App 實際選單。
 
@@ -344,3 +344,4 @@ xcodebuild -project ios/SayIt.xcodeproj -scheme SayIt -configuration Release \
 
 **審查及未驗項目**：計劃唯讀複查 GO；實作三份乾淨 context 審查，findings 經獨立 triage，交未參與該輪審查的修復者修復；最後另開全新 context 窄審 GO，新增 HIGH／MED 為零。本 GO 只限本輪程式範圍。未驗：UIKit 7 項 runtime、真正 Controller「錄音中切打字頁」回歸、實際 44pt／對比／字級／材質／iPad 直橫向視覺快照、設定目視跳轉、麥克風拒絕歸屬與復原、網路提示時效、四宿主通知／選取、return 實際換行或送出、真 Groq、Mac → iPhone 金鑰同步與 Release 安裝。沒有宣稱已完成 2a 或整體 2b 實機驗收。
 - 2b 後半實作閘（獨立審查，2026-11-30）：**GO**，無 HIGH。MED-1（語音頁待插入列缺伸縮元素→Auto Layout 衝突）已修：補 spacer。MED-2（單次請求 -1009 把狀態改成離線、之後不恢復）已修：請求錯誤只顯示提示，不改網路狀態；`viewWillAppear` 重讀 `monitor.currentPath`；順帶修 LOW-2（建 ticker 前先停舊的）。MED-3 屬規格建議（錄音中打字也取消自動插入）→ **代決：不改**：錄音中打字仍在同一欄位、插在當下游標，不會插錯欄位；要改只需把觀察範圍擴到錄音中並補測試。其餘 LOW（重畫打斷長按、說明卡蓋錯誤、selectedText 為 nil、iPad 寬度）待實機觀察後處理。
+- **使用者改拍板（2026-11-30，樣張 v2.1）**：Q2 改為頂列只放「言」圖示（取代先前「言＋SayIt 字樣」）；Q1 維持保留修正頁。實驗面板改為長按「言」圖示開啟。
