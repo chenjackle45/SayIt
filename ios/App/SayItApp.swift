@@ -29,10 +29,19 @@ private struct MainAppView: View {
     @State private var keyStatus = ""
     @State private var consentStatus = ""
     @State private var keychainMessage = ""
+    @State private var probeStatus = "尚未讀取"
     private let keychain = SharedKeychain()
 
     var body: some View {
             Form {
+                #if SAYIT_EXPERIMENT
+                Section("同步探針（實驗）") {
+                    Button("讀取同步探針") {
+                        probeStatus = SyncProbe.read(group: Bundle.main.object(forInfoDictionaryKey: "SayItKeychainAccessGroup") as! String)
+                    }
+                    Text(probeStatus).font(.footnote)
+                }
+                #endif
                 Section("加入 SayIt 鍵盤") {
                     Text("① 加入鍵盤")
                     // 公開 API 只能開到本 App 的設定頁；有鍵盤 extension 時該頁會出現「鍵盤」入口。
@@ -128,6 +137,9 @@ private struct MainAppView: View {
     }
 
     private func refreshKeychain() {
+        #if SAYIT_EXPERIMENT
+        probeStatus = SyncProbe.read(group: Bundle.main.object(forInfoDictionaryKey: "SayItKeychainAccessGroup") as! String)
+        #endif
         fullAccessStatus = KeyboardOnboarding.fullAccessMessage(Result { try keychain.read(.fullAccessLastConfirmed) })
         do { keyStatus = try keychain.read(.apiKey) == nil ? "未設定" : "已設定" }
         catch { keyStatus = error.localizedDescription }

@@ -653,3 +653,14 @@ Mac（設定或詞庫變動時）──寫 iCloud KVS 一個鍵 `iosSnapshot.v1`
 - **並行預期**：「刪除全部」只刪本次列舉到的已完成檔（`.json`，不含暫存檔）；列出後消失的檔案略過。測試：刪除全部發生在鍵盤寫入提交前／提交後兩種交錯、讀取途中被刪檔 → 斷言剩下的 UUID、內容完整、畫面可繼續操作。不加鎖。刪除全部不移除 `records/` 資料夾本身（保留排除備份旗標）。
 - **清理不擋插字**：插入與待插入不等待寫檔與清理；寫檔與過期清理丟到背景佇列。保留期間「永遠」不做過期掃描。以約 10,000 筆測鍵盤清理時間、記憶體、按鍵反應（與收音、OpenCC 同時載入）。
 - **可刪**：拿掉「損壞檔計數」，只略過。
+
+### 第三刀第一步：iCloud 鑰匙圈大項目同步實測（2026-11-30 23:03–23:14，使用者 Mac＋iPhone 14 Pro）
+- 探針：獨立 Swift `.app`（bundle ID `tw.jackle.sayit`、內嵌 Developer ID profile、entitlement 只有 application-identifier／team-identifier／`keychain-access-groups = G9J8D2T6DV.tw.jackle.sayit.shared`），暫存資料夾絕對路徑執行；`codesign --verify --strict` 通過。寫入 service `tw.jackle.sayit.sync` 兩個帳號：`syncprobe.payload`（隨機 65,000 bytes）、`syncprobe.meta`（nonce、大小、SHA-256、時間）。iOS 端讀取程式只在 `SAYIT_EXPERIMENT`（`ios/Shared/SyncProbe.swift`）。
+| 項目 | 結果 |
+|---|---|
+| 建立：Mac 寫入 23:03:26（nonce 1B7AF0C2） | ✅ iPhone 主 App 23:13:32 讀到，65000/65000、SHA-256 一致（中間手機上鎖，實際到達時間不明，≤10 分鐘） |
+| 更新：Mac 改寫 23:13:41（nonce A854AEAE） | ✅ iPhone 主 App 23:14:26 第一次輪詢就讀到新版本，65000/65000、SHA-256 一致（**≤45 秒**） |
+| 鍵盤 extension 讀取 | ⏳ 待使用者在鍵盤實驗面板按「讀取」看第 ④ 行 |
+| Launch Services | 執行前後 `tw.jackle.sayit` 註冊路徑清單相同 |
+- 結論：64 KB 項目可經 iCloud 鑰匙圈 Mac → iPhone 建立與更新，**第三刀繼續走鑰匙圈**；快照上限維持 64 KB、字典 48 KB。測試項目在鍵盤確認後以 `probe delete` 刪除。
+- 使用者同意第四刀的 App Group entitlement（2026-11-30 23:1x）。
