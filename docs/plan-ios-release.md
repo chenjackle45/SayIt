@@ -640,3 +640,11 @@ Mac（設定或詞庫變動時）──寫 iCloud KVS 一個鍵 `iosSnapshot.v1`
 - 單元：記錄寫入／讀取、保存關閉不寫、7／30 天清除、統計口徑、排除備份屬性存在、跨程序（鍵盤寫入時主 App 讀）不出錯。
 - 實機：主 App 未執行時用鍵盤說 3 句 → 打開主 App 看到 3 筆；關閉保存再說 → 不新增；重開手機仍在；每個畫面與樣張逐張截圖比對。
 - 隱私政策：改寫「本機記錄只存在這支手機、不進 iCloud 備份、可關閉與刪除」；App Store 隱私標籤不變（本機資料不算收集）。
+
+### 第四刀計劃閘 R1（2026-11-30）：NO-GO，HIGH 3／MED 3 → R2 修訂（優先於第四刀計畫）
+- **HIGH 1 不承諾裝置限定**：保留 `isExcludedFromBackup`，但隱私政策與樣張改寫為「記錄存在這支手機，SayIt 不上傳、不同步；已標記不納入 iCloud 備份」，不寫「保證只在這支手機」。驗收不以還原測試當保證。
+- **HIGH 2 改用每筆一個 JSON 檔（審查建議的更簡做法）**：App Group 容器 `records/` 資料夾，每筆 `<UUID>.json`，以 `Data.write(options: .atomic)` 寫入（先寫暫存再改名），不用 SQLite、無交易與 WAL。鍵盤只新增檔案；主 App 只刪檔（刪除單筆／全部／過期）。兩者不改同一個檔，沒有寫入衝突。讀取：主 App 列出檔名、依建立時間分頁讀取（一次最多 50 筆），損壞的檔案略過並計數。寫入失敗不影響插入與待插入（只在頂列短暫顯示「記錄沒存到」）。驗收：鍵盤寫入當下主 App 全部刪除、寫入中收鍵盤、連續 100 筆寫入後列出數量正確、損壞檔略過。
+- **HIGH 3 隱私 manifest**：主 App 與鍵盤 bundle 各加 `PrivacyInfo.xcprivacy`，申報 UserDefaults（App Group 共享設定 `1C8F.1`；主 App 本機 `@AppStorage` `CA92.1`）；檔案時間戳類 API 若有用到（讀檔建立時間）申報 `C617.1`。驗收：封裝後兩個 bundle 內都有 manifest。
+- **MED 4 期限**：鍵盤每次寫入新記錄前、主 App 啟動與回前景時、使用者縮短保留期間時都清除過期檔；列出時也過濾過期。說明「沒打開時不保證準時刪除」。驗收加「主 App 未開、第 8 天用鍵盤 → 7 天前的記錄被刪」。
+- **MED 5 統計照 Mac 程式**（`src/stores/useHistoryStore.ts` `fetchDashboardStats`）：字數＝原文 `rawText` 的 UTF-16 長度（Swift `utf16.count`）；今天＝本地午夜起；本週＝本地週一 00:00 起（照 `getLocalWeekStartMs`）；省下時間＝`max(0, round(總字數 ÷ 40 × 60000) − 總錄音毫秒)`。測試：負值歸零、週日跨週、原文與整理後長度不同、emoji 等非 BMP 字元。
+- **MED 6 可刪**：只在建立 `records/` 資料夾時設排除備份，不每次重設。
