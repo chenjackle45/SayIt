@@ -64,5 +64,10 @@ enum KeyboardPresentation {
     }
 
     /// 錄音波形高度比例（0–1）。說話的 RMS 多在 0.01–0.2，開根號讓小聲也看得到起伏。
-    static func waveLevel(rms: Double) -> Double { min(1, max(0, (rms * 6).squareRoot())) }
+    static func waveLevel(rms: Double) -> Double { min(1, max(0, (rms * 10).squareRoot())) }
+    /// 新音量放最右邊、舊的往左捲；不足的格數補 0，保證每一根柱子都有值可畫。
+    static func scrolledLevels(_ levels: [Double], adding level: Double, count: Int) -> [Double] {
+        let padded = Array(repeating: 0, count: max(0, count - levels.count)) + levels
+        return Array((padded + [level]).suffix(count))
+    }
 }

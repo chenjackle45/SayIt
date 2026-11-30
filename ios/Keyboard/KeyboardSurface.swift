@@ -211,7 +211,8 @@ final class KeyboardSurface: UIView {
     /// 收到一段收音音量就把波形往左推一格（只改高度，不重畫鍵盤）。
     func updateLevel(_ rms: Double) {
         guard !waveHeights.isEmpty else { return }
-        levels = Array(levels.dropFirst()) + [CGFloat(KeyboardPresentation.waveLevel(rms: rms))]
+        levels = KeyboardPresentation.scrolledLevels(levels.map(Double.init), adding: KeyboardPresentation.waveLevel(rms: rms),
+                                                     count: waveHeights.count).map { CGFloat($0) }
         for (constraint, level) in zip(waveHeights, levels) { constraint.constant = KeyboardSurface.waveBarHeight(level) }
     }
 
