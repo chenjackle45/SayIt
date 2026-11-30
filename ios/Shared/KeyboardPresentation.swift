@@ -63,11 +63,42 @@ enum KeyboardPresentation {
         reason.components(separatedBy: ":").first == "NotAllowedError"
     }
 
-    /// 錄音波形高度比例（0–1）。說話的 RMS 多在 0.01–0.2，開根號讓小聲也看得到起伏。
-    static func waveLevel(rms: Double) -> Double { min(1, max(0, (rms * 10).squareRoot())) }
-    /// 新音量放最右邊、舊的往左捲；不足的格數補 0，保證每一根柱子都有值可畫。
-    static func scrolledLevels(_ levels: [Double], adding level: Double, count: Int) -> [Double] {
-        let padded = Array(repeating: 0, count: max(0, count - levels.count)) + levels
-        return Array((padded + [level]).suffix(count))
+    /// 錄音波形高度比例（0–1）：RMS 先換成 dBFS，再把 -55～-10 dB 對到 0～1。分貝比較接近耳朵聽到的大小，
+    /// 小聲說話也看得到起伏，大聲時不會一直頂到滿。
+    static func waveLevel(rms: Double) -> Double {
+        let decibels = 20 * log10(max(rms, 1e-6))
+        return min(1, max(0, (decibels + 55) / 45))
+    }
+    /// 原地固定波形的輪廓：中間最高、往兩邊遞減，左右對稱；每根再乘固定的高低起伏，看起來像聲波而不是一座山。
+    static func waveEnvelope(count: Int) -> [Double] {
+        guard count > 1 else { return Array(repeating: 1, count: max(0, count)) }
+        let middle = Double(count - 1) / 2
+        return (0..<count).map { index in
+            let distance = abs(Double(index) - middle)
+            let x = distance / middle
+            return (0.3 + 0.7 * (1 - x * x)) * (0.8 + 0.2 * cos(distance * 1.9))
+        }
+    }
+
+    /// 每一幀往目標音量靠近：變大時每秒約 14 倍速度追上、變小時每秒約 5 倍速度落下。
+    /// 用經過的秒數換算，所以 60 幀和 120 幀的螢幕動起來一樣快。
+    static func followLevel(current: Double, target: Double, elapsed: Double) -> Double {
+        let rate = target > current ? 14.0 : 5.0
+        return current + (target - current) * (1 - exp(-rate * max(0, elapsed)))
+    }
+
+    /// 每一幀每根長條的高度比例＝固定輪廓 × 目前音量 × 這根自己的細微起伏。
+    /// 起伏的頻率與相位只看離中間多遠，所以左右鏡像、原地上下動，不會往左或往右流動。
+    /// 系統開了「減少動態效果」就不加起伏。
+    static func waveBars(level: Double, time: Double, count: Int, reduceMotion: Bool) -> [Double] {
+        let envelope = waveEnvelope(count: count)
+        let middle = Double(count - 1) / 2
+        return envelope.enumerated().map { index, shape in
+            guard !reduceMotion else { return shape * level }
+            let distance = abs(Double(index) - middle)
+            let frequency = 1.6 + 1.1 * abs(sin(distance * 2.3))
+            let phase = distance * 1.7
+            return shape * level * (0.72 + 0.28 * sin(2 * .pi * frequency * time + phase))
+        }
     }
 }

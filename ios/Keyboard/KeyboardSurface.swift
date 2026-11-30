@@ -208,16 +208,33 @@ final class KeyboardKey: UIButton {
 @MainActor
 final class KeyboardSurface: UIView {
 
-    /// 收到一段收音音量就把波形往左推一格（只改高度，不重畫鍵盤）。
+    /// 收到一段收音音量只記下目標；真正的高度由跟螢幕同步的逐幀動畫慢慢靠過去，畫面才會順。
     func updateLevel(_ rms: Double) {
         guard !waveHeights.isEmpty else { return }
-        levels = KeyboardPresentation.scrolledLevels(levels.map(Double.init), adding: KeyboardPresentation.waveLevel(rms: rms),
-                                                     count: waveHeights.count).map { CGFloat($0) }
-        for (constraint, level) in zip(waveHeights, levels) { constraint.constant = KeyboardSurface.waveBarHeight(level) }
+        targetLevel = KeyboardPresentation.waveLevel(rms: rms)
+        if waveLink == nil {
+            let link = CADisplayLink(target: WaveLinkProxy(self), selector: #selector(WaveLinkProxy.tick(_:)))
+            link.add(to: .main, forMode: .common)
+            waveLink = link
+            lastFrame = nil
+        }
     }
 
     /// 新的一次錄音從平的波形開始。
-    func resetLevels() { levels = [] }
+    func resetLevels() { level = 0; targetLevel = 0 }
+
+    fileprivate func stepWave(_ link: CADisplayLink) {
+        // 波形已經不在畫面上（錄完、收鍵盤）就停掉逐幀動畫。
+        guard let bar = waveHeights.first?.firstItem as? UIView, bar.window != nil else {
+            link.invalidate(); waveLink = nil; return
+        }
+        let now = link.targetTimestamp
+        level = KeyboardPresentation.followLevel(current: level, target: targetLevel, elapsed: now - (lastFrame ?? now))
+        lastFrame = now
+        let bars = KeyboardPresentation.waveBars(level: level, time: now, count: waveHeights.count,
+                                                 reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        for (constraint, value) in zip(waveHeights, bars) { constraint.constant = KeyboardSurface.waveBarHeight(CGFloat(value)) }
+    }
 
 
     static func waveBarHeight(_ level: CGFloat) -> CGFloat {
@@ -241,7 +258,10 @@ final class KeyboardSurface: UIView {
     private var timeLabels: [UILabel] = []
     private var busyLabel: UILabel?
     private var waveHeights: [NSLayoutConstraint] = []
-    private var levels: [CGFloat] = []
+    private var level: Double = 0
+    private var targetLevel: Double = 0
+    private var lastFrame: CFTimeInterval?
+    private var waveLink: CADisplayLink?
     private var keys: [KeyboardKey] = []
     private var returnKey: KeyboardKey?
     private var respeakKey: KeyboardKey?
@@ -627,14 +647,14 @@ final class KeyboardSurface: UIView {
             if state == .recording {
                 mic.cap.subviews.forEach { $0.isHidden = true }
                 let wave = UIStackView(); wave.alignment = .center; wave.spacing = L.waveGap
-                // 波形跟著實際收音音量（updateLevel）由右往左捲動；還沒收到音量前是最低高度。
-                if levels.count != L.waveCount { levels = Array(repeating: 0, count: L.waveCount) }
+                // 原地固定波形：輪廓不動，整排依當下音量（updateLevel）一起放大縮小；還沒收到音量前是最低高度。
+                let envelope = KeyboardPresentation.waveEnvelope(count: L.waveCount)
                 waveHeights = []
                 for index in 0..<L.waveCount {
                     let bar = UIView(); bar.backgroundColor = KeyboardColors.value(\.capsuleInk); bar.layer.cornerRadius = L.waveRadius
                     let barWidth = bar.widthAnchor.constraint(equalToConstant: L.waveWidth)
                     barWidth.priority = .defaultHigh; barWidth.isActive = true
-                    let barHeight = bar.heightAnchor.constraint(equalToConstant: KeyboardSurface.waveBarHeight(levels[index]))
+                    let barHeight = bar.heightAnchor.constraint(equalToConstant: KeyboardSurface.waveBarHeight(CGFloat(level * envelope[index])))
                     barHeight.isActive = true; waveHeights.append(barHeight)
                     wave.addArrangedSubview(bar)
                 }
@@ -833,4 +853,15 @@ final class KeyboardSurface: UIView {
         if gesture.state == .began { onExperiment?() }
     }
     #endif
+}
+
+/// CADisplayLink 會強引用 target；用弱引用的轉接物件，鍵盤釋放時不會被動畫拖住。
+@MainActor
+private final class WaveLinkProxy: NSObject {
+    weak var surface: KeyboardSurface?
+    init(_ surface: KeyboardSurface) { self.surface = surface }
+    @objc func tick(_ link: CADisplayLink) {
+        guard let surface else { link.invalidate(); return }
+        surface.stepWave(link)
+    }
 }
