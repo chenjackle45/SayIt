@@ -246,3 +246,46 @@ xcodebuild -project ios/SayIt.xcodeproj -scheme SayIt -configuration Release \
 - 計劃唯讀複查、三份乾淨 context 實作複查、消融刪除後的新 context 窄審：HIGH／MED 均為零。這是程式審查結果，不是實機通過。
 - 消融在暫存副本執行，不污染工作樹：純值 47 變體（17 編譯拒絕、30 XCTest 失敗、無存活）；UIKit 接線 46 變體（14 編譯拒絕、32 編譯與純值仍綠，原生行為未驗）。已刪其中重複的公開方法存在檢查：轉型為 UIApplication 已保證公開 openURL 方法存在。其餘 31 項對應明列實驗或生命週期／隱藏面板重排複雜度，保留；**尚未完成這些原生項目的紅測補驗，未宣稱完整消融門檻通過**。完整變體、日誌與 JSON 在 `/private/tmp/sayit-ios-2a/`（本機暫存證據，不是測試依賴）。
 - CoreSimulator 服務無法連線，未跑 iOS XCTest／UI；四宿主、Keychain 真實同步、設定跳轉、拒絕權限、Network 時效、尺寸與付費 Groq 閉環均待實機。未 commit、未 push。
+
+## 2b 前半實作（2026-11-30）
+
+已完成不依賴實機結果的 Shared 純邏輯與主 App 引導：正式 macOS XCTest 52/52、實驗版 56/56、既有 JS 18/18。鍵盤仍使用原試作畫面與手動插入；新環境提示、自動／待插入政策、四錯誤及刪詞僅完成純邏輯，待實驗後接線。未 commit、未 push；沒有改 entitlement、`src/`、`src-tauri/`，沒有執行實機或真實 Groq 請求。
+
+| 本輪項目 | 檔案與實作 |
+|---|---|
+| 環境優先序 | `ios/Shared/KeyboardEnvironment.swift`：完整取用 → 金鑰 → 麥克風被拒 → 離線，只回傳第一個問題；讀取失敗保留原因，與確定沒有分開。輸入沿用鑰匙圈 `Result<String?, Error>` 三態，不持有金鑰。 |
+| 語音狀態／世代／待插入 | `ios/Shared/RecordingSession.swift`：以 state 取代原 isRecording，增加五主態及完成結果的自動／待插入子態；四錯誤為逾時、401、沒聽到、429。沿用同一 UUID 與 `InsertionLedger`，不加計數器或第二份結果。取消清 UUID、PCM、sample rate、ledger、state；錯誤清除 session，只能重新錄音或放棄。`receive` Bool 保留「接受結果」語意；未提供文件 ID 的原呼叫仍能手動插入一次。 |
+| 待插入條件 | 開始記文件 ID；轉文字中觀察文件改變、文字通知、選取通知、任意按鍵便鎖為待插入，換回原文件也不恢復。收結果時再比文件 ID 與有無選取；缺文件 ID 不允許自動插入。沒有干擾且文件一致才給自動插入資格，純邏輯不呼叫宿主插字。 |
+| 刪前一詞 | `ios/Shared/PreviousWordDeletion.swift`：回傳 Character 刪除數；中文逐字、ASCII 英數連續；尾端空白（含換行／全形空白）整段獨立刪；標點、底線、撇號、emoji 與其他字元每次一個 Character。nil／空上下文不刪，不推測不可讀前文。例：`中文SayIt2` 刪 6；`abc def ` 先刪尾端 1 空白；`中文，` 刪 1 標點。 |
+| 三步同頁與設定 | `ios/App/SayItApp.swift`：前往設定＋持久化「我加好了」自述、完整取用歷史時間、麥克風狀態／請求同一頁；沿用試用 TextEditor，不用確認狀態擋輸入。啟動畫面、回前景與鍵盤顯示時重讀鑰匙圈。刪金鑰旁加「刪除會透過 iCloud 鑰匙圈連 Mac 上的金鑰一起刪」；設定區加入指定 GitHub 隱私政策 Link，已讀根目錄 `PRIVACY.md` 確認存在。 |
+| 引導三態顯示 | `ios/Shared/KeyboardOnboarding.swift`：顯示「上次確認：已開（時間）」／「尚未確認」／讀取失敗原因，不把 OSStatus 失敗冒稱尚未確認；歷史時間沿用既存 ISO 8601 字串。 |
+| 新測試／產生專案 | `ios/Tests/KeyboardEnvironmentTests.swift`（4）、`KeyboardOnboardingTests.swift`（2）、`PreviousWordDeletionTests.swift`（5）、`VoiceFlowTests.swift`（14），共新增 25 個 XCTest 方法；包含 16 組合與逐項恢復、各待插入條件、四階段 × 取消／放棄／收起共 12 組、舊結果／錯誤晚到新上傳、舊呼叫相容性、四錯誤與刪詞邊界。`ios/SayIt.xcodeproj/project.pbxproj` 由 XcodeGen 更新三個 target 的 Shared 與測試檔案參照；`project.yml` 不變。 |
+
+代決：純邏輯政策本輪不接鍵盤／先確保可在 macOS 測，避免預判實機通知與環境偵測結果／後半再把文件 ID、通知、按鍵與錯誤接入同一 Session。切詞採上述明確 Character 規則，不用系統斷詞；改規則只需改純函式與測試。確認時間直接顯示既存 ISO 8601（含時區），不另新增日期解析或儲存項目。
+
+**驗證指令與原文摘要**（完整本機暫存證據：`/private/tmp/sayit-ios-2b/`；不是專案或測試依賴）
+- `xcodegen generate --spec ios/project.yml --project ios`：exit 0，`Created project at …/ios/SayIt.xcodeproj`。
+- README 的 macOS XCTest 方法已實跑；用本機暫存 runner `python3 /private/tmp/sayit-ios-2b/verify.py baseline` 凍結修改前基準：`Executed 27 tests, with 0 failures (0 unexpected)`。
+- `python3 /private/tmp/sayit-ios-2b/verify.py final`：exit 0，`Executed 52 tests, with 0 failures (0 unexpected)`；`python3 /private/tmp/sayit-ios-2b/verify.py final-experiment`（加 `-D SAYIT_EXPERIMENT`）：exit 0，`Executed 56 tests, with 0 failures (0 unexpected)`。測試使用假資料，不接觸真實鑰匙圈。
+- `node --test ios/Tests/web-audio-capture.test.cjs`：exit 0，`tests 18`／`pass 18`／`fail 0`；WebAudio 程式與既有 JS 測試未改。
+- 正式標準命令：`xcodebuild -project ios/SayIt.xcodeproj -scheme SayIt -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath /private/tmp/sayit-ios-2b/release-build build`；實驗版另加 `SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) SAYIT_EXPERIMENT'`、使用 `experiment-build`。兩者均 exit 65，`sandbox-exec: sandbox_apply: Operation not permitted`／`SwiftUIMacros.StateMacro … swift-plugin-server produced malformed response`，**標準建置未通過**。
+- 兩種命令各依 README 加 `OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -disable-sandbox'` 補驗；最終正式與實驗版均 exit 0，`** BUILD SUCCEEDED **`（`release-final.log`／`experiment-final.log`）。僅調整本次 compiler 子程序啟動，不改專案預設，也不代表簽章／安裝／實機驗收。
+
+**消融**：在暫存副本逐元素拿掉或退化，不把變體套進工作樹。純邏輯共 88 種：初輪有效結果為 29 編譯拒絕、54 XCTest 失敗、5 仍綠；其中 4 項確認冗餘後刪除，另 1 項補上會紅的測試再保留（補驗後為 29 編譯拒絕、55 XCTest 失敗、4 項已刪）。中途曾遇到 Swift module-cache alias 導致 compiler crash，該批整批作廢，改用同一實體 cache 重跑；沒有把 cache 錯誤算必要性證據。
+
+| 元素 | 拿掉後結果與處理 |
+|---|---|
+| 環境型別／方法／參數、四優先序分支、key 失敗原因與各問題文案 | 編譯拒絕或 16 組／恢復／三態／文案斷言失敗；保留。 |
+| Session 新型別、state、文件與資格欄位、開始記錄、觀察事件、文件不變例外、各自動插入條件 | 編譯拒絕或逐條待插入／自動插入／legacy 測試失敗；保留。 |
+| UUID／phase 守衛、錯誤清空與轉態、已插入轉態、取消清 sample rate／state | 對應晚結果／錯誤、四階段清空與新錄音、不重複插入測試失敗；保留。 |
+| `started` 的錄音態守衛（原有 isRecording 改以 state 表達） | 初測仍綠；補測停止後同 UUID 的 started 不可讓 PCM 重新接收，拿掉後 XCTest 失敗，保留既有契約。 |
+| `begin` 新增重複 `cancel()`；取消時清文件 ID／資格；ASCII 單 scalar 數量檢查 | 共 4 項仍綠，已刪。查過正式 `beginRecording → invalidate → recording.cancel → begin`，無未清理便開始的生產者；文件與資格下次必覆寫，無有效讀取舊值路徑；ASCII allSatisfy 已排除非英數 scalar。獨立 triage 同意刪除，不加鏡像 private-state 測試。 |
+| 刪詞型別／函式／參數、nil／空、空白／英數分支與連續範圍、其他字元分支、ASCII 三範圍 | 編譯拒絕或中文／英數／空白／標點／Unicode／nil 邊界斷言失敗；保留。 |
+| 引導訊息型別／方法／參數、已確認時間／未確認／失敗原因 | 編譯拒絕或三態與訊息斷言失敗；保留。 |
+
+原生 App 接線／文案另做 15 個變體（iOS SDK 型別檢查＋各跑整份 Shared XCTest）：移除兩個被引用的狀態欄位會編譯拒絕；其餘 13 項編譯與 Shared 測試仍綠。不能以 Shared 測試仍綠判定可刪：這些項目直接對應本卡引導、同步刪除提示與隱私 Link，保留；本環境未能補上實際 UI 行為紅測，**不宣稱完整原生消融門檻通過**。對應保留項為「我加好了」動作與狀態文字、三步標題、自述／歷史說明、歷史狀態顯示、同步刪除提示、隱私連結、鍵盤顯示時重讀、確認時間讀取與 account；這些為明列 AC 或其實際資料來源。完整逐項結果見暫存 `ablation-results.json`、`ablation-started-rerun.json`、彙總 `ablation-final-results.json`、`native-ablation-results.json` 與每個變體日誌。
+
+**未驗與後續**：標準建置需在允許 SwiftUI compiler 子程序的環境重跑；App 同頁版面、按「我加好了」跨重啟保存、試用時歷史時間刷新、權限請求／回設定、隱私連結跳轉與同步刪除提示可見性仍待 iPhone UI／實機。macOS 測試未執行 UIKit、WebKit、URLSession 取消或真實 keychain；`viewWillDisappear → invalidate → cancel` 是既有接線，本次僅測其純 Session 清空，不冒稱已跑原生生命週期。未代填 2a 結果；四宿主通知、設定跳轉、麥克風拒絕歸屬、離線時效、iPad 直橫向、真實 Groq 與 Mac → iPhone 同步仍待實機。鍵盤樣張／畫面、修正頁與 2c 本輪均未實作。
+
+驗收複查：計劃閘 GO；三份乾淨 context 初審未發現 correctness 缺陷，消融可刪項經獨立 triage 後修復。刪除後另開全新 context 唯讀終審：GO、新增 HIGH／MED 為零，並獨立重跑既有正式／實驗 XCTest bundle 52/52、56/56。`git diff --check`、`plutil -lint ios/SayIt.xcodeproj/project.pbxproj` 通過；已做範圍及原文位元比對，本計畫只在末尾追加，既有 `docs/reports/` 未追蹤資料未改動。此 GO 僅限本輪程式範圍，不代表標準建置、完整原生消融、實機或完整 2b 驗收通過。
+- 2b 前半實作閘（獨立審查，2026-11-30）：**GO**，無 HIGH／MED。L1 已修（上次確認時間轉本地時區顯示）。待接線時處理：L3 `receive` 的 `hasSelection` 接線時一律明傳（預設值只為相容現行鍵盤）；L2 試用框刷新時機實機驗；L4 帶重音拉丁字母不算英數；L5 接打字頁時補「錄音中切頁」真測試；L6 送審前移除主 App「寫入哨兵」實驗 UI。

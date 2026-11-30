@@ -5,6 +5,8 @@ import AVFAudio
 struct SayItApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var microphonePermission = AVAudioApplication.shared.recordPermission
+    @AppStorage("keyboardAddedByUser") private var hasConfirmedKeyboardAdded = false
+    @State private var fullAccessStatus = "尚未確認"
     @State private var testText = ""
     @State private var apiKey = ""
     @State private var keyStatus = ""
@@ -16,6 +18,7 @@ struct SayItApp: App {
         WindowGroup {
             Form {
                 Section("加入 SayIt 鍵盤") {
+                    Text("① 加入鍵盤")
                     // 公開 API 只能開到本 App 的設定頁；有鍵盤 extension 時該頁會出現「鍵盤」入口。
                     Button("前往設定加入鍵盤") {
                         if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -23,9 +26,16 @@ struct SayItApp: App {
                         }
                     }
                     Text("第一次請從「設定 → 一般 → 鍵盤 → 鍵盤 → 新增鍵盤」加入 SayIt；之後可從上面按鈕到「設定 → SayIt → 鍵盤」開關「允許完整取用」。本機按鍵不需要完整取用，錄音與傳送 Groq 才需要。")
-                    Text("在本 App 按下「允許麥克風」，再到備忘錄切換至 SayIt 鍵盤，按「🎙 錄音」。")
-                }
-                Section("麥克風") {
+                    Button(hasConfirmedKeyboardAdded ? "已確認：我加好了" : "我加好了") {
+                        hasConfirmedKeyboardAdded = true
+                    }
+                    Text("由你確認已加入，不代表系統即時偵測。")
+                        .font(.footnote)
+                    Text("② 開啟完整取用")
+                    Text(fullAccessStatus)
+                    Text("在下方試用輸入框切換到 SayIt 鍵盤後，可查看上次確認時間。這是歷史紀錄，不代表目前仍開啟；尚未確認也能試用本機按鍵。")
+                        .font(.footnote)
+                    Text("③ 允許麥克風")
                     Text("目前狀態：\(microphoneStatus)")
                     Button("允許麥克風") {
                         AVAudioApplication.requestRecordPermission { _ in
@@ -57,6 +67,8 @@ struct SayItApp: App {
                             refreshKeychain()
                         } catch { keychainMessage = error.localizedDescription }
                     }
+                    Text("刪除會透過 iCloud 鑰匙圈連 Mac 上的金鑰一起刪")
+                        .font(.footnote)
                     Text("先寫入非秘密哨兵，在鍵盤確認完整存取開啟時讀回一致；關閉時記錄 OSStatus。通過後再存真金鑰。")
                     Button("寫入哨兵") {
                         do {
@@ -77,16 +89,20 @@ struct SayItApp: App {
                         } catch { keychainMessage = error.localizedDescription }
                     }
                 }
-                Section("測試鍵盤") {
+                Section("試用鍵盤") {
                     TextEditor(text: $testText)
                         .frame(minHeight: 180)
                         .accessibilityLabel("鍵盤測試輸入框")
                 }
-                Section {
+                Section("設定與隱私") {
+                    Link("隱私政策", destination: URL(string: "https://github.com/chenjackle45/SayIt/blob/main/PRIVACY.md")!)
                     Text("錄音會送到 Groq 轉文字；本 App 不在手機上保存音訊。只有按「停止」才傳送；取消、離開鍵盤或達到 30 秒上限均不送出。")
                 }
             }
             .onAppear { refreshKeychain() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.keyboardDidShowNotification)) { _ in
+                refreshKeychain()
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     microphonePermission = AVAudioApplication.shared.recordPermission
@@ -97,6 +113,7 @@ struct SayItApp: App {
     }
 
     private func refreshKeychain() {
+        fullAccessStatus = KeyboardOnboarding.fullAccessMessage(Result { try keychain.read(.fullAccessLastConfirmed) })
         do { keyStatus = try keychain.read(.apiKey) == nil ? "未設定" : "已設定" }
         catch { keyStatus = error.localizedDescription }
         do { consentStatus = try keychain.read(.consent) == "agreed" ? "已同意" : "未同意／已撤回" }
