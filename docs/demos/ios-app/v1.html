@@ -1459,6 +1459,7 @@
 .sx .screen[data-mics="ok"] [data-w-mics]:not([data-w-mics~="ok"]) { display: none !important; }
 .sx .screen[data-mics="deny"] [data-w-mics]:not([data-w-mics~="deny"]) { display: none !important; }
 .sx .screen[data-keys="mac"] [data-w-keys]:not([data-w-keys~="mac"]) { display: none !important; }
+.sx .screen[data-keys="sync"] [data-w-keys]:not([data-w-keys~="sync"]) { display: none !important; }
 .sx .screen[data-keys="none"] [data-w-keys]:not([data-w-keys~="none"]) { display: none !important; }
 .sx .screen[data-keys="bad"] [data-w-keys]:not([data-w-keys~="bad"]) { display: none !important; }
 .sx .screen[data-tryt="empty"] [data-w-tryt]:not([data-w-tryt~="empty"]) { display: none !important; }
@@ -1481,6 +1482,10 @@
 .sx .screen[data-c2="off"] [data-w-c2]:not([data-w-c2~="off"]) { display: none !important; }
 .sx .screen[data-sq="A"] [data-w-sq]:not([data-w-sq~="A"]) { display: none !important; }
 .sx .screen[data-sq="B"] [data-w-sq]:not([data-w-sq~="B"]) { display: none !important; }
+.sx .screen[data-pr="builtin"] [data-w-pr]:not([data-w-pr~="builtin"]) { display: none !important; }
+.sx .screen[data-pr="custom"] [data-w-pr]:not([data-w-pr~="custom"]) { display: none !important; }
+.sx .screen[data-ak="ok"] [data-w-ak]:not([data-w-ak~="ok"]) { display: none !important; }
+.sx .screen[data-ak="miss"] [data-w-ak]:not([data-w-ak~="miss"]) { display: none !important; }
 .sx .screen[data-hs="list"] [data-w-hs]:not([data-w-hs~="list"]) { display: none !important; }
 .sx .screen[data-hs="empty"] [data-w-hs]:not([data-w-hs~="empty"]) { display: none !important; }
 .sx .screen[data-hs="off"] [data-w-hs]:not([data-w-hs~="off"]) { display: none !important; }
@@ -1877,6 +1882,36 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
 .sx .h-top .seal-img { width: 42px; height: 42px; }
 .sx .h-top b { font-size: calc(32px * var(--fs, 1)); }
 
+.sx .macrow.lnkrow { width: 100%; background: transparent; border: 0; text-align: left; color: var(--a-fg); cursor: pointer; font-size: calc(15.5px * var(--fs, 1)); min-height: 48px; }
+.sx .macrow .v { display: inline-flex; align-items: center; gap: calc(4px * var(--dens, 1)); justify-content: flex-end; }
+.sx .macrow .v svg.chev { width: 16px; height: 16px; color: var(--a-sub); }
+.sx .macrow { grid-template-columns: 24px auto minmax(0, 1fr); }
+.sx .warnrow { display: flex; gap: calc(10px * var(--dens, 1)); align-items: flex-start; margin: calc(4px * var(--dens, 1)) calc(12px * var(--dens, 1)) calc(8px * var(--dens, 1)); padding: calc(10px * var(--dens, 1)) calc(12px * var(--dens, 1)); border-radius: 12px; background: var(--a-warn-bg); color: var(--a-warn); font-size: calc(14px * var(--fs, 1)); font-weight: 600; line-height: 1.4; }
+.sx .warnrow svg { width: 20px; height: 20px; flex: none; margin-top: calc(1px * var(--dens, 1)); }
+.sx .pview { position: absolute; inset: 0; z-index: 50; background: var(--a-dim); display: none; align-items: flex-end; padding: 0 calc(8px * var(--dens, 1)) calc(28px * var(--dens, 1)); }
+.sx .pview.on { display: flex; }
+.sx .pcard { width: 100%; max-height: 640px; background: var(--a-card); border-radius: 20px; padding: calc(16px * var(--dens, 1)) calc(16px * var(--dens, 1)) calc(8px * var(--dens, 1)); display: grid; gap: calc(10px * var(--dens, 1)); grid-template-rows: auto minmax(0, 1fr) auto; }
+.sx .pcard .ph2 { display: grid; gap: calc(2px * var(--dens, 1)); }
+.sx .pcard .ph2 b { font-size: calc(17px * var(--fs, 1)); }
+.sx .pcard .ph2 span { font-size: calc(13.5px * var(--fs, 1)); color: var(--a-sub); }
+.sx .pcard .ptext { overflow-y: auto; max-height: 420px; font-size: calc(15.5px * var(--fs, 1)); line-height: 1.6; background: var(--a-bg2); border-radius: 12px; padding: calc(12px * var(--dens, 1)) calc(14px * var(--dens, 1)); user-select: text; -webkit-user-select: text; }
+.sx .pcard button { height: 52px; border: 0; background: transparent; font-size: calc(17px * var(--fs, 1)); font-weight: 600; color: var(--a-fg); cursor: pointer; }
+
+.sx .big-ok.sm { width: 72px; height: 72px; margin-top: calc(4px * var(--dens, 1)); }
+.sx .big-ok.sm svg { width: 40px; height: 40px; }
+.sx .chks { display: grid; background: var(--a-card); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--a-line); padding: calc(2px * var(--dens, 1)) 0; }
+.sx .chk { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: calc(12px * var(--dens, 1)); align-items: center; min-height: 52px; padding: calc(6px * var(--dens, 1)) calc(14px * var(--dens, 1)); }
+.sx .chk + .chk { border-top: 1px solid var(--a-line); }
+.sx .chk > div { display: grid; gap: 0; line-height: 1.3; }
+.sx .chk b { font-size: calc(15.5px * var(--fs, 1)); }
+.sx .chk span { font-size: calc(13.5px * var(--fs, 1)); color: var(--a-sub); }
+.sx .chk .ci { width: 24px; height: 24px; }
+.sx .chk .ci.ok { color: var(--a-ok); }
+.sx .chk .ci.wait { color: var(--a-sub); }
+.sx .follow { display: flex; gap: calc(8px * var(--dens, 1)); align-items: flex-start; }
+.sx .follow svg { width: 16px; height: 16px; flex: none; margin-top: calc(3px * var(--dens, 1)); color: var(--a-sub); }
+.sx .statline.info { background: var(--a-bg2); color: var(--a-fg); box-shadow: inset 0 0 0 1px var(--a-line); }
+
 </style>
 <style id="vt-profile" data-profile-hash="da39a3ee5e"></style>
 </head>
@@ -1962,7 +1997,7 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
           <button type="button" data-go="kb"><span class="n">2</span><span>步驟 1／4 加入鍵盤<small>路徑縮圖＋打勾動畫</small></span></button>
           <button type="button" data-go="ax"><span class="n">3</span><span>步驟 2／4 允許完整取用<small>狀態行兩種</small></span></button>
           <button type="button" data-go="mic"><span class="n">4</span><span>步驟 3／4 麥克風<small>系統彈窗、已拒絕</small></span></button>
-          <button type="button" data-go="key"><span class="n">5</span><span>步驟 4／4 Groq 金鑰<small>帶入／沒有／無效</small></span></button>
+          <button type="button" data-go="key"><span class="n">5</span><span>步驟 4／4 帶入 Mac 的設定<small>全部帶入／同步中／沒有 Mac／金鑰無效</small></span></button>
           <button type="button" data-go="try"><span class="n">6</span><span>試一次<small>輸入框＋鍵盤，說完才亮「完成」</small></span></button>
           <button type="button" data-go="home"><span class="n">7</span><span>首頁（分頁 1）<small>統計卡、設定狀態、從 Mac 帶入</small></span></button>
           <button type="button" data-go="hist"><span class="n">8</span><span>歷史（分頁 2）<small>本機保存、依日期的紀錄</small></span></button>
@@ -1979,9 +2014,11 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
         <div class="seg sm" id="seg-mics"><button type="button" data-v="ask" aria-pressed="true">未詢問</button><button type="button" data-v="ok" aria-pressed="false">已允許</button><button type="button" data-v="deny" aria-pressed="false">已拒絕</button></div>
       </div>
       <div class="ctl-group ctl-sub" data-for="key">
-        <div class="ctl-label">金鑰狀態</div>
-        <div class="seg sm" id="seg-keys"><button type="button" data-v="mac" aria-pressed="true">已從 Mac 帶入</button><button type="button" data-v="none" aria-pressed="false">沒有金鑰</button><button type="button" data-v="bad" aria-pressed="false">金鑰無效</button></div>
-        <p class="ctl-tip">「沒有金鑰」時輸入 gsk_ 開頭的字會通過，其他字會顯示 401。</p>
+        <div class="ctl-label">Mac 帶入的狀態</div>
+        <div class="seg sm" id="seg-keys"><button type="button" data-v="mac" aria-pressed="true">全部帶入</button><button type="button" data-v="sync" aria-pressed="false">金鑰到了、設定還沒</button><button type="button" data-v="none" aria-pressed="false">沒有 Mac</button><button type="button" data-v="bad" aria-pressed="false">金鑰無效</button></div>
+        <div class="ctl-label">整理指示</div>
+        <div class="seg sm" id="seg-pr2"><button type="button" data-v="builtin" aria-pressed="true">精簡（內建）</button><button type="button" data-v="custom" aria-pressed="false">自訂（312 字）</button></div>
+        <p class="ctl-tip">「沒有 Mac」時輸入 gsk_ 開頭的字會通過，其他字會顯示 401。</p>
       </div>
       <div class="ctl-group ctl-sub" data-for="try">
         <div class="ctl-label">輸入框</div>
@@ -2003,6 +2040,10 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
         <div class="ctl-label">Mac 帶入</div>
         <div class="seg sm" id="seg-mac"><button type="button" data-v="got" aria-pressed="true">已收到</button><button type="button" data-v="none" aria-pressed="false">還沒收到</button></div>
       </div>
+      <div class="ctl-group ctl-sub" data-for="home set">
+        <div class="ctl-label">整理指示</div>
+        <div class="seg sm" id="seg-pr"><button type="button" data-v="builtin" aria-pressed="true">精簡（內建）</button><button type="button" data-v="custom" aria-pressed="false">自訂（312 字）</button></div>
+      </div>
       <div class="ctl-group ctl-sub" data-for="hist">
         <div class="ctl-label">本機保存</div>
         <div class="seg sm" id="seg-hs"><button type="button" data-v="list" aria-pressed="true">有紀錄</button><button type="button" data-v="empty" aria-pressed="false">還沒有紀錄</button><button type="button" data-v="off" aria-pressed="false">已關閉</button></div>
@@ -2014,6 +2055,8 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
         <p class="ctl-tip">搜尋和分段都能用。字典沒有新增按鈕。</p>
       </div>
       <div class="ctl-group ctl-sub" data-for="set">
+        <div class="ctl-label">Mac 選的 AI 整理那家，鑰匙圈裡有金鑰嗎</div>
+        <div class="seg sm" id="seg-ak"><button type="button" data-v="ok" aria-pressed="true">有</button><button type="button" data-v="miss" aria-pressed="false">沒有（Mac 選了 Anthropic）</button></div>
         <div class="ctl-label">傳送同意：錄音 → Groq</div>
         <div class="seg sm" id="seg-c1"><button type="button" data-v="on" aria-pressed="true">已同意</button><button type="button" data-v="off" aria-pressed="false">已撤回</button></div>
         <div class="ctl-label">傳送同意：文字 → AI 整理</div>
@@ -2134,22 +2177,33 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
             </div>
           </div>
 
-          <!-- 5 步驟 4／4 Groq 金鑰 -->
+          <!-- 5 步驟 4／4 帶入 Mac 的設定 -->
           <div class="scr ob" data-s="key" data-w-scr="key">
             <div class="ob-top"><div class="dots"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div><span class="l">步驟 4／4</span></div>
-            <div class="ob-h" role="heading" aria-level="3" data-w-keys="mac">Groq 金鑰已帶入</div>
-            <div class="ob-h" role="heading" aria-level="3" data-w-keys="none bad">設定 Groq 金鑰</div>
+            <div class="ob-h" role="heading" aria-level="3">帶入 Mac 的設定</div>
             <div class="ob-body">
-              <div class="big-ok" data-w-keys="mac"><svg><use href="#i-check"/></svg></div>
-              <p class="ob-p" data-w-keys="mac">你的 Mac 已經設定過金鑰，經 iCloud 鑰匙圈自動帶過來了。</p>
+              <div class="big-ok sm" data-w-keys="mac"><svg><use href="#i-check"/></svg></div>
+              <p class="ob-p m0" data-w-keys="mac">你的 Mac 已經設定過，經 iCloud 自動帶過來了。</p>
+              <p class="ob-p m0" data-w-keys="sync">金鑰到了，其餘設定還在路上。</p>
+              <div class="chks" data-w-keys="mac sync">
+              <div class="chk"><svg class="ci ok"><use href="#i-ccheck"/></svg><div><b>金鑰</b><span>Groq、Anthropic（來自 iCloud 鑰匙圈）</span></div></div>
+              <div class="chk" data-w-keys="mac"><svg class="ci ok"><use href="#i-ccheck"/></svg><div><b>轉文字模型</b><span>Groq · whisper-large-v3</span></div></div><div class="chk" data-w-keys="sync"><svg class="ci wait"><use href="#i-clock"/></svg><div><b>轉文字模型</b><span>同步中，通常幾分鐘內</span></div></div>
+              <div class="chk" data-w-keys="mac"><svg class="ci ok"><use href="#i-ccheck"/></svg><div><b>AI 整理</b><span>Groq · qwen3.8-27b</span></div></div><div class="chk" data-w-keys="sync"><svg class="ci wait"><use href="#i-clock"/></svg><div><b>AI 整理</b><span>同步中，通常幾分鐘內</span></div></div>
+              <div class="chk" data-w-keys="mac" data-w-pr="builtin"><svg class="ci ok"><use href="#i-ccheck"/></svg><div><b>整理指示</b><span>精簡（內建）</span></div></div><div class="chk" data-w-keys="mac" data-w-pr="custom"><svg class="ci ok"><use href="#i-ccheck"/></svg><div><b>整理指示</b><span>自訂（312 字）</span></div></div><div class="chk" data-w-keys="sync"><svg class="ci wait"><use href="#i-clock"/></svg><div><b>整理指示</b><span>同步中，通常幾分鐘內</span></div></div>
+              <div class="chk" data-w-keys="mac"><svg class="ci ok"><use href="#i-ccheck"/></svg><div><b>詞庫</b><span>42 個詞</span></div></div><div class="chk" data-w-keys="sync"><svg class="ci wait"><use href="#i-clock"/></svg><div><b>詞庫</b><span>同步中，通常幾分鐘內</span></div></div>
+              </div>
+              <div class="statline info" data-w-keys="sync"><svg><use href="#i-info"/></svg><span>先用 Groq 轉文字，AI 整理等設定到了再開始</span></div>
+              <p class="ob-p sm m0 follow" data-w-keys="mac sync"><svg><use href="#i-laptop"/></svg><span>之後在 Mac 改，iPhone 會自動跟上</span></p>
               <p class="ob-p m0" data-w-keys="none bad">SayIt 用 Groq 把語音轉成文字，需要一把你自己的金鑰，免費申請。</p>
               <input class="keyin" id="keyin" type="password" autocomplete="off" placeholder="貼上 Groq 金鑰（gsk_…）" aria-label="Groq 金鑰" data-w-keys="none bad" />
               <div class="errline" data-w-keys="bad"><svg><use href="#i-alert"/></svg><span>這把金鑰無效（Groq 回 401），請再檢查一次</span></div>
               <button type="button" class="lnk" data-act="key-apply" data-w-keys="none bad">到 Groq 免費申請金鑰<svg><use href="#i-ext"/></svg></button>
+              <p class="ob-p sm m0 follow" data-w-keys="none bad"><svg><use href="#i-info"/></svg><span>只有 Groq 金鑰時，只轉文字不整理；在 Mac 上設定 SayIt 就能帶入 AI 整理</span></p>
             </div>
             <div class="ob-act">
-              <button type="button" class="pbtn" data-act="key-next" data-w-keys="mac">下一步</button>
+              <button type="button" class="pbtn" data-act="key-next" data-w-keys="mac sync">下一步</button>
               <button type="button" class="tbtn" data-act="key-other" data-w-keys="mac">改用其他金鑰</button>
+              <div class="ghost-gap" data-w-keys="sync"></div>
               <button type="button" class="pbtn" data-act="key-save" data-w-keys="none bad">儲存</button>
               <button type="button" class="tbtn" data-act="key-later" data-w-keys="none bad">稍後再設</button>
             </div>
@@ -2233,9 +2287,14 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
             <div class="blk-s b-mac">
               <div class="b-h"><span>從 Mac 帶入</span><small>經 iCloud 同步</small></div>
               <div data-w-mac="got">
-                <div class="macrow"><svg><use href="#i-spark"/></svg><span>AI 整理服務</span><span class="v">Groq · qwen3.8-27b</span></div>
+                <div class="macrow"><svg><use href="#i-mic"/></svg><span>轉文字</span><span class="v">Groq · whisper-large-v3</span></div>
+                <div class="macrow"><svg><use href="#i-spark"/></svg><span>AI 整理</span><span class="v">Groq · qwen3.8-27b</span></div>
+                <div class="macrow" data-w-pr="builtin"><svg><use href="#i-sliders"/></svg><span>整理指示</span><span class="v">精簡（內建）</span></div>
+                <button type="button" class="macrow lnkrow" data-act="view-prompt" data-w-pr="custom"><svg><use href="#i-sliders"/></svg><span>整理指示</span><span class="v">自訂（312 字）<svg class="chev"><use href="#i-right"/></svg></span></button>
+                <div class="macrow"><svg><use href="#i-globe"/></svg><span>輸出語言</span><span class="v">繁體中文</span></div>
                 <div class="macrow"><svg><use href="#i-book"/></svg><span>詞庫</span><span class="v">42 個詞</span></div>
                 <div class="macrow"><svg><use href="#i-cloud"/></svg><span>更新</span><span class="v">11/30 18:52</span></div>
+                <div class="macnote"><svg><use href="#i-info"/></svg><span>這些都在 Mac 上改，會自動帶過來</span></div>
               </div>
               <div class="empty" data-w-mac="none"><svg><use href="#i-laptop"/></svg><b>還沒收到 Mac 的設定</b><span>在 Mac 打開 SayIt 一次就會同步</span></div>
             </div>
@@ -2301,8 +2360,17 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
               </div>
             <div class="sg-h"><svg><use href="#i-spark"/></svg><span>AI</span></div>
               <div class="blk-s sg">
-                <button type="button" class="srow lnkrow" data-act="h-key"><div class="sl2"><div class="tt">Groq 金鑰</div><div class="ss" data-w-hkey="ok">已設定 · 來自 iCloud</div><div class="ss no" data-w-hkey="bad">無效（Groq 回 401）</div><div class="ss no" data-w-hkey="none">還沒設定</div></div><svg class="chev"><use href="#i-right"/></svg></button>
-                <div class="srow"><div class="sl2"><div class="tt">AI 整理</div><div class="ss" data-w-mac="got">跟著 Mac：Groq · qwen3.8-27b</div><div class="ss" data-w-mac="none">跟著 Mac；還沒收到 Mac 的設定，只轉文字</div></div></div>
+                <button type="button" class="srow lnkrow" data-act="h-key"><div class="sl2"><div class="tt">金鑰</div><div class="ss">Groq、OpenAI、Anthropic、Gemini 跟著 iCloud 鑰匙圈</div><div class="ss" data-w-hkey="ok">Groq：已設定 · 來自 iCloud</div><div class="ss no" data-w-hkey="bad">Groq：無效（Groq 回 401）</div><div class="ss no" data-w-hkey="none">Groq：還沒設定</div><div class="ss">iPhone 用的是 AI 整理那家的金鑰</div></div><svg class="chev"><use href="#i-right"/></svg></button>
+                <div class="warnrow" data-w-ak="miss"><svg><use href="#i-alert"/></svg><span>Mac 選了 Anthropic，但 iCloud 鑰匙圈裡沒有它的金鑰——AI 整理會先跳過</span></div>
+                <div class="srow" data-w-mac="got"><div class="sl2"><div class="tt">轉文字</div><div class="ss">Groq · whisper-large-v3</div></div></div>
+                <div class="srow" data-w-mac="got" data-w-ak="ok"><div class="sl2"><div class="tt">AI 整理</div><div class="ss">Groq · qwen3.8-27b</div></div></div>
+                <div class="srow" data-w-mac="got" data-w-ak="miss"><div class="sl2"><div class="tt">AI 整理</div><div class="ss">Anthropic（Mac 選的）</div></div></div>
+                <div class="srow" data-w-mac="got" data-w-pr="builtin"><div class="sl2"><div class="tt">整理指示</div><div class="ss">精簡（內建）</div></div></div>
+                <button type="button" class="srow lnkrow" data-act="view-prompt" data-w-mac="got" data-w-pr="custom"><div class="sl2"><div class="tt">整理指示</div><div class="ss">自訂（312 字），點開看全文</div></div><svg class="chev"><use href="#i-right"/></svg></button>
+                <div class="srow" data-w-mac="got"><div class="sl2"><div class="tt">輸出語言</div><div class="ss">繁體中文</div></div></div>
+                <div class="srow" data-w-mac="got"><div class="sl2"><div class="tt">詞庫</div><div class="ss">42 個詞 · 更新 11/30 18:52</div></div></div>
+                <div class="srow" data-w-mac="none"><div class="sl2"><div class="tt">從 Mac 帶入</div><div class="ss">還沒收到 Mac 的設定，在 Mac 打開 SayIt 一次就會同步</div></div></div>
+                <div class="macnote"><svg><use href="#i-info"/></svg><span>這些都在 Mac 上改，會自動帶過來</span></div>
                 <button type="button" class="srow lnkrow dg" data-act="delkey" data-w-hkey="ok bad"><div class="sl2"><div class="tt">刪除金鑰</div><div class="ss">會連你的 Mac 一起刪除</div></div><svg class="chev"><use href="#i-right"/></svg></button>
               </div>
             <div class="sg-h"><svg><use href="#i-shield"/></svg><span>隱私</span></div>
@@ -2358,6 +2426,14 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
             <div class="grp">
               <div class="card"><div class="msg" id="sheet-msg"></div><button type="button" class="dg" id="sheet-ok" data-act="sheet-ok"></button></div>
               <button type="button" class="cancel" data-act="sheet-cancel">取消</button>
+            </div>
+          </div>
+
+          <div class="pview" id="pview" role="dialog" aria-label="整理指示全文（唯讀）">
+            <div class="pcard">
+              <div class="ph2"><b>整理指示（自訂）</b><span>唯讀 · 在 Mac 上改</span></div>
+              <div class="ptext">你是語音轉文字後的整理助手。請保留說話者的原意與語氣，只做這幾件事：去掉「嗯」「那個」這類贅詞與重複的字；補上標點符號；把明顯的口誤改成正確的詞。不要新增資訊，不要總結，也不要改寫成書面語。也不要自行補充背景知識。專有名詞與人名照詞庫的寫法，數字與日期用阿拉伯數字。英文單字與產品名稱維持原本的大小寫與拼法。聽不清楚的地方保留原字，不要自己猜。段落很長時，依語意分成幾段。不要使用條列或標題，也不要加表情符號。公斤、公里、百分比這類單位，照口語轉成常見寫法。人名不確定怎麼寫時，保留說話者的用字。輸出前再讀一遍，確認沒有漏字。輸出一律使用繁體中文，只輸出整理後的文字，不要加任何說明或前言。內容很短或已經通順時，就原樣輸出。</div>
+              <button type="button" data-act="pv-close">關閉</button>
             </div>
           </div>
 
@@ -2420,11 +2496,12 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
       </div>
 
       <div class="note-card" data-note="key" hidden>
-        <div class="panel-h">5 步驟 4／4 Groq 金鑰</div>
+        <div class="panel-h">5 步驟 4／4 帶入 Mac 的設定</div>
         <ul class="note-list">
-          <li><span class="bd new">新設計</span><span><b>(a) 已從 Mac 帶入：</b>大勾加一句說明，主按鈕「下一步」；想換金鑰有文字按鈕「改用其他金鑰」。</span></li>
-          <li><span class="bd new">新設計</span><span><b>(b) 沒有金鑰：</b>遮罩輸入框、「到 Groq 免費申請金鑰」連結、主按鈕「儲存」；唯一可以略過的一步，文字按鈕「稍後再設」。</span></li>
-          <li><span class="bd new">新設計</span><span><b>金鑰無效：</b>輸入框變紅，並寫明「Groq 回 401」，讓人知道是金鑰的問題、不是網路。</span></li>
+          <li><span class="bd new">新設計</span><span><b>(a) 全部帶入：</b>大勾加逐項打勾（金鑰、轉文字模型、AI 整理、整理指示、詞庫），一句「之後在 Mac 改，iPhone 會自動跟上」，主按鈕「下一步」。</span></li>
+          <li><span class="bd new">新設計</span><span><b>(b) 金鑰到了、設定還沒到：</b>金鑰打勾，其餘顯示「同步中，通常幾分鐘內」，並說明先用 Groq 轉文字、AI 整理等設定到了再開始。一樣可以「下一步」，不卡住。</span></li>
+          <li><span class="bd new">新設計</span><span><b>(c) 沒有 Mac：</b>輸入 Groq 金鑰（遮罩）、免費申請連結、「儲存」；唯一可略過的一步，文字按鈕「稍後再設」。金鑰無效時輸入框變紅並寫明「Groq 回 401」。</span></li>
+          <li><span class="bd tbd">待實機確認</span><span><b>(b) 的「通常幾分鐘內」：</b>這句是依你給的措辭寫的；iCloud 實際同步多久、金鑰與設定會不會分開到，要實機看。</span></li>
         </ul>
       </div>
 
@@ -2442,7 +2519,7 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
         <ul class="note-list">
           <li><span class="bd new">新設計</span><span><b>「言」＋SayIt 大標，下面兩列統計卡：</b>2×2，數字大、單位小、圖示放小方塊。沒有額度、升級、帳號這類卡。</span></li>
           <li><span class="bd new">新設計</span><span><b>設定狀態卡有警示就置頂：</b>左邊切到 b–f 任一種就會看到它跳到統計卡上面，警示那列右側直接給動作；全部正常時退到統計卡下面。</span></li>
-          <li><span class="bd new">新設計</span><span><b>從 Mac 帶入：</b>AI 整理服務與模型、詞庫 42 個詞、更新時間；沒收到時顯示空狀態，說明怎麼讓它同步。</span></li>
+          <li><span class="bd new">新設計</span><span><b>從 Mac 帶入，內容列完整：</b>轉文字、AI 整理（服務與模型）、整理指示、輸出語言、詞庫、更新時間，最後一句「這些都在 Mac 上改，會自動帶過來」。整理指示有「精簡（內建）」與「自訂（312 字）」兩種，自訂的點開可看全文（唯讀）。沒收到時顯示空狀態。左邊可切換。</span></li>
           <li><span class="bd tbd">待定義</span><span><b>統計數字是示意：</b>「省下時間」要先定打字速度的估算基準（樣張用每分鐘 40 字推算），數字來源要等實作時對齊。</span></li>
         </ul>
         <div class="note-q"><span class="bd q">拍板</span>統計卡放哪四個數字是 Q1。<a href="#dec-q1">去拍 Q1</a></div>
@@ -2471,6 +2548,8 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
         <ul class="note-list">
           <li><span class="bd new">新設計</span><span><b>五組，每組標題帶圖示：</b>鍵盤、AI、隱私、一般、關於。「寫入哨兵」不再出現。</span></li>
           <li><span class="bd new">新設計</span><span><b>隱私分兩列同意：</b>「錄音 → Groq 轉文字」與「文字 → AI 整理」各自撤回，撤回都跳 iOS 動作表單二次確認；第二列被拒絕時只轉文字不整理，可以改為同意。Mac 換了整理服務，iPhone 會在下次錄音前重新詢問。</span></li>
+          <li><span class="bd new">新設計</span><span><b>金鑰列改成一行總述：</b>「Groq、OpenAI、Anthropic、Gemini 跟著 iCloud 鑰匙圈」；iPhone 用的是 AI 整理那家的金鑰。Mac 選的那家在鑰匙圈裡沒有金鑰時，金鑰列下方出現警示，說明 AI 整理會先跳過。左邊可切換看。AI 組也列出同一份帶入內容。</span></li>
+          <li><span class="bd tbd">待定義</span><span><b>整理指示全文與警示的措辭是示意：</b>312 字的範例是我擬的，只為了展示「點開唯讀」；實際內容以 Mac 上的為準。</span></li>
           <li><span class="bd new">新設計</span><span><b>刪除金鑰放在 AI 組：</b>說明會連 Mac 一起刪，二次確認。這一列是依先前的要求保留的，分頁清單沒提到，要不要留請在補充框說。</span></li>
           <li><span class="bd q">拍板</span><span>第四個分頁叫什麼是 Q2。<a href="#dec-q2">去拍 Q2</a></span></li>
         </ul>
@@ -3851,7 +3930,7 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
     nokey:  { hk: "ok", hax: "ok", hmic: "ok",   hkey: "none" },
     fresh:  { hk: "no", hax: "no", hmic: "ask",  hkey: "none" }
   };
-  var S = { theme: "dark", scr: "welcome", axs: "wait", mics: "ask", keys: "mac", tryt: "empty", hp: "ok", mac: "got", c1: "on", c2: "on", q1: "", q2: "", vs: "idle", sq: "A", hs: "list", dx: "none", q2n: "set" };
+  var S = { keySaved: false, theme: "dark", scr: "welcome", axs: "wait", mics: "ask", keys: "mac", tryt: "empty", hp: "ok", mac: "got", c1: "on", c2: "on", q1: "", q2: "", vs: "idle", sq: "A", hs: "list", dx: "none", q2n: "set", pr: "builtin", ak: "ok" };
   var SAMPLE = "明天下午三點的會議改到四樓會議室。";
   var tmr = {};
 
@@ -3861,9 +3940,9 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
     kb: "<b>2 步驟 1／4</b>：按「我加好了」看打勾動畫，自動進下一步。",
     ax: "<b>3 步驟 2／4</b>：按「打開 SayIt 設定」會模擬你開完設定、切過一次 SayIt 鍵盤。",
     mic: "<b>4 步驟 3／4</b>：按「允許麥克風」會跳出系統詢問，選「好」或「不允許」都能試。",
-    key: "<b>5 步驟 4／4</b>：沒有金鑰時，輸入 gsk_ 開頭的字按「儲存」會通過，其他字顯示 401。",
+    key: "<b>5 步驟 4／4</b>：左邊切換三種到達狀態。「沒有 Mac」時輸入 gsk_ 開頭的字按「儲存」會通過，其他字顯示 401。",
     try: "<b>6 試一次</b>：按鍵盤中間的麥克風，兩下：開始、停止，文字出現後「完成」就亮。",
-    home: "<b>7 首頁</b>：左邊切換警示，有警示時狀態卡會跳到最上面。可往下捲，底部分頁都能點。",
+    home: "<b>7 首頁</b>：「整理指示」切到自訂可點開看全文。左邊切換警示，有警示時狀態卡會跳到最上面。可往下捲，底部分頁都能點。",
     hist: "<b>8 歷史</b>：點一筆會複製；按「本機保存」開關看關閉時的樣子。",
     dict: "<b>9 字典</b>：可搜尋、可切分段；沒有新增按鈕。",
     set: "<b>10 設定</b>：可往下捲。撤回同意與刪除金鑰都會跳二次確認。"
@@ -3877,7 +3956,7 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
     el.setAttribute("data-axs", st.axs); el.setAttribute("data-mics", st.mics); el.setAttribute("data-keys", st.keys); el.setAttribute("data-tryt", st.tryt);
     el.setAttribute("data-hk", h.hk); el.setAttribute("data-hax", h.hax); el.setAttribute("data-hmic", h.hmic); el.setAttribute("data-hkey", h.hkey);
     el.setAttribute("data-mac", st.mac); el.setAttribute("data-c1", st.c1); el.setAttribute("data-c2", st.c2);
-    el.setAttribute("data-sq", st.sq); el.setAttribute("data-hs", st.hs); el.setAttribute("data-dx", st.dx); el.setAttribute("data-q2n", st.q2n);
+    el.setAttribute("data-sq", st.sq); el.setAttribute("data-hs", st.hs); el.setAttribute("data-dx", st.dx); el.setAttribute("data-q2n", st.q2n); el.setAttribute("data-pr", st.pr); el.setAttribute("data-ak", st.ak);
     var n = (h.hk !== "ok") + (h.hax !== "ok") + (h.hmic !== "ok") + (h.hkey !== "ok");
     el.setAttribute("data-nw", String(n));
     $$(".sumline", el).forEach(function (x) { x.textContent = n ? n + " 項要處理" : "全部正常"; });
@@ -3893,7 +3972,7 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
     pressGroup("#seg-axs", "data-v", S.axs); pressGroup("#seg-mics", "data-v", S.mics); pressGroup("#seg-keys", "data-v", S.keys);
     pressGroup("#seg-tryt", "data-v", S.tryt); pressGroup("#seg-mac", "data-v", S.mac);
     pressGroup("#seg-c1", "data-v", S.c1); pressGroup("#seg-c2", "data-v", S.c2);
-    pressGroup("#seg-hs", "data-v", S.hs); pressGroup("#seg-dx", "data-v", S.dx);
+    pressGroup("#seg-pr", "data-v", S.pr); pressGroup("#seg-pr2", "data-v", S.pr); pressGroup("#seg-ak", "data-v", S.ak); pressGroup("#seg-hs", "data-v", S.hs); pressGroup("#seg-dx", "data-v", S.dx);
     $$(".ctl-sub").forEach(function (g) { g.classList.toggle("on", (g.dataset["for"] || "").split(" ").indexOf(S.scr) > -1); });
     $$(".note-card[data-note]").forEach(function (c) { c.hidden = c.dataset.note !== S.scr; });
     $$(".flow span").forEach(function (f) { f.classList.toggle("cur", f.dataset.fl === S.scr); });
@@ -3912,7 +3991,7 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
       var st = {}; for (var k in S) st[k] = S[k];
       st.scr = t.dataset.th; st.axs = "ok"; st.mics = "ok"; st.keys = "mac"; st.tryt = "empty"; st.vs = "idle";
       st.hp = t.dataset.hp || "ok"; st.mac = t.dataset.mac || "got"; st.c1 = "on"; st.c2 = "on";
-      st.sq = t.dataset.sq || S.sq; st.q2n = t.dataset.q2n || S.q2n; st.hs = "list"; st.dx = "none";
+      st.sq = t.dataset.sq || S.sq; st.q2n = t.dataset.q2n || S.q2n; st.hs = "list"; st.dx = "none"; st.pr = "builtin"; st.ak = "ok";
       var el = t.firstChild;
       if (!el) {
         el = document.createElement("div");
@@ -3949,11 +4028,11 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
   }
   function resetAll() {
     clearTimeout(tmr.rec); clearTimeout(tmr.busy);
-    S.scr = "welcome"; S.axs = "wait"; S.mics = "ask"; S.keys = "mac"; S.tryt = "empty"; S.hp = "ok"; S.mac = "got"; S.c1 = "on"; S.c2 = "on"; S.vs = "idle";
+    S.keySaved = false; S.scr = "welcome"; S.axs = "wait"; S.mics = "ask"; S.keys = "mac"; S.tryt = "empty"; S.hp = "ok"; S.mac = "got"; S.c1 = "on"; S.c2 = "on"; S.vs = "idle";
     var ki = $("#keyin"); if (ki) ki.value = "";
     closeOverlays(); render();
   }
-  function closeOverlays() { $("#sysalert").classList.remove("on"); $("#sheet").classList.remove("on"); }
+  function closeOverlays() { $("#sysalert").classList.remove("on"); $("#sheet").classList.remove("on"); $("#pview").classList.remove("on"); }
 
   var SHEETS = {
     c1: { t: "撤回「錄音 → Groq 轉文字」？", m: "撤回後，錄音不會再送出，語音輸入會停用，直到你再次同意。", b: "撤回同意" },
@@ -4001,12 +4080,14 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
     else if (a === "key-save") {
       var v = ($("#keyin").value || "").trim();
       if (!v) { toast("先貼上金鑰再儲存"); return; }
-      if (v.indexOf("gsk_") === 0 && v !== "gsk_xxxxxxxxxxxx") { S.keys = "mac"; toast("金鑰已儲存，並同步到 iCloud 鑰匙圈"); setTimeout(function () { go("try"); }, 900); }
+      if (v.indexOf("gsk_") === 0 && v !== "gsk_xxxxxxxxxxxx") { S.keySaved = true; toast("金鑰已儲存，並同步到 iCloud 鑰匙圈"); setTimeout(function () { go("try"); }, 900); }
       else { S.keys = "bad"; render(); }
     }
     else if (a === "try-mic") tryMic();
-    else if (a === "try-done") { S.hp = S.keys === "none" ? "nokey" : "ok"; go("home"); }
+    else if (a === "try-done") { S.hp = S.keySaved ? "ok" : S.keys === "none" ? "nokey" : S.keys === "bad" ? "badkey" : "ok"; S.mac = S.keys === "mac" ? "got" : "none"; go("home"); }
     else if (a === "tab") { go(b.dataset.tab); }
+    else if (a === "view-prompt") { $("#pview").classList.add("on"); $("#pview .ptext").scrollTop = 0; }
+    else if (a === "pv-close") { $("#pview").classList.remove("on"); }
     else if (a === "keep") { S.hs = S.hs === "off" ? "list" : "off"; render(); toast(S.hs === "off" ? "本機保存已關閉" : "本機保存已打開"); }
     else if (a === "keep-days") toast("樣張：這裡選要保留多久。", 2200);
     else if (a === "copy-rec") {
@@ -4041,7 +4122,7 @@ section.sx-blk { padding: calc(6px * var(--dens, 1)) 0 calc(2px * var(--dens, 1)
   $("#scr-list").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) { closeOverlays(); go(b.dataset.go); } });
   $("#hp-list").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) { S.hp = b.dataset.hp; render(); } });
   function seg(id, key) { $(id).addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; S[key] = b.dataset.v; if (key === "tryt" && b.dataset.v === "empty") S.vs = "idle"; render(); }); }
-  seg("#seg-hs", "hs"); seg("#seg-dx", "dx"); seg("#seg-axs", "axs"); seg("#seg-mics", "mics"); seg("#seg-keys", "keys"); seg("#seg-tryt", "tryt"); seg("#seg-mac", "mac"); seg("#seg-c1", "c1"); seg("#seg-c2", "c2");
+  seg("#seg-pr", "pr"); seg("#seg-pr2", "pr"); seg("#seg-ak", "ak"); seg("#seg-hs", "hs"); seg("#seg-dx", "dx"); seg("#seg-axs", "axs"); seg("#seg-mics", "mics"); seg("#seg-keys", "keys"); seg("#seg-tryt", "tryt"); seg("#seg-mac", "mac"); seg("#seg-c1", "c1"); seg("#seg-c2", "c2");
   $("#btn-reset").addEventListener("click", resetAll);
 
   /* ── 拍板：選了就套用到樣張 ── */
