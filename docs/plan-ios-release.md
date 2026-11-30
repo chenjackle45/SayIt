@@ -589,3 +589,12 @@ Mac（設定或詞庫變動時）──寫 iCloud KVS 一個鍵 `iosSnapshot.v1`
 - **MED 8 容量**：Mac 發布前量 JSON；超過 64 KB（自訂提示詞過長）→ 不發布，Mac 設定頁顯示「提示詞太長，iPhone 不會更新」；iPhone 顯示快照的更新時間，舊快照看得出來。共用鑰匙圈實測寫入、更新、讀回 64 KB，失敗時主 App 顯示原因。
 - **MED 9 synchronize**：只在 Mac 啟動與 iPhone 主 App 啟動、回前景時呼叫，寫入後不呼叫。
 - **KVS 互通未驗**：實作第一步先做最小探針——Mac（Developer ID 簽章）寫新 nonce，iPhone（開發簽章，同 Team）讀到才繼續；讀不到就停，回報改走其他方案。
+
+### 第三刀計劃閘 R2（2026-11-30）：NO-GO，HIGH 1／MED 3 → R3 改道（優先於第三刀計畫與 R1 修訂）
+**代決：快照改走 iCloud 鑰匙圈，不用 KVS**／理由：R2 的 MED 4 指出 KVS 在磁碟上未加密、Apple 要求個人資料放鑰匙圈，而詞庫含人名；KVS 跨簽章互通也一直未驗。iCloud 鑰匙圈端對端加密，Mac 金鑰帶到 iPhone 已由使用者實機驗過同一條路（同存取群組 `G9J8D2T6DV.tw.jackle.sayit.shared`）。不需新 entitlement，所以 R1 的 HIGH 5（entitlement 實值）、MED 9（synchronize）、KVS nonce 探針全部作廢。要改回 KVS：恢復 R1 段即可。
+- **儲存**：Mac 寫鑰匙圈項目 service `tw.jackle.sayit.sync`、account `iosSnapshot.v1`、`Synchronizable=true`、`AfterFirstUnlock`、同存取群組（沿用 `src-tauri/src/api_key/native.rs` 的寫法，新增一個寫入函式）。iPhone 主 App 與鍵盤都能直接讀，不必再由主 App 轉存。非 macOS：Rust 指令照參數簽名、直接回 Ok（不在參數上用 `#[cfg]`），Windows CI 證明編譯。
+- **HIGH 1 容量**：快照只帶**已組好的 Whisper 提示字串**（Mac 用現有 Rust `format_whisper_prompt` 組，≤896 bytes），不帶詞清單。做法：把該函式包成 Tauri 指令 `build_ios_snapshot`，前端傳入 `getWhisperTermList()` 結果與其他欄位，Rust 組字串、量大小、寫鑰匙圈。超過 64 KB 只可能是自訂提示詞 → 不寫入並回錯誤，Mac 顯示「自訂提示詞太長，iPhone 不會更新」。測試：5,000 詞合法詞庫仍能發布、提示字串 ≤896 bytes。
+- **MED 2 OpenCC**：iOS 不重寫轉換，直接在 JavaScriptCore 執行 Mac 用的同一份 `opencc-js/dist/umd/cn2t.js`（`Converter({from:"cn",to:"tw"})`），保留全部階段。建置時從 `node_modules` 複製進 iOS 資源（版本跟 `pnpm-lock.yaml`）。測試向量由 Mac 產生，含「里面的头发→裡面的頭髮」「面条→麵條」「台湾周末发表回复」。實機量鍵盤記憶體（載入 converter 前後）。
+- **MED 3 觸發**：發布時機＝設定或詞庫變動、**每次辨識紀錄新增或刪除後**；一律 debounce 2 秒，內容與上次相同就不寫。驗收：設定與詞庫不變、某詞跨過辨識次數門檻 → 提示字串改變 → 有發布。
+- **MED 4 隱私**：快照只在 iCloud 鑰匙圈（端對端加密），不落 KVS、不落 App Group。隱私政策補一句「自訂提示詞與詞庫經 iCloud 鑰匙圈同步到你的裝置」。
+- R1 的同意、插入管線、繁中時點、防呆、首次發布、Whisper 模型條款照舊有效。
