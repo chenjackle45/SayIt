@@ -128,4 +128,4 @@ Mac iCloud 同步需要受管制 entitlement，必須用已註冊的 explicit Ap
 | 舊資料夾保留 | ✅ com.sayit.app 原樣在，四把金鑰欄位仍在舊 settings.json |
 | 金鑰進鑰匙圈 | ✅ 新 settings.json 四個金鑰欄位移除，測試錄音轉文字 status＝success（金鑰只剩鑰匙圈可讀）；`security` 指令看不到 data-protection 項目屬預期，其餘三家金鑰未逐一實測 |
 | 權限說明 | ✅ 使用者重開權限後錄音貼上成功；`migrationNoticePending: false` |
-| 開機啟動 | ⚠️ 未重開機實測。檢查 LaunchAgent 時發現它指向 11/29 啟動檢查用的 debug 測試版（我造成的污染，不是產品行為）；0.18.1 啟動沒有改寫它＝正式使用者的 LaunchAgent 維持指向 `/Applications/SayIt.app`，路徑不變。待使用者還原後重開機實測 |
+| 開機啟動 | ✅ 2026-11-30 使用者重開機實測：SayIt 0.18.1 自動啟動 |
