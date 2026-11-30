@@ -3,6 +3,23 @@ import AVFAudio
 
 @main
 struct SayItApp: App {
+    var body: some Scene {
+        WindowGroup {
+            #if SAYIT_EXPERIMENT
+            switch KeyboardPreviewOptions.launch(arguments: ProcessInfo.processInfo.arguments) {
+            case .normal: MainAppView()
+            case .preview(let options): KeyboardPreviewGallery(options: options)
+            case .invalid(let message):
+                ContentUnavailableView("預覽參數錯誤", systemImage: "exclamationmark.triangle", description: Text(message))
+            }
+            #else
+            MainAppView()
+            #endif
+        }
+    }
+}
+
+private struct MainAppView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var microphonePermission = AVAudioApplication.shared.recordPermission
     @AppStorage("keyboardAddedByUser") private var hasConfirmedKeyboardAdded = false
@@ -14,8 +31,7 @@ struct SayItApp: App {
     @State private var keychainMessage = ""
     private let keychain = SharedKeychain()
 
-    var body: some Scene {
-        WindowGroup {
+    var body: some View {
             Form {
                 Section("加入 SayIt 鍵盤") {
                     Text("① 加入鍵盤")
@@ -109,7 +125,6 @@ struct SayItApp: App {
                     refreshKeychain()
                 }
             }
-        }
     }
 
     private func refreshKeychain() {

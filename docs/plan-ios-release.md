@@ -345,3 +345,79 @@ xcodebuild -project ios/SayIt.xcodeproj -scheme SayIt -configuration Release \
 **審查及未驗項目**：計劃唯讀複查 GO；實作三份乾淨 context 審查，findings 經獨立 triage，交未參與該輪審查的修復者修復；最後另開全新 context 窄審 GO，新增 HIGH／MED 為零。本 GO 只限本輪程式範圍。未驗：UIKit 7 項 runtime、真正 Controller「錄音中切打字頁」回歸、實際 44pt／對比／字級／材質／iPad 直橫向視覺快照、設定目視跳轉、麥克風拒絕歸屬與復原、網路提示時效、四宿主通知／選取、return 實際換行或送出、真 Groq、Mac → iPhone 金鑰同步與 Release 安裝。沒有宣稱已完成 2a 或整體 2b 實機驗收。
 - 2b 後半實作閘（獨立審查，2026-11-30）：**GO**，無 HIGH。MED-1（語音頁待插入列缺伸縮元素→Auto Layout 衝突）已修：補 spacer。MED-2（單次請求 -1009 把狀態改成離線、之後不恢復）已修：請求錯誤只顯示提示，不改網路狀態；`viewWillAppear` 重讀 `monitor.currentPath`；順帶修 LOW-2（建 ticker 前先停舊的）。MED-3 屬規格建議（錄音中打字也取消自動插入）→ **代決：不改**：錄音中打字仍在同一欄位、插在當下游標，不會插錯欄位；要改只需把觀察範圍擴到錄音中並補測試。其餘 LOW（重畫打斷長按、說明卡蓋錯誤、selectedText 為 nil、iPad 寬度）待實機觀察後處理。
 - **使用者改拍板（2026-11-30，樣張 v2.1）**：Q2 改為頂列只放「言」圖示（取代先前「言＋SayIt 字樣」）；Q1 維持保留修正頁。實驗面板改為長按「言」圖示開啟。
+
+## 2b 視覺對齊（2026-11-30）
+
+已依拍板 CSS 重排鍵盤並加入實驗預覽，修正圓鍵、品牌圓角、膠囊、頂列、底列與深淺配色。程式範圍終審 GO；**「並排看幾乎一樣」的視覺驗收仍 NO-GO**：本環境無法啟動 Playwright／CoreSimulator，沒有新樣張 PNG 或原生畫面可比。未 commit、未 push、未操作實機、錄音、網路或真實鑰匙圈。
+
+**Token 來源與逐項修正**
+- 唯一表：`ios/Shared/KeyboardTokens.swift`，來源 `docs/demos/ios-keyboard/v2.html` 的深淺變數與元件 CSS；套用最新 v2.1「只言圖示、保留修正」。38 個 RGBA 欄位各有深淺值，另集中尺寸、字級、字重、間距、圓角與陰影；UIKit 橋接只取此表，淺色沒有反相推導。CSS 變數與核心幾何由 XCTest 直接讀樣張比對。
+
+| 元件 | 修改前（約束／程式值） | 本輪樣張值 |
+|---|---|---|
+| 內容與列高 | 261；頂列45；字母列54 | 保持261＝45＋216；語音主列在內容y48、底列y156 |
+| 言圖示 | 26，未裁圓角 | 26、圓角7、0.5邊線 |
+| 語音兩側鍵 | 觸控56×76、鍵帽50×66，呈橢圓 | 觸控56×56、鍵帽52×52、圓角26；左右距14 |
+| 中央膠囊 | 隨剩餘寬度放大，鍵帽高66 | 393pt時200×76、鍵帽200×68、圓角34；窄版才縮寬 |
+| 語音底列 | 起點內容y162、列高54、return寬98 | y156、列高56、帽上下4／左右3、return寬104 |
+| 語音／打字切換 | 寬88、兩顆獨立鍵帽 | 寬104；track104×36；thumb46×30、圓角15；選中位置正確 |
+| 字母鍵／分頁／卡片 | 鍵帽上下5、字母23；分頁44；卡片撐滿剩餘高度 | 上下6、字母22.5；分頁觸控56×44／帽高30；卡片高146、圓角16 |
+| 修正／轉錄 | 游標、刪詞各撐一列；無掃動條 | 四欄游標／刪詞列、雙欄停用撤銷／重講；轉錄條4高、40%寬、1.1秒ease-in-out |
+
+| 色票 | 淺色 | 深色 |
+|---|---|---|
+| 面板 | rgba(214,211,203,.86) | rgba(40,39,42,.86) |
+| 一般／功能鍵 | #fdfcf9／#aeaaa0 | #5f5e62／#3b3a3e |
+| 主要鍵／文字 | #1b1a18／#fbfaf6 | #f2f0ea／#1b1a18 |
+| toggle thumb／字母鍵陰影 | #fdfcf9／黑.28、y1 | #6a696e／黑.45、y1 |
+
+樣張的左逗號本來是一般鍵色、右刪除本來是功能鍵色，兩者並非同色；依樣張保留。「換行」改用功能鍵，其他宿主動作採主要色，原地更新文字時同步換色、保留長按刪除。頂列加入「語音／ABC」小字與 selected 標記，打字按鈕送自己的 `.mode(.typing)`；底部系統地球仍由 iOS 切換其他輸入法，沒有改動系統行為。
+
+**預覽與樣張截圖**
+- 畫廊與參數／fixtures 均以 `#if SAYIT_EXPERIMENT` 隔離。正常 App 的 Form、權限狀態與鑰匙圈初始化移入正常分支才建立的 View；預覽不建立錄音／請求／鑰匙圈流程。主 App 與測試 target 共編真正 `KeyboardSurface` 及 `KeyboardBrand` 資產。
+- 全螢幕假聊天宿主＋螢幕等寬261pt Surface＋75pt系統占位，只畫地球／麥克風圖示與系統區文字。畫廊可從宿主名稱選單切狀態、深淺色；模式／分頁／數字只改 fixture，不執行業務。無參數走正常頁；缺值或未知預覽值只顯示參數錯誤。
+- 11狀態：`voice-idle`、`voice-recording`、`voice-busy`、`voice-done`、`voice-error-net`、`voice-error-key`、`type-abc`、`type-123`、`type-fix`、`card-noaccess`、`pending`。錄音／轉錄固定7秒；聊天宿主 return 顯示「傳送」。
+- 安裝**有簽章的實驗版**後啟動（本輪編譯檢查產物未簽章，未安裝）：
+
+```sh
+xcrun devicectl device process launch --device <UDID> tw.jackle.sayit -- -keyboardPreview voice-idle -previewStyle dark
+```
+
+- 截圖腳本：`node ios/Tools/capture-keyboard-mock.mjs`。預定輸出 `/private/tmp/sayit-fidelity/mock/<狀態>-<dark|light>.png`，每張393×852，另存 `measurements.json`。會套只言圖示、保留修正，重設各狀態與頁面，再擷取screen而非外框。可用 `PLAYWRIGHT_EXECUTABLE_PATH` 指向既有相容Chromium。
+- **本輪實際PNG數：0／22。** Repo Playwright對應的headless binary未安裝；用既有1200 binary補試亦因 `bootstrap_check_in … MachPortRendezvousServer … Permission denied (1100)` 結束。沒有下載瀏覽器或把舊截圖冒充新成果。完整錯誤在 `/private/tmp/sayit-fidelity/playwright.log`、`playwright-installed-browser.log`；純CSS來源值在 `css-source-values.json`，不是瀏覽器computed值。
+
+**建置與測試**
+- 修改前正式 Shared 基準57/57；最終正式 **59/59**、實驗 **70/70** XCTest，既有 WebAudio JS **18/18**，均0失敗。新增 token CSS契約與預覽解析／fixtures測試；新增／擴充 UIKit 幾何、窄版不重疊、卡片字重／圖示／橫捲、掃動條、深淺字色、自己的mode動作及return原地換色斷言。
+- UIKit 正式／實驗 `swiftc -typecheck -target arm64-apple-ios17.0-simulator` 均exit0；**UIKit測試未執行**，`simctl`回 `CoreSimulatorService connection became invalid`／`Unable to locate device set`。
+- `xcodegen generate --spec ios/project.yml --project ios`、`plutil -lint ios/SayIt.xcodeproj/project.pbxproj`、`git diff --check`通過。
+- 正式與實驗 Release 均exit0、`BUILD SUCCEEDED`。使用README允許的 `OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -disable-sandbox'`；實驗另加 `SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) SAYIT_EXPERIMENT'`，各用獨立DerivedData。不把此結果冒稱未帶旗標的標準建置通過；未驗簽章／安裝／裝置。
+- 證據：`/private/tmp/sayit-fidelity/release-final.log`、`experiment-final.log`、`final-checks/{release,experiment}/tests.log`、`js-final.log`、`typecheck.json`。`binary-isolation.json`核對實際最終Mach-O：正式主App與extension均沒有gallery符號或`-keyboardPreview`字串；只有實驗主App含兩者。`final-source-sha256.json`凍結來源並與終審核對。
+
+**消融與獨立複查**
+
+| 元素 | 拿掉後結果／處理 |
+|---|---|
+| 預覽純解析、型別、參數檢查、狀態映射32項 | 7項編譯紅、25項測試紅；保留。busy秒數最後單獨補驗。 |
+| Surface／token全檔機械移除196變體（含既有方法參考） | UIKit SDK 148紅、48綠；每個變體另跑未變的Shared bundle為綠。這不是UIKit行為必要性證明。 |
+| Gallery原生型別／函式／參數／分支27變體 | SDK24紅、3綠；Shared綠，UI runtime未驗。 |
+| 修復批36變體＋追加修正圖示8變體 | SDK15紅、29綠；Shared全綠。視覺退化對應明列樣張AC及已寫UIKit斷言，runtime未驗；不能宣稱完整原生消融門檻通過。 |
+| parser多餘跳格、style建構預設、僅供測試CaseIterable、無讀者shifted、RGBA stored alpha預設與Equatable | 移除仍綠；查無獨立producer／AC，保持刪除。原生初始化仍需明確alpha參數預設，保留。 |
+| spinner尺寸等完整CSS資料表欄位 | 部分目前未直接套用自訂繪製，但使用者明列完整token表，保留。此為規格資料，不能因沒讀者逕刪。 |
+
+逐元素檔：`/private/tmp/sayit-preview-ablation/final/results.json`、`/private/tmp/sayit-preview-ablation/busy-final/results.json`，以及 `/private/tmp/sayit-fidelity/{ablation,gallery-ablation,patch-ablation,patch-subtitle-ablation}/results.json`。所有變體在暫存副本，不曾套入工作樹。沒有把編譯失敗當成行為紅測；因runtime缺席，仍有原生必要性未驗。
+
+計劃唯讀閘GO；實作三席乾淨context審查後獨立triage，再交未參與該輪審查者修復。第三列、卡片、掃動、修正圖示修完各以新context複查，最終程式範圍GO，無新增HIGH／MED。兩個誤報已排除：紅點相對52pt語音按鈕，x33正確；keyReadFailed的實際producer固定為`Keychain OSStatus=<Int32>`，不為任意長合成字串加處理。卡片外側gap採v2.1覆蓋後的2，按鈕內圖文gap6，沒有混用。
+
+**已知仍不同與下一步**
+- SF Symbols線條、UIKit blur與CSS的26px blur／saturate(1.5)、字型度量及陰影換算仍不同，實際合成像素未量測。錄音波形目前為裝飾固定形狀，未接即時RMS動畫。
+- 撤銷／重講沿用既定2c未實作狀態，只呈現停用輪廓／圖示與「尚未提供」；完成提示沒有樣張撤銷倒數。錯誤維持重新錄音／放棄，不實作樣張保留音訊重送或換金鑰步驟的新業務。
+- 待插入目前只顯示「插入」，沒有樣張的結果片段；關閉採32pt縮版以容納320pt頂列。這些仍是可見差異，未宣稱所有狀態已像素一致。
+- 系統底列的實際高度、圖示與外觀由iOS／宿主決定，75pt僅畫廊占位；真鍵盤不自行畫系統麥克風。原生按鍵與頂列切換仍需裝置點按驗收。
+- 代決：320pt採可縮字母／縮版待插入頂列，保留52pt功能鍵、兩個分頁與104pt模式切換，避免重疊；改回僅需調整Surface約束。新增「語音／ABC」小字依本輪辨識要求，為相對樣張圖示版的刻意差異。
+
+本輪檔案：`ios/App/{SayItApp,KeyboardPreview}.swift`、`ios/Keyboard/{KeyboardSurface,KeyboardViewController}.swift`、`ios/Shared/{KeyboardTokens,KeyboardPreviewOptions}.swift`、`ios/Tests/{KeyboardTokensTests,KeyboardPreviewOptionsTests,KeyboardPresentationTests}.swift`、`ios/project.yml`、`ios/SayIt.xcodeproj/project.pbxproj`、`ios/Tools/capture-keyboard-mock.mjs`，以及本計畫末尾。本段前原文保持逐byte一致；動工前既有未追蹤`docs/reports/`未動。
+
+| 等你動手（依序） | 我自動接手（不用管） |
+|---|---|
+| 在可啟動瀏覽器的環境產22張樣張；安裝實驗版、用上述命令取得真Surface深淺截圖，按狀態並排驗收 | 本輪數值修正、兩版編譯、純測試與程式複查已完成；未安排背景裝機／錄音／網路工作 |
+- 2b 視覺對齊實作閘（獨立審查，2026-11-30）：R1 NO-GO（MED 2）→ 已修：待插入關閉鍵恢復 44pt；中央麥克風寬度改 999、左右間距 required、加「寬 ≥ 高」（窄版面不蓋圓鍵、不被壓成葉子形）；刪頂列切換死碼與 token。修後實機截圖語音、待插入、ABC 三態與樣張一致。實機比對方法：主 App 預覽（`-keyboardPreview <狀態> -previewStyle <dark|light>`）＋ `devicectl device capture screenshot`，逐張與樣張並排。

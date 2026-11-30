@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		019C42F3B59EDF073BA4ED74 /* SharedKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23E30FADF1045C156DEBD8B0 /* SharedKeychain.swift */; };
+		08B2920DEA9D64118F09FE9C /* KeyboardTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09CDE35255E3D74A123FCFF8 /* KeyboardTokens.swift */; };
 		0AD066BED24105A9EDA2DD98 /* KeyboardExperiment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D9D27BD3929069175FAB6B9 /* KeyboardExperiment.swift */; };
 		118DA8545BA243E14D6F52B3 /* GroqTranscriptionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62898FB1A941F995EB009E2A /* GroqTranscriptionTests.swift */; };
 		132FF01BE7B36A71B7B8320A /* KeyboardPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45B1A14146D2B11BF5124C6C /* KeyboardPresentation.swift */; };
@@ -17,6 +18,7 @@
 		1B4AE65B4E1FDECA87AB8C04 /* KeyboardPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45B1A14146D2B11BF5124C6C /* KeyboardPresentation.swift */; };
 		1D815A5CA4676F8E67B7A987 /* KeyboardOnboardingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4A471F8A329B68F22B933CD /* KeyboardOnboardingTests.swift */; };
 		1F74E1AC109438724A31EF8E /* InsertionLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85628230DDB303C0F9384D0D /* InsertionLedger.swift */; };
+		2072D485E49713ACD95A9711 /* KeyboardPreviewOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90D84DCD8A2CD1383BBC60EB /* KeyboardPreviewOptions.swift */; };
 		239BF4C92B85D421DAED377C /* PreviousWordDeletion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E05518231174AAF86FD0680 /* PreviousWordDeletion.swift */; };
 		27E8C879665B7373DF3C5926 /* KeyboardEnvironmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 654C4698D118A53FB81850D2 /* KeyboardEnvironmentTests.swift */; };
 		28BA34E91578BC2EBF56D013 /* SharedKeychainTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0B6C82E2692FBA2CE72A15 /* SharedKeychainTests.swift */; };
@@ -24,35 +26,45 @@
 		2E95F48DD09F397F2A09CCF3 /* KeyboardEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89F0452692C60E37962F0ACF /* KeyboardEnvironment.swift */; };
 		3242494333DE0633498D5742 /* ExperimentDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B2BD790F2B5875A251EC07A /* ExperimentDiagnostics.swift */; };
 		417D98F6DD65101F90535AE5 /* GroqTranscription.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD25A3742E036B1EB723B9F8 /* GroqTranscription.swift */; };
+		480A3340D61476258523CD85 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 71BF8312C5FA70F5640349AF /* Assets.xcassets */; };
 		4AEDD31AB366B398FA8B2EE8 /* KeyboardPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45B1A14146D2B11BF5124C6C /* KeyboardPresentation.swift */; };
 		4DCE00549E0CAF014BA52B6F /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E96080BA2D3FC082BEFA8C5 /* KeyboardViewController.swift */; };
 		4FBA0F86328CE6DCACAF701C /* InsertionLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85628230DDB303C0F9384D0D /* InsertionLedger.swift */; };
+		5210245F5A978897B15CF30C /* KeyboardTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09CDE35255E3D74A123FCFF8 /* KeyboardTokens.swift */; };
 		5936174B971E49C68744A84D /* KeyboardOnboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34A81230410D98CD5673D6E0 /* KeyboardOnboarding.swift */; };
 		5E0B44B3B50E08F83302D778 /* SayItKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4AF718D60DA8BDE4922F2009 /* SayItKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6B2FD76AE96126DFAA4298D8 /* WebAudioCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A01F05CE9F34AEEDD1DF247 /* WebAudioCapture.swift */; };
 		6E82A8D9022AAC9E214BFB1A /* ExperimentDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B2BD790F2B5875A251EC07A /* ExperimentDiagnostics.swift */; };
+		712A389249D50C6BE9DAB6FD /* KeyboardPreviewOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90D84DCD8A2CD1383BBC60EB /* KeyboardPreviewOptions.swift */; };
 		79C8349CDAECA16BF33AA915 /* GroqTranscription.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD25A3742E036B1EB723B9F8 /* GroqTranscription.swift */; };
 		7D61354E97122E17E7122D12 /* RecordingSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13FAA358B9001F7C2B9F8827 /* RecordingSessionTests.swift */; };
+		872F24D697E6E846DFE895B2 /* KeyboardTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09CDE35255E3D74A123FCFF8 /* KeyboardTokens.swift */; };
 		8890C15F83D3E83F4AAADA52 /* RecordingSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = E71105F940FA173888851F0D /* RecordingSession.swift */; };
 		8E6E50E78D8F604DB12128CD /* PreviousWordDeletion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E05518231174AAF86FD0680 /* PreviousWordDeletion.swift */; };
 		91F0AD470DD48AA28E1AE205 /* RecordingSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = E71105F940FA173888851F0D /* RecordingSession.swift */; };
 		956C4A8CE4A9BB48DE6EE57C /* SharedKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23E30FADF1045C156DEBD8B0 /* SharedKeychain.swift */; };
 		964E395313A06A6A5B51746B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 71BF8312C5FA70F5640349AF /* Assets.xcassets */; };
 		A04CC423D4718B70EEDEE373 /* PreviousWordDeletionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF8C1EB8F5E3FFAB11C3AB55 /* PreviousWordDeletionTests.swift */; };
+		A293CA8BAD9D0AC581A44345 /* KeyboardTokensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 490BB3E037D449659493FF4F /* KeyboardTokensTests.swift */; };
 		A530ED5EF416996CEF3BDF32 /* KeyboardOnboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34A81230410D98CD5673D6E0 /* KeyboardOnboarding.swift */; };
+		A611FA5524278DE31E749D58 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 71BF8312C5FA70F5640349AF /* Assets.xcassets */; };
 		AB5F838453BA60E980CC0E72 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C2EA3894CE66833EDC087BDA /* Assets.xcassets */; };
+		AD671D37987F82CBB2DB8209 /* KeyboardSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27D6ABABFFF68BE6546F025B /* KeyboardSurface.swift */; };
 		B3424A7D3E05BB637258F1C4 /* KeyboardEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89F0452692C60E37962F0ACF /* KeyboardEnvironment.swift */; };
 		BEA0CE7566ADDF26F0962578 /* ExperimentDiagnosticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BFFBAB083121D93A0D5C224 /* ExperimentDiagnosticsTests.swift */; };
 		C1B9A56C0FC290CC99510024 /* KeyboardOnboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34A81230410D98CD5673D6E0 /* KeyboardOnboarding.swift */; };
 		C23F852CEFF3DB118055FCDB /* SayItApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F5CC94442559864C0F18908 /* SayItApp.swift */; };
 		C411CDD7EEC0E7CAD42E3981 /* KeyboardSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27D6ABABFFF68BE6546F025B /* KeyboardSurface.swift */; };
+		C8133482D5C2B3747373BB25 /* KeyboardPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4139B9EFD29623EBA3A0A0C9 /* KeyboardPreview.swift */; };
 		C85931FE7633ECD9206C8C44 /* KeyboardEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89F0452692C60E37962F0ACF /* KeyboardEnvironment.swift */; };
 		CD84734ECF514BD9F436CB89 /* InsertionLedgerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC4E8E60F785EE3E6C17153B /* InsertionLedgerTests.swift */; };
+		D62AE555ED967A9F7C980D67 /* KeyboardPreviewOptionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9FC19067C1958DCABCF5B28 /* KeyboardPreviewOptionsTests.swift */; };
 		DD4ED35B19FAE2319836F52B /* KeyboardPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B74D511431132DC01C945D86 /* KeyboardPresentationTests.swift */; };
 		E84B261F32E8715D8B6352A1 /* InsertionLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85628230DDB303C0F9384D0D /* InsertionLedger.swift */; };
 		ED9C6B34E3D2351714E22247 /* KeyboardSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27D6ABABFFF68BE6546F025B /* KeyboardSurface.swift */; };
 		EDC7123761C7BD6FAF789549 /* PreviousWordDeletion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E05518231174AAF86FD0680 /* PreviousWordDeletion.swift */; };
 		F2F315AFC7692E5BD5B0FB7F /* ExperimentDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B2BD790F2B5875A251EC07A /* ExperimentDiagnostics.swift */; };
+		F4C72F56DDE7EEEA074F3131 /* KeyboardPreviewOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90D84DCD8A2CD1383BBC60EB /* KeyboardPreviewOptions.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -80,19 +92,20 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		09CDE35255E3D74A123FCFF8 /* KeyboardTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardTokens.swift; sourceTree = "<group>"; };
 		0D9D27BD3929069175FAB6B9 /* KeyboardExperiment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardExperiment.swift; sourceTree = "<group>"; };
 		13FAA358B9001F7C2B9F8827 /* RecordingSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingSessionTests.swift; sourceTree = "<group>"; };
 		23E30FADF1045C156DEBD8B0 /* SharedKeychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedKeychain.swift; sourceTree = "<group>"; };
 		27D6ABABFFF68BE6546F025B /* KeyboardSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSurface.swift; sourceTree = "<group>"; };
-		27DB752B95BEDF86119958CC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		34A81230410D98CD5673D6E0 /* KeyboardOnboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardOnboarding.swift; sourceTree = "<group>"; };
 		3A01F05CE9F34AEEDD1DF247 /* WebAudioCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAudioCapture.swift; sourceTree = "<group>"; };
 		3F5CC94442559864C0F18908 /* SayItApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SayItApp.swift; sourceTree = "<group>"; };
+		4139B9EFD29623EBA3A0A0C9 /* KeyboardPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPreview.swift; sourceTree = "<group>"; };
 		45B1A14146D2B11BF5124C6C /* KeyboardPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPresentation.swift; sourceTree = "<group>"; };
+		490BB3E037D449659493FF4F /* KeyboardTokensTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardTokensTests.swift; sourceTree = "<group>"; };
 		4AF718D60DA8BDE4922F2009 /* SayItKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SayItKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		4B2BD790F2B5875A251EC07A /* ExperimentDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperimentDiagnostics.swift; sourceTree = "<group>"; };
 		4E96080BA2D3FC082BEFA8C5 /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
-		5A6FE47D19FF3A5C5E0C9B6E /* SayIt.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SayIt.entitlements; sourceTree = "<group>"; };
 		62898FB1A941F995EB009E2A /* GroqTranscriptionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroqTranscriptionTests.swift; sourceTree = "<group>"; };
 		654C4698D118A53FB81850D2 /* KeyboardEnvironmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardEnvironmentTests.swift; sourceTree = "<group>"; };
 		6E05518231174AAF86FD0680 /* PreviousWordDeletion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviousWordDeletion.swift; sourceTree = "<group>"; };
@@ -100,12 +113,12 @@
 		7BFFBAB083121D93A0D5C224 /* ExperimentDiagnosticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperimentDiagnosticsTests.swift; sourceTree = "<group>"; };
 		85628230DDB303C0F9384D0D /* InsertionLedger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsertionLedger.swift; sourceTree = "<group>"; };
 		89F0452692C60E37962F0ACF /* KeyboardEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardEnvironment.swift; sourceTree = "<group>"; };
-		8FC0F7A6C5E3F421752424EF /* SayItKeyboard.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SayItKeyboard.entitlements; sourceTree = "<group>"; };
+		90D84DCD8A2CD1383BBC60EB /* KeyboardPreviewOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPreviewOptions.swift; sourceTree = "<group>"; };
 		A4A471F8A329B68F22B933CD /* KeyboardOnboardingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardOnboardingTests.swift; sourceTree = "<group>"; };
-		A4C89A5B481FD2EB2999D31C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		A89BAB57F71A7F5E2FBB982E /* SayIt.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SayIt.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AD25A3742E036B1EB723B9F8 /* GroqTranscription.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroqTranscription.swift; sourceTree = "<group>"; };
 		B74D511431132DC01C945D86 /* KeyboardPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPresentationTests.swift; sourceTree = "<group>"; };
+		B9FC19067C1958DCABCF5B28 /* KeyboardPreviewOptionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPreviewOptionsTests.swift; sourceTree = "<group>"; };
 		BB0B6C82E2692FBA2CE72A15 /* SharedKeychainTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedKeychainTests.swift; sourceTree = "<group>"; };
 		C2EA3894CE66833EDC087BDA /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		E20ED9C8D4887B919E504C47 /* VoiceFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceFlowTests.swift; sourceTree = "<group>"; };
@@ -120,11 +133,9 @@
 			isa = PBXGroup;
 			children = (
 				71BF8312C5FA70F5640349AF /* Assets.xcassets */,
-				27DB752B95BEDF86119958CC /* Info.plist */,
 				0D9D27BD3929069175FAB6B9 /* KeyboardExperiment.swift */,
 				27D6ABABFFF68BE6546F025B /* KeyboardSurface.swift */,
 				4E96080BA2D3FC082BEFA8C5 /* KeyboardViewController.swift */,
-				8FC0F7A6C5E3F421752424EF /* SayItKeyboard.entitlements */,
 				3A01F05CE9F34AEEDD1DF247 /* WebAudioCapture.swift */,
 			);
 			path = Keyboard;
@@ -160,6 +171,8 @@
 				89F0452692C60E37962F0ACF /* KeyboardEnvironment.swift */,
 				34A81230410D98CD5673D6E0 /* KeyboardOnboarding.swift */,
 				45B1A14146D2B11BF5124C6C /* KeyboardPresentation.swift */,
+				90D84DCD8A2CD1383BBC60EB /* KeyboardPreviewOptions.swift */,
+				09CDE35255E3D74A123FCFF8 /* KeyboardTokens.swift */,
 				6E05518231174AAF86FD0680 /* PreviousWordDeletion.swift */,
 				E71105F940FA173888851F0D /* RecordingSession.swift */,
 				23E30FADF1045C156DEBD8B0 /* SharedKeychain.swift */,
@@ -176,6 +189,8 @@
 				654C4698D118A53FB81850D2 /* KeyboardEnvironmentTests.swift */,
 				A4A471F8A329B68F22B933CD /* KeyboardOnboardingTests.swift */,
 				B74D511431132DC01C945D86 /* KeyboardPresentationTests.swift */,
+				B9FC19067C1958DCABCF5B28 /* KeyboardPreviewOptionsTests.swift */,
+				490BB3E037D449659493FF4F /* KeyboardTokensTests.swift */,
 				EF8C1EB8F5E3FFAB11C3AB55 /* PreviousWordDeletionTests.swift */,
 				13FAA358B9001F7C2B9F8827 /* RecordingSessionTests.swift */,
 				BB0B6C82E2692FBA2CE72A15 /* SharedKeychainTests.swift */,
@@ -188,8 +203,7 @@
 			isa = PBXGroup;
 			children = (
 				C2EA3894CE66833EDC087BDA /* Assets.xcassets */,
-				A4C89A5B481FD2EB2999D31C /* Info.plist */,
-				5A6FE47D19FF3A5C5E0C9B6E /* SayIt.entitlements */,
+				4139B9EFD29623EBA3A0A0C9 /* KeyboardPreview.swift */,
 				3F5CC94442559864C0F18908 /* SayItApp.swift */,
 			);
 			path = App;
@@ -241,6 +255,7 @@
 			buildConfigurationList = AE48ABC29CEA394F2EBD3F4A /* Build configuration list for PBXNativeTarget "SayItTests" */;
 			buildPhases = (
 				4BE56E5DD29E04CBCFD4E8F3 /* Sources */,
+				3E5BDF831CAB55560813094D /* Resources */,
 			);
 			buildRules = (
 			);
@@ -298,6 +313,14 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		3E5BDF831CAB55560813094D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A611FA5524278DE31E749D58 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		60A37CEA0AFA08B49E425B87 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -311,6 +334,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AB5F838453BA60E980CC0E72 /* Assets.xcassets in Resources */,
+				480A3340D61476258523CD85 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -328,7 +352,9 @@
 				0AD066BED24105A9EDA2DD98 /* KeyboardExperiment.swift in Sources */,
 				A530ED5EF416996CEF3BDF32 /* KeyboardOnboarding.swift in Sources */,
 				4AEDD31AB366B398FA8B2EE8 /* KeyboardPresentation.swift in Sources */,
+				712A389249D50C6BE9DAB6FD /* KeyboardPreviewOptions.swift in Sources */,
 				ED9C6B34E3D2351714E22247 /* KeyboardSurface.swift in Sources */,
+				08B2920DEA9D64118F09FE9C /* KeyboardTokens.swift in Sources */,
 				4DCE00549E0CAF014BA52B6F /* KeyboardViewController.swift in Sources */,
 				EDC7123761C7BD6FAF789549 /* PreviousWordDeletion.swift in Sources */,
 				91F0AD470DD48AA28E1AE205 /* RecordingSession.swift in Sources */,
@@ -353,7 +379,11 @@
 				1D815A5CA4676F8E67B7A987 /* KeyboardOnboardingTests.swift in Sources */,
 				132FF01BE7B36A71B7B8320A /* KeyboardPresentation.swift in Sources */,
 				DD4ED35B19FAE2319836F52B /* KeyboardPresentationTests.swift in Sources */,
+				2072D485E49713ACD95A9711 /* KeyboardPreviewOptions.swift in Sources */,
+				D62AE555ED967A9F7C980D67 /* KeyboardPreviewOptionsTests.swift in Sources */,
 				C411CDD7EEC0E7CAD42E3981 /* KeyboardSurface.swift in Sources */,
+				5210245F5A978897B15CF30C /* KeyboardTokens.swift in Sources */,
+				A293CA8BAD9D0AC581A44345 /* KeyboardTokensTests.swift in Sources */,
 				8E6E50E78D8F604DB12128CD /* PreviousWordDeletion.swift in Sources */,
 				A04CC423D4718B70EEDEE373 /* PreviousWordDeletionTests.swift in Sources */,
 				1496FF33C5A089DC4001135E /* RecordingSession.swift in Sources */,
@@ -374,6 +404,10 @@
 				B3424A7D3E05BB637258F1C4 /* KeyboardEnvironment.swift in Sources */,
 				C1B9A56C0FC290CC99510024 /* KeyboardOnboarding.swift in Sources */,
 				1B4AE65B4E1FDECA87AB8C04 /* KeyboardPresentation.swift in Sources */,
+				C8133482D5C2B3747373BB25 /* KeyboardPreview.swift in Sources */,
+				F4C72F56DDE7EEEA074F3131 /* KeyboardPreviewOptions.swift in Sources */,
+				AD671D37987F82CBB2DB8209 /* KeyboardSurface.swift in Sources */,
+				872F24D697E6E846DFE895B2 /* KeyboardTokens.swift in Sources */,
 				239BF4C92B85D421DAED377C /* PreviousWordDeletion.swift in Sources */,
 				8890C15F83D3E83F4AAADA52 /* RecordingSession.swift in Sources */,
 				C23F852CEFF3DB118055FCDB /* SayItApp.swift in Sources */,

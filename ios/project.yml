@@ -13,7 +13,13 @@ targets:
   SayIt:
     type: application
     platform: iOS
-    sources: [App, Shared]
+    sources:
+      - path: App
+        includes: ["**/*.swift", "**/*.xcassets"]
+      - path: Shared
+        includes: ["**/*.swift"]
+      - path: Keyboard/KeyboardSurface.swift
+      - path: Keyboard/Assets.xcassets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tw.jackle.sayit
@@ -39,7 +45,11 @@ targets:
   SayItKeyboard:
     type: app-extension
     platform: iOS
-    sources: [Keyboard, Shared]
+    sources:
+      - path: Keyboard
+        includes: ["**/*.swift", "**/*.xcassets"]
+      - path: Shared
+        includes: ["**/*.swift"]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tw.jackle.sayit.keyboard
@@ -67,9 +77,11 @@ targets:
     platform: iOS
     sources:
       - path: Tests
-        excludes: ["*.cjs"]
+        includes: ["**/*.swift"]
       - path: Shared
+        includes: ["**/*.swift"]
       - path: Keyboard/KeyboardSurface.swift
+      - path: Keyboard/Assets.xcassets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tw.jackle.sayit.tests

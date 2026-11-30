@@ -41,14 +41,14 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidLoad()
         surface.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(surface)
-        let height = view.heightAnchor.constraint(equalToConstant: 261)
+        let height = view.heightAnchor.constraint(equalToConstant: KeyboardTokens.Layout.height)
         height.priority = .defaultHigh
         NSLayoutConstraint.activate([
             height,
             surface.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             surface.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             surface.topAnchor.constraint(equalTo: view.topAnchor),
-            surface.heightAnchor.constraint(equalToConstant: 261),
+            surface.heightAnchor.constraint(equalToConstant: KeyboardTokens.Layout.height),
             surface.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor),
         ])
         surface.onAction = { [weak self] in self?.perform($0) }
