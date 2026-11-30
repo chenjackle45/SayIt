@@ -64,6 +64,7 @@
 		E84B261F32E8715D8B6352A1 /* InsertionLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85628230DDB303C0F9384D0D /* InsertionLedger.swift */; };
 		ED9C6B34E3D2351714E22247 /* KeyboardSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27D6ABABFFF68BE6546F025B /* KeyboardSurface.swift */; };
 		EDC7123761C7BD6FAF789549 /* PreviousWordDeletion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E05518231174AAF86FD0680 /* PreviousWordDeletion.swift */; };
+		F27F64340E3029E22CB7540B /* SelectionRetryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 260BFE0D4AC7269FA26DB9E3 /* SelectionRetryTests.swift */; };
 		F2F315AFC7692E5BD5B0FB7F /* ExperimentDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B2BD790F2B5875A251EC07A /* ExperimentDiagnostics.swift */; };
 		F4C72F56DDE7EEEA074F3131 /* KeyboardPreviewOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90D84DCD8A2CD1383BBC60EB /* KeyboardPreviewOptions.swift */; };
 /* End PBXBuildFile section */
@@ -97,6 +98,7 @@
 		0D9D27BD3929069175FAB6B9 /* KeyboardExperiment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardExperiment.swift; sourceTree = "<group>"; };
 		13FAA358B9001F7C2B9F8827 /* RecordingSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingSessionTests.swift; sourceTree = "<group>"; };
 		23E30FADF1045C156DEBD8B0 /* SharedKeychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedKeychain.swift; sourceTree = "<group>"; };
+		260BFE0D4AC7269FA26DB9E3 /* SelectionRetryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectionRetryTests.swift; sourceTree = "<group>"; };
 		27D6ABABFFF68BE6546F025B /* KeyboardSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSurface.swift; sourceTree = "<group>"; };
 		34A81230410D98CD5673D6E0 /* KeyboardOnboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardOnboarding.swift; sourceTree = "<group>"; };
 		3A01F05CE9F34AEEDD1DF247 /* WebAudioCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAudioCapture.swift; sourceTree = "<group>"; };
@@ -196,6 +198,7 @@
 				AE48313CB8DD68B590393BED /* KeyboardWaveLevelTests.swift */,
 				EF8C1EB8F5E3FFAB11C3AB55 /* PreviousWordDeletionTests.swift */,
 				13FAA358B9001F7C2B9F8827 /* RecordingSessionTests.swift */,
+				260BFE0D4AC7269FA26DB9E3 /* SelectionRetryTests.swift */,
 				BB0B6C82E2692FBA2CE72A15 /* SharedKeychainTests.swift */,
 				E20ED9C8D4887B919E504C47 /* VoiceFlowTests.swift */,
 			);
@@ -392,6 +395,7 @@
 				A04CC423D4718B70EEDEE373 /* PreviousWordDeletionTests.swift in Sources */,
 				1496FF33C5A089DC4001135E /* RecordingSession.swift in Sources */,
 				7D61354E97122E17E7122D12 /* RecordingSessionTests.swift in Sources */,
+				F27F64340E3029E22CB7540B /* SelectionRetryTests.swift in Sources */,
 				2CA2EE42D20F22FBFE28D0A4 /* SharedKeychain.swift in Sources */,
 				28BA34E91578BC2EBF56D013 /* SharedKeychainTests.swift in Sources */,
 				16DCDFCF33B15912E19ED732 /* VoiceFlowTests.swift in Sources */,

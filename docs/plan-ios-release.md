@@ -482,3 +482,52 @@ xcrun devicectl device process launch --device <UDID> tw.jackle.sayit -- -keyboa
 ## 使用者要求（2026-11-30）：送審前全部親自測過看過
 - 送審前要有一份完整驗收清單（鍵盤每個畫面與功能、主 App 引導、AI 整理、詞庫帶入、送審素材：截圖、描述、隱私標籤、審查備註），使用者逐項親自操作或過目並打勾。
 - 清單未全部打勾前不送 TestFlight 外部測試、不送審。
+
+## 2c 實作（2026-11-30）
+
+已完成縮範圍後的程式：修正頁兩顆停用的撤銷／重講鍵 → 一顆全寬「重講選取的字」；逾時／429 丟棄音訊 → 保留最新一段記憶體 WAV 供明確重試。重講與重試結果都不自動寫入宿主。未 commit、未 push；未操作實機、真實 Groq 或真實鑰匙圈。實機驗收與完整原生消融尚未通過，不代表可以送審。要使用者：本輪無待拍板項；送審前仍依上段完成親測清單。
+
+**實作與檔案對應**
+
+| 需求 | 修改檔案 | 結果 |
+|---|---|---|
+| 移除舊鍵、選取重講、頂列取代、錯誤重試 | `ios/Keyboard/KeyboardSurface.swift` | 第三排單鍵、麥克風圖示及副標；無可讀非空選取時停用並顯示「先選取要改的字」；重講結果頂列「取代選取」＋✕；逾時／429「重試／放棄」，401／沒聽到「重錄／放棄」。環境卡蓋住錯誤時仍可放棄。 |
+| 按下重讀、錄音與重送接線 | `ios/Keyboard/KeyboardViewController.swift` | 沿用既有 0.25 秒 ticker 原地更新選取鍵，按下再讀 selectedText；同意流程保留重講意圖，切語音頁錄音。重試用新 UUID 與原 WAV，兩種上傳共用原有完整取用／同意／金鑰重讀。收起仍走 invalidate → cancel。 |
+| 可用條件、待插入、音訊釋放與一次性寫入 | `ios/Shared/KeyboardPresentation.swift`、`ios/Shared/RecordingSession.swift` | 重講與重試鎖為待插入；按下才消費結果並直接呼叫當下 proxy.insertText，有選取由系統取代，無選取一般插入；不存舊選取、不先刪字。只留一份 WAV，所有指定出口釋放，舊世代拒收。 |
+| 主 App 預覽 | `ios/Shared/KeyboardPreviewOptions.swift`、`ios/App/KeyboardPreview.swift` | type-fix 加固定可讀選取與新單鍵；新增 voice-error-retry（429），voice-error-net 為逾時，兩者皆呈現重試。仍為固定樣張，不錄音／上傳。 |
+| 測試及註冊 | `ios/Tests/SelectionRetryTests.swift`（新增）、`ios/Tests/VoiceFlowTests.swift`、`ios/Tests/KeyboardPresentationTests.swift`、`ios/Tests/KeyboardPreviewOptionsTests.swift`、`ios/SayIt.xcodeproj/project.pbxproj` | 新增 17 條純邏輯案例；更新錯誤文案、12 態預覽與 UIKit 的單鍵／副標／可用性／動作／頂列斷言。專案檔只加入新測試。 |
+
+代決：無選取與宿主讀不到選取都顯示同一句「先選取要改的字」／符合本輪明確文案，避免猜測 nil 的原因／要區分原因時只需調整副標，不能改成可錄。
+
+**測試與建置**
+
+- 依 README 的 macOS XCTest 方法，正式 **77/77**、實驗 **88/88**；JS 收音 **18/18**，均 0 失敗。runner：`zsh /private/tmp/sayit-ios-2c/test.sh`；實驗加 `IOS_TEST_FLAGS=-DSAYIT_EXPERIMENT`。日誌：同目錄 `tests-formal-final.log`、`tests-experiment-final.log`、`tests-js.log`。
+- 新純邏輯案例涵蓋：可讀非空選取（含空白選取）；重講結果在選取仍在／消失時都待插入；假宿主驗按下時另一段選取／沒有選取；取消／失敗宿主不變；僅兩類錯誤能重送相同 WAV；非錯誤態不能重試；取消、放棄、重錄、成功、401、沒聽到、收起各自釋放；十次連續重試仍只留 2,880,044 bytes WAV；普通錄音重試亦禁止自動插入；舊世代成功與失敗均不得覆蓋新世代。
+- 正式與實驗 **Release 不簽章建置均 BUILD SUCCEEDED**，均使用 README 的 compiler 子程序 `-disable-sandbox`；本輪沒有宣稱標準無此旗標的建置通過。DerivedData 分別為 `/private/tmp/sayit-ios-2c/release-build`、`experiment-build`，最終日誌 `release-final.log`、`experiment-final.log`。實驗版另帶 `SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) SAYIT_EXPERIMENT'`。
+- 最終建置命令共同部分：`xcodebuild -project ios/SayIt.xcodeproj -scheme SayIt -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -disable-sandbox' -derivedDataPath <上述各自路徑> build`。
+- 實驗版 iOS Simulator `build-for-testing` **TEST BUILD SUCCEEDED**（`simulator-tests-final.log`），只證明 UIKit 測試可編譯。CoreSimulator 服務連線被拒，未執行 UIKit 測試。既有實驗用 `openURL` 棄用警告保留；未順手修改。
+- `git diff --check`、`plutil -lint ios/SayIt.xcodeproj/project.pbxproj` 通過；計畫既有內容逐位元保留、只追加本進度段，未動既有未追蹤 `docs/reports/`。
+
+**消融實驗**
+
+逐項在暫存副本刪除／退化 production 新函式、欄位、參數、enum case、分支與接線，再跑測試。共 **84 個不同元素**；分類為 **27 個行為紅測、23 個 SDK 引用／型別拒絕、29 個原生未驗而保留、5 個仍綠後刪除**。SDK 拒絕只算引用證據，不當成行為測試；原生變體也各跑 Shared XCTest，綠燈不代表 UIKit 接線可刪。一次變體曾因來源檔正在修改而被 compiler 拒絕，該次作廢、在檔案穩定後重跑，不列為必要性證據。
+
+| 元素 | 拿掉後結果 |
+|---|---|
+| timeout／429 分別允許重試、排除其他錯誤、finish 留 WAV、錯誤保留同 WAV | XCTest 失敗；保留。 |
+| begin／cancel／成功的音訊釋放、最新段替換、重試狀態及無音訊守衛 | XCTest 失敗；各釋放出口與連續不累積案例約束，保留。 |
+| 選取意圖、重講必待插入、重試新世代／transcribing／ledger／同 WAV | XCTest 失敗；保留。 |
+| 重試禁止自動插入、cancel 清除選取意圖 | 初測仍綠；前者補「普通錄音重試、同欄位不變仍待插入」後紅；後者在刪除重試內重複重設後紅，保留。 |
+| 一次性插入守衛及實際寫入、nil／空選取停用與非空可用 | XCTest 失敗；保留。 |
+| timeout／429 訊息、retry 預覽、type-fix 選取與樣張文字 | XCTest 失敗；包含文案斷言，保留。 |
+| 新 API／欄位／參數／動作 case 的引用；updateSubtitle／updateSelection 函式 | SDK 拒絕；不冒稱行為驗證。 |
+| 原生單鍵、圖示、副標、停用外觀、取代標題、字縮放、重試動作與環境卡放棄 | 可編譯、Shared 仍綠；直接對應本輪介面需求，已補 UIKit 斷言但 runtime 未驗，保留。 |
+| 按下重讀、ticker、首次 render、錄音意圖穿過同意流程、共用上傳與預覽接線 | 可編譯、Shared 仍綠；生產者為宿主選取變更、首次同意與實際重送操作，保留並列原生未驗。 |
+| retry 再清選取旗標 | 仍綠；唯一錯誤生產者 fail 已先 cancel，刪除。 |
+| consent 旗標重複清除、取消 consent 再 invalidate | 仍綠；requestRecording 在展示 consent 前已 invalidate，新的 consent 每次重寫意圖，查 controller 全部入口後無額外生產者，刪除。 |
+| textDidChange／selectionDidChange 兩次選取鍵更新 | 仍綠；既有 ticker 在鍵盤可見時每 0.25 秒更新，按下仍再讀選取；刪除重複呼叫，保留原通知對錄音資格的處理。 |
+
+逐元素結果與日誌在 `/private/tmp/sayit-ios-2c/`：彙整 `ablation-final.json`；原始 `ablation/results.json`、`ablation-followup/results.json`、`native-ablation/results.json`、`native-ablation-followup/results.json`、`api-ablation/results.json`、`api-ablation-followup/results.json`。初輪三份乾淨 context 唯讀審查僅一項重複重設 MED，已刪；刪除後全新 context 終審無 findings。這是靜態第二意見，不替代主控 triage 或實機驗收。
+
+**未驗項目**：備忘錄／訊息／Safari／LINE 的實際 selectedText 與有／無選取插入、畫廊深淺色目視及窄寬頂列、首次同意後重講、真實 timeout／429／401／沒聽到重試、原生 URLSession 取消及 viewWillDisappear、30 秒錄音記憶體峰值。本輪的純值音訊大小與假宿主測試不能證明原生記憶體已立即回收或宿主接受插入；**未宣稱完整原生消融門檻通過**。未安裝 App、未送 TestFlight、未送審。
+- 2c 實作閘（獨立審查，2026-11-30）：**GO**，無 HIGH／MED。LOW 待實機觀察：L1 重講後逾時重試，頂列按鈕顯示「插入」而非「取代選取」（按下仍會取代當下選取，只是文字不符）；L2 有待插入結果時按重講且遇環境問題，舊結果先被丟；L3 同意卡未標示這次是重講。實機預覽截圖：修正頁（深淺）、429 重試畫面正確。

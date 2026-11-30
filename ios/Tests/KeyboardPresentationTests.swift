@@ -126,34 +126,37 @@ final class KeyboardSurfaceTests: XCTestCase {
         }
     }
 
-    func testReservedFixTitlesKeepSemiboldAndSubtitleRegular() throws {
+    func testSelectionRespeakReplacesReservedKeysAndUpdatesInPlace() throws {
         let surface = surface(width: 393, mode: .typing, isFix: true)
-        for title in ["撤銷剛才那段", "重講"] {
-            let key = try XCTUnwrap(descendants(surface, of: KeyboardKey.self).first { $0.accessibilityLabel == title })
-            let labels = descendants(key, of: UILabel.self)
-            let caption = try XCTUnwrap(labels.first { $0.text == title })
-            let subtitle = try XCTUnwrap(labels.first { $0.text == "尚未提供" })
-            XCTAssertEqual(caption.font, UIFont.systemFont(ofSize: KeyboardTokens.Font.fix,
-                weight: UIFont.Weight(rawValue: KeyboardTokens.Font.semibold)))
-            XCTAssertEqual(subtitle.font, UIFont.systemFont(ofSize: KeyboardTokens.Font.subtitle))
-            let titleRow = try XCTUnwrap(caption.superview as? UIStackView)
-            let icon = try XCTUnwrap(titleRow.arrangedSubviews.first as? UIImageView)
-            XCTAssertNotNil(icon.image)
-            XCTAssertEqual(icon.frame.size, CGSize(width: KeyboardTokens.Layout.fixIcon, height: KeyboardTokens.Layout.fixIcon))
-            XCTAssertEqual(titleRow.axis, .horizontal)
-            XCTAssertEqual(titleRow.spacing, 6)
-            XCTAssertEqual(titleRow.arrangedSubviews.last, caption)
-            let content = try XCTUnwrap(subtitle.superview as? UIStackView)
-            XCTAssertEqual(content.axis, .vertical)
-            XCTAssertEqual(content.arrangedSubviews.first, titleRow)
-            XCTAssertEqual(content.arrangedSubviews.last, subtitle)
-            for style in [UIUserInterfaceStyle.light, .dark] {
-                key.traitOverrides.userInterfaceStyle = style
-                key.didMoveToWindow()
-                let traits = UITraitCollection(userInterfaceStyle: style)
-                XCTAssertEqual(caption.textColor.resolvedColor(with: traits), KeyboardColors.hint.resolvedColor(with: traits))
-            }
+        let keys = descendants(surface, of: KeyboardKey.self)
+        XCTAssertFalse(keys.contains { $0.accessibilityLabel == "撤銷剛才那段" || $0.accessibilityLabel == "重講" })
+        let key = try XCTUnwrap(keys.first { $0.accessibilityLabel == "重講選取的字" })
+        XCTAssertFalse(key.isEnabled)
+        XCTAssertEqual(key.alpha, 0.5)
+        XCTAssertEqual(key.accessibilityHint, "先選取要改的字")
+        let row = try XCTUnwrap(key.superview as? UIStackView)
+        XCTAssertEqual(row.arrangedSubviews.count, 1)
+        XCTAssertEqual(key.frame.width, 387, accuracy: 0.5)
+        let labels = descendants(key, of: UILabel.self)
+        let title = try XCTUnwrap(labels.first { $0.text == "重講選取的字" })
+        XCTAssertEqual(title.font, UIFont.systemFont(ofSize: KeyboardTokens.Font.fix,
+            weight: UIFont.Weight(rawValue: KeyboardTokens.Font.semibold)))
+        XCTAssertFalse(descendants(key, of: UIImageView.self).isEmpty)
+        let before = keys.map(ObjectIdentifier.init)
+        surface.updateSelection("選取")
+        XCTAssertTrue(key.isEnabled)
+        XCTAssertEqual(key.alpha, 1)
+        XCTAssertTrue(labels.contains { $0.text == "錄完後，點頂列取代選取" })
+        XCTAssertEqual(key.accessibilityHint, "錄完後，點頂列取代選取")
+        XCTAssertEqual(before, descendants(surface, of: KeyboardKey.self).map(ObjectIdentifier.init))
+        var started = false
+        surface.onAction = { if case .respeakSelection = $0 { started = true } }
+        key.sendActions(for: .touchUpInside)
+        XCTAssertTrue(started)
+        for unavailable: String? in [nil, ""] {
+            surface.updateSelection(unavailable)
             XCTAssertFalse(key.isEnabled)
+            XCTAssertEqual(key.accessibilityHint, "先選取要改的字")
         }
     }
 
@@ -271,7 +274,18 @@ final class KeyboardSurfaceTests: XCTestCase {
                 let surface = surface(width: width, state: .error(failure))
                 let keys = descendants(surface, of: KeyboardKey.self)
                 let abandon = try XCTUnwrap(keys.first { $0.accessibilityLabel == "放棄" })
-                let retry = try XCTUnwrap(keys.first { $0.accessibilityLabel == "重錄" })
+                let expected = failure.canRetry ? "重試" : "重錄"
+                let retry = try XCTUnwrap(keys.first { $0.accessibilityLabel == expected })
+                var action = ""
+                surface.onAction = {
+                    switch $0 {
+                    case .retry: action = "重試"
+                    case .microphone: action = "重錄"
+                    default: break
+                    }
+                }
+                retry.sendActions(for: .touchUpInside)
+                XCTAssertEqual(action, expected)
                 let delete = try XCTUnwrap(keys.first { $0.accessibilityLabel == "刪除" })
                 XCTAssertEqual(abandon.frame.width, 56, accuracy: 0.5)
                 XCTAssertEqual(delete.frame.width, 56, accuracy: 0.5)
@@ -382,6 +396,32 @@ final class KeyboardSurfaceTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(frame.minX, 0)
             XCTAssertLessThanOrEqual(frame.maxX, 320)
         }
+    }
+
+    func testSelectionPendingUsesReplacementTitleAndRetainsDiscardAction() throws {
+        for issue: KeyboardEnvironmentIssue? in [nil, .offline] {
+            let surface = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: 393, height: 261))
+            surface.render(mode: .voice, isFix: false, page: 0, shifted: false,
+                           state: .readyToInsert(automatically: false), issue: issue, consent: false,
+                           notice: nil, settingsFailed: false, returnTitle: "換行", globe: false,
+                           replacesSelection: true)
+            surface.layoutIfNeeded()
+            let buttons = descendants(surface, of: UIButton.self)
+            let replace = try XCTUnwrap(buttons.first { $0.accessibilityLabel == "取代選取" })
+            let caption = try XCTUnwrap(descendants(replace, of: UILabel.self).first)
+            XCTAssertEqual(caption.text, "取代選取")
+            XCTAssertTrue(caption.adjustsFontSizeToFitWidth)
+            XCTAssertTrue(buttons.contains { $0.accessibilityLabel == "放棄待插入" })
+        }
+    }
+
+    func testRetryErrorWithEnvironmentCardStillAllowsAbandonment() throws {
+        let surface = surface(state: .error(.timeout), issue: .offline)
+        let abandon = try XCTUnwrap(descendants(surface, of: KeyboardKey.self).first { $0.accessibilityLabel == "放棄" })
+        var cancelled = false
+        surface.onAction = { if case .cancel = $0 { cancelled = true } }
+        abandon.sendActions(for: .touchUpInside)
+        XCTAssertTrue(cancelled)
     }
 
     func testMicrophoneSettingsAndFailedFallback() throws {

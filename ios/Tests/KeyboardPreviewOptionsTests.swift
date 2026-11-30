@@ -8,9 +8,9 @@ final class KeyboardPreviewOptionsTests: XCTestCase {
         }
     }
 
-    func testAllElevenStatesParseWithDarkDefault() {
+    func testAllTwelveStatesParseWithDarkDefault() {
         let names = ["voice-idle", "voice-recording", "voice-busy", "voice-done",
-                     "voice-error-net", "voice-error-key", "type-abc", "type-123",
+                     "voice-error-net", "voice-error-key", "voice-error-retry", "type-abc", "type-123",
                      "type-fix", "card-noaccess", "pending"]
         XCTAssertEqual(KeyboardPreviewOptions.State.allCases.map(\.rawValue), names)
         for state in KeyboardPreviewOptions.State.allCases {
@@ -51,7 +51,7 @@ final class KeyboardPreviewOptionsTests: XCTestCase {
         let expected: [(KeyboardPreviewOptions.State, RecordingSession.State)] = [
             (.voiceIdle, .idle), (.voiceRecording, .recording), (.voiceBusy, .transcribing),
             (.voiceDone, .inserted), (.voiceErrorNet, .error(.timeout)),
-            (.voiceErrorKey, .error(.unauthorized)),
+            (.voiceErrorKey, .error(.unauthorized)), (.voiceErrorRetry, .error(.rateLimited)),
         ]
         for (preview, state) in expected {
             let fixture = KeyboardPreviewFixture(preview)
@@ -75,7 +75,8 @@ final class KeyboardPreviewOptionsTests: XCTestCase {
             XCTAssertEqual(fixture.isFix, isFix)
             XCTAssertEqual(fixture.state, .idle)
             XCTAssertNil(fixture.issue)
-            XCTAssertEqual(fixture.inputText, "")
+            XCTAssertEqual(fixture.inputText, isFix ? "會議改到四樓會議室。" : "")
+            XCTAssertEqual(fixture.selectedText, isFix ? "四樓" : nil)
         }
         let card = KeyboardPreviewFixture(.cardNoAccess)
         XCTAssertEqual(card.mode, .voice)
@@ -111,10 +112,14 @@ final class KeyboardPreviewFixtureSurfaceTests: XCTestCase {
             let surface = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: 393, height: KeyboardTokens.Layout.height))
             surface.render(mode: fixture.mode, isFix: fixture.isFix, page: fixture.page, shifted: false,
                            state: fixture.state, issue: fixture.issue, consent: false, notice: nil,
-                           settingsFailed: false, returnTitle: "傳送", globe: false)
+                           settingsFailed: false, returnTitle: "傳送", globe: false, selectedText: fixture.selectedText)
             surface.updateTime(fixture.seconds)
             surface.layoutIfNeeded()
             XCTAssertEqual(surface.bounds.height, 261)
+            if name == "type-fix" {
+                XCTAssertTrue(descendants(surface).compactMap { $0 as? UIButton }
+                    .contains { $0.accessibilityLabel == "重講選取的字" && $0.isEnabled })
+            }
             let views = descendants(surface)
             XCTAssertFalse(views.contains { $0.accessibilityLabel == "下一個鍵盤" }, name)
             for key in views.compactMap({ $0 as? KeyboardKey }) {

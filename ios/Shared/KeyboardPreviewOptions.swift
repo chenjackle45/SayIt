@@ -8,6 +8,7 @@ struct KeyboardPreviewOptions: Equatable {
         case voiceIdle = "voice-idle", voiceRecording = "voice-recording"
         case voiceBusy = "voice-busy", voiceDone = "voice-done"
         case voiceErrorNet = "voice-error-net", voiceErrorKey = "voice-error-key"
+        case voiceErrorRetry = "voice-error-retry"
         case typeABC = "type-abc", type123 = "type-123", typeFix = "type-fix"
         case cardNoAccess = "card-noaccess", pending
     }
@@ -53,6 +54,7 @@ struct KeyboardPreviewFixture {
     var issue: KeyboardEnvironmentIssue?
     var inputText = ""
     var seconds = 0
+    var selectedText: String?
 
     init(_ preview: KeyboardPreviewOptions.State) {
         switch preview {
@@ -62,9 +64,11 @@ struct KeyboardPreviewFixture {
         case .voiceDone: state = .inserted; inputText = "明天下午三點的會議改到四樓會議室。"
         case .voiceErrorNet: state = .error(.timeout)
         case .voiceErrorKey: state = .error(.unauthorized)
+        case .voiceErrorRetry: state = .error(.rateLimited)
         case .typeABC: mode = .typing
         case .type123: mode = .typing; page = 1
-        case .typeFix: mode = .typing; isFix = true
+        case .typeFix: mode = .typing; isFix = true; selectedText = "四樓"
+            inputText = "會議改到四樓會議室。"
         case .cardNoAccess: issue = .fullAccessRequired
         case .pending: state = .readyToInsert(automatically: false)
         }

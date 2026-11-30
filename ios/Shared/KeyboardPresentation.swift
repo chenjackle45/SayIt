@@ -55,6 +55,10 @@ enum KeyboardPresentation {
         return PreviousWordDeletion.count(in: context)
     }
 
+    static func canRespeak(selectedText: String?) -> Bool {
+        !(selectedText ?? "").isEmpty
+    }
+
     static func isMicrophoneDenied(_ reason: String) -> Bool {
         reason.components(separatedBy: ":").first == "NotAllowedError"
     }

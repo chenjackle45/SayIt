@@ -12,6 +12,7 @@ final class KeyboardViewController: UIInputViewController {
     private var microphoneDenied = false
     private var issue: KeyboardEnvironmentIssue?
     private var consent = false
+    private var consentReplacesSelection = false
     private var notice: String?
     private var settingsFailed = false
     private var mode: KeyboardPresentation.Mode = .voice
@@ -102,6 +103,7 @@ final class KeyboardViewController: UIInputViewController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.recording.observe(.document(self.textDocumentProxy.documentIdentifier))
+                self.surface.updateSelection(self.textDocumentProxy.selectedText)
                 if let began = self.recordingBegan {
                     self.surface.updateTime(Int(Date().timeIntervalSince(began)))
                 }
@@ -143,7 +145,8 @@ final class KeyboardViewController: UIInputViewController {
             state: recording.state, issue: issue, consent: consent, notice: notice,
             settingsFailed: settingsFailed,
             returnTitle: KeyboardPresentation.returnTitle(rawValue: textDocumentProxy.returnKeyType?.rawValue),
-            globe: showsGlobe)
+            globe: showsGlobe, selectedText: textDocumentProxy.selectedText,
+            replacesSelection: recording.replacesSelection)
         if let began = recordingBegan { surface.updateTime(Int(Date().timeIntervalSince(began))) }
     }
 
@@ -183,8 +186,17 @@ final class KeyboardViewController: UIInputViewController {
         case .microphone:
             if recording.state == .recording { capture.stop(reason: .userStop) }
             else { requestRecording() }
+        case .respeakSelection:
+            guard KeyboardPresentation.canRespeak(selectedText: textDocumentProxy.selectedText) else {
+                surface.updateSelection(textDocumentProxy.selectedText); return
+            }
+            requestRecording(replacesSelection: true)
+        case .retry:
+            let id = UUID()
+            guard let wav = recording.retry(id: id) else { return }
+            upload(wav: wav, id: id)
         case .cancel: invalidate(reason: .cancelled); render()
-        case .insert: insertResult(); render()
+        case .insert: recording.insertResult(insertText: textDocumentProxy.insertText); render()
         case .typing: mode = .typing; render()
         case .settings: openSettings()
         case .hideKeyboard: dismissKeyboard()
@@ -192,26 +204,29 @@ final class KeyboardViewController: UIInputViewController {
             do {
                 try keychain.write("agreed", for: .consent)
                 consent = false
-                requestRecording()
+                requestRecording(replacesSelection: consentReplacesSelection)
             } catch { notice = error.localizedDescription; consent = false; render() }
         case .dismissConsent: consent = false; render()
         }
     }
 
-    private func requestRecording() {
+    private func requestRecording(replacesSelection: Bool = false) {
+        invalidate(reason: .cancelled)
+        mode = .voice
         refreshEnvironment()
         guard issue == nil else { render(); return }
         do {
-            if try keychain.read(.consent) == "agreed" { beginRecording(); return }
+            if try keychain.read(.consent) == "agreed" { beginRecording(replacesSelection: replacesSelection); return }
             consent = true
+            consentReplacesSelection = replacesSelection
         } catch { notice = error.localizedDescription }
         render()
     }
 
-    private func beginRecording() {
-        invalidate(reason: .cancelled)
+    private func beginRecording(replacesSelection: Bool) {
         let id = UUID()
-        recording.begin(id: id, documentIdentifier: textDocumentProxy.documentIdentifier)
+        recording.begin(id: id, documentIdentifier: textDocumentProxy.documentIdentifier,
+                        replacesSelection: replacesSelection)
         recordingBegan = Date()
         render()
         capture.start(id: id)
@@ -239,6 +254,10 @@ final class KeyboardViewController: UIInputViewController {
             render()
             return
         }
+        upload(wav: wav, id: id)
+    }
+
+    private func upload(wav: Data, id: UUID) {
         // 送出前重讀授權與金鑰，不沿用錄音前的快照。
         guard hasFullAccess else {
             invalidate(reason: .cancelled); refreshEnvironment(); render(); return
@@ -271,7 +290,9 @@ final class KeyboardViewController: UIInputViewController {
                                 guard self.recording.receive(id: id, text: text,
                                     documentIdentifier: self.textDocumentProxy.documentIdentifier,
                                     hasSelection: !(self.textDocumentProxy.selectedText ?? "").isEmpty) else { return }
-                                if self.recording.state == .readyToInsert(automatically: true) { self.insertResult() }
+                                if self.recording.state == .readyToInsert(automatically: true) {
+                                    self.recording.insertResult(insertText: self.textDocumentProxy.insertText)
+                                }
                             } catch {
                                 if error.localizedDescription == "未辨識到文字，請重新錄音" {
                                     self.recording.fail(id: id, reason: .noSpeech)
@@ -291,12 +312,6 @@ final class KeyboardViewController: UIInputViewController {
             refreshEnvironment()
             render()
         }
-    }
-
-    private func insertResult() {
-        guard let id = recording.id, let text = recording.consume(id: id) else { return }
-        // 先消費再寫宿主，同一個 MainActor turn 內不 await，最多插入一次。
-        textDocumentProxy.insertText(text)
     }
 
     private func openSettings() {

@@ -36,12 +36,14 @@ struct RecordingSession {
     enum Failure: CaseIterable {
         case timeout, unauthorized, noSpeech, rateLimited
 
+        var canRetry: Bool { self == .timeout || self == .rateLimited }
+
         var message: String {
             switch self {
-            case .timeout: return "Groq 轉文字逾時，請重新錄音"
+            case .timeout: return "Groq 轉文字逾時，可重試同一段錄音"
             case .unauthorized: return "金鑰無效（401），請在 SayIt App 更換金鑰後重新錄音"
             case .noSpeech: return "沒聽到內容，請重新錄音"
-            case .rateLimited: return "Groq 請求過多或額度已用完（429），請稍後重新錄音"
+            case .rateLimited: return "Groq 請求過多或額度已用完（429），請稍後重試"
             }
         }
     }
@@ -59,15 +61,19 @@ struct RecordingSession {
     private(set) var state: State = .idle
     private(set) var id: UUID?
     private(set) var pcm = Data()
+    private(set) var retainedWAV: Data?
+    private(set) var replacesSelection = false
     private var sampleRate: UInt32?
     private var documentIdentifier: UUID?
     private var isInsertionContextUnchanged = false
     private var ledger = InsertionLedger()
 
-    mutating func begin(id: UUID, documentIdentifier: UUID? = nil) {
+    mutating func begin(id: UUID, documentIdentifier: UUID? = nil, replacesSelection: Bool = false) {
+        cancel()
         self.id = id
         self.documentIdentifier = documentIdentifier
-        isInsertionContextUnchanged = true
+        self.replacesSelection = replacesSelection
+        isInsertionContextUnchanged = !replacesSelection
         state = .recording
         ledger.begin(id: id)
     }
@@ -93,6 +99,7 @@ struct RecordingSession {
         }
         state = .transcribing
         let wav = GroqTranscription.makeWAV(pcm: pcm, sampleRate: sampleRate)
+        retainedWAV = wav
         pcm = Data()
         self.sampleRate = nil
         return wav
@@ -113,17 +120,30 @@ struct RecordingSession {
                           hasSelection: Bool = false) -> Bool {
         guard self.id == id, state == .transcribing else { return false }
         ledger.receive(id: id, text: text)
+        retainedWAV = nil
         state = .readyToInsert(automatically: self.documentIdentifier != nil
                               && self.documentIdentifier == documentIdentifier
                               && isInsertionContextUnchanged && !hasSelection)
         return true
     }
 
-    /// 四種錯誤只允許重新 begin 或 cancel 放棄，不保留音訊供重送。
+    /// 只有逾時／429 留一份 WAV；錯誤畫面不再接受舊世代結果。
     mutating func fail(id: UUID, reason: Failure) {
         guard self.id == id, state == .transcribing else { return }
+        let wav = reason.canRetry ? retainedWAV : nil
         cancel()
+        retainedWAV = wav
         state = .error(reason)
+    }
+
+    /// 重送同一份音訊，使用新世代；結果一律待插入，不沿用原選取或欄位。
+    mutating func retry(id: UUID) -> Data? {
+        guard case .error = state, let wav = retainedWAV else { return nil }
+        self.id = id
+        isInsertionContextUnchanged = false
+        state = .transcribing
+        ledger.begin(id: id)
+        return wav
     }
 
     mutating func consume(id: UUID) -> String? {
@@ -135,9 +155,17 @@ struct RecordingSession {
         return text
     }
 
+    /// UIKit 的 insertText 自行取代「當下選取」或在游標插入；不先刪字、不保存舊目標。
+    mutating func insertResult(insertText: (String) -> Void) {
+        guard let id, let text = consume(id: id) else { return }
+        insertText(text)
+    }
+
     mutating func cancel() {
         id = nil
         pcm = Data()
+        retainedWAV = nil
+        replacesSelection = false
         sampleRate = nil
         ledger.cancel()
         state = .idle

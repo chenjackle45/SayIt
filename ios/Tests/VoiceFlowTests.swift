@@ -81,9 +81,9 @@ final class VoiceFlowTests: XCTestCase {
         XCTAssertEqual(session.state, .readyToInsert(automatically: false))
     }
 
-    func testAllFourErrorsDiscardAudioAndOfferOnlyNewRecordingOrAbandonment() {
-        let messages = ["Groq 轉文字逾時，請重新錄音", "金鑰無效（401），請在 SayIt App 更換金鑰後重新錄音",
-                        "沒聽到內容，請重新錄音", "Groq 請求過多或額度已用完（429），請稍後重新錄音"]
+    func testFourErrorsInvalidateOldGenerationAndAllowNewRecording() {
+        let messages = ["Groq 轉文字逾時，可重試同一段錄音", "金鑰無效（401），請在 SayIt App 更換金鑰後重新錄音",
+                        "沒聽到內容，請重新錄音", "Groq 請求過多或額度已用完（429），請稍後重試"]
         for (failure, message) in zip(RecordingSession.Failure.allCases, messages) {
             let old = UUID()
             var session = uploading(id: old)
