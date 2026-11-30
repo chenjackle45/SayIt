@@ -577,3 +577,15 @@ Mac（設定或詞庫變動時）──寫 iCloud KVS 一個鍵 `iosSnapshot.v1`
 - 單元測試：快照編解碼與版本欄位；四家請求形狀（URL、標頭、body 欄位）與回應解析；防呆各條；threshold；沒快照／沒金鑰退原文。
 - Mac：`cargo clippy`／`cargo test`／`pnpm test` 全綠；**Windows CI 的 rust-check 綠**（v0.18.0 教訓）。
 - 實機：Mac 改模型 → iPhone 主 App 回前景後顯示新模型 → 鍵盤錄音的結果有被整理；詞庫加一個專有名詞 → iPhone 錄音能寫對。
+
+### 第三刀計劃閘 R1（2026-11-30）：NO-GO，HIGH 5／MED 4 → 本段修訂（優先於第三刀計畫）
+- **HIGH 1 同意**：AI 整理是新的傳送對象，另立同意。鍵盤本機項目 `enhanceConsent`＝已同意的服務 id（例 `anthropic`），或 `declined:<id>`。錄音開始前，快照的 provider 未同意也未拒絕 → 同意卡寫明「錄音送 Groq 轉文字；文字再送 <服務名> 整理」，兩鈕「同意」「只轉文字、不整理」。Mac 換服務 → id 不同 → 下次錄音前重問。主 App 隱私區兩列同意各自可撤回／改為同意。隱私政策補：自訂提示詞與詞庫經 iCloud 鍵值儲存同步到你的裝置、文字送往所選整理服務。測試：首次、拒絕、撤回、換服務、Groq 同時當轉文字與整理（仍需整理同意）。
+- **HIGH 2 插入管線**：整理（含退原文）只決定「最終文字」，之後一律交回既有 `RecordingSession.receive`，沿用世代、待插入、插入資格；不直接插字。驗收加：重講選取＋沒金鑰 → 待插入原文；重試＋低於門檻 → 待插入；整理期間移游標 → 待插入；整理期間收起鍵盤 → 丟棄。
+- **HIGH 3 繁中**：快照帶 `transcriptLocale`＝Mac 的 `getEffectiveTranscriptLocale()`（auto 時取介面語言）；iPhone 依它決定是否轉換，時點同 Mac（整理前轉原文、整理後再轉一次）。字表照 Mac 的 opencc-js `{from:"cn", to:"tw"}`：以腳本從 `node_modules/opencc-js` 匯出該組字典成 iOS 資源，Swift 實作同樣的最長匹配；測試向量由 Mac 的 `convertSimplifiedToTraditional` 產生（至少 200 句，含「台灣週末發表回覆」），iOS 輸出逐字相同。
+- **HIGH 4 防呆照搬**：長度異常＝去頭尾空白後 `enhanced >= raw × ENHANCEMENT_LENGTH_EXPLOSION_RATIO`（照 Mac 常數）→ 用原文；`<transcript>` 只在 `wrapTranscript` 時移除；`<think>` 照 Mac 規則。測試向量照搬 Mac 對應測試案例。
+- **HIGH 5 entitlement 實值**：Mac `Entitlements.plist` 寫 `G9J8D2T6DV.tw.jackle.sayit`，不用變數；驗收：`codesign -d --entitlements -` 讀出實值並與 profile 比對。
+- **MED 6 首次發布**：主視窗在設定與詞庫 DB 都載入完成後發布一次，之後變動 debounce 2 秒；只由主視窗發布。快照帶 Whisper 用的**詞清單**（沿用 `getWhisperTermList()`），iOS 照 Rust `format_whisper_prompt` 規則（50 詞、896 bytes、略過放不下的詞）自己組字串，兩邊共用測試向量；不新增 Rust 格式化指令。
+- **MED 7 Whisper 模型**：快照帶 `whisperModel`（Mac 的 `whisperModelId`），iOS 照用。
+- **MED 8 容量**：Mac 發布前量 JSON；超過 64 KB（自訂提示詞過長）→ 不發布，Mac 設定頁顯示「提示詞太長，iPhone 不會更新」；iPhone 顯示快照的更新時間，舊快照看得出來。共用鑰匙圈實測寫入、更新、讀回 64 KB，失敗時主 App 顯示原因。
+- **MED 9 synchronize**：只在 Mac 啟動與 iPhone 主 App 啟動、回前景時呼叫，寫入後不呼叫。
+- **KVS 互通未驗**：實作第一步先做最小探針——Mac（Developer ID 簽章）寫新 nonce，iPhone（開發簽章，同 Team）讀到才繼續；讀不到就停，回報改走其他方案。
