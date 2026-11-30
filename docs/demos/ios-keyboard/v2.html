@@ -1,0 +1,1201 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" href="data:," />
+<title>SayIt iOS 語音鍵盤 · 可點擊樣張 v2</title>
+<style>
+  :root {
+    --paper: #f3f0e8;
+    --paper-2: #ebe6da;
+    --card: #fbfaf6;
+    --ink: #1a1917;
+    --ink-2: #3c3a35;
+    --ink-3: #5d5a53;
+    --line: #d9d3c4;
+    --seal: #a8321f;
+    --seal-soft: #f4e3dc;
+    --moss: #4f6340;
+    --moss-soft: #e7ecdf;
+    --amber: #7a5a12;
+    --amber-soft: #f5ecd3;
+    --serif: "Songti TC", "Noto Serif TC", "Source Han Serif TC", ui-serif, Georgia, serif;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Noto Sans TC", "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  *, ::before, ::after { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background:
+      radial-gradient(1200px 500px at 85% -10%, #e4e0d5 0%, transparent 60%),
+      radial-gradient(900px 600px at -10% 30%, #e9e5db 0%, transparent 55%),
+      var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    font-synthesis: none;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  svg { display: block; }
+  :focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; border-radius: 6px; }
+
+  .wrap { width: min(1320px, 94vw); margin: 0 auto; }
+
+  /* ── 頁首結論 ── */
+  header.top { padding: 56px 0 28px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; align-items: end; }
+  .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .12em; color: var(--ink-3); display: flex; align-items: center; gap: 12px; }
+  .eyebrow::before { content: ""; width: 22px; height: 1.5px; background: var(--seal); }
+  h1 { font-family: var(--serif); font-weight: 600; font-size: clamp(30px, 3.6vw, 46px); line-height: 1.18; letter-spacing: -.01em; margin: 14px 0 0; word-break: keep-all; text-wrap: balance; }
+  h1 em { font-style: normal; color: var(--seal); }
+  .verdict { margin-top: 18px; max-width: 70ch; font-size: 16px; color: var(--ink-2); }
+  .verdict p { margin: 0 0 8px; }
+  .verdict b { color: var(--ink); }
+  .seal-mark { width: 92px; height: 92px; border-radius: 22px; overflow: hidden; box-shadow: 0 12px 30px -12px rgba(26,25,23,.45), 0 0 0 1px rgba(26,25,23,.08); }
+  .seal-mark img { width: 100%; height: 100%; display: block; }
+
+  /* ── 舞台：左控制／中手機／右註記 ── */
+  .stage { display: grid; grid-template-columns: 270px 425px minmax(0, 1fr); gap: 36px; align-items: start; padding: 12px 0 24px; }
+  .panel-h { font-family: var(--serif); font-size: 18px; font-weight: 600; margin: 0 0 10px; }
+  .ctl { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; position: sticky; top: 16px; }
+  .ctl-group + .ctl-group { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--paper-2); }
+  .ctl-label { font-size: 12.5px; color: var(--ink-3); margin-bottom: 8px; letter-spacing: .04em; }
+  .seg { display: flex; background: var(--paper-2); border-radius: 10px; padding: 3px; gap: 3px; }
+  .seg button { flex: 1; border: 0; background: transparent; border-radius: 8px; padding: 7px 6px; font-size: 13.5px; cursor: pointer; color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; }
+  .seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .seg svg { width: 15px; height: 15px; }
+  .states { display: grid; gap: 4px; }
+  .states button { display: grid; grid-template-columns: 24px 1fr; align-items: center; gap: 8px; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 9px; padding: 6px 8px; cursor: pointer; font-size: 13.5px; color: var(--ink-2); min-height: 36px; }
+  .states button .n { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-family: var(--mono); font-size: 11.5px; background: var(--paper-2); color: var(--ink-2); }
+  .states button small { display: block; font-size: 11.5px; color: var(--ink-3); line-height: 1.35; }
+  .states button:hover { background: var(--paper); }
+  .states button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .states button[aria-pressed="true"] .n { background: #fff; color: var(--ink); }
+  .states button[aria-pressed="true"] small { color: #d8d5cc; }
+  .ctl-tip { font-size: 12.5px; color: var(--ink-3); margin-top: 10px; line-height: 1.55; }
+
+  /* ── 手機框 ── */
+  .phone-col { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .phone {
+    width: 417px; padding: 12px; border-radius: 67px;
+    background: linear-gradient(145deg, #2b2a28, #0e0e0d);
+    box-shadow: 0 40px 80px -30px rgba(26,25,23,.55), 0 0 0 1.5px #4a4844 inset, 0 0 0 1px #000;
+  }
+  .screen { --kb-h: 336px; --top-h: 54px; position: relative; width: 393px; height: 852px; border-radius: 55px; overflow: hidden; isolation: isolate; font-family: var(--sans); }
+  .island { position: absolute; top: 11px; left: 50%; width: 126px; height: 37px; margin-left: -63px; background: #000; border-radius: 20px; z-index: 30; }
+  .caption { font-size: 12.5px; color: var(--ink-3); text-align: center; max-width: 400px; line-height: 1.55; }
+  .caption b { color: var(--ink); }
+  .fix-why { display: none; background: var(--seal-soft); color: #7d2616; border-radius: 10px; padding: 8px 12px; font-size: 13px; max-width: 417px; line-height: 1.55; }
+  .fix-why.on { display: block; }
+
+  /* ===== 手機內：配色 ===== */
+  .screen[data-theme="light"] {
+    --app-bg: #e9edf0; --app-bar: rgba(248,248,246,.92); --app-fg: #111; --app-sub: #5b5b5f; --bub-in: #ffffff; --bub-in-fg: #111; --bub-me: #2f6f4f; --bub-me-fg: #fff;
+    --field-bg: #fff; --field-line: #cfd3d8; --placeholder: #6b6b70;
+    --kb-panel: rgba(214, 211, 203, .86);
+    --kb-key: #fdfcf9; --kb-key-fg: #1b1a18; --kb-key-shadow: 0 1px 0 rgba(0,0,0,.28);
+    --kb-fn: #aeaaa0; --kb-fn-fg: #1b1a18;
+    --kb-prim: #1b1a18; --kb-prim-fg: #fbfaf6;
+    --kb-hint: #36342f; --kb-sub: #46433d;
+    --cap: #1b1a18; --cap-fg: #fbfaf6;
+    --tog-track: rgba(27,26,24,.10); --tog-thumb: #fdfcf9; --tog-on: #1b1a18; --tog-off: #4a4740;
+    --tab-on-bg: #1b1a18; --tab-on-fg: #fbfaf6; --tab-off-fg: #3b3934;
+    --card-bg: #fbfaf6; --card-fg: #1b1a18; --card-sub: #45423c;
+    --warn-fg: #6f1d0f; --ok-fg: #355a29;
+    --sel: rgba(47,111,79,.22); --caret: #2f6f4f;
+    --home: #1b1a18; --kb-line: rgba(27,26,24,.32);
+  }
+  .screen[data-theme="dark"] {
+    --app-bg: #0b0d10; --app-bar: rgba(22,22,24,.92); --app-fg: #f2f2f2; --app-sub: #a3a3a8; --bub-in: #26282c; --bub-in-fg: #f2f2f2; --bub-me: #3d7a59; --bub-me-fg: #fff;
+    --field-bg: #1c1c1f; --field-line: #38383c; --placeholder: #9a9aa0;
+    --kb-panel: rgba(40, 39, 42, .86);
+    --kb-key: #5f5e62; --kb-key-fg: #f6f5f1; --kb-key-shadow: 0 1px 0 rgba(0,0,0,.45);
+    --kb-fn: #3b3a3e; --kb-fn-fg: #f6f5f1;
+    --kb-prim: #f2f0ea; --kb-prim-fg: #1b1a18;
+    --kb-hint: #dcdad3; --kb-sub: #cfccc4;
+    --cap: #f2f0ea; --cap-fg: #1b1a18;
+    --tog-track: rgba(255,255,255,.10); --tog-thumb: #6a696e; --tog-on: #ffffff; --tog-off: #d2cfc8;
+    --tab-on-bg: #f2f0ea; --tab-on-fg: #1b1a18; --tab-off-fg: #dcdad3;
+    --card-bg: #2c2b2f; --card-fg: #f6f5f1; --card-sub: #d5d2ca;
+    --warn-fg: #ffb4a3; --ok-fg: #b9dca6;
+    --sel: rgba(120,190,150,.32); --caret: #8fd0aa;
+    --home: #f2f2f2; --kb-line: rgba(255,255,255,.30);
+  }
+
+  /* ===== 假 App：訊息對話 ===== */
+  .app { position: absolute; inset: 0; background: var(--app-bg); color: var(--app-fg); }
+  .wall { position: absolute; inset: 0; opacity: .9; }
+  .screen[data-theme="light"] .wall { background:
+      radial-gradient(260px 200px at 80% 78%, #f2c79a 0%, transparent 70%),
+      radial-gradient(300px 220px at 15% 70%, #9cc3b5 0%, transparent 70%),
+      radial-gradient(260px 200px at 70% 92%, #8fb2d6 0%, transparent 70%),
+      linear-gradient(#eef1f3, #e4e9ec); }
+  .screen[data-theme="dark"] .wall { background:
+      radial-gradient(260px 200px at 80% 78%, #6b3f22 0%, transparent 70%),
+      radial-gradient(300px 220px at 15% 70%, #1f4a3d 0%, transparent 70%),
+      radial-gradient(260px 200px at 70% 92%, #22395a 0%, transparent 70%),
+      linear-gradient(#0d1013, #0b0d10); }
+  .sbar { position: absolute; top: 0; left: 0; right: 0; height: var(--top-h); display: flex; align-items: center; justify-content: space-between; padding: 6px 30px 0 44px; font-weight: 600; font-size: 16px; z-index: 5; }
+  .sbar .r { display: flex; gap: 6px; align-items: center; }
+  .sbar svg { width: 18px; height: 18px; }
+  .nav { position: absolute; top: 0; left: 0; right: 0; height: calc(var(--top-h) + 50px); padding-top: var(--top-h); background: var(--app-bar); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); display: flex; align-items: center; gap: 10px; padding-left: 14px; z-index: 4; border-bottom: .5px solid var(--field-line); }
+  .nav .back { width: 22px; height: 22px; color: var(--caret); }
+  .nav .av { width: 34px; height: 34px; border-radius: 50%; background: #c9a77c; color: #fff; display: grid; place-items: center; font-weight: 600; font-size: 15px; }
+  .nav .nm { font-weight: 600; font-size: 16px; line-height: 1.2; }
+  .nav .st { font-size: 12px; color: var(--app-sub); }
+  .chat { position: absolute; left: 0; right: 0; top: calc(var(--top-h) + 50px); bottom: calc(var(--kb-h) + var(--bar-h, 52px)); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding: 10px 12px 10px; }
+  .day { align-self: center; font-size: 11.5px; color: var(--app-sub); margin: 4px 0; }
+  .bub { max-width: 74%; padding: 8px 12px; border-radius: 18px; font-size: 15.5px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+  .bub.in { align-self: flex-start; background: var(--bub-in); color: var(--bub-in-fg); border-bottom-left-radius: 6px; }
+  .bub.me { align-self: flex-end; background: var(--bub-me); color: var(--bub-me-fg); border-bottom-right-radius: 6px; }
+  .inbar { position: absolute; left: 0; right: 0; bottom: var(--kb-h); padding: 7px 10px 8px; display: flex; align-items: flex-end; gap: 8px; background: var(--app-bar); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-top: .5px solid var(--field-line); z-index: 3; }
+  .inbar .plus { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--app-sub); flex: none; }
+  .inbar .plus svg { width: 22px; height: 22px; }
+  .field { flex: 1; min-height: 36px; max-height: 92px; overflow: hidden; border-radius: 18px; border: 1px solid var(--field-line); background: var(--field-bg); padding: 7px 14px; font-size: 16px; line-height: 1.35; white-space: pre-wrap; word-break: break-word; display: flex; flex-direction: column; justify-content: flex-end; cursor: text; }
+  .field .ph { color: var(--placeholder); }
+  .field .c { cursor: text; }
+  .field mark { background: var(--sel); color: inherit; border-radius: 3px; }
+  .caret { display: inline-block; width: 2px; height: 1.15em; margin: 0 -1px; vertical-align: -.18em; background: var(--caret); border-radius: 1px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .send { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--bub-me); color: #fff; flex: none; transition: opacity .15s; }
+  .send svg { width: 18px; height: 18px; }
+  .send.off { opacity: .0; }
+  .toast { position: absolute; left: 50%; bottom: calc(var(--kb-h) + 74px); transform: translate(-50%, 8px); background: rgba(20,20,20,.88); color: #fff; font-size: 13px; padding: 8px 14px; border-radius: 12px; opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; z-index: 20; white-space: nowrap; }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ===== 鍵盤 ===== */
+  .kb { position: absolute; left: 0; right: 0; bottom: 0; height: var(--kb-h); background: var(--kb-panel); backdrop-filter: blur(26px) saturate(1.5); -webkit-backdrop-filter: blur(26px) saturate(1.5); z-index: 10; color: var(--kb-key-fg); user-select: none; -webkit-user-select: none; }
+  .kb-ext { position: absolute; left: 0; right: 0; top: 0; height: 261px; }
+  .kb-sys { position: absolute; left: 0; right: 0; bottom: 0; height: 75px; }
+  .kb-sys .globe { position: absolute; left: 16px; top: 6px; width: 48px; height: 48px; border: 0; background: transparent; display: grid; place-items: center; color: var(--kb-key-fg); cursor: pointer; border-radius: 12px; }
+  .kb-sys .globe svg { width: 27px; height: 27px; stroke-width: 1.6; }
+  .home { position: absolute; left: 50%; bottom: 8px; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--home); opacity: .9; }
+  .sys-tag { position: absolute; right: 14px; top: 20px; font-size: 10.5px; letter-spacing: .04em; color: var(--kb-sub); border: 1px dashed currentColor; border-radius: 6px; padding: 1px 6px; opacity: 0; transition: opacity .15s; }
+  .screen.show-sys .sys-tag { opacity: 1; }
+  .screen.show-sys .kb-sys { outline: 1.5px dashed var(--kb-sub); outline-offset: -4px; border-radius: 14px; }
+
+  /* 頂列 45pt */
+  .tbar { position: absolute; top: 0; left: 0; right: 0; height: 45px; display: flex; align-items: center; padding: 0 8px 0 12px; gap: 8px; }
+  .brand { display: flex; align-items: center; gap: 7px; height: 44px; flex: none; }
+  .brand img { width: 26px; height: 26px; border-radius: 7px; box-shadow: 0 0 0 .5px rgba(0,0,0,.25); }
+  .brand span { font-weight: 650; font-size: 15.5px; letter-spacing: .01em; color: var(--kb-key-fg); }
+  .screen.icon-only .brand span { display: none; }
+  .tabs { display: flex; gap: 2px; margin-left: 6px; opacity: 0; transform: translateX(-6px); pointer-events: none; transition: opacity .18s ease, transform .18s ease; }
+  .screen[data-mode="type"] .tabs { opacity: 1; transform: none; pointer-events: auto; }
+  .screen.no-fix .tabs { display: none; }
+  .tab { height: 44px; min-width: 56px; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; padding: 0; color: var(--tab-off-fg); }
+  .tab i { font-style: normal; font-size: 14px; font-weight: 600; height: 30px; padding: 0 12px; border-radius: 15px; display: grid; place-items: center; transition: background .18s, color .18s; }
+  .tab[aria-selected="true"] i { background: var(--tab-on-bg); color: var(--tab-on-fg); }
+  .tog { margin-left: auto; position: relative; display: flex; height: 44px; align-items: center; }
+  .tog .track { position: absolute; left: 0; right: 0; top: 4px; bottom: 4px; border-radius: 18px; background: var(--tog-track); }
+  .tog .thumb { position: absolute; top: 7px; left: 3px; width: 46px; height: 30px; border-radius: 15px; background: var(--tog-thumb); box-shadow: 0 1px 3px rgba(0,0,0,.22); transition: transform .18s cubic-bezier(.3,.7,.2,1); }
+  .screen[data-mode="type"] .tog .thumb { transform: translateX(52px); }
+  .tog button { position: relative; width: 52px; height: 44px; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; color: var(--tog-off); transition: color .18s; padding: 0; }
+  .tog button svg { width: 19px; height: 19px; }
+  .tog button[aria-pressed="true"] { color: var(--tog-on); }
+  .tog .dot { position: absolute; top: 9px; right: 11px; width: 8px; height: 8px; border-radius: 50%; background: #d8573c; box-shadow: 0 0 0 2px var(--kb-panel); display: none; }
+  .screen.env-bad .tog .dot { display: block; }
+
+  /* 內容區 216pt */
+  .body { position: absolute; left: 0; right: 0; top: 45px; height: 216px; }
+  .pane { position: absolute; inset: 0; opacity: 0; transform: translateY(5px); visibility: hidden; pointer-events: none; transition: opacity .18s ease, transform .18s ease, visibility 0s linear .18s; }
+  .pane.on { opacity: 1; transform: none; visibility: visible; pointer-events: auto; transition: opacity .18s ease, transform .18s ease, visibility 0s; }
+  .no-anim, .no-anim *, .no-anim .pane.on { transition: none !important; }
+
+  /* 通用鍵 */
+  .key { position: relative; border: 0; background: transparent; padding: 0; cursor: pointer; display: block; color: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  .key .cap { position: absolute; inset: 6px 3px; border-radius: 8px; background: var(--kb-key); color: var(--kb-key-fg); box-shadow: var(--kb-key-shadow); display: grid; place-items: center; font-size: 23px; line-height: 1; transition: background .08s; }
+  .key.fn .cap { background: var(--kb-fn); color: var(--kb-fn-fg); font-size: 15px; }
+  .key.prim .cap { background: var(--kb-prim); color: var(--kb-prim-fg); font-size: 15px; font-weight: 600; }
+  .key .cap svg { width: 22px; height: 22px; }
+  .key:active .cap, .key.down .cap { background: var(--kb-fn); }
+  .key.fn:active .cap, .key.fn.down .cap { background: var(--kb-key); }
+  .key.k-letter.down::after { content: attr(data-show); position: absolute; left: 50%; bottom: 40px; width: 52px; height: 56px; margin-left: -26px; border-radius: 10px; background: var(--kb-key); color: var(--kb-key-fg); font-size: 32px; display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.28); z-index: 5; }
+  .key[disabled] { cursor: default; }
+  .key[disabled] .cap, .key.prim[disabled] .cap { background: transparent; box-shadow: inset 0 0 0 1px var(--kb-line); color: var(--kb-hint); }
+  .row { position: absolute; left: 3px; right: 3px; height: 54px; display: flex; }
+  .r0 { top: 0; } .r1 { top: 54px; } .r2 { top: 108px; } .r3 { top: 162px; }
+  .row .key { height: 54px; }
+  .lt .cap { font-size: 22.5px; }
+  .sp { flex: 1 1 auto; }
+
+  /* ── 語音頁 ── */
+  .v-hint { position: absolute; left: 12px; right: 12px; top: 0; height: 44px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; color: var(--kb-hint); letter-spacing: .02em; text-align: center; }
+  .v-hint .rec { width: 9px; height: 9px; border-radius: 50%; background: #d8573c; animation: pulse 1.1s ease-in-out infinite; flex: none; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .v-hint .t { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--kb-key-fg); }
+  .v-hint.warn { color: var(--warn-fg); }
+  .v-hint svg { width: 16px; height: 16px; flex: none; }
+  .chip { display: flex; align-items: center; gap: 4px; height: 44px; max-width: 100%; }
+  .chip .txt { font-size: 14px; color: var(--kb-hint); white-space: nowrap; }
+  .chip .txt b { color: var(--kb-key-fg); font-weight: 600; }
+  .undo { height: 44px; min-width: 76px; border: 0; background: transparent; padding: 0; cursor: pointer; display: grid; place-items: center; }
+  .undo i { font-style: normal; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 8px; border-radius: 16px; background: var(--kb-prim); color: var(--kb-prim-fg); font-size: 14px; font-weight: 600; }
+  .undo svg.ring { width: 18px; height: 18px; transform: rotate(-90deg); }
+  .undo svg.ring circle { fill: none; stroke-width: 2.4; }
+  .undo .bg { stroke: currentColor; opacity: .25; }
+  .undo .fg { stroke: currentColor; stroke-dasharray: 44; stroke-dashoffset: 0; }
+  .undo.run .fg { animation: ring 5s linear forwards; }
+  @keyframes ring { to { stroke-dashoffset: 44; } }
+
+  .v-main { position: absolute; left: 0; right: 0; top: 48px; height: 76px; }
+  .round { position: absolute; top: 10px; width: 56px; height: 56px; }
+  .round .cap { inset: 2px; border-radius: 50%; font-size: 28px; }
+  .round.l { left: 14px; } .round.r { right: 14px; }
+  .capsule { position: absolute; left: 50%; top: 0; width: 200px; height: 76px; margin-left: -100px; border: 0; background: transparent; padding: 0; cursor: pointer; }
+  .capsule .shell { position: absolute; inset: 4px 0; border-radius: 34px; background: var(--cap); color: var(--cap-fg); display: flex; align-items: center; justify-content: center; gap: 10px; overflow: hidden; box-shadow: 0 6px 18px -8px rgba(0,0,0,.45); transition: transform .12s ease, background .18s; }
+  .capsule:active .shell { transform: scale(.97); }
+  .capsule .shell > svg { width: 30px; height: 30px; stroke-width: 1.9; }
+  .capsule .lbl { font-size: 15px; font-weight: 600; }
+  .wave { display: none; align-items: center; gap: 3px; height: 40px; }
+  .wave i { display: block; width: 3px; border-radius: 2px; background: currentColor; height: 6px; transition: height .08s linear; }
+  .stopsq { display: none; width: 14px; height: 14px; border-radius: 3px; background: #d8573c; flex: none; }
+  .prog { display: none; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; overflow: hidden; }
+  .prog::before { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; background: currentColor; opacity: .75; border-radius: 2px; animation: sweep 1.1s ease-in-out infinite; }
+  @keyframes sweep { from { left: -40%; } to { left: 100%; } }
+  .spin { display: none; width: 20px; height: 20px; border: 2.4px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: rot .8s linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+  .v-bottom { position: absolute; left: 8px; right: 8px; top: 156px; height: 56px; display: flex; gap: 0; }
+  .v-bottom .key { height: 56px; }
+  .v-bottom .space { flex: 1; }
+  .v-bottom .ret { width: 104px; flex: none; }
+  .v-bottom .cap { inset: 4px 3px; }
+
+  /* 語音狀態外觀 */
+  .vs-rec .capsule .mic, .vs-rec .capsule .lbl { display: none; }
+  .vs-rec .wave, .vs-rec .stopsq { display: flex; }
+  .vs-busy .capsule .mic, .vs-busy .capsule .lbl.def { display: none; }
+  .vs-busy .spin, .vs-busy .prog { display: block; }
+  .vs-err .capsule .mic { display: none; }
+  .vs-off .capsule .shell { background: var(--kb-fn); color: var(--kb-fn-fg); box-shadow: none; }
+  .capsule .alt { display: none; }
+  .vs-err .capsule .alt.retry, .vs-off .capsule .alt.offline { display: flex; align-items: center; gap: 8px; }
+  .vs-err .capsule .lbl.def, .vs-off .capsule .lbl.def, .vs-off .capsule .mic { display: none; }
+  .capsule .alt svg { width: 22px; height: 22px; }
+
+  /* 說明卡（⑥⑦） */
+  .vcard { position: absolute; left: 10px; right: 10px; top: 4px; height: 146px; border-radius: 16px; background: var(--card-bg); color: var(--card-fg); padding: 11px 14px 8px; display: none; box-shadow: 0 1px 0 rgba(0,0,0,.18); }
+  .vcard.on { display: block; }
+  .vcard .h { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 15px; line-height: 1.3; }
+  .vcard .h svg { width: 18px; height: 18px; flex: none; color: var(--warn-fg); }
+  .vcard p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--card-sub); }
+  .vcard .path { font-size: 12.5px; color: var(--card-fg); font-weight: 600; }
+  .vcard .acts { position: absolute; left: 6px; right: 6px; bottom: 2px; display: flex; gap: 6px; justify-content: flex-end; }
+  .vcard .acts button { height: 44px; border: 0; background: transparent; padding: 0; cursor: pointer; display: grid; place-items: center; min-width: 96px; }
+  .vcard .acts i { font-style: normal; height: 32px; padding: 0 14px; border-radius: 16px; display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; background: var(--kb-prim); color: var(--kb-prim-fg); }
+  .vcard .acts svg { width: 16px; height: 16px; }
+  .vs-card .v-hint, .vs-card .v-main { visibility: hidden; }
+
+  /* ── 修正頁 ── */
+  .fix .key .cap { font-size: 14.5px; gap: 6px; display: flex; align-items: center; justify-content: center; }
+  .fix .punct .cap { font-size: 22px; background: var(--kb-key); color: var(--kb-key-fg); }
+  .fix .key .cap svg { width: 19px; height: 19px; }
+  .fix .wide .cap { flex-direction: column; gap: 1px; line-height: 1.2; }
+  .fix .wide .cap small { font-size: 11.5px; font-weight: 400; opacity: 1; color: inherit; max-width: 170px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fix .wide .cap .l1 { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+
+  /* ===== 右欄：註記 ===== */
+  .notes { display: grid; gap: 16px; }
+  .note-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; }
+  .note-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .note-list li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; font-size: 13.5px; line-height: 1.55; color: var(--ink-2); }
+  .note-list b { color: var(--ink); }
+  .bd { font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; margin-top: 2px; }
+  .bd.ok { background: var(--moss-soft); color: var(--moss); }
+  .bd.doc { background: #e4e8ee; color: #2f4458; }
+  .bd.tbd { background: var(--amber-soft); color: var(--amber); }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; font-size: 12.5px; color: var(--ink-3); align-items: center; }
+  .src { font-size: 12.5px; color: var(--ink-3); line-height: 1.6; }
+  .src a { color: var(--ink-2); }
+
+  section.blk { padding: 28px 0; border-top: 1px solid var(--line); }
+  h2 { font-family: var(--serif); font-weight: 600; font-size: 26px; margin: 0 0 6px; }
+  .sub { color: var(--ink-3); font-size: 14px; margin: 0 0 18px; max-width: 75ch; }
+  .meas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .m { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .m .k { font-size: 12.5px; color: var(--ink-3); }
+  .m .v { font-family: var(--serif); font-size: 30px; line-height: 1.15; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .m .v small { font-family: var(--sans); font-size: 13px; color: var(--ink-3); margin-left: 4px; }
+  .m .d { font-size: 12.5px; color: var(--ink-2); margin-top: 6px; line-height: 1.5; }
+  .m.warn { border-color: #e2cf9d; background: #fbf6e8; }
+  .meas-foot { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 12.5px; color: var(--ink-3); }
+  .btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 10px; border: 1.5px solid var(--ink); background: var(--ink); color: #fff; font-weight: 600; font-size: 14px; cursor: pointer; }
+  .btn.ghost { background: transparent; color: var(--ink); }
+  .btn svg { width: 16px; height: 16px; }
+
+  .budget { display: flex; height: 34px; border-radius: 10px; overflow: hidden; font-size: 12.5px; margin: 4px 0 6px; max-width: 640px; }
+  .budget div { display: grid; place-items: center; color: #fff; }
+  .budget .b1 { background: #5d5a53; flex: 45; } .budget .b2 { background: #1a1917; flex: 216; } .budget .b3 { background: #6b675d; flex: 75; }
+
+  .decide { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .q { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; }
+  .q h3 { margin: 0 0 4px; font-size: 16.5px; display: flex; gap: 10px; align-items: center; }
+  .q h3 .n { font-family: var(--mono); font-size: 12px; background: var(--seal-soft); color: var(--seal); border-radius: 6px; padding: 2px 8px; }
+  .q p { margin: 0 0 12px; font-size: 13.5px; color: var(--ink-2); }
+  .opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--line); cursor: pointer; margin-top: 8px; background: #fff; }
+  .opt:has(input:checked) { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink) inset; }
+  .opt input { margin: 4px 0 0; accent-color: var(--ink); width: 16px; height: 16px; }
+  .opt b { font-weight: 600; }
+  .opt small { display: block; color: var(--ink-3); font-size: 12.5px; }
+  .rec-tag { font-size: 11.5px; font-weight: 600; color: var(--seal); background: var(--seal-soft); border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
+  .note-in { width: 100%; margin-top: 16px; min-height: 64px; border: 1.5px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 14px; background: #fff; resize: vertical; }
+  .copy-row { display: flex; align-items: center; gap: 14px; margin-top: 14px; flex-wrap: wrap; }
+  .copy-row .st { font-size: 13px; color: var(--moss); }
+  pre.pv { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 13px; white-space: pre-wrap; margin: 12px 0 0; font-family: var(--mono); color: var(--ink-2); }
+  footer.f { padding: 28px 0 60px; color: var(--ink-3); font-size: 12.5px; border-top: 1px solid var(--line); }
+
+  @media (max-width: 1180px) {
+    .stage { grid-template-columns: 1fr; justify-items: center; }
+    .ctl { position: static; width: 100%; max-width: 640px; }
+    .notes { width: 100%; max-width: 640px; }
+    .meas, .decide { grid-template-columns: 1fr 1fr; }
+    header.top { grid-template-columns: 1fr; }
+  }
+
+  /* ===== v2.1 追加 ===== */
+  .phone { position: relative; }
+  .phone.dev-home { width: 411px; border-radius: 58px; padding: 92px 18px 104px; }
+  .phone.dev-home::before { content: ""; position: absolute; top: 44px; left: 50%; width: 64px; height: 6px; margin-left: -32px; border-radius: 3px; background: #3a3936; }
+  .phone.dev-home::after { content: ""; position: absolute; bottom: 24px; left: 50%; width: 58px; height: 58px; margin-left: -29px; border-radius: 50%; box-shadow: inset 0 0 0 2px #4a4844; }
+  .screen.dev-home { width: 375px; height: 667px; border-radius: 2px; --kb-h: 261px; --top-h: 20px; }
+  .screen.dev-home .island, .screen.dev-home .kb-sys { display: none; }
+  .screen.dev-home .sbar { padding: 0 10px; font-size: 12px; }
+  .screen.dev-home .sbar svg { width: 14px; height: 14px; }
+  .own-globe { display: none !important; }
+  .screen.dev-home .own-globe { display: block !important; }
+  .key.own-globe .cap svg { width: 24px; height: 24px; }
+  .v-hint.warn { font-size: 14px; line-height: 1.3; text-wrap: balance; }
+  .capsule .ic { width: 28px; height: 28px; }
+  .vs-rec .capsule .ic, .vs-busy .capsule .ic { display: none; }
+  .capsule .lbl:empty { display: none; }
+  .vs-busy .capsule .lbl { display: inline; }
+  .round .cap.txtl { font-size: 14px; font-weight: 600; }
+  .v-bottom .xk { display: none; width: 54px; flex: none; }
+  .vs-card .v-bottom .xk { display: block; }
+  .vs-card .v-bottom .xk .cap { font-size: 24px; }
+  .vcard .acts { gap: 2px; }
+  .vcard .acts i.sec { background: transparent; color: var(--card-fg); box-shadow: inset 0 0 0 1.5px var(--kb-line); }
+  .tslot { position: absolute; top: 0; right: 112px; height: 44px; display: flex; align-items: center; gap: 2px; z-index: 2; }
+  .recpill, .buspill, .pending, .pendx { height: 44px; border: 0; background: transparent; padding: 0; cursor: pointer; display: none; align-items: center; }
+  .donepill, .pendwrap { display: none; align-items: center; gap: 4px; }
+  .recpill, .buspill { min-width: 44px; }
+  .buspill i { font-style: normal; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 15px; background: var(--kb-fn); color: var(--kb-key-fg); font-size: 13px; font-weight: 600; }
+  .mspin { width: 13px; height: 13px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: rot .8s linear infinite; }
+  .donepill .dl { font-size: 13px; color: var(--kb-hint); }
+  .pendx { width: 44px; justify-content: center; color: var(--kb-key-fg); }
+  .pendx svg { width: 18px; height: 18px; }
+  .screen.busy-bg .buspill, .screen.rec-bg .recpill, .screen.has-pending .pending, .screen.has-pending .pendx { display: flex; }
+  .screen.done-bg .donepill, .screen.has-pending .pendwrap { display: flex; }
+  .screen.toppill .brand span { display: none; }
+  .screen.toppill[data-mode="type"] .brand { display: none; }
+  .screen.toppill[data-mode="type"] .tabs { margin-left: 0; }
+  .recpill i { font-style: normal; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 15px; background: var(--kb-fn); color: var(--kb-key-fg); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .recpill i b { width: 8px; height: 8px; border-radius: 50%; background: #d8573c; animation: pulse 1.1s ease-in-out infinite; }
+  .screen.rec-bg .recpill { display: flex; }
+  .pending i { font-style: normal; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; background: var(--kb-prim); color: var(--kb-prim-fg); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+  .pending i svg { width: 15px; height: 15px; }
+  .states-h { font-size: 12px; color: var(--ink-3); margin: 10px 0 4px; }
+  .seg.sm button { font-size: 12.5px; padding: 5px 4px; min-height: 32px; }
+  .envs button[aria-pressed="true"] { background: #6f1d0f; color: #fff; }
+  .envs button[aria-pressed="true"] .n { background: #fff; color: #6f1d0f; }
+  .envs button[aria-pressed="true"] small { color: #f1d6cd; }
+  .bd.rule { background: #ece4f1; color: #4b2f5e; }
+  .bd.des { background: #ebe7dd; color: #4a463d; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></symbol>
+    <symbol id="i-kbd" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 16h10"/></symbol>
+    <symbol id="i-del" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6"/><path d="m18 9-6 6"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+    <symbol id="i-shift" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9 19v-6H5l7-8 7 8h-4v6z"/></symbol>
+    <symbol id="i-shift-on" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9 19v-6H5l7-8 7 8h-4v6z"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-retry" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="i-wifioff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2-1.52"/><path d="M2 8.82a15 15 0 0 1 4.18-2.64"/><path d="M22 8.82a15 15 0 0 0-11.29-3.76"/><path d="m2 2 20 20"/></symbol>
+    <symbol id="i-keyk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="i-ret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+    <symbol id="i-signal" viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="15" width="3.5" height="6" rx="1"/><rect x="7.5" y="11" width="3.5" height="10" rx="1"/><rect x="13" y="7" width="3.5" height="14" rx="1"/><rect x="18.5" y="3" width="3.5" height="18" rx="1"/></symbol>
+    <symbol id="i-bat" viewBox="0 0 28 14" fill="none" stroke="currentColor"><rect x="1" y="1" width="23" height="12" rx="3.5" opacity=".5"/><rect x="3" y="3" width="16" height="8" rx="2" fill="currentColor" stroke="none"/><path d="M26 5v4" stroke-width="2" stroke-linecap="round" opacity=".5"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+    <symbol id="i-micoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 20 20"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" x2="12" y1="19" y2="22"/></symbol>
+  </defs>
+</svg>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="eyebrow">SayIt · iOS 語音鍵盤 · 可點擊樣張 v2.1 · 2026-11-30</div>
+      <h1>說話、打字一鍵切換；<em>說錯了</em>不換鍵盤就能修</h1>
+      <div class="verdict">
+        <p><b>跟舊版 A 比：</b>保留「一顆大按鈕、點一下說、再點一下停、轉完直接插入」，補上 A 當時的缺點「插錯了要自己刪」：插入後 5 秒內一鍵撤銷整段。頂列加了語音／打字切換，地球鍵從右下移到 iOS 慣例的左下。流程與環境共九種狀態，每種都畫出畫面、也給了下一步。</p>
+        <p><b>跟 Typeless 比：</b>只借它「頂列膠囊切換」的結構，多了「修正」頁：刪字、移游標、撤銷、重講都不必換鍵盤；<b>要打中文字仍需按地球鍵切到注音</b>。沒金鑰、沒開完整取用、麥克風被拒、離線時，都會說清楚原因，並可改用打字。視覺走墨色與留白，不用它的品牌。</p>
+      </div>
+    </div>
+    <div class="seal-mark"><img alt="SayIt App 圖示：水墨言字" src="data:image/jpeg;base64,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" /></div>
+  </header>
+
+  <div class="stage">
+    <aside class="ctl" aria-label="樣張控制">
+      <div class="panel-h">樣張控制</div>
+      <div class="ctl-group">
+        <div class="ctl-label">外觀</div>
+        <div class="seg" id="seg-theme">
+          <button type="button" data-theme="light" aria-pressed="false"><svg><use href="#i-sun"/></svg>淺色</button>
+          <button type="button" data-theme="dark" aria-pressed="true"><svg><use href="#i-moon"/></svg>深色</button>
+        </div>
+        <div class="ctl-label" style="margin-top:12px">機型（地球鍵由誰畫）</div>
+        <div class="seg" id="seg-dev">
+          <button type="button" data-dev="faceid" aria-pressed="true">Face ID（14 Pro）</button>
+          <button type="button" data-dev="home" aria-pressed="false">Home 鍵（SE）</button>
+        </div>
+        <div class="ctl-label" style="margin-top:12px">輸入框類型（return 鍵文字）</div>
+        <div class="seg" id="seg-ret">
+          <button type="button" data-ret="換行" aria-pressed="false">換行</button>
+          <button type="button" data-ret="搜尋" aria-pressed="false">搜尋</button>
+          <button type="button" data-ret="傳送" aria-pressed="true">傳送</button>
+        </div>
+      </div>
+      <div class="ctl-group">
+        <div class="ctl-label">流程狀態（點了會清掉環境問題、切到語音頁）</div>
+        <div class="states" id="states">
+          <button type="button" data-vs="idle"><span class="n">1</span><span>閒置<small>點一下開始說話</small></span></button>
+          <button type="button" data-vs="rec"><span class="n">2</span><span>錄音中<small>波形、計時；可取消；切到打字時頂列留紅點計時</small></span></button>
+          <button type="button" data-vs="busy"><span class="n">3</span><span>轉文字中<small>可取消；期間按傳送或移游標，結果改放頂列「點此插入」</small></span></button>
+          <button type="button" data-vs="done"><span class="n">4</span><span>插入完成<small>撤銷 5 秒後自動收起</small></span></button>
+          <button type="button" data-vs="err"><span class="n">5</span><span>錯誤<small>四種，用下面切換；都能放棄這段</small></span></button>
+        </div>
+        <div class="seg sm" id="seg-err" style="margin-top:6px">
+          <button type="button" data-err="net" aria-pressed="true">逾時</button>
+          <button type="button" data-err="key" aria-pressed="false">金鑰 401</button>
+          <button type="button" data-err="empty" aria-pressed="false">沒聽到</button>
+          <button type="button" data-err="quota" aria-pressed="false">額度 429</button>
+        </div>
+        <div class="states-h">環境條件（可複選；依 ⑦→⑥→⑧→⑨ 的順序判斷，只顯示第一個）</div>
+        <div class="states envs" id="envs">
+          <button type="button" data-env="key" aria-pressed="false"><span class="n">6</span><span>沒有金鑰<small>告訴你到 SayIt App 設定</small></span></button>
+          <button type="button" data-env="access" aria-pressed="false"><span class="n">7</span><span>未開完整取用<small>說明原因、可前往設定、仍可打字</small></span></button>
+          <button type="button" data-env="mic" aria-pressed="false"><span class="n">8</span><span>麥克風權限被拒<small>設定 › SayIt › 麥克風</small></span></button>
+          <button type="button" data-env="online" aria-pressed="false"><span class="n">9</span><span>離線<small>語音停用、打字可用；恢復連線自動回閒置</small></span></button>
+        </div>
+      </div>
+      <div class="ctl-group">
+        <div class="seg"><button type="button" id="btn-sys" aria-pressed="false">標出系統提供的底部列</button></div>
+        <p class="ctl-tip">手機裡的每個鍵都能按。點輸入框裡的字可移游標，按住拖過一段字可選取（模擬你在 App 裡手動選字）。</p>
+      </div>
+    </aside>
+
+    <div class="phone-col">
+      <div class="phone" id="phone">
+        <div class="screen" id="screen" data-theme="dark" data-mode="voice">
+          <div class="island"></div>
+          <div class="app">
+            <div class="wall"></div>
+            <div class="sbar"><span>9:41</span><span class="r"><svg><use href="#i-signal"/></svg><svg style="width:26px"><use href="#i-bat"/></svg></span></div>
+            <div class="nav">
+              <svg class="back"><use href="#i-back"/></svg>
+              <div class="av">林</div>
+              <div><div class="nm">林小姐</div><div class="st">上線中</div></div>
+            </div>
+            <div class="chat" id="chat">
+              <div class="day">今天 下午 2:14</div>
+              <div class="bub in">明天的會議改時間了嗎？</div>
+              <div class="bub me">我確認一下行事曆</div>
+              <div class="bub in">好，順便問一下場地有沒有換</div>
+            </div>
+            <div class="inbar" id="inbar">
+              <div class="plus"><svg><use href="#i-plus"/></svg></div>
+              <div class="field" id="field" aria-label="訊息輸入框（樣張）"></div>
+              <div class="send off" id="send"><svg><use href="#i-up"/></svg></div>
+            </div>
+            <div class="toast" id="toast"></div>
+          </div>
+
+          <div class="kb" id="kb">
+            <div class="kb-ext" id="kb-ext">
+              <div class="tbar">
+                <div class="brand"><img alt="" src="data:image/jpeg;base64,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" /><span>SayIt</span></div>
+                <div class="tabs" role="tablist" aria-label="打字分頁">
+                  <button type="button" class="tab" role="tab" data-tab="abc" aria-selected="true"><i>ABC</i></button>
+                  <button type="button" class="tab" role="tab" data-tab="fix" aria-selected="false"><i>修正</i></button>
+                </div>
+                <div class="tslot">
+                  <button type="button" class="recpill" data-act="backvoice" aria-label="錄音中，回語音頁"><i><b></b><span id="recpill-t">0:00</span></i></button>
+                  <button type="button" class="buspill" data-act="backvoice" aria-label="轉文字中，回語音頁"><i><span class="mspin"></span>轉文字中</i></button>
+                  <span class="donepill"><span class="dl">已插入</span><button type="button" class="undo run" data-act="undo" id="top-undo" aria-label="撤銷剛才插入的整段"><i><svg class="ring" viewBox="0 0 18 18"><circle class="bg" cx="9" cy="9" r="7"/><circle class="fg" cx="9" cy="9" r="7"/></svg>撤銷</i></button></span>
+                  <span class="pendwrap"><button type="button" class="pending" data-act="pending" id="pending"><i><svg><use href="#i-down"/></svg><span id="pending-t"></span></i></button><button type="button" class="pendx" data-act="pendx" aria-label="丟棄待插入的結果"><svg><use href="#i-x"/></svg></button></span>
+                </div>
+                <div class="tog" role="group" aria-label="語音或打字">
+                  <span class="track"></span><span class="thumb"></span>
+                  <button type="button" data-mode="voice" aria-pressed="true" aria-label="語音模式"><svg><use href="#i-mic"/></svg><span class="dot"></span></button>
+                  <button type="button" data-mode="type" aria-pressed="false" aria-label="打字模式"><svg><use href="#i-kbd"/></svg></button>
+                </div>
+              </div>
+              <div class="body">
+                <div class="pane voice on" id="pane-voice">
+                  <div class="v-hint" id="v-hint"></div>
+                  <div class="v-main">
+                    <button type="button" class="key round l" id="lkey" data-act="comma" aria-label="插入全形逗號"><span class="cap">，</span></button>
+                    <button type="button" class="capsule" id="capsule" aria-label="開始說話">
+                      <span class="shell">
+                        <svg class="ic"><use id="cap-ic" href="#i-mic"/></svg>
+                        <span class="stopsq"></span>
+                        <span class="wave" id="wave"></span>
+                        <span class="spin"></span>
+                        <span class="lbl" id="cap-lbl"></span>
+                        <span class="prog"></span>
+                      </span>
+                    </button>
+                    <button type="button" class="key round r fn" data-act="del" aria-label="刪除"><span class="cap"><svg><use href="#i-del"/></svg></span></button>
+                  </div>
+                  <div class="v-bottom">
+                    <button type="button" class="key fn own-globe" style="width:54px;flex:none" data-act="globe" aria-label="切換鍵盤（SayIt 自己畫）"><span class="cap"><svg><use href="#i-globe"/></svg></span></button>
+                    <button type="button" class="key xk" data-act="comma" aria-label="插入全形逗號"><span class="cap">，</span></button>
+                    <button type="button" class="key space" data-act="space"><span class="cap" style="font-size:15px">空白</span></button>
+                    <button type="button" class="key fn xk" data-act="del" aria-label="刪除"><span class="cap"><svg><use href="#i-del"/></svg></span></button>
+                    <button type="button" class="key ret" data-act="ret"><span class="cap"></span></button>
+                  </div>
+                  <div class="vcard" id="vcard"></div>
+                </div>
+                <div class="pane abc" id="pane-abc"></div>
+                <div class="pane fix" id="pane-fix">
+                  <div class="row r0" id="fix-punct"></div>
+                  <div class="row r1">
+                    <button type="button" class="key fn" style="flex:1" data-act="left" aria-label="游標左移"><span class="cap"><svg><use href="#i-left"/></svg>游標</span></button>
+                    <button type="button" class="key fn" style="flex:1" data-act="right" aria-label="游標右移"><span class="cap">游標<svg><use href="#i-right"/></svg></span></button>
+                    <button type="button" class="key fn" style="flex:1" data-act="delword"><span class="cap">刪前一詞</span></button>
+                    <button type="button" class="key fn" style="flex:1" data-act="del" aria-label="刪除一字"><span class="cap"><svg><use href="#i-del"/></svg></span></button>
+                  </div>
+                  <div class="row r2">
+                    <button type="button" class="key fn wide" style="flex:1" data-act="undo" id="fx-undo"><span class="cap"><span class="l1"><svg><use href="#i-undo"/></svg>撤銷剛才那段</span><small id="fx-undo-s"></small></span></button>
+                    <button type="button" class="key prim wide" style="flex:1" data-act="respeak" id="fx-respeak"><span class="cap"><span class="l1"><svg><use href="#i-mic"/></svg><span id="fx-respeak-t">重講</span></span><small id="fx-respeak-s"></small></span></button>
+                  </div>
+                  <div class="row r3">
+                    <button type="button" class="key fn own-globe" style="width:54px;flex:none" data-act="globe" aria-label="切換鍵盤（SayIt 自己畫）"><span class="cap"><svg><use href="#i-globe"/></svg></span></button>
+                    <button type="button" class="key" style="flex:1" data-act="space"><span class="cap" style="font-size:15px">空白</span></button>
+                    <button type="button" class="key ret" style="width:104px;flex:none" data-act="ret"><span class="cap"></span></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="kb-sys">
+              <button type="button" class="globe" data-act="globe" aria-label="切換鍵盤（系統提供）"><svg><use href="#i-globe"/></svg></button>
+              <span class="sys-tag">系統提供（Face ID 機型）</span>
+              <div class="home"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="fix-why" id="fix-why"><b>為什麼要「修正」頁：</b>語音轉錯時，刪字、移游標、撤銷整段、重講都不必換鍵盤，常用全形標點也在這頁；<b>要打中文字仍需按地球鍵切到注音</b>（英文 QWERTY 打不出中文）。</div>
+      <div class="caption" id="caption"></div>
+    </div>
+
+    <aside class="notes">
+      <div class="note-card">
+        <div class="panel-h">實作註記（iOS 鍵盤擴充的限制）</div>
+        <div class="legend"><span class="bd ok">已實機驗證</span><span class="bd doc">Apple 文件可行</span><span class="bd rule">審核規則</span><span class="bd des">設計規則</span><span class="bd tbd">待實機確認</span></div>
+        <ul class="note-list">
+          <li><span class="bd ok">已實機驗證</span><span><b>鍵盤內錄音：</b>用鍵盤內的 WebKit 收音頁錄音，試作已在 iPhone 14 Pro／iOS 27.2 通過；按停止、收起鍵盤、切 App 都會停止錄音。原生錄音 API 在鍵盤裡不被支援，這條是繞行做法，<b>送審能否通過不能保證</b>。</span></li>
+          <li><span class="bd des">設計規則</span><span><b>錄音的去留：</b>鍵盤被收起時停止錄音並丟棄，不保留。⑤ 錯誤時，錄音只保留到鍵盤收起為止。錄音中切到打字，頂列會留紅點和計時，點一下回語音頁。</span></li>
+          <li><span class="bd des">設計規則</span><span><b>環境判斷順序：</b>先看 ⑦ 完整取用（沒開就不能連網，也不載入收音頁），再看 ⑥ 金鑰，再看 ⑧ 麥克風，最後看 ⑨ 網路。樣張左邊可以複選，畫面只顯示第一個沒過的。</span></li>
+          <li><span class="bd doc">文件可行</span><span><b>連網要「完整取用」：</b>沒開時鍵盤不能連網，所以 ⑦ 只能說明原因；字母、空白、刪除、換行照常可用。</span></li>
+          <li><span class="bd tbd">待實機確認</span><span><b>⑦「前往設定」按鈕：</b>審核規則允許鍵盤打開「設定」，但鍵盤擴充用什麼方法打開最穩，還要實測。</span></li>
+          <li><span class="bd rule">審核規則</span><span><b>⑥ 不放「打開 SayIt App」按鈕：</b>App Review 4.4.1 規定鍵盤擴充不能開啟「設定」以外的 App，所以 ⑥ 只寫路徑文字。</span></li>
+          <li><span class="bd tbd">待實機確認</span><span><b>金鑰讀取：</b>Groq 金鑰由主 App 存進共用鑰匙圈、鍵盤讀取。試作 README 記為「尚未實機驗證」，⑥ 的判斷依賴它。</span></li>
+          <li><span class="bd tbd">待實機確認</span><span><b>⑧ 麥克風被拒怎麼偵測：</b>收音頁要求麥克風被拒時應該會收到失敗回應，試作還沒在權限關閉時測過。卡片上的路徑「設定 › SayIt › 麥克風」也待確認：權限可能記在主 App、鍵盤擴充或宿主 App 名下。</span></li>
+          <li><span class="bd doc">文件可行</span><span><b>地球鍵：</b>Face ID 機型由系統在鍵盤下方畫地球鍵（樣張左下那顆），鍵盤依 <code>needsInputModeSwitchKey</code> 決定自己畫不畫。Home 鍵機型由 SayIt 自己畫在左下，可以切左邊的「機型」看。試作已照這個寫法。</span></li>
+          <li><span class="bd tbd">待實機確認</span><span><b>毛玻璃背景：</b>Typeless 截圖看得到宿主畫面模糊透出，所以做得到；但它用的是系統鍵盤背景還是自己畫的，沒查到確定答案。樣張用網頁模糊模擬，做不到就退回系統鍵盤背景色。</span></li>
+          <li><span class="bd doc">文件可行</span><span><b>return 鍵文字：</b>輸入框會告訴鍵盤它是哪一種（<code>returnKeyType</code>），鍵盤跟著顯示「換行／搜尋／傳送」。見 <a href="https://developer.apple.com/documentation/uikit/uitextdocumentproxy" target="_blank" rel="noopener">UITextDocumentProxy</a>（繼承 UITextInputTraits）。</span></li>
+          <li><span class="bd doc">文件可行</span><span><b>修正頁基本動作：</b>移游標、刪字、讀游標前的文字、讀使用者自己選的字，<a href="https://developer.apple.com/documentation/uikit/uitextdocumentproxy" target="_blank" rel="noopener">UITextDocumentProxy</a> 都有公開介面。「刪前一詞」是讀游標前的文字、用系統斷詞找邊界，再逐字刪除。</span></li>
+          <li><span class="bd tbd">待實機確認</span><span><b>撤銷整段、刪掉剛才那段再重講：</b>游標前的文字讀得到多長沒有保證，所以不靠它。退路是自己記下插入的長度，再逐字刪除；偵測到游標移動過、或長度對不上，就停用撤銷（樣張已照做）。「偵測游標移動」本身也待實機確認：文字變動的通知在部分 App 不可靠。</span></li>
+          <li><span class="bd tbd">待實機確認</span><span><b>重講：</b>iOS 沒有讓鍵盤設定選取範圍的介面。有手動選字（讀得到選取文字）時，按鈕是「重講選取的字」。沒選字時是「刪掉剛才那段再重講」，畫面不會反白。LINE、微信這類 App 能不能讀到選取，要逐一實測。</span></li>
+          <li><span class="bd tbd">待實機確認</span><span><b>⑨ 離線偵測：</b>鍵盤裡用系統網路監聽判斷離線，恢復連線就自動回到閒置。這在鍵盤擴充裡是否即時可靠要實測；最差也會在送出失敗時落到 ⑤。</span></li>
+          <li><span class="bd tbd">待實機確認</span><span><b>鍵盤高度：</b>沒查到 Apple 官方數字，見下方「量測」。</span></li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+
+  <section class="blk" id="measure">
+    <h2>量測</h2>
+    <p class="sub">頁面載入時由腳本實算，按「重新量測」會再跑一次。腳本會逐一切過：流程狀態（含三種錯誤、頂列待插入、打字時的錄音紅點）、四種環境問題、ABC／123／符號／修正四頁、深淺兩色、兩種機型，取最差值。觸控區量的是按鍵實際可點的範圍，含鍵與鍵之間的縫。文字對比把半透明鍵盤底分別疊在純白、純黑上，取較差的一邊；範圍是鍵盤裡所有的字，停用中的鍵也算。</p>
+    <div class="meas">
+      <div class="m"><div class="k">鍵盤總高</div><div class="v" id="m-h">量測中…</div><div class="d" id="m-h-d"></div></div>
+      <div class="m"><div class="k">最小觸控區（字母鍵以外）</div><div class="v" id="m-min">量測中…</div><div class="d" id="m-min-d"></div></div>
+      <div class="m warn"><div class="k">字母鍵觸控區（例外）</div><div class="v" id="m-let">量測中…</div><div class="d" id="m-let-d"></div></div>
+      <div class="m"><div class="k">最低文字對比</div><div class="v" id="m-ct">量測中…</div><div class="d" id="m-ct-d"></div></div>
+    </div>
+    <div class="meas-foot"><button type="button" class="btn ghost" id="btn-measure">重新量測</button><span id="m-stamp"></span></div>
+
+    <h2 style="margin-top:30px;font-size:20px">鍵盤高度採用 336pt 的依據（Face ID 機型）</h2>
+    <div class="budget"><div class="b1">頂列 45</div><div class="b2">鍵區 216</div><div class="b3">系統底列 75</div></div>
+    <ul class="src">
+      <li><b>實測：</b>你給的 Typeless 截圖（1179×2556，正好是 393×852pt 的 3 倍）逐像素掃描：面板頂端在 489pt、最後一排鍵底在 774pt。所以 Typeless 自己的區域約 285pt、系統底列約 78pt、合計約 <b>363pt</b>，一排鍵高約 42pt。</li>
+      <li><b>社群數字：</b>Face ID 機型（iPhone X 起）直式鍵盤 291pt（含底部地球列），出自 Stack Overflow 問答的一則留言（<a href="https://kiwix.lema.org/stackoverflow.com_en_all_2023-11/questions/11284321/what-is-the-height-of-iphones-onscreen-keyboard" target="_blank" rel="noopener">鏡像頁</a>，只看到搜尋摘要轉述）。另一個推算是 216＋74＝290pt，見 <a href="https://developer.apple.com/forums/thread/90061" target="_blank" rel="noopener">Apple 開發者論壇 thread 90061</a>。也有搜尋摘要提到 iPhone 15 Pro／iOS 27 量到 352pt，但原文沒找到，沒有採用。</li>
+      <li><b>假設：</b>系統字詞建議列約 45pt 是我們的估計，沒查到出處；291＋45 ≈ 336pt。</li>
+      <li><b>採用：</b>336pt（216 鍵區＋75 底列＋45 頂列）。目標是跟開著字詞建議列的系統鍵盤差不多高，換鍵盤時畫面不明顯跳動（待實機確認）。比 Typeless 矮約 27pt，App 畫面多露一點。Home 鍵機型沒有底部地球列，是 261pt（頂列 45＋鍵區 216）。Apple 沒有公布官方數字，<b>確切值待實機確認</b>。</li>
+    </ul>
+  </section>
+
+  <section class="blk" id="decide">
+    <h2>拍板</h2>
+    <p class="sub">兩題都可以直接在上面的手機裡預覽：選了就會套用到樣張。</p>
+    <div class="decide">
+      <div class="q">
+        <h3><span class="n">Q1</span>打字模式要不要保留「修正」分頁？</h3>
+        <p>推薦保留：語音轉錯時，刪字、移游標、撤銷、重講都不必換鍵盤。要打中文字仍需按地球鍵切到注音，這頁解決的是「不打新字就能改好」的那一大類。拿掉的話，打字模式只剩 ABC，改字都要回語音頁或換鍵盤。</p>
+        <label class="opt"><input type="radio" name="q1" value="保留「修正」分頁" checked /><span><b>保留</b><span class="rec-tag">推薦</span><small>ABC＋修正兩頁</small></span></label>
+        <label class="opt"><input type="radio" name="q1" value="拿掉「修正」分頁" /><span><b>拿掉</b><small>打字模式只剩 ABC</small></span></label>
+      </div>
+      <div class="q">
+        <h3><span class="n">Q2</span>頂列放品牌名「SayIt」還是只放「言」圖示？</h3>
+        <p>只放圖示，頂列比較安靜，分頁的空間也比較寬鬆；放文字，第一次用的人比較好認。兩種都不影響按鍵大小。</p>
+        <label class="opt"><input type="radio" name="q2" value="圖示＋「SayIt」文字" checked /><span><b>圖示＋「SayIt」</b><small>像 Typeless，一眼知道是哪個鍵盤</small></span></label>
+        <label class="opt"><input type="radio" name="q2" value="只放「言」圖示" /><span><b>只放「言」圖示</b><small>更安靜，靠圖示辨認</small></span></label>
+      </div>
+    </div>
+    <textarea class="note-in" id="note" placeholder="補充（選填）：想改的地方、哪個狀態看起來不對"></textarea>
+    <div class="copy-row">
+      <button type="button" class="btn" id="btn-copy"><svg><use href="#i-copy"/></svg>複製給 AI</button>
+      <span class="st" id="copy-st" aria-live="polite"></span>
+    </div>
+    <pre class="pv" id="copy-pv"></pre>
+  </section>
+
+  <footer class="f">SayIt · iOS 語音鍵盤可點擊樣張 v2.1 · 2026-11-30 · 樣張用網頁模擬，不代表 iOS 實際繪製結果</footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
+  var screen = $("#screen"), phone = $("#phone");
+  var SAMPLES = ["明天下午三點的會議改到四樓會議室。", "場地沒換，一樣在信義區那間。", "我大概晚十分鐘到，先幫我佔位子。"];
+  var S = {
+    theme: "dark", dev: "faceid", mode: "voice", tab: "abc", page: "alpha", shift: false,
+    vs: "idle", err: "net", ret: "傳送", text: "", caret: 0, sel: null, last: null,
+    env: { access: true, key: true, mic: true, online: true },
+    sample: 0, recSec: 0, respeak: null, busyCtx: null, pending: null
+  };
+  var timers = { rec: null, wave: null, busy: null, done: null };
+  function clip(t, n) { var a = Array.from(t); return a.length > n ? a.slice(0, n).join("") + "…" : t; }
+  function esc(c) { return String(c).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+
+  /* ── 環境判斷：⑦ 完整取用 → ⑥ 金鑰 → ⑧ 麥克風 → ⑨ 網路 ── */
+  function envIssue() {
+    if (!S.env.access) return "noaccess";
+    if (!S.env.key) return "nokey";
+    if (!S.env.mic) return "nomic";
+    if (!S.env.online) return "offline";
+    return null;
+  }
+
+  /* ── 輸入框模型 ── */
+  function lastValid() {
+    var l = S.last;
+    return !!(l && S.text.slice(l.start, l.start + l.text.length) === l.text && S.caret === l.start + l.text.length && !S.sel);
+  }
+  function insert(str, fromVoice) {
+    var a = S.caret, b = S.caret;
+    if (S.sel) { a = S.sel[0]; b = S.sel[1]; }
+    S.text = S.text.slice(0, a) + str + S.text.slice(b);
+    S.caret = a + str.length; S.sel = null;
+    if (fromVoice) S.last = { start: a, text: str };
+    renderField();
+  }
+  function delBack() {
+    if (S.sel) { S.text = S.text.slice(0, S.sel[0]) + S.text.slice(S.sel[1]); S.caret = S.sel[0]; S.sel = null; }
+    else if (S.caret > 0) {
+      var cut = S.caret - 1, cc = S.text.charCodeAt(cut);
+      if (cut > 0 && cc >= 0xDC00 && cc <= 0xDFFF) cut--;
+      S.text = S.text.slice(0, cut) + S.text.slice(S.caret); S.caret = cut;
+    }
+    renderField();
+  }
+  function delWord() {
+    if (S.sel) return delBack();
+    var trimmed = S.text.slice(0, S.caret).replace(/\s+$/, ""), start = trimmed.length;
+    if (window.Intl && Intl.Segmenter) {
+      var segs = Array.from(new Intl.Segmenter("zh-Hant", { granularity: "word" }).segment(trimmed));
+      if (segs.length) start = segs[segs.length - 1].index;
+    } else start = Math.max(0, trimmed.length - 2);
+    S.text = S.text.slice(0, start) + S.text.slice(S.caret); S.caret = start;
+    renderField();
+  }
+  function moveCaret(d) {
+    if (S.sel) { S.caret = d < 0 ? S.sel[0] : S.sel[1]; S.sel = null; }
+    else S.caret = Math.max(0, Math.min(S.text.length, S.caret + d));
+    renderField();
+  }
+  function renderField() {
+    var h;
+    if (!S.text) h = '<span class="caret"></span><span class="ph">訊息</span>';
+    else {
+      var idx = 0, out = [];
+      Array.from(S.text).forEach(function (ch) {
+        if (idx === S.caret && !S.sel) out.push('<span class="caret"></span>');
+        if (S.sel && idx === S.sel[0]) out.push("<mark>");
+        out.push('<span class="c" data-i="' + idx + '">' + esc(ch) + "</span>");
+        idx += ch.length;
+        if (S.sel && idx === S.sel[1]) out.push("</mark>");
+      });
+      if (S.caret === S.text.length && !S.sel) out.push('<span class="caret"></span>');
+      h = out.join("");
+    }
+    $("#field").innerHTML = '<div class="fi">' + h + "</div>";
+    $("#send").classList.toggle("off", !S.text);
+    screen.style.setProperty("--bar-h", $("#inbar").offsetHeight + "px");
+    renderFixState();
+  }
+  /* 點一下放游標、按住拖過一段字＝使用者在 App 裡手動選字 */
+  var drag = null;
+  function charAt(e) { var el = document.elementFromPoint(e.clientX, e.clientY); return el && el.closest ? el.closest("#field .c") : null; }
+  $("#field").addEventListener("pointerdown", function (e) { var c = charAt(e); if (!c) return; e.preventDefault(); drag = { a: +c.dataset.i, moved: false }; });
+  window.addEventListener("pointermove", function (e) {
+    if (!drag) return;
+    var c = charAt(e); if (!c) return;
+    var i = +c.dataset.i;
+    if (i === drag.a && !drag.moved) return;
+    drag.moved = true;
+    var aLen = (Array.from(S.text.slice(drag.a))[0] || "").length;
+    S.sel = i >= drag.a ? [drag.a, i + c.textContent.length] : [i, drag.a + aLen];
+    renderField();
+  });
+  window.addEventListener("pointerup", function () {
+    if (!drag) return;
+    if (!drag.moved) { S.caret = drag.a; S.sel = null; renderField(); }
+    drag = null;
+  });
+
+  /* ── ABC／123／符號 ── */
+  var PAGES = { alpha: ["qwertyuiop", "asdfghjkl", "zxcvbnm"], num: ["1234567890", "-/:;()$&@\"", ".,?!'"], sym: ["[]{}#%^*+=", "_\\|~<>€£¥•", ".,?!'"] };
+  function W() { return (S.dev === "home" ? 375 : 393) - 6; }
+  function letterKey(ch, w) {
+    var show = S.page === "alpha" && S.shift ? ch.toUpperCase() : ch;
+    return '<button type="button" class="key k-letter lt" style="width:' + w + 'px;flex:none" data-ch="' + esc(ch) + '" data-show="' + esc(show) + '"><span class="cap">' + esc(show) + "</span></button>";
+  }
+  var GLOBE = '<button type="button" class="key fn own-globe" style="width:52px;flex:none" data-act="globe" aria-label="切換鍵盤（SayIt 自己畫）"><span class="cap"><svg><use href="#i-globe"/></svg></span></button>';
+  function buildABC() {
+    var p = PAGES[S.page], w = W(), lw = w / 10, h = "";
+    h += '<div class="row r0">' + Array.from(p[0]).map(function (c) { return letterKey(c, lw); }).join("") + "</div>";
+    h += '<div class="row r1"><span class="sp"></span>' + Array.from(p[1]).map(function (c) { return letterKey(c, lw); }).join("") + '<span class="sp"></span></div>';
+    var left = S.page === "alpha"
+      ? '<button type="button" class="key fn" style="width:52px;flex:none" data-act="shift" aria-label="大寫" aria-pressed="' + S.shift + '"><span class="cap"' + (S.shift ? ' style="background:var(--kb-key)"' : "") + '><svg><use href="#i-shift' + (S.shift ? "-on" : "") + '"/></svg></span></button>'
+      : '<button type="button" class="key fn" style="width:52px;flex:none" data-act="page" data-to="' + (S.page === "num" ? "sym" : "num") + '"><span class="cap">' + (S.page === "num" ? "#+=" : "123") + "</span></button>";
+    var r3w = S.page === "alpha" ? lw : (w - 104 - 16) / 5;
+    h += '<div class="row r2">' + left + '<span class="sp"></span>' + Array.from(p[2]).map(function (c) { return letterKey(c, r3w); }).join("") + '<span class="sp"></span><button type="button" class="key fn" style="width:52px;flex:none" data-act="del" aria-label="刪除"><span class="cap"><svg><use href="#i-del"/></svg></span></button></div>';
+    h += '<div class="row r3"><button type="button" class="key fn" style="width:' + (S.dev === "home" ? 80 : 96) + 'px;flex:none" data-act="page" data-to="' + (S.page === "alpha" ? "num" : "alpha") + '"><span class="cap">' + (S.page === "alpha" ? "123" : "ABC") + "</span></button>" + GLOBE + '<button type="button" class="key" style="flex:1" data-act="space"><span class="cap" style="font-size:15px">空白</span></button><button type="button" class="key ret" style="width:104px;flex:none" data-act="ret"><span class="cap"></span></button></div>';
+    $("#pane-abc").innerHTML = h;
+    renderRet();
+  }
+  function buildPunct() {
+    $("#fix-punct").innerHTML = ["，", "。", "？", "！", "、", "「", "」"].map(function (c) {
+      return '<button type="button" class="key punct" style="flex:1" data-ch="' + c + '" aria-label="插入' + c + '"><span class="cap">' + c + "</span></button>";
+    }).join("");
+  }
+  function renderRet() {
+    $$(".key.ret").forEach(function (k) {
+      var prim = S.ret !== "換行";
+      k.classList.toggle("prim", prim); k.classList.toggle("fn", !prim);
+      k.querySelector(".cap").innerHTML = prim ? S.ret : '<span style="display:flex;align-items:center;gap:5px"><svg style="width:18px;height:18px"><use href="#i-ret"/></svg>換行</span>';
+    });
+  }
+  function renderFixState() {
+    var ok = lastValid();
+    $("#fx-undo").disabled = !ok;
+    $("#fx-undo-s").textContent = ok ? "「" + clip(S.last.text, 8) + "」" : (S.last ? "游標移動過，已停用" : "還沒有語音插入");
+    var voiceOk = !envIssue();
+    var r = $("#fx-respeak"), t = $("#fx-respeak-t"), s = $("#fx-respeak-s");
+    if (!voiceOk) { r.disabled = true; t.textContent = "重講"; s.textContent = "語音目前無法使用"; }
+    else if (S.sel) { r.disabled = false; t.textContent = "重講選取的字"; s.textContent = "「" + clip(S.text.slice(S.sel[0], S.sel[1]), 8) + "」"; }
+    else if (ok) { r.disabled = false; t.textContent = "重講剛才那段"; s.textContent = "刪掉剛才那段再重講"; }
+    else { r.disabled = true; t.textContent = "重講"; s.textContent = "先選字，或先說一段"; }
+  }
+
+  /* ── 模式 ── */
+  function setMode(m) {
+    S.mode = m; screen.dataset.mode = m;
+    $$(".tog button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.mode === m); });
+    renderPanes(); renderTop();
+  }
+  function setTab(t) { S.tab = t; $$(".tab").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.tab === t); }); renderPanes(); }
+  function renderPanes() {
+    var tab = screen.classList.contains("no-fix") ? "abc" : S.tab;
+    $("#pane-voice").classList.toggle("on", S.mode === "voice");
+    $("#pane-abc").classList.toggle("on", S.mode === "type" && tab === "abc");
+    $("#pane-fix").classList.toggle("on", S.mode === "type" && tab === "fix");
+    $("#fix-why").classList.toggle("on", S.mode === "type" && tab === "fix");
+  }
+  function renderTop() {
+    var typing = S.mode === "type" && !envIssue();
+    var rec = typing && S.vs === "rec", busy = typing && S.vs === "busy", done = typing && S.vs === "done" && !S.pending;
+    screen.classList.toggle("rec-bg", rec);
+    screen.classList.toggle("busy-bg", busy);
+    var wasDone = screen.classList.contains("done-bg");
+    screen.classList.toggle("done-bg", done);
+    if (done && !wasDone) { var u = $("#top-undo"); u.classList.remove("run"); void u.offsetWidth; u.classList.add("run"); }
+    screen.classList.toggle("has-pending", !!S.pending);
+    screen.classList.toggle("toppill", rec || busy || done || !!S.pending);
+    $("#recpill-t").textContent = fmt(S.recSec);
+    $("#pending-t").textContent = !S.pending ? "" : S.mode === "type" ? "插入" : "插入「" + clip(S.pending, 4) + "」";
+  }
+
+  /* ── 語音頁 ── */
+  var WAVE_N = 26;
+  $("#wave").innerHTML = new Array(WAVE_N + 1).join("<i></i>");
+  function stopTimers() { Object.keys(timers).forEach(function (k) { clearInterval(timers[k]); clearTimeout(timers[k]); timers[k] = null; }); }
+  function fmt(s) { return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
+  function setLeft(act, label, aria) {
+    var k = $("#lkey"); k.dataset.act = act; k.setAttribute("aria-label", aria);
+    var cap = k.querySelector(".cap"); cap.textContent = label; cap.classList.toggle("txtl", act !== "comma");
+    k.classList.toggle("fn", act !== "comma");
+  }
+  function setCap(icon, label, aria) {
+    $("#cap-ic").setAttribute("href", "#i-" + icon);
+    $("#cap-lbl").textContent = label || "";
+    $("#capsule").setAttribute("aria-label", aria);
+  }
+  function cardHTML(icon, title, body, path, acts) {
+    return '<div class="h"><svg><use href="#i-' + icon + '"/></svg>' + title + "</div><p>" + body + '</p><p class="path">' + path + '</p><div class="acts">' +
+      acts.map(function (a) { return '<button type="button" data-act="' + a[0] + '"><i' + (a[2] ? ' class="sec"' : "") + "><svg><use href=\"#i-" + a[3] + '"/></svg>' + a[1] + "</i></button>"; }).join("") + "</div>";
+  }
+  function setVS(vs, opts) {
+    opts = opts || {};
+    stopTimers();
+    S.vs = vs;
+    var env = envIssue(), show = env || vs;
+    var pv = $("#pane-voice");
+    pv.className = "pane voice" + (S.mode === "voice" ? " on" : "");
+    var cls = { rec: "vs-rec", busy: "vs-busy", offline: "vs-off", nokey: "vs-card", noaccess: "vs-card", nomic: "vs-card", keyhelp: "vs-card" }[show];
+    if (cls) pv.classList.add(cls);
+    screen.classList.toggle("env-bad", !!env);
+    var hint = $("#v-hint"), card = $("#vcard"), cap = $("#capsule");
+    hint.className = "v-hint"; card.className = "vcard"; card.innerHTML = "";
+    cap.disabled = false;
+    setLeft("comma", "，", "插入全形逗號");
+    setCap("mic", "", "開始說話");
+    if (show === "idle") {
+      hint.textContent = S.pending ? "結果放在頂列，點一下插入" : "點一下開始說話";
+    } else if (show === "rec") {
+      S.recSec = opts.sec || 0;
+      var label = S.respeak ? (S.respeak.kind === "sel" ? "重講選取的字 · " : "重講剛才那段 · ") : "";
+      var draw = function () { hint.innerHTML = '<span class="rec"></span><span class="t">' + fmt(S.recSec) + "</span><span>" + label + "再點一下停止</span>"; renderTop(); };
+      draw();
+      timers.rec = setInterval(function () { S.recSec++; draw(); }, 1000);
+      var bars = $$("#wave i"), lv = bars.map(function () { return 0.2; });
+      var tick = function () {
+        var base = 0.25 + Math.random() * 0.75;
+        bars.forEach(function (b, i) {
+          var t = Math.max(0.12, Math.min(1, base * Math.sin((i / (WAVE_N - 1)) * Math.PI) * (0.5 + Math.random() * 0.8)));
+          lv[i] = lv[i] * 0.4 + t * 0.6; b.style.height = Math.round(4 + lv[i] * 34) + "px";
+        });
+      };
+      tick(); timers.wave = setInterval(tick, 90);
+      setCap("mic", "", "停止錄音");
+      setLeft("cancel", "取消", "取消錄音（丟棄）");
+    } else if (show === "busy") {
+      hint.textContent = "轉文字中…（" + fmt(S.recSec || 7) + " 的錄音）";
+      setCap("mic", "轉文字中", "轉文字中");
+      cap.disabled = true;
+      setLeft("cancel", "取消", "取消轉文字");
+      if (opts.auto) timers.busy = setTimeout(finishBusy, 1300);
+    } else if (show === "done") {
+      var t = S.last ? S.last.text : "";
+      hint.innerHTML = '<span class="chip"><span class="txt">已插入<b>「' + esc(clip(t, 11)) + '」</b></span><button type="button" class="undo run" data-act="undo" aria-label="撤銷剛才插入的整段"><i><svg class="ring" viewBox="0 0 18 18"><circle class="bg" cx="9" cy="9" r="7"/><circle class="fg" cx="9" cy="9" r="7"/></svg>撤銷</i></button></span>';
+      timers.done = setTimeout(function () { setVS("idle"); }, 5000);
+    } else if (show === "err") {
+      hint.classList.add("warn");
+      setLeft("abandon", "放棄", "放棄這段錄音");
+      if (S.err === "net") {
+        hint.innerHTML = '<svg><use href="#i-wifioff"/></svg><span>Groq 沒有回應（逾時）· 錄音保留到鍵盤收起</span>';
+        setCap("retry", "重試", "重試轉文字");
+      } else if (S.err === "key") {
+        hint.innerHTML = '<svg><use href="#i-keyk"/></svg><span>金鑰無效（401）· 這段不會送出</span>';
+        setCap("keyk", "換金鑰步驟", "看怎麼換金鑰");
+      } else if (S.err === "quota") {
+        hint.innerHTML = '<svg><use href="#i-wifioff"/></svg><span>額度用完（429）· 稍後再試，錄音保留到鍵盤收起</span>';
+        setCap("retry", "重試", "稍後重試");
+      } else {
+        hint.innerHTML = '<svg><use href="#i-mic"/></svg><span>沒聽到內容，再說一次</span>';
+        setCap("mic", "重錄", "重新錄一段");
+      }
+    } else if (show === "offline") {
+      hint.classList.add("warn");
+      hint.innerHTML = '<svg><use href="#i-wifioff"/></svg><span>目前離線 · 連上網路會自動恢復</span>';
+      setCap("kbd", "改用打字", "改用打字");
+    } else if (show === "nokey") {
+      card.classList.add("on");
+      card.innerHTML = cardHTML("keyk", "還沒設定 Groq 金鑰", "語音要用你自己的 Groq 金鑰轉文字。到 SayIt App 貼上金鑰，回來就能說話。", "打開 SayIt App › 設定 › 語音服務 › 貼上金鑰", [["totype", "先用打字", false, "kbd"]]);
+    } else if (show === "keyhelp") {
+      card.classList.add("on");
+      card.innerHTML = cardHTML("keyk", "Groq 金鑰無效（401）", "這段錄音不會送出。到 SayIt App 換一把有效的金鑰。", "打開 SayIt App › 設定 › 語音服務 › 貼上金鑰", [["abandon", "放棄這段", true, "x"], ["totype", "先用打字", false, "kbd"]]);
+    } else if (show === "noaccess") {
+      card.classList.add("on");
+      card.innerHTML = cardHTML("lock", "語音需要開啟「完整取用」", "錄音要連網送到 Groq 轉文字，iOS 規定要開這個開關才能連網。", "設定 › 一般 › 鍵盤 › 鍵盤 › SayIt › 允許完整取用", [["settings", "前往設定", true, "gear"], ["totype", "先用打字", false, "kbd"]]);
+    } else if (show === "nomic") {
+      card.classList.add("on");
+      card.innerHTML = cardHTML("micoff", "麥克風權限被關閉", "語音要用麥克風收音。到設定打開後回來就能說話。", "設定 › SayIt › 麥克風", [["settings", "前往設定", true, "gear"], ["totype", "先用打字", false, "kbd"]]);
+    }
+    $$("#states button").forEach(function (b) { b.setAttribute("aria-pressed", !env && b.dataset.vs === vs); });
+    $$("#envs button").forEach(function (b) { b.setAttribute("aria-pressed", !S.env[b.dataset.env]); });
+    $$("#seg-err button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.err === S.err); });
+    renderTop(); renderFixState();
+  }
+  function startRec() { S.pending = null; setVS("rec", { sec: 0 }); }
+  function stopRec() { S.busyCtx = { caret: S.caret, text: S.text }; setVS("busy", { auto: true }); }
+  function finishBusy() {
+    var t = SAMPLES[S.sample % SAMPLES.length]; S.sample++;
+    var ctx = S.busyCtx, rs = S.respeak;
+    S.respeak = null; S.busyCtx = null;
+    if (ctx && (ctx.caret !== S.caret || ctx.text !== S.text)) {
+      S.pending = t; setVS("idle"); toast("游標或內容變了，結果放到頂列"); return;
+    }
+    if (rs && rs.kind === "last") {
+      if (lastValid()) {
+        // 用自己記的長度逐字刪掉剛才那段，再插入
+        var l = S.last; S.text = S.text.slice(0, l.start) + S.text.slice(l.start + l.text.length); S.caret = l.start;
+      } else toast("剛才那段已被改過，改插在游標處");
+    }
+    insert(t, true);
+    setVS("done");
+  }
+  function cancelVoice() { S.respeak = null; S.busyCtx = null; setVS("idle"); toast("已取消，錄音已丟棄"); }
+  $("#capsule").addEventListener("click", function () {
+    var env = envIssue();
+    if (env === "offline") { setMode("type"); return; }
+    if (env) return;
+    if (S.vs === "idle" || S.vs === "done") startRec();
+    else if (S.vs === "rec") stopRec();
+    else if (S.vs === "err") {
+      if (S.err === "net" || S.err === "quota") setVS("busy", { auto: true });
+      else if (S.err === "key") setVS("keyhelp");
+      else startRec();
+    }
+  });
+
+  /* ── 動作 ── */
+  var toastT = null;
+  function toast(m) { var t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove("on"); }, 1600); }
+  function doReturn() {
+    if (S.ret === "換行") return insert("\n");
+    if (S.ret === "搜尋") { toast("（樣張）送出搜尋：" + (clip(S.text, 10) || "空白")); return; }
+    if (!S.text.trim()) return;
+    var b = document.createElement("div"); b.className = "bub me"; b.textContent = S.text;
+    $("#chat").appendChild(b);
+    S.text = ""; S.caret = 0; S.sel = null; S.last = null; renderField();
+    if (S.vs === "done") setVS("idle");
+  }
+  function undoLast() {
+    if (!lastValid()) { toast("游標移動過，不能安全撤銷"); return; }
+    var l = S.last;
+    S.text = S.text.slice(0, l.start) + S.text.slice(l.start + l.text.length); S.caret = l.start; S.last = null; renderField();
+    if (S.vs === "done") setVS("idle");
+    toast("已撤銷剛才插入的整段");
+  }
+  function respeak() {
+    if (envIssue()) return;
+    if (S.sel) S.respeak = { kind: "sel" };
+    else if (lastValid()) S.respeak = { kind: "last" };
+    else { toast("先選字，或先說一段"); return; }
+    setMode("voice"); startRec();
+  }
+  $("#kb").addEventListener("click", function (e) {
+    var k = e.target.closest("button");
+    if (!k || k.disabled) return;
+    if (k.dataset.ch) {
+      var ch = k.dataset.ch;
+      if (S.page === "alpha" && S.shift && k.classList.contains("k-letter")) { ch = ch.toUpperCase(); S.shift = false; buildABC(); }
+      insert(ch); return;
+    }
+    if (k.dataset.mode) { setMode(k.dataset.mode); return; }
+    if (k.dataset.tab) { setTab(k.dataset.tab); return; }
+    switch (k.dataset.act) {
+      case "shift": S.shift = !S.shift; buildABC(); break;
+      case "page": S.page = k.dataset.to; S.shift = false; buildABC(); break;
+      case "del": delBack(); break;
+      case "delword": delWord(); break;
+      case "space": insert(" "); break;
+      case "comma": insert("，"); break;
+      case "ret": doReturn(); break;
+      case "left": moveCaret(-1); break;
+      case "right": moveCaret(1); break;
+      case "undo": undoLast(); break;
+      case "respeak": respeak(); break;
+      case "totype": setMode("type"); break;
+      case "cancel": cancelVoice(); break;
+      case "abandon": S.respeak = null; setVS("idle"); toast("已放棄這段錄音"); break;
+      case "settings": toast("（樣張）打開 iOS 設定"); break;
+      case "backvoice": setMode("voice"); break;
+      case "pending": var t = S.pending; S.pending = null; insert(t, true); setVS("done"); break;
+      case "pendx": S.pending = null; setVS(S.vs); toast("已丟棄待插入的結果"); break;
+      case "globe": toast("（樣張）切到下一個鍵盤"); break;
+    }
+  });
+  $("#kb").addEventListener("pointerdown", function (e) {
+    var k = e.target.closest(".key"); if (!k) return;
+    k.classList.add("down");
+    var up = function () { k.classList.remove("down"); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+    window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+  });
+
+  /* ── 外部控制 ── */
+  function setTheme(t) { S.theme = t; screen.dataset.theme = t; $$("#seg-theme button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.theme === t); }); }
+  function setDev(d) {
+    S.dev = d;
+    screen.classList.toggle("dev-home", d === "home"); phone.classList.toggle("dev-home", d === "home");
+    $$("#seg-dev button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.dev === d); });
+    $("#caption").innerHTML = d === "home"
+      ? "iPhone SE 375×667pt，1:1 顯示。鍵盤共 <b>261pt</b>（頂列 45＋內容 216）；沒有系統底列，地球鍵由 SayIt 自己畫在左下。"
+      : "iPhone 14 Pro 393×852pt，1:1 顯示。鍵盤共 <b>336pt</b>：SayIt 擴充區 261pt（頂列 45＋內容 216）＋系統底部地球列 75pt。";
+    buildABC(); renderField();
+  }
+  function setRet(r) { S.ret = r; renderRet(); $$("#seg-ret button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.ret === r); }); }
+  function setEnv(name, ok) { S.env[name] = ok; if (envIssue() || ok) S.vs = "idle"; setVS(S.vs); }
+  function clearEnv() { S.env = { access: true, key: true, mic: true, online: true }; }
+  $("#seg-theme").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) setTheme(b.dataset.theme); });
+  $("#seg-dev").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) setDev(b.dataset.dev); });
+  $("#seg-ret").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) setRet(b.dataset.ret); });
+  function pickState(vs) {
+    clearEnv(); S.respeak = null; S.pending = null;
+    setMode("voice");
+    if (vs === "done") { var t = SAMPLES[S.sample % SAMPLES.length]; S.sample++; insert(t, true); }
+    setVS(vs, { sec: 7 });
+  }
+  $("#states").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) pickState(b.dataset.vs); });
+  $("#seg-err").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; S.err = b.dataset.err; pickState("err"); });
+  $("#envs").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    setMode("voice"); setEnv(b.dataset.env, !S.env[b.dataset.env] ? true : false);
+  });
+  $("#btn-sys").addEventListener("click", function () { var on = !screen.classList.contains("show-sys"); screen.classList.toggle("show-sys", on); this.setAttribute("aria-pressed", on); });
+
+  /* ── 拍板 ── */
+  function applyDecisions() {
+    var q1 = $('input[name="q1"]:checked').value, q2 = $('input[name="q2"]:checked').value;
+    screen.classList.toggle("no-fix", q1.indexOf("拿掉") === 0);
+    screen.classList.toggle("icon-only", q2.indexOf("只放") === 0);
+    renderPanes();
+    var note = $("#note").value.trim();
+    var txt = "SayIt iOS 語音鍵盤樣張 v2.1 拍板（2026-11-30）\nQ1 打字模式「修正」分頁：" + q1 + "\nQ2 頂列品牌：" + q2 + "\n補充：" + (note || "無");
+    $("#copy-pv").textContent = txt;
+    return txt;
+  }
+  $$('input[name="q1"], input[name="q2"]').forEach(function (i) { i.addEventListener("change", applyDecisions); });
+  $("#note").addEventListener("input", applyDecisions);
+  $("#btn-copy").addEventListener("click", function () {
+    var txt = applyDecisions(), st = $("#copy-st");
+    var fallback = function () {
+      var ta = document.createElement("textarea"); ta.value = txt; ta.setAttribute("readonly", "");
+      ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select();
+      var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(ta);
+      st.textContent = ok ? "已複製，貼給 AI 即可" : "瀏覽器不讓複製，請手動選取下方文字";
+    };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(function () { st.textContent = "已複製，貼給 AI 即可"; }, fallback);
+    else fallback();
+  });
+
+  /* ── 量測（載入時實算） ── */
+  function parseC(s) { var m = s.match(/rgba?\(([^)]+)\)/); if (!m) return null; var p = m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
+  function over(t, b) { var a = t.a + b.a * (1 - t.a); if (!a) return { r: 0, g: 0, b: 0, a: 0 }; return { r: (t.r * t.a + b.r * b.a * (1 - t.a)) / a, g: (t.g * t.a + b.g * b.a * (1 - t.a)) / a, b: (t.b * t.a + b.b * b.a * (1 - t.a)) / a, a: a }; }
+  function lum(c) { var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); }
+  function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function alphaChain(el) { var o = 1, n = el; while (n && n !== screen) { o *= parseFloat(getComputedStyle(n).opacity); n = n.parentElement; } return o; }
+  function bgLayers(el) { var L = [], n = el; while (n && n !== screen) { var c = parseC(getComputedStyle(n).backgroundColor); if (c && c.a > 0) L.push(c); n = n.parentElement; } return L; }
+  function compose(L, u) { var c = u; for (var i = L.length - 1; i >= 0; i--) c = over(L[i], c); return c; }
+  function shown(el) { if (el.checkVisibility && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false; var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
+  function measureNow(acc, label) {
+    var kb = $("#kb");
+    $$("button", kb).forEach(function (b) {
+      if (!shown(b)) return;
+      var r = b.getBoundingClientRect(), w = +r.width.toFixed(1), h = +r.height.toFixed(1);
+      var name = (b.getAttribute("aria-label") || b.textContent.trim() || "鍵").slice(0, 12);
+      if (b.classList.contains("k-letter")) { if (!acc.let || w * h < acc.let.w * acc.let.h) acc.let = { w: w, h: h, name: name, where: label }; }
+      else if (!acc.min || Math.min(w, h) < Math.min(acc.min.w, acc.min.h)) acc.min = { w: w, h: h, name: name, where: label };
+    });
+    var WH = { r: 255, g: 255, b: 255, a: 1 }, BK = { r: 0, g: 0, b: 0, a: 1 };
+    $$("*", kb).forEach(function (el) {
+      var has = [].some.call(el.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); });
+      if (!has || !shown(el)) return;
+      var fg = parseC(getComputedStyle(el).color); fg.a *= alphaChain(el);
+      var L = bgLayers(el);
+      [WH, BK].forEach(function (u) {
+        var bg = compose(L, u), cr = ratio(over(fg, bg), bg);
+        if (!acc.ct || cr < acc.ct.v) acc.ct = { v: cr, text: el.textContent.trim().slice(0, 24), where: label };
+      });
+    });
+  }
+  function measureAll() {
+    var save = JSON.parse(JSON.stringify(S));
+    var noFix = screen.classList.contains("no-fix");
+    screen.classList.add("no-anim"); screen.classList.remove("no-fix");
+    var acc = { h: {} };
+    ["faceid", "home"].forEach(function (dv) {
+      setDev(dv);
+      var dn = dv === "home" ? "Home 鍵" : "Face ID";
+      acc.h[dv] = { kb: $("#kb").getBoundingClientRect().height, ext: $("#kb-ext").getBoundingClientRect().height };
+      ["light", "dark"].forEach(function (th) {
+        setTheme(th);
+        var tn = (th === "light" ? "淺色" : "深色") + "・" + dn;
+        S.text = ""; S.caret = 0; S.last = null; S.sel = null; renderField();
+        clearEnv(); setMode("voice");
+        ["idle", "rec", "busy", "done"].forEach(function (vs) { if (vs === "done") insert(SAMPLES[0], true); setVS(vs, { sec: 7 }); measureNow(acc, tn + "・語音 " + vs); });
+        ["net", "key", "empty", "quota"].forEach(function (k) { S.err = k; setVS("err"); measureNow(acc, tn + "・錯誤 " + k); });
+        setVS("keyhelp"); measureNow(acc, tn + "・401 說明");
+        S.pending = SAMPLES[1]; setVS("idle"); measureNow(acc, tn + "・頂列待插入"); S.pending = null;
+        ["access", "key", "mic", "online"].forEach(function (n) { clearEnv(); S.env[n] = false; setVS("idle"); measureNow(acc, tn + "・環境 " + n); });
+        clearEnv(); setMode("type"); setTab("abc");
+        ["busy", "done"].forEach(function (vs) { setVS(vs, { sec: 7 }); measureNow(acc, tn + "・打字頁頂列 " + vs); });
+        setVS("idle"); S.pending = SAMPLES[1]; renderTop(); measureNow(acc, tn + "・打字頁頂列待插入"); S.pending = null;
+        setVS("rec", { sec: 7 });
+        ["alpha", "num", "sym"].forEach(function (pg) { S.page = pg; buildABC(); measureNow(acc, tn + "・打字 " + pg); });
+        setTab("fix"); measureNow(acc, tn + "・修正（有可撤銷）");
+        S.text = "abc"; S.caret = 1; renderField(); measureNow(acc, tn + "・修正（停用鍵）");
+        setVS("idle");
+      });
+    });
+    Object.keys(S).forEach(function (k) { S[k] = save[k]; });
+    stopTimers();
+    setDev(save.dev); setTheme(save.theme); setTab(save.tab); setMode(save.mode); setVS(save.vs === "rec" || save.vs === "busy" ? "idle" : save.vs);
+    if (noFix) screen.classList.add("no-fix");
+    renderPanes(); renderField();
+    void screen.offsetWidth; screen.classList.remove("no-anim");
+    var f = acc.h.faceid, hm = acc.h.home;
+    $("#m-h").innerHTML = Math.round(f.kb) + "<small>pt</small>";
+    $("#m-h-d").textContent = "Face ID：SayIt 擴充區 " + Math.round(f.ext) + "＋系統底部列 " + Math.round(f.kb - f.ext) + "；Home 鍵機型 " + Math.round(hm.kb) + "（沒有系統底列）";
+    $("#m-min").innerHTML = acc.min.w + "×" + acc.min.h + "<small>pt</small>";
+    $("#m-min-d").textContent = "最小的是「" + acc.min.name + "」（" + acc.min.where + "）；" + (Math.min(acc.min.w, acc.min.h) >= 44 ? "全部 ≥ 44×44" : "有鍵小於 44，需修");
+    $("#m-let").innerHTML = acc.let.w + "×" + acc.let.h + "<small>pt</small>";
+    $("#m-let-d").textContent = "最窄在「" + acc.let.where + "」。一排要放 10 顆字母，每顆最多約 " + Math.floor(acc.let.w) + "pt 寬，達不到 44；系統鍵盤也是同樣寬度。高度 54 有達標。";
+    $("#m-ct").innerHTML = acc.ct.v.toFixed(2) + "<small>: 1</small>";
+    $("#m-ct-d").textContent = "最低在「" + acc.ct.text + "」（" + acc.ct.where + "）；AA 小字門檻 4.5";
+    var d = new Date();
+    $("#m-stamp").textContent = "量測時間：" + d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2) + " " + ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + "（本機瀏覽器，1:1）";
+    window.__measure = acc;
+    return acc;
+  }
+  $("#btn-measure").addEventListener("click", measureAll);
+  window.__sayitDemo = { setTheme: setTheme, setDev: setDev, setMode: setMode, setTab: setTab, setVS: setVS, setEnv: setEnv, pickState: pickState, measureAll: measureAll, S: S };
+
+  buildPunct(); setDev("faceid"); setRet("傳送"); setTheme("dark"); setMode("voice"); setVS("idle"); applyDecisions();
+  measureAll();
+})();
+</script>
+</body>
+</html>
