@@ -62,8 +62,10 @@ final class KeyboardViewController: UIInputViewController {
         capture.onExperimentFailure = { [weak self] reason in self?.experiment.recordCaptureFailure(reason) }
         #endif
         capture.onStarted = { [weak self] id, rate in
+            self?.surface.resetLevels()
             self?.recording.started(id: id, sampleRate: rate)
         }
+        capture.onLevel = { [weak self] rms in self?.surface.updateLevel(rms) }
         capture.onPCM = { [weak self] id, chunk in
             guard let self else { return }
             if !self.recording.append(id: id, chunk: chunk) { self.capture.stop(reason: .timeLimit) }

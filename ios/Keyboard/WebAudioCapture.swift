@@ -6,6 +6,8 @@ import WebKit
 final class WebAudioCapture: NSObject, WKUIDelegate, WKNavigationDelegate {
     var onStatus: ((String) -> Void)?
     var onStarted: ((UUID, UInt32) -> Void)?
+    /// 每段收音的音量（RMS，0–1），給錄音波形用。
+    var onLevel: ((Double) -> Void)?
     var onPCM: ((UUID, Data) -> Void)?
     var onEnd: ((UUID, RecordingEndReason) -> Void)?
     var onUnavailable: ((String) -> Void)?
@@ -112,6 +114,7 @@ final class WebAudioCapture: NSObject, WKUIDelegate, WKNavigationDelegate {
             guard recordingID == id else { return }
             totalSamples += count
             peakRMS = max(peakRMS, rms)
+            onLevel?(rms)
             onStatus?(String(format: "收音中 RMS=%.3f 最高=%.3f 累計樣本=%d", rms, peakRMS, totalSamples))
         case "stopped":
             finish(RecordingEndReason(webReason: message["reason"] as! String))

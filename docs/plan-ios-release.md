@@ -421,3 +421,12 @@ xcrun devicectl device process launch --device <UDID> tw.jackle.sayit -- -keyboa
 |---|---|
 | 在可啟動瀏覽器的環境產22張樣張；安裝實驗版、用上述命令取得真Surface深淺截圖，按狀態並排驗收 | 本輪數值修正、兩版編譯、純測試與程式複查已完成；未安排背景裝機／錄音／網路工作 |
 - 2b 視覺對齊實作閘（獨立審查，2026-11-30）：R1 NO-GO（MED 2）→ 已修：待插入關閉鍵恢復 44pt；中央麥克風寬度改 999、左右間距 required、加「寬 ≥ 高」（窄版面不蓋圓鍵、不被壓成葉子形）；刪頂列切換死碼與 token。修後實機截圖語音、待插入、ABC 三態與樣張一致。實機比對方法：主 App 預覽（`-keyboardPreview <狀態> -previewStyle <dark|light>`）＋ `devicectl device capture screenshot`，逐張與樣張並排。
+
+## 使用者實機驗收（2026-11-30，iPhone 14 Pro／iOS 27.2，Release 實驗版）
+- ✅ 按鍵有反應、打得出字
+- ✅ 錄音 → Groq 轉文字 → 插入
+- ✅ Mac 的金鑰經 iCloud 鑰匙圈自動帶到 iPhone（不用在 iPhone 輸入）
+- ✅ 備忘錄、訊息、Safari、LINE 實際使用
+- ⚠️ 錄音波形固定不動 → 已改：波形跟著實際收音音量（WebKit 每段 RMS）由右往左捲動
+- 使用者要求：語音頁空白鍵太長 → 兩側加游標左／右（長按連續）
+- 未逐項記錄：2a 九項實驗面板數據（撤銷／重講規則要用，2c 前補）

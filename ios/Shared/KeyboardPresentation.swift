@@ -58,4 +58,7 @@ enum KeyboardPresentation {
     static func isMicrophoneDenied(_ reason: String) -> Bool {
         reason.components(separatedBy: ":").first == "NotAllowedError"
     }
+
+    /// 錄音波形高度比例（0–1）。說話的 RMS 多在 0.01–0.2，開根號讓小聲也看得到起伏。
+    static func waveLevel(rms: Double) -> Double { min(1, max(0, (rms * 6).squareRoot())) }
 }

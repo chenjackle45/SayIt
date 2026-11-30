@@ -206,6 +206,22 @@ final class KeyboardKey: UIButton {
 
 @MainActor
 final class KeyboardSurface: UIView {
+
+    /// 收到一段收音音量就把波形往左推一格（只改高度，不重畫鍵盤）。
+    func updateLevel(_ rms: Double) {
+        guard !waveHeights.isEmpty else { return }
+        levels = Array(levels.dropFirst()) + [CGFloat(KeyboardPresentation.waveLevel(rms: rms))]
+        for (constraint, level) in zip(waveHeights, levels) { constraint.constant = KeyboardSurface.waveBarHeight(level) }
+    }
+
+    /// 新的一次錄音從平的波形開始。
+    func resetLevels() { levels = [] }
+
+
+    static func waveBarHeight(_ level: CGFloat) -> CGFloat {
+        let minimum = KeyboardTokens.Layout.waveWidth
+        return minimum + (KeyboardTokens.Layout.waveHeight - minimum) * level
+    }
     private typealias L = KeyboardTokens.Layout
     private typealias F = KeyboardTokens.Font
     enum Action {
@@ -221,6 +237,8 @@ final class KeyboardSurface: UIView {
     private let stack = UIStackView()
     private var timeLabels: [UILabel] = []
     private var busyLabel: UILabel?
+    private var waveHeights: [NSLayoutConstraint] = []
+    private var levels: [CGFloat] = []
     private var keys: [KeyboardKey] = []
     private var returnKey: KeyboardKey?
     private var isFix = false
@@ -569,13 +587,15 @@ final class KeyboardSurface: UIView {
             if state == .recording {
                 mic.cap.subviews.forEach { $0.isHidden = true }
                 let wave = UIStackView(); wave.alignment = .center; wave.spacing = L.waveGap
-                // 裝飾波形只代表錄音狀態，不冒充實際 RMS。
+                // 波形跟著實際收音音量（updateLevel）由右往左捲動；還沒收到音量前是最低高度。
+                if levels.count != L.waveCount { levels = Array(repeating: 0, count: L.waveCount) }
+                waveHeights = []
                 for index in 0..<L.waveCount {
                     let bar = UIView(); bar.backgroundColor = KeyboardColors.value(\.capsuleInk); bar.layer.cornerRadius = L.waveRadius
-                    let height = L.waveHeight * CGFloat((index % 7) + 1) / 8
                     let barWidth = bar.widthAnchor.constraint(equalToConstant: L.waveWidth)
                     barWidth.priority = .defaultHigh; barWidth.isActive = true
-                    bar.heightAnchor.constraint(equalToConstant: height).isActive = true
+                    let barHeight = bar.heightAnchor.constraint(equalToConstant: KeyboardSurface.waveBarHeight(levels[index]))
+                    barHeight.isActive = true; waveHeights.append(barHeight)
                     wave.addArrangedSubview(bar)
                 }
                 let stop = UIView(); stop.backgroundColor = KeyboardColors.uiColor(KeyboardTokens.recording); stop.layer.cornerRadius = L.stopRadius
@@ -703,7 +723,17 @@ final class KeyboardSurface: UIView {
             let comma = key("，", fontSize: F.key, insetY: insetY) { .text("，") }
             comma.widthAnchor.constraint(equalToConstant: L.editingWidth).isActive = true; buttons.append(comma)
         }
+        // 語音頁底列：空白鍵兩側加游標左右（使用者 2026-11-30 要求：空白太長、要能移游標）。
+        let voiceCursor = !typing && !editing
+        if voiceCursor {
+            let left = key("游標往左", symbol: "chevron.left", function: true, insetY: insetY, repeats: true) { .cursor(-1) }
+            left.widthAnchor.constraint(equalToConstant: L.editingWidth).isActive = true; buttons.append(left)
+        }
         buttons.append(key("空白", insetY: insetY) { .text(" ") })
+        if voiceCursor {
+            let right = key("游標往右", symbol: "chevron.right", function: true, insetY: insetY, repeats: true) { .cursor(1) }
+            right.widthAnchor.constraint(equalToConstant: L.editingWidth).isActive = true; buttons.append(right)
+        }
         if editing {
             let delete = key("刪除", symbol: "delete.left", function: true, insetY: insetY, repeats: true) { .delete }
             delete.widthAnchor.constraint(equalToConstant: L.editingWidth).isActive = true; buttons.append(delete)
