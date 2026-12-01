@@ -74,3 +74,13 @@ Gemini 不在本輪範圍（使用者收窄為 OpenAI＋Anthropic＋Groq）；�
 
 - `pnpm test`、`vue-tsc --noEmit`、eslint 全綠
 - ~~發版前：OpenAI 儲值後以 `gpt-6-luna` 跑整理探針 → 200 且輸出正確~~ ✅ 2026-11-13 已補測（見 B2）
+
+## 追加：2026-12-01 退場檢查與 Gemini 重測
+
+- 官方頁查證（2026-12-01）：清單 11 個模型都可用、60 天內無退場。Gemini 退的是 2.5 系（gemini-2.5-flash／2.5-pro 12/1 退場）。qwen3.8-27b 仍是 Groq Preview；gpt-5.6-luna 已不在 OpenAI 模型總覽頁但無退場公告。
+- Gemini 3.6 起 `temperature`／`top_p`／`top_k` 被忽略、未來世代回 400 → Mac 與 iOS 都不再送 temperature。3.8 不支援 MINIMAL → 3.8 前綴改送 LOW（目前清單沒有 3.8，預先處理）。
+- 重測（同 C 的 8 種情境，App 內建精簡／積極指示，founder 自己的金鑰）：
+  - 3.8-flash（LOW）：1/8；6 次 503「high demand」、1 次 30 秒逾時、1 次 429
+  - 3.6-flash（MINIMAL）：7/8，1.8–7.1 秒；失敗那次是 429（免費層每分鐘 5 次）
+  - 3.5-flash-lite（MINIMAL）：8/8，0.5–0.8 秒；精簡版問句型未補標點（同 11/13）
+- 拍板：原定「拿掉 3.5-flash-lite、加 3.8」撤回，清單維持 3.5-flash-lite（預設）＋3.6-flash；Groq 預設維持 qwen3.8（gpt-oss-120b 有 11/13 證據 C 的拒答與漏句）。

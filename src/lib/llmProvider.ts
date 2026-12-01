@@ -259,13 +259,15 @@ function buildGeminiFetchParams(
   }
 
   const generationConfig: Record<string, unknown> = {};
-  if (request.temperature !== undefined)
-    generationConfig.temperature = request.temperature;
+  // 不送 temperature：Gemini 3.6 起官方標 deprecated、送了被忽略，未來世代會回 400。
   if (request.maxTokens !== undefined)
     generationConfig.maxOutputTokens = request.maxTokens;
   // Gemini 3.x 預設就會思考（medium）：文字整理不需要，壓到最低省延遲與 token。
-  // 欄位路徑與 enum 值出自 generateContent API 參考（ThinkingConfig.thinkingLevel）
-  if (request.model.startsWith("gemini-3")) {
+  // 欄位路徑與 enum 值出自 generateContent API 參考（ThinkingConfig.thinkingLevel）；
+  // 3.8 不支援 MINIMAL（送了回錯），最低只到 LOW。
+  if (request.model.startsWith("gemini-3.8")) {
+    generationConfig.thinkingConfig = { thinkingLevel: "LOW" };
+  } else if (request.model.startsWith("gemini-3")) {
     generationConfig.thinkingConfig = { thinkingLevel: "MINIMAL" };
   }
   if (Object.keys(generationConfig).length > 0)

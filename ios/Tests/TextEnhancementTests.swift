@@ -128,7 +128,7 @@ final class TextEnhancementTests: XCTestCase {
             case .gemini:
                 XCTAssertEqual(request.url?.absoluteString, "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent")
                 XCTAssertEqual(request.value(forHTTPHeaderField: "x-goog-api-key"), "k")
-                expected = ["contents": [["role": "user", "parts": [["text": user]]]], "system_instruction": ["parts": [["text": "整理指示"]]], "generationConfig": ["temperature": 0.1, "maxOutputTokens": 16384, "thinkingConfig": ["thinkingLevel": "MINIMAL"]]]
+                expected = ["contents": [["role": "user", "parts": [["text": user]]]], "system_instruction": ["parts": [["text": "整理指示"]]], "generationConfig": ["maxOutputTokens": 16384, "thinkingConfig": ["thinkingLevel": "MINIMAL"]]]
             }
             XCTAssertEqual(body as NSDictionary, expected as NSDictionary)
         }
@@ -146,6 +146,9 @@ final class TextEnhancementTests: XCTestCase {
         }
         let gemini = try body(TextEnhancement.makeRequest(raw: "raw", snapshot: snapshot(.gemini, model: "gemini-2.5"), key: "k"))
         XCTAssertNil((gemini["generationConfig"] as? [String: Any])?["thinkingConfig"])
+        // 3.8 不支援 MINIMAL，最低 LOW
+        let gemini38 = try body(TextEnhancement.makeRequest(raw: "raw", snapshot: snapshot(.gemini, model: "gemini-3.8-flash"), key: "k"))
+        XCTAssertEqual((gemini38["generationConfig"] as? [String: Any])?["thinkingConfig"] as? [String: String], ["thinkingLevel": "LOW"])
     }
 
     func testResponseParsingSuccessErrorsEmptyAndGeminiFinish() async throws {

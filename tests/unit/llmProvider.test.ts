@@ -100,6 +100,16 @@ describe("llmProvider.ts", () => {
         thinkingLevel: "MINIMAL",
       });
 
+      // 3.8 不支援 MINIMAL（送了回錯），最低 LOW
+      const { init: init38 } = buildFetchParams(
+        "gemini",
+        { ...BASE_REQUEST, model: "gemini-3.8-flash" },
+        TEST_API_KEY,
+      );
+      expect(JSON.parse(init38.body as string).generationConfig.thinkingConfig).toEqual({
+        thinkingLevel: "LOW",
+      });
+
       // 非 gemini-3 開頭（如 BASE_REQUEST 的 test-model）不應帶 thinkingConfig
       const { init: plainInit } = buildFetchParams(
         "gemini",
@@ -183,7 +193,8 @@ describe("llmProvider.ts", () => {
       expect(body.contents).toHaveLength(1);
       expect(body.contents[0].role).toBe("user");
       expect(body.contents[0].parts[0].text).toBe("Hello");
-      expect(body.generationConfig.temperature).toBe(0.1);
+      // Gemini 3.6 起 temperature 被忽略、未來回 400：請求帶了也不送
+      expect(body.generationConfig.temperature).toBeUndefined();
       expect(body.generationConfig.maxOutputTokens).toBe(2048);
       expect(body.model).toBeUndefined();
     });
