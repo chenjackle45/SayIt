@@ -189,13 +189,12 @@ enum KeyboardTokens {
         static let thumbShadowY: CGFloat = 1
         static let thumbShadowBlur: CGFloat = 3
         static let thumbShadowOpacity: Float = 0.22
-        static let waveCount = 26
+        static let waveCount = 14
         static let waveWidth: CGFloat = 3
         static let waveGap: CGFloat = 3
         static let waveHeight: CGFloat = 40
         static let waveRadius: CGFloat = 2
-        static let stopSize: CGFloat = 14
-        static let stopRadius: CGFloat = 3
+        static let sendGap: CGFloat = 4
         static let spinnerSize: CGFloat = 20
         static let spinnerStroke: CGFloat = 2.4
         static let progressHeight: CGFloat = 4

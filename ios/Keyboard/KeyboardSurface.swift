@@ -545,7 +545,7 @@ final class KeyboardSurface: UIView {
             } else {
                 if state == .recording || state == .transcribing {
                     actions.append(cardAction("取消", symbol: "xmark", primary: false) { .cancel })
-                    if state == .recording { actions.append(cardAction("停止", primary: true) { .microphone }) }
+                    if state == .recording { actions.append(cardAction("送出", primary: true) { .microphone }) }
                 }
                 if badge == .pending {
                     actions.append(cardAction(pendingTitle, primary: true) { .insert })
@@ -585,7 +585,7 @@ final class KeyboardSurface: UIView {
             hint.layoutMargins = UIEdgeInsets(top: 0, left: L.hintInset, bottom: 0, right: L.hintInset)
             let text: String
             switch state {
-            case .recording: text = "再點一下停止"
+            case .recording: text = "再點一下送出"
             case .transcribing: text = "轉文字中…"
             case .inserted: text = "已插入"
             case .error(let failure): text = failure.message
@@ -628,7 +628,7 @@ final class KeyboardSurface: UIView {
             NSLayoutConstraint.activate([right.trailingAnchor.constraint(equalTo: main.trailingAnchor, constant: -L.roundSide),
                 right.topAnchor.constraint(equalTo: main.topAnchor, constant: L.roundY),
                 right.widthAnchor.constraint(equalToConstant: L.roundSize), right.heightAnchor.constraint(equalToConstant: L.roundSize)])
-            let mic = key(state == .recording ? "停止" : retry ? "重試" : error ? "重錄" : "開始錄音",
+            let mic = key(state == .recording ? "送出" : retry ? "重試" : error ? "重錄" : "開始錄音",
                           symbol: error ? nil : "mic", primary: true, radius: L.capsuleRadius,
                           insetX: 0, insetY: L.capsuleInsetY, iconSize: L.capsuleIcon, capsule: true) { retry ? .retry : .microphone }
             mic.translatesAutoresizingMaskIntoConstraints = false; main.addSubview(mic)
@@ -656,12 +656,17 @@ final class KeyboardSurface: UIView {
                     barHeight.isActive = true; waveHeights.append(barHeight)
                     wave.addArrangedSubview(bar)
                 }
-                let stop = UIView(); stop.backgroundColor = KeyboardColors.uiColor(KeyboardTokens.recording); stop.layer.cornerRadius = L.stopRadius
-                stop.widthAnchor.constraint(equalToConstant: L.stopSize).isActive = true
-                stop.heightAnchor.constraint(equalToConstant: L.stopSize).isActive = true
-                let group = UIStackView(arrangedSubviews: [wave, stop]); group.alignment = .center; group.spacing = L.capsuleGap
+                // 紅色方塊會被當成「結束、不要了」；實際上再點一下是送去轉文字，所以直接寫「送出」。
+                let arrow = UIImageView(image: UIImage(systemName: "arrow.up",
+                    withConfiguration: UIImage.SymbolConfiguration(pointSize: F.function, weight: .bold)))
+                arrow.tintColor = KeyboardColors.value(\.capsuleInk)
+                let send = label("送出", size: F.function); send.textColor = KeyboardColors.value(\.capsuleInk)
+                send.font = .systemFont(ofSize: F.function, weight: UIFont.Weight(rawValue: F.semibold))
+                let sendGroup = UIStackView(arrangedSubviews: [send, arrow]); sendGroup.alignment = .center; sendGroup.spacing = L.sendGap
+                sendGroup.setContentCompressionResistancePriority(.required, for: .horizontal)
+                let group = UIStackView(arrangedSubviews: [wave, sendGroup]); group.alignment = .center; group.spacing = L.capsuleGap
                 group.isUserInteractionEnabled = false; group.translatesAutoresizingMaskIntoConstraints = false; mic.cap.addSubview(group)
-                // 在窄鍵盤按比例縮小波形，停止方塊仍可見。
+                // 在窄鍵盤按比例縮小波形，「送出」仍完整可見。
                 group.widthAnchor.constraint(lessThanOrEqualTo: mic.cap.widthAnchor, constant: -L.capsuleGap).isActive = true
                 wave.distribution = .fillEqually
                 NSLayoutConstraint.activate([group.centerXAnchor.constraint(equalTo: mic.cap.centerXAnchor), group.centerYAnchor.constraint(equalTo: mic.cap.centerYAnchor)])
