@@ -499,9 +499,7 @@
     },
     "upgradeNotice": {
       "title": "SayIt 更新摘要",
-      "item1": "Mac 版換了新的系統身分：資料已自動搬好，請照提示重新開啟麥克風與輔助使用權限",
-      "item2": "Mac 版金鑰改存 iCloud 鑰匙圈：在一台 Mac 設好，同一 Apple 帳號的其他 Mac 也會帶到",
-      "item3": "詞庫提示更準：已經聽得懂的詞，把名額讓給還常被聽錯的詞",
+      "item1": "為 iPhone 版做準備：Mac 的 AI 整理設定與詞庫，會透過 iCloud 鑰匙圈自動帶到 iPhone（iOS 語音鍵盤即將推出）",
       "dismiss": "了解"
     },
     "status": {

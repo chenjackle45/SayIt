@@ -499,9 +499,7 @@
     },
     "upgradeNotice": {
       "title": "What's New in SayIt",
-      "item1": "New system identity on Mac — your data has been moved over automatically; follow the prompt to turn microphone and Accessibility permissions back on",
-      "item2": "API keys on Mac now live in iCloud Keychain — set a key on one Mac and your other Macs on the same Apple Account get it too",
-      "item3": "Sharper Words hints — terms that are already transcribed correctly give their slots to terms that still get misheard",
+      "item1": "Getting ready for iPhone: your Mac's AI cleanup settings and vocabulary now sync to iPhone through iCloud Keychain — the iOS voice keyboard is coming soon",
       "dismiss": "Got it"
     },
     "status": {

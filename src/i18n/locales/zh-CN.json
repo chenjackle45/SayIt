@@ -499,9 +499,7 @@
     },
     "upgradeNotice": {
       "title": "SayIt 更新摘要",
-      "item1": "Mac 版换了新的系统身份：数据已自动迁移，请按提示重新开启麦克风与辅助功能权限",
-      "item2": "Mac 版密钥改存 iCloud 钥匙串：在一台 Mac 设置好，同一 Apple 账号的其他 Mac 也会同步",
-      "item3": "词库提示更准：已经能听懂的词，把名额让给仍常被听错的词",
+      "item1": "为 iPhone 版做准备：Mac 的 AI 整理设置与词库，会通过 iCloud 钥匙串自动同步到 iPhone（iOS 语音键盘即将推出）",
       "dismiss": "了解"
     },
     "status": {
