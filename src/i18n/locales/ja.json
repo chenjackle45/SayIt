@@ -505,9 +505,6 @@
       "dismiss": "了解"
     },
     "status": {
-      "ready": "準備完了",
-      "needsApiKey": "API キー未設定",
-      "needsAccessibility": "アクセシビリティ権限が必要",
       "holdToTalk": "押している間に話す",
       "pressToTalk": "押して話し始める"
     }
@@ -582,5 +579,44 @@
     "accessibility": "ショートカットと自動貼り付けを使うには、SayIt のアクセシビリティを再度有効にしてください。",
     "oldApp": "システム設定に古い SayIt が表示される場合は、削除できます。",
     "later": "あとで"
+  },
+  "permissionHealth": {
+    "title": "権限の確認",
+    "count": "対応が必要な項目が {count} 件あります",
+    "windowsMicrophone": "Windows のマイク権限がオフになっている可能性があります",
+    "microphoneDenied": "マイクの権限がオフです",
+    "restart": "キー監視を開始できません。SayIt を再起動してください。",
+    "names": {
+      "accessibility": "アクセシビリティ",
+      "inputMonitoring": "入力監視",
+      "microphone": "マイク",
+      "monitors": "キー監視",
+      "dictionary": "スマート辞書",
+      "apiKey": "AI サービスのキー",
+      "transcriptionKey": "文字起こしキー（Groq）"
+    },
+    "states": {
+      "granted": "有効",
+      "denied": "無効",
+      "notDetermined": "未決定",
+      "restricted": "システム管理により制限されています",
+      "unknown": "確認できません",
+      "notApplicable": "対象外",
+      "error": "読み取り失敗"
+    },
+    "impacts": {
+      "accessibility": "ショートカット、自動貼り付け、修正の学習を利用できません",
+      "inputMonitoring": "修正の学習でキー入力を受信できません",
+      "microphone": "音声を録音できません",
+      "monitors": "キー監視の準備ができていません（ショートカットや修正の学習に影響する可能性があります）",
+      "dictionary": "修正した単語は学習されません",
+      "apiKey": "キーがないため、学習と文章整理を実行できません",
+      "transcriptionKey": "文字起こしキーがないため、音声をテキストに変換できません。"
+    },
+    "actions": {
+      "system": "システム設定を開く",
+      "retry": "再試行",
+      "settings": "設定へ"
+    }
   }
 }

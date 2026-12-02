@@ -1,3 +1,4 @@
+import { createPinia, setActivePinia } from "pinia";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { h, reactive, ref } from "vue";
@@ -83,6 +84,7 @@ function mountTab(tab: string) {
 }
 
 beforeEach(() => {
+  setActivePinia(createPinia());
   iosSnapshotState.snapshotError = null;
   iosSnapshotState.dictionaryError = null;
   i18n.global.locale.value = "zh-TW";

@@ -663,6 +663,9 @@ pub fn run() {
             plugins::clipboard_paste::capture_target_window,
             plugins::clipboard_paste::copy_to_clipboard,
             plugins::clipboard_paste::paste_text,
+            plugins::permission_health::get_permission_status,
+            plugins::permission_health::ensure_input_monitors,
+            plugins::permission_health::open_privacy_settings,
             plugins::hotkey_listener::check_accessibility_permission_command,
             plugins::hotkey_listener::open_accessibility_settings,
             plugins::hotkey_listener::reinitialize_hotkey_listener,
@@ -760,6 +763,13 @@ pub fn run() {
 
             // 初始化 keyboard monitor 狀態
             app.manage(plugins::keyboard_monitor::KeyboardMonitorState::new());
+            #[cfg(target_os = "macos")]
+            {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    plugins::permission_health::start_input_monitors(handle);
+                });
+            }
             // 初始化 audio control 狀態
             app.manage(plugins::audio_control::AudioControlState::new());
             // 初始化 clipboard focus 狀態（Windows 貼上前恢復焦點）

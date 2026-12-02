@@ -505,9 +505,6 @@
       "dismiss": "Got it"
     },
     "status": {
-      "ready": "Ready",
-      "needsApiKey": "API key not set",
-      "needsAccessibility": "Accessibility permission needed",
       "holdToTalk": "Hold to talk",
       "pressToTalk": "Press to start talking"
     }
@@ -582,5 +579,44 @@
     "accessibility": "Enable Accessibility for SayIt again to use shortcuts and automatic paste.",
     "oldApp": "You may see the old SayIt in System Settings. You can remove it.",
     "later": "Later"
+  },
+  "permissionHealth": {
+    "title": "Permission check",
+    "count": "{count} items need attention",
+    "windowsMicrophone": "Windows microphone permission may be turned off",
+    "microphoneDenied": "Microphone permission is turned off",
+    "restart": "Input monitoring is still unavailable. Restart SayIt.",
+    "names": {
+      "accessibility": "Accessibility",
+      "inputMonitoring": "Input Monitoring",
+      "microphone": "Microphone",
+      "monitors": "Key monitoring",
+      "dictionary": "Smart dictionary",
+      "apiKey": "AI service key",
+      "transcriptionKey": "Transcription key (Groq)"
+    },
+    "states": {
+      "granted": "Enabled",
+      "denied": "Not enabled",
+      "notDetermined": "Not yet determined",
+      "restricted": "Restricted by system management",
+      "unknown": "Unable to confirm",
+      "notApplicable": "Not applicable",
+      "error": "Read failed"
+    },
+    "impacts": {
+      "accessibility": "Hotkeys, automatic paste and correction learning are unavailable",
+      "inputMonitoring": "Correction learning cannot receive keystrokes",
+      "microphone": "Audio cannot be recorded",
+      "monitors": "Key monitoring is not ready (hotkeys or correction learning may be affected)",
+      "dictionary": "Corrections will not be learned",
+      "apiKey": "Missing key: learning and enhancement are unavailable",
+      "transcriptionKey": "A transcription key is required to turn speech into text."
+    },
+    "actions": {
+      "system": "Open system settings",
+      "retry": "Retry",
+      "settings": "Go to settings"
+    }
   }
 }

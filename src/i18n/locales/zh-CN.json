@@ -505,9 +505,6 @@
       "dismiss": "了解"
     },
     "status": {
-      "ready": "就绪",
-      "needsApiKey": "尚未设置 API 密钥",
-      "needsAccessibility": "缺少辅助功能权限",
       "holdToTalk": "按住说话",
       "pressToTalk": "按一下开始说话"
     }
@@ -582,5 +579,44 @@
     "accessibility": "请重新开启 SayIt 的辅助功能权限，以继续使用快捷键与自动粘贴。",
     "oldApp": "系统设置可能会看到旧的 SayIt，可以移除。",
     "later": "以后再说"
+  },
+  "permissionHealth": {
+    "title": "权限检查",
+    "count": "有 {count} 项需要处理",
+    "windowsMicrophone": "Windows 麦克风权限可能被关闭",
+    "microphoneDenied": "麦克风权限未开启",
+    "restart": "按键监听仍未就绪，请重新打开 SayIt。",
+    "names": {
+      "accessibility": "辅助功能",
+      "inputMonitoring": "输入监控",
+      "microphone": "麦克风",
+      "monitors": "按键监听",
+      "dictionary": "智能字典学习",
+      "apiKey": "AI 服务密钥",
+      "transcriptionKey": "转录密钥（Groq）"
+    },
+    "states": {
+      "granted": "已开启",
+      "denied": "未开启",
+      "notDetermined": "尚未确定",
+      "restricted": "受系统管理限制",
+      "unknown": "无法确认",
+      "notApplicable": "不适用",
+      "error": "读取失败"
+    },
+    "impacts": {
+      "accessibility": "快捷键、自动粘贴、改字学习无法使用",
+      "inputMonitoring": "改字学习收不到按键",
+      "microphone": "无法录音",
+      "monitors": "按键监听未就绪（快捷键或改字学习可能受影响）",
+      "dictionary": "修改的文字不会被学习",
+      "apiKey": "缺少密钥：词汇学习与整理无法运行",
+      "transcriptionKey": "缺少转录密钥，无法将语音转成文字"
+    },
+    "actions": {
+      "system": "打开系统设置",
+      "retry": "重试",
+      "settings": "前往设置"
+    }
   }
 }

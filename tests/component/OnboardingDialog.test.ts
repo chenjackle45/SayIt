@@ -17,7 +17,11 @@ vi.mock("@tauri-apps/plugin-store", () => ({ load: async () => ({
   get: async (key: string) => h.data.get(key),
   set: async (key: string, value: unknown) => { h.data.set(key, value); }, save: h.save,
 }) }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => h.invoke(...args) }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ isVisible: async () => true }) }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: async (...args: unknown[]) => {
+ const result = await h.invoke(...args);
+ return args[0] === "get_permission_status" ? { accessibility: result ? "granted" : "denied", inputMonitoring: "granted", microphone: "granted", monitorsReady: false } : result;
+} }));
 vi.mock("@tauri-apps/api/event", () => ({ emit: vi.fn(), listen: vi.fn(async (event: string, callback: (event: { payload: unknown }) => void) => {
   h.listeners.set(event, callback); return () => h.listeners.delete(event);
 }) }));
@@ -164,7 +168,7 @@ it("權限未授權不放行，可打開系統設定", async () => {
   h.invoke.mockResolvedValue(false); await render(true);
   expect(nextDisabled()).toBe(true);
   Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === "開啟系統設定")!.click(); await flushPromises();
-  expect(h.invoke).toHaveBeenCalledWith("open_accessibility_settings");
+  expect(h.invoke).toHaveBeenCalledWith("open_privacy_settings", { pane: "accessibility" });
 });
 it.each(["esc_reserved", "unsupported"])("錄鍵拒絕%s顯示具體訊息", async (reason) => {
   const { settings } = await render(false, true); await action("next").trigger("click");

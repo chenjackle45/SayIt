@@ -1,3 +1,4 @@
+import { createPinia, setActivePinia } from "pinia";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createI18n } from "vue-i18n";
@@ -6,6 +7,8 @@ import zhTW from "../../src/i18n/locales/zh-TW.json";
 const { mockInvoke } = vi.hoisted(() => ({
   mockInvoke: vi.fn().mockResolvedValue(undefined),
 }));
+
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ isVisible: async () => true }) }));
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: mockInvoke,
@@ -24,9 +27,10 @@ enableAutoUnmount(afterEach);
 describe("AccessibilityGuide", () => {
   beforeEach(async () => {
     vi.resetModules();
+    setActivePinia(createPinia());
     AccessibilityGuide = (await import("../../src/components/AccessibilityGuide.vue")).default;
     mockInvoke.mockReset().mockImplementation((command: string) =>
-      Promise.resolve(command === "check_accessibility_permission_command" ? false : undefined),
+      Promise.resolve(command === "get_permission_status" ? { accessibility: "denied", inputMonitoring: "denied", microphone: "granted", monitorsReady: false } : undefined),
     );
   });
 
@@ -64,7 +68,7 @@ describe("AccessibilityGuide", () => {
     expect(primaryButton.text()).toBe("開啟系統設定");
     await primaryButton.trigger("click");
 
-    expect(mockInvoke).toHaveBeenCalledWith("open_accessibility_settings");
+    expect(mockInvoke).toHaveBeenCalledWith("open_privacy_settings", { pane: "accessibility" });
   });
 
   it("[P0] 點擊「稍後設定」應 emit close 事件", async () => {
@@ -93,7 +97,7 @@ describe("AccessibilityGuide", () => {
 
   it("授權後重啟期間顯示提示並停用按鈕，成功才關閉", async () => {
     let finishReinitialize!: () => void;
-    mockInvoke.mockResolvedValueOnce(true).mockReturnValueOnce(new Promise<void>((resolve) => {
+    mockInvoke.mockResolvedValueOnce({ accessibility: "granted", inputMonitoring: "granted", microphone: "granted", monitorsReady: false }).mockReturnValueOnce(new Promise<void>((resolve) => {
       finishReinitialize = resolve;
     }));
     const wrapper = mount(AccessibilityGuide, {
@@ -112,7 +116,7 @@ describe("AccessibilityGuide", () => {
 
   it("重啟失敗仍顯示既有錯誤提示且不關閉", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    mockInvoke.mockResolvedValueOnce(true).mockRejectedValueOnce(new Error("重啟失敗"));
+    mockInvoke.mockResolvedValueOnce({ accessibility: "granted", inputMonitoring: "granted", microphone: "granted", monitorsReady: false }).mockRejectedValueOnce(new Error("重啟失敗"));
     const wrapper = mount(AccessibilityGuide, {
       props: { visible: true },
       global: { plugins: [i18n] },
@@ -125,7 +129,7 @@ describe("AccessibilityGuide", () => {
 
   it("隱藏後的重啟結果不得再發 close", async () => {
     let finishReinitialize!: () => void;
-    mockInvoke.mockResolvedValueOnce(true).mockReturnValueOnce(new Promise<void>((resolve) => {
+    mockInvoke.mockResolvedValueOnce({ accessibility: "granted", inputMonitoring: "granted", microphone: "granted", monitorsReady: false }).mockReturnValueOnce(new Promise<void>((resolve) => {
       finishReinitialize = resolve;
     }));
     const wrapper = mount(AccessibilityGuide, {

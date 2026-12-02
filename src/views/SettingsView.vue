@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PermissionHealthCard from "@/components/PermissionHealthCard.vue";
 import { GROQ_KEYS_URL, GROQ_KEY_TUTORIAL_URL } from "../composables/groqKeyOnboarding";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -2014,6 +2015,8 @@ onBeforeUnmount(() => {
         </transition>
       </CardContent>
     </Card>
+
+    <PermissionHealthCard v-if="tab === 'general'" />
 
     <!-- 應用程式 -->
     <Card v-if="tab === 'general'">

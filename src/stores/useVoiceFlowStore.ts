@@ -1,4 +1,5 @@
 import { ApiKeyReadError } from "../lib/apiKeyError";
+import { microphonePermissionMessage } from "../lib/microphonePermission";
 import { getProviderIdForModel } from "../lib/llmProvider";
 import { invoke } from "@tauri-apps/api/core";
 import { LogicalPosition } from "@tauri-apps/api/dpi";
@@ -1120,7 +1121,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       transitionTo("recording", t("voiceFlow.recording"));
       writeInfoLog("useVoiceFlowStore: recording started");
     } catch (error) {
-      const errorMessage = getMicrophoneErrorMessage(error);
+      const errorMessage = await microphonePermissionMessage(getMicrophoneErrorMessage(error), t(isWindowsPlatform() ? "permissionHealth.windowsMicrophone" : "permissionHealth.microphoneDenied"));
+      if (probeEpoch !== recordingEpoch) return;
       const technicalErrorMessage = extractErrorMessage(error);
       failRecordingFlow(
         errorMessage,
@@ -1131,6 +1133,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
   }
 
   async function handleStopRecording() {
+    const stopEpoch = recordingEpoch;
     if (!isRecording.value) return;
     if (isAborted.value) return;
 
@@ -1300,8 +1303,10 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
           lastFailedRmsEnergyLevel.value = rmsEnergyLevel;
         }
 
+        const permissionMessage = await microphonePermissionMessage(t("voiceFlow.noSpeechDetected"), t(isWindowsPlatform() ? "permissionHealth.windowsMicrophone" : "permissionHealth.microphoneDenied"));
+        if (stopEpoch !== recordingEpoch) return;
         failRecordingFlow(
-          t("voiceFlow.noSpeechDetected"),
+          permissionMessage,
           `useVoiceFlowStore: empty transcription (noSpeechProb=${result.noSpeechProbability.toFixed(3)})`,
         );
         return;
@@ -1349,8 +1354,10 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
           lastFailedRmsEnergyLevel.value = rmsEnergyLevel;
         }
 
+        const permissionMessage = await microphonePermissionMessage(t("voiceFlow.noSpeechDetected"), t(isWindowsPlatform() ? "permissionHealth.windowsMicrophone" : "permissionHealth.microphoneDenied"));
+        if (stopEpoch !== recordingEpoch) return;
         failRecordingFlow(
-          t("voiceFlow.noSpeechDetected"),
+          permissionMessage,
           `useVoiceFlowStore: hallucination intercepted (reason=${hallucinationDetectionResult.reason})`,
         );
         return;

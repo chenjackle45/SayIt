@@ -1,4 +1,5 @@
 import { mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
 import { describe, expect, it, vi } from "vitest";
 import { createI18n } from "vue-i18n";
 import zhTW from "../../src/i18n/locales/zh-TW.json";
@@ -12,6 +13,7 @@ import AccessibilityGuide from "../../src/components/AccessibilityGuide.vue";
 
 describe("i18n smoke test", () => {
   it("[P0] 切換 locale 後 UI 文字應更新為對應語言", async () => {
+    setActivePinia(createPinia());
     const i18n = createI18n({
       legacy: false,
       locale: "zh-TW",

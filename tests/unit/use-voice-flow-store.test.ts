@@ -856,6 +856,60 @@ describe("useVoiceFlowStore", () => {
     });
   });
 
+  it.each(["denied", "granted", "unknown", "restricted", "ipcError"])("權限 %s：開始錄音失敗與無聲分支只在 denied 換訊息", async permission => {
+    const base = createMockInvokeHandler({ transcribeResult: { rawText: "", transcriptionDurationMs: 280, noSpeechProbability: 1 } });
+    for (const branch of ["start", "silent"]) {
+      setActivePinia(createPinia());
+      mockInvoke.mockImplementation(async (command: string) => {
+        if (command === "get_permission_status") {
+          if (permission === "ipcError") throw Error("permission IPC failed");
+          return { accessibility: "granted", inputMonitoring: "granted", microphone: permission, monitorsReady: true };
+        }
+        if (branch === "start" && command === "start_recording") throw Error("microphone busy");
+        return base(command);
+      });
+      const store = useVoiceFlowStore(); await store.initialize();
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("start_recording", { deviceName: "" }));
+      if (branch === "silent") triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() => expect(store.status).toBe("error"));
+      expect(mockInvoke).toHaveBeenCalledWith("get_permission_status");
+      if (permission === "denied") expect(store.message).toBe(navigator.userAgent.includes("Windows") ? "permissionHealth.windowsMicrophone" : "permissionHealth.microphoneDenied");
+      else if (branch === "silent") expect(store.message).toBe("voiceFlow.noSpeechDetected");
+      else expect(store.message).not.toContain("permissionHealth");
+      store.cleanup(); mockInvoke.mockClear();
+    }
+  });
+
+  it.each(["start", "silent", "hallucination"])("%s 權限查詢晚回，不可破壞 ESC 後的新錄音", async branch => {
+    const pending = createDeferredPromise<unknown>();
+    const base = createMockInvokeHandler({ transcribeResult: { rawText: branch === "hallucination" ? "測試文字" : "", transcriptionDurationMs: 280, noSpeechProbability: 1 } });
+    let starts = 0;
+    mockInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_permission_status") return pending.promise;
+      if (command === "start_recording" && ++starts === 1 && branch === "start") throw Error("microphone busy");
+      if (command === "stop_recording" && branch === "hallucination") return { recordingDurationMs: 2500, peakEnergyLevel: 0, rmsEnergyLevel: 0 };
+      return base(command);
+    });
+    const store = useVoiceFlowStore(); await store.initialize();
+    // 新的開始失敗時，HUD 可能仍保留前一輪 transcribing 階段。
+    if (branch === "start") store.transitionTo("transcribing", "voiceFlow.transcribing");
+    triggerHotkeyEvent("hotkey:pressed");
+    if (branch !== "start") {
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      triggerHotkeyEvent("hotkey:released");
+    }
+    await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("get_permission_status"));
+    triggerHotkeyEvent("escape:pressed"); expect(store.status).toBe("cancelled");
+    triggerHotkeyEvent("hotkey:pressed"); await vi.waitFor(() => expect(store.status).toBe("recording"));
+    pending.resolvePromise({ microphone: "denied" });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(store.status).toBe("recording");
+    mockInvoke.mockClear(); triggerHotkeyEvent("hotkey:released");
+    await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("stop_recording"));
+    store.cleanup();
+  });
+
   it("[P0] 空白轉錄結果時應回報「未偵測到語音」", async () => {
     mockInvoke.mockImplementation(
       createMockInvokeHandler({

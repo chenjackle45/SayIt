@@ -505,9 +505,6 @@
       "dismiss": "확인"
     },
     "status": {
-      "ready": "준비됨",
-      "needsApiKey": "API 키 미설정",
-      "needsAccessibility": "손쉬운 사용 권한 필요",
       "holdToTalk": "누른 채로 말하기",
       "pressToTalk": "눌러서 말하기 시작"
     }
@@ -582,5 +579,44 @@
     "accessibility": "단축키와 자동 붙여넣기를 사용하려면 SayIt의 손쉬운 사용 권한을 다시 허용해 주세요.",
     "oldApp": "시스템 설정에 이전 SayIt이 표시될 수 있습니다. 해당 항목은 제거해도 됩니다.",
     "later": "나중에"
+  },
+  "permissionHealth": {
+    "title": "권한 확인",
+    "count": "확인이 필요한 항목이 {count}개 있습니다",
+    "windowsMicrophone": "Windows 마이크 권한이 꺼져 있을 수 있습니다",
+    "microphoneDenied": "마이크 권한이 꺼져 있습니다",
+    "restart": "키 모니터링을 시작할 수 없습니다. SayIt을 다시 실행하세요.",
+    "names": {
+      "accessibility": "손쉬운 사용",
+      "inputMonitoring": "입력 모니터링",
+      "microphone": "마이크",
+      "monitors": "키 모니터링",
+      "dictionary": "스마트 사전",
+      "apiKey": "AI 서비스 키",
+      "transcriptionKey": "음성 변환 키 (Groq)"
+    },
+    "states": {
+      "granted": "켜짐",
+      "denied": "꺼짐",
+      "notDetermined": "아직 결정되지 않음",
+      "restricted": "시스템 관리에 의해 제한됨",
+      "unknown": "확인할 수 없음",
+      "notApplicable": "해당 없음",
+      "error": "읽기 실패"
+    },
+    "impacts": {
+      "accessibility": "단축키, 자동 붙여넣기, 수정 학습을 사용할 수 없습니다",
+      "inputMonitoring": "수정 학습에서 키 입력을 받을 수 없습니다",
+      "microphone": "소리를 녹음할 수 없습니다",
+      "monitors": "키 모니터링이 준비되지 않았습니다(단축키나 수정 학습에 영향을 줄 수 있습니다)",
+      "dictionary": "수정한 단어를 학습하지 않습니다",
+      "apiKey": "키가 없어 단어 학습과 문장 정리를 실행할 수 없습니다",
+      "transcriptionKey": "음성 변환 키가 없어 음성을 텍스트로 변환할 수 없습니다."
+    },
+    "actions": {
+      "system": "시스템 설정 열기",
+      "retry": "다시 시도",
+      "settings": "설정으로 이동"
+    }
   }
 }

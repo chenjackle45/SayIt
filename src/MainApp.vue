@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { invoke } from "@tauri-apps/api/core";
+import { usePermissionStatusStore } from "@/stores/usePermissionStatusStore";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   ArrowLeft,
@@ -263,6 +263,7 @@ let unlistenMainWindowNavigate: UnlistenFn | null = null;
 
 const isCommandPaletteOpen = ref(false);
 const permissionChecked = ref(false);
+const permissionStatus = usePermissionStatusStore();
 const migrationNoticeDismissed = ref(false);
 // 只掛載最高優先的模態，避免對話框離場動畫與下一個面板疊在一起。
 const activeModal = computed(() => {
@@ -281,6 +282,14 @@ watch(activeModal, (modal) => {
   if (modal !== null) isCommandPaletteOpen.value = false;
 }, { flush: "sync" });
 
+async function recheckAccessibilityGuide() {
+  if (settingsStore.onboardingState !== "done" || settingsStore.migrationNoticePending) return;
+  if (navigator.userAgent.includes("Macintosh")) await permissionStatus.refresh();
+  if (settingsStore.onboardingState === "done" && !settingsStore.migrationNoticePending) {
+    showAccessibilityGuide.value = navigator.userAgent.includes("Macintosh") && permissionStatus.status?.accessibility === "denied";
+  }
+}
+
 watch(() => settingsStore.onboardingState, async (state, _previous, onCleanup) => {
   let isCurrent = true;
   onCleanup(() => { isCurrent = false; });
@@ -293,12 +302,8 @@ watch(() => settingsStore.onboardingState, async (state, _previous, onCleanup) =
   }
   let hasPermission = true;
   if (navigator.userAgent.includes("Macintosh")) {
-    try {
-      hasPermission = await invoke<boolean>("check_accessibility_permission_command");
-    } catch (error) {
-      console.error("[main-window] Failed to check accessibility permission:", error);
-      captureError(error, { source: "accessibility", step: "check-permission" });
-    }
+    await permissionStatus.refresh();
+    hasPermission = permissionStatus.status?.accessibility !== "denied";
   }
   if (isCurrent) {
     showAccessibilityGuide.value = !hasPermission;
@@ -326,6 +331,8 @@ function handlePreferencesShortcut(event: KeyboardEvent) {
 
 onMounted(async () => {
   window.addEventListener("keydown", handlePreferencesShortcut);
+  window.addEventListener("focus", recheckAccessibilityGuide);
+  document.addEventListener("visibilitychange", recheckAccessibilityGuide);
   // macOS 應用程式選單「Settings… ⌘,」：Rust 已叫出主視窗，這裡只進入設定模式
   unlistenMainWindowNavigate = await listenToEvent(MAIN_WINDOW_NAVIGATE, () => {
     if (settingsStore.onboardingState === "done" && activeModal.value === null) void openSettings();
@@ -348,6 +355,8 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener("keydown", handlePreferencesShortcut);
+  window.removeEventListener("focus", recheckAccessibilityGuide);
+  document.removeEventListener("visibilitychange", recheckAccessibilityGuide);
   unlistenMainWindowNavigate?.();
   unlistenVocabularyChanged?.();
   if (autoCheckTimeoutId) clearTimeout(autoCheckTimeoutId);

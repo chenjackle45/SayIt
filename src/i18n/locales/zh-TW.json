@@ -505,9 +505,6 @@
       "dismiss": "了解"
     },
     "status": {
-      "ready": "就緒",
-      "needsApiKey": "尚未設定 API 金鑰",
-      "needsAccessibility": "缺輔助使用權限",
       "holdToTalk": "按住說話",
       "pressToTalk": "按一下開始說話"
     }
@@ -582,5 +579,44 @@
     "accessibility": "請重新開啟 SayIt 的輔助使用權限，以繼續使用快捷鍵與自動貼上。",
     "oldApp": "系統設定可能會看到舊的 SayIt，可以移除。",
     "later": "之後再說"
+  },
+  "permissionHealth": {
+    "title": "權限檢查",
+    "count": "有 {count} 項需要處理",
+    "windowsMicrophone": "Windows 麥克風權限可能被關閉",
+    "microphoneDenied": "麥克風權限沒開",
+    "restart": "監聽仍未就緒，請重新開啟 SayIt。",
+    "names": {
+      "accessibility": "輔助使用",
+      "inputMonitoring": "輸入監控",
+      "microphone": "麥克風",
+      "monitors": "按鍵監聽",
+      "dictionary": "智慧字典",
+      "apiKey": "AI 服務金鑰",
+      "transcriptionKey": "轉錄金鑰（Groq）"
+    },
+    "states": {
+      "granted": "已開啟",
+      "denied": "未開啟",
+      "notDetermined": "尚未決定",
+      "restricted": "受系統管理限制",
+      "unknown": "無法確認",
+      "notApplicable": "不適用",
+      "error": "讀取失敗"
+    },
+    "impacts": {
+      "accessibility": "快捷鍵、自動貼上、改字學習不能用",
+      "inputMonitoring": "改字學習收不到按鍵",
+      "microphone": "錄不到聲音",
+      "monitors": "按鍵監聽未就緒（快捷鍵或改字學習可能受影響）",
+      "dictionary": "改字不會被學起來",
+      "apiKey": "缺金鑰：學詞與整理不會跑",
+      "transcriptionKey": "缺少轉錄金鑰，無法將語音轉成文字"
+    },
+    "actions": {
+      "system": "開啟系統設定",
+      "retry": "重試",
+      "settings": "前往設定"
+    }
   }
 }

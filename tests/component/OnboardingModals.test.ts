@@ -10,16 +10,21 @@ import i18n from "../../src/i18n";
 
 const h = vi.hoisted(() => ({
   data: new Map<string, unknown>(), invoke: vi.fn(), download: vi.fn(), save: vi.fn(),
-  listeners: new Map<string, (event: unknown) => void>(),
+  listeners: new Map<string, (event: unknown) => void>(), visible: true,
 }));
 vi.mock("@tauri-apps/plugin-store", () => ({ load: async () => ({
   get: async (key: string) => h.data.get(key), set: async (key: string, value: unknown) => { h.data.set(key, value); }, save: h.save,
 }) }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => h.invoke(...args) }));
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: async (...args: unknown[]) => {
+  const result = await h.invoke(...args);
+  if (args[0] === "get_permission_status" && typeof result === "boolean") return { accessibility: result ? "granted" : "denied", inputMonitoring: "granted", microphone: "granted", monitorsReady: false };
+  return result;
+} }));
 vi.mock("@tauri-apps/api/event", () => ({ emit: vi.fn(), listen: vi.fn(async (event: string, callback: (event: unknown) => void) => {
   h.listeners.set(event, callback); return () => h.listeners.delete(event);
 }) }));
-vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ show: vi.fn(), setFocus: vi.fn() }) }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ show: vi.fn(), setFocus: vi.fn(), isVisible: async () => h.visible }) }));
 vi.mock("../../src/lib/sentry", () => ({ captureError: vi.fn() }));
 vi.mock("../../src/lib/database", () => ({ getDatabaseInitError: () => null, getDatabase: () => ({ select: async () => [{ count: 0 }] }) }));
 vi.mock("../../src/stores/useVocabularyStore", () => ({ useVocabularyStore: () => ({ fetchTermList: vi.fn().mockResolvedValue(undefined), inboxCount: 0 }) }));
@@ -48,6 +53,7 @@ beforeEach(async () => {
   vi.resetModules();
   MainApp = (await import("../../src/MainApp.vue")).default;
   ({ useSettingsStore } = await import("../../src/stores/useSettingsStore"));
+  h.visible = true;
   setActivePinia(createPinia()); h.data.clear(); h.listeners.clear();
   h.save.mockReset().mockResolvedValue(undefined); h.invoke.mockReset().mockResolvedValue(false); h.download.mockReset().mockResolvedValue(undefined);
   vi.stubGlobal("__APP_VERSION__", "0.17.0");
@@ -61,7 +67,7 @@ afterEach(() => { wrappers.splice(0).forEach((w) => w.unmount()); document.body.
 
 it.each(["upgrade", "manual-update", "auto-install"])("%s 開著時，側欄觀察缺權限後授權仍重啟一次", async (modal) => {
   let granted = false;
-  h.invoke.mockImplementation(async (command: string) => command === "check_accessibility_permission_command" ? granted : undefined);
+  h.invoke.mockImplementation(async (command: string) => command === "get_permission_status" ? { accessibility: granted ? "granted" : "denied", inputMonitoring: "granted", microphone: "granted", monitorsReady: false } : undefined);
   const settings = useSettingsStore();
   settings.onboardingState = "done";
   const { wrapper } = await render(true);
@@ -76,11 +82,11 @@ it.each(["upgrade", "manual-update", "auto-install"])("%s 開著時，側欄觀�
   await vi.waitFor(() => expect(modals()).toHaveLength(1));
   const title = modal === "upgrade" ? "mainApp.upgradeNotice.title" : modal === "manual-update" ? "mainApp.update.newVersionTitle" : "mainApp.update.autoInstallTitle";
   expect(modals()[0].textContent).toContain(i18n.global.t(title));
-  expect(wrapper.get('[data-testid="sidebar-status"]').text()).toContain("缺輔助使用權限");
+  expect(wrapper.get('[data-testid="sidebar-status"]').text()).toContain(i18n.global.t("permissionHealth.count", { count: 4 }));
   granted = true;
   await vi.advanceTimersByTimeAsync(2000);
-  expect(h.invoke.mock.calls.filter(([command]) => command === "reinitialize_hotkey_listener")).toHaveLength(1);
-  expect(wrapper.get('[data-testid="sidebar-status"]').text()).not.toContain("缺輔助使用權限");
+  expect(h.invoke.mock.calls.filter(([command]) => command === "ensure_input_monitors")).toHaveLength(1);
+  expect(wrapper.get('[data-testid="sidebar-status"]').text()).not.toContain(i18n.global.t("permissionHealth.count", { count: 4 }));
   expect(modals()).toHaveLength(1);
   expect(modals()[0].textContent).toContain(i18n.global.t(title));
 });
@@ -90,7 +96,7 @@ it("慢載入、權限false先回、引導中快捷鍵／原生導頁與下載�
   const settings = useSettingsStore();
   expect(settings.onboardingState).toBe("pending"); expect(modals()).toHaveLength(0);
   // pending 期間不啟動獨立權限檢查，不讓false先回搶開AccessibilityGuide。
-  expect(h.invoke).not.toHaveBeenCalledWith("check_accessibility_permission_command");
+  expect(h.invoke).not.toHaveBeenCalledWith("get_permission_status");
   press("k"); press(","); h.listeners.get("main-window:navigate")!({ payload: { path: "/settings" } });
   await flushPromises(); expect(router.currentRoute.value.path).toBe("/records"); expect(modals()).toHaveLength(0);
   let finishSaving!: () => void;
@@ -105,7 +111,7 @@ it("慢載入、權限false先回、引導中快捷鍵／原生導頁與下載�
   expect(router.currentRoute.value.path).toBe("/records"); expect(modals()).toHaveLength(1);
   expect(document.body.textContent).not.toContain("更新已下載完成");
   let finishPermission!: (value: boolean) => void;
-  h.invoke.mockImplementation((command: string) => command === "check_accessibility_permission_command"
+  h.invoke.mockImplementation((command: string) => command === "get_permission_status"
     ? new Promise<boolean>((resolve) => { finishPermission = resolve; }) : Promise.resolve());
   await settings.completeOnboarding(); await flushPromises();
   expect(modals()).toHaveLength(0); // 等待權限，不先搶開更新
@@ -126,7 +132,7 @@ it("舊權限檢查晚回不蓋過重新開啟的引導；showing關閉已開面
   settings.reopenOnboarding(); await flushPromises();
   expect(modals()).toHaveLength(1); expect(document.querySelector('[data-slot="dialog-content"] input')).toBeNull();
   let oldPermission!: (value: boolean) => void;
-  h.invoke.mockImplementation((command: string) => command === "check_accessibility_permission_command"
+  h.invoke.mockImplementation((command: string) => command === "get_permission_status"
     ? new Promise<boolean>((resolve) => { oldPermission = resolve; }) : Promise.resolve());
   await settings.completeOnboarding(); settings.reopenOnboarding();
   oldPermission(false); await flushPromises();
@@ -154,14 +160,14 @@ it("關於的重新顯示入口只開引導、不清完成旗標", async () => {
 
 it("重開並關閉引導後，舊輪權限晚回不能蓋過新輪已授權結果", async () => {
   const resolvers: Array<(value: boolean) => void> = [];
-  h.invoke.mockImplementation((command: string) => command === "check_accessibility_permission_command"
+  h.invoke.mockImplementation((command: string) => command === "get_permission_status"
     ? new Promise<boolean>((resolve) => { resolvers.push(resolve); }) : Promise.resolve());
   const settings = useSettingsStore(); settings.onboardingState = "done"; await render();
   settings.reopenOnboarding(); await flushPromises();
   await settings.completeOnboarding(); await flushPromises();
-  // 0=第一輪獨立檢查，1=引導步驟，2=第二輪獨立檢查
-  resolvers[2](true); await flushPromises(); expect(modals()).toHaveLength(0);
-  resolvers[0](false); await flushPromises(); expect(modals()).toHaveLength(0);
+  // 單一在途查詢跨引導生命週期共用，沒有第二、第三份請求。
+  expect(resolvers).toHaveLength(1);
+  resolvers[0](true); await flushPromises(); expect(modals()).toHaveLength(0);
 });
 it("更新接管已開面板後，關閉更新不重播面板", async () => {
   h.invoke.mockResolvedValue(true); const settings = useSettingsStore(); settings.onboardingState = "done";
@@ -184,7 +190,7 @@ it("前次已驗權限，重開引導後done仍須等這次權限才顯示排隊
   settings.reopenOnboarding(); await flushPromises();
   await vi.advanceTimersByTimeAsync(5000); await vi.waitFor(() => expect(h.download).toHaveBeenCalledOnce()); await flushPromises();
   let resolve!: (value: boolean) => void;
-  h.invoke.mockImplementation((command: string) => command === "check_accessibility_permission_command"
+  h.invoke.mockImplementation((command: string) => command === "get_permission_status"
     ? new Promise<boolean>((r) => { resolve = r; }) : Promise.resolve());
   await settings.completeOnboarding(); await flushPromises(); expect(modals()).toHaveLength(0);
   resolve(false); await flushPromises(); expect(modals()).toHaveLength(1);
@@ -203,7 +209,7 @@ it("遷移提示優先於一般權限／更新；稍後只關本次，重新掛�
   expect(modals()[0].textContent).toContain(i18n.global.t("migrationNotice.accessibility"));
   expect(modals()[0].textContent).toContain(i18n.global.t("migrationNotice.oldApp"));
   Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === i18n.global.t("accessibility.openSettings"))!.click();
-  await flushPromises(); expect(h.invoke).toHaveBeenCalledWith("open_accessibility_settings");
+  await flushPromises(); expect(h.invoke).toHaveBeenCalledWith("open_privacy_settings", { pane: "accessibility" });
   Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === i18n.global.t("migrationNotice.later"))!.click();
   await flushPromises();
   expect(modals()).toHaveLength(0); expect(settings.migrationNoticePending).toBe(true);
@@ -222,9 +228,9 @@ it("遷移提示輪詢授權成功才持久清旗標，重開不再出現", asyn
   const { wrapper } = await render();
   expect(modals()[0].textContent).toContain(i18n.global.t("migrationNotice.title"));
   expect(h.data.get("migrationNoticePending")).toBe(true);
-  h.invoke.mockImplementation(async (command: string) => command === "check_accessibility_permission_command" ? true : undefined);
+  h.invoke.mockImplementation(async (command: string) => command === "get_permission_status" ? { accessibility: "granted", inputMonitoring: "granted", microphone: "granted", monitorsReady: false } : undefined);
   await vi.advanceTimersByTimeAsync(2000); await flushPromises();
-  expect(h.invoke).toHaveBeenCalledWith("reinitialize_hotkey_listener");
+  expect(h.invoke).toHaveBeenCalledWith("ensure_input_monitors");
   expect(h.data.get("migrationNoticePending")).toBe(false);
   expect(settings.migrationNoticePending).toBe(false);
   expect(h.save).toHaveBeenCalled(); expect(modals()).toHaveLength(0);
@@ -238,7 +244,7 @@ it("未授權時即使關閉 Dialog 也不清旗標；卸載後晚回的授權�
   await flushPromises(); expect(modals()).toHaveLength(0); expect(settings.migrationNoticePending).toBe(true); expect(h.save).not.toHaveBeenCalled();
   wrapper.unmount();
   let resolve!: (value: boolean) => void;
-  h.invoke.mockImplementation((command: string) => command === "check_accessibility_permission_command" ? new Promise<boolean>((r) => { resolve = r; }) : Promise.resolve());
+  h.invoke.mockImplementation((command: string) => command === "get_permission_status" ? new Promise<boolean>((r) => { resolve = r; }) : Promise.resolve());
   const second = await render(); second.wrapper.unmount(); resolve(true); await flushPromises();
   expect(settings.migrationNoticePending).toBe(true); expect(h.save).not.toHaveBeenCalled();
 });
@@ -253,7 +259,7 @@ it("遷移稍後不擋更新提示，持久化失敗也不誤清旗標", async (
   expect(modals()[0].textContent).toContain(i18n.global.t("mainApp.update.autoInstallTitle"));
   wrapper.unmount();
   h.save.mockRejectedValueOnce(new Error("disk full"));
-  h.invoke.mockImplementation(async (command: string) => command === "check_accessibility_permission_command" ? true : undefined);
+  h.invoke.mockImplementation(async (command: string) => command === "get_permission_status" ? { accessibility: "granted", inputMonitoring: "granted", microphone: "granted", monitorsReady: false } : undefined);
   await render(); await flushPromises();
   expect(settings.migrationNoticePending).toBe(true);
   expect(modals()[0].textContent).toContain(i18n.global.t("migrationNotice.saveError"));
@@ -261,7 +267,7 @@ it("遷移稍後不擋更新提示，持久化失敗也不誤清旗標", async (
   h.invoke.mockResolvedValue(false);
   Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === i18n.global.t("records.retry"))!.click();
   await flushPromises(); expect(settings.migrationNoticePending).toBe(true);
-  h.invoke.mockImplementation(async (command: string) => command === "check_accessibility_permission_command" ? true : undefined);
+  h.invoke.mockImplementation(async (command: string) => command === "get_permission_status" ? { accessibility: "granted", inputMonitoring: "granted", microphone: "granted", monitorsReady: false } : undefined);
   await vi.advanceTimersByTimeAsync(2000); await flushPromises();
   expect(settings.migrationNoticePending).toBe(false);
 });
@@ -278,8 +284,8 @@ it("遷移授權檢查為真時沿用重新初始化流程，失敗顯示既有�
   const settings = useSettingsStore(); settings.onboardingState = "done"; settings.migrationNoticePending = true;
   let reject!: (error: Error) => void;
   h.invoke.mockImplementation((command: string) => {
-    if (command === "check_accessibility_permission_command") return Promise.resolve(true);
-    if (command === "reinitialize_hotkey_listener") return new Promise<void>((_resolve, fail) => { reject = fail; });
+    if (command === "get_permission_status") return Promise.resolve({ accessibility: "granted", inputMonitoring: "granted", microphone: "granted", monitorsReady: false });
+    if (command === "ensure_input_monitors") return new Promise<void>((_resolve, fail) => { reject = fail; });
     return Promise.resolve();
   });
   await render();
@@ -293,11 +299,94 @@ it("遷移授權檢查為真時沿用重新初始化流程，失敗顯示既有�
 
 it("設定尚在載入時即使遷移旗標已讀到，也等啟動快照與引導判定後才檢查授權", async () => {
   const settings = useSettingsStore(); settings.migrationNoticePending = true;
-  h.invoke.mockImplementation(async (command: string) => command === "check_accessibility_permission_command" ? true : undefined);
+  h.invoke.mockImplementation(async (command: string) => command === "get_permission_status" ? { accessibility: "granted", inputMonitoring: "granted", microphone: "granted", monitorsReady: false } : undefined);
   await render();
   expect(settings.onboardingState).toBe("pending");
   expect(modals()).toHaveLength(0); expect(settings.migrationNoticePending).toBe(true);
-  expect(h.invoke).not.toHaveBeenCalledWith("check_accessibility_permission_command");
+  expect(h.invoke).not.toHaveBeenCalledWith("get_permission_status");
   settings.onboardingState = "done"; await flushPromises();
   expect(settings.migrationNoticePending).toBe(false);
+});
+
+it("隱藏啟動仍查 AX，顯示主視窗時重新判斷並顯示引導", async () => {
+  h.visible = false; h.invoke.mockResolvedValue(false);
+  useSettingsStore().onboardingState = "done";
+  const { wrapper } = await render();
+  expect(h.invoke).toHaveBeenCalledWith("get_permission_status");
+  wrapper.getComponent({ name: "AccessibilityGuide" }).vm.$emit("close");
+  await flushPromises();
+  h.visible = true; window.dispatchEvent(new Event("focus")); await flushPromises();
+  expect(wrapper.findComponent({ name: "AccessibilityGuide" }).exists()).toBe(true);
+  expect(h.invoke.mock.calls.filter(([command]) => command === "get_permission_status").length).toBeGreaterThanOrEqual(2);
+});
+
+it("視窗可見性變更也重新判斷輔助使用引導", async () => {
+  h.visible = false; h.invoke.mockResolvedValue(false); useSettingsStore().onboardingState = "done";
+  const { wrapper } = await render();
+  wrapper.getComponent({ name: "AccessibilityGuide" }).vm.$emit("close"); await flushPromises();
+  h.visible = true; document.dispatchEvent(new Event("visibilitychange")); await flushPromises();
+  expect(wrapper.findComponent({ name: "AccessibilityGuide" }).exists()).toBe(true);
+});
+
+it("卸載會解除新增的可見性訂閱", async () => {
+  const removeFocus = vi.spyOn(window, "removeEventListener");
+  const removeVisibility = vi.spyOn(document, "removeEventListener");
+  const { wrapper } = await render(); wrapper.unmount();
+  expect(removeFocus).toHaveBeenCalledWith("focus", expect.any(Function));
+  expect(removeVisibility).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
+});
+
+
+it.each(["focus", "visibilitychange"].flatMap((event) => ["upgrade", "manual-update", "auto-install"].map((modal) => [modal, event])))("%s 更新對話框在 %s 查詢期間與完成後均不卸載", async (modal, event) => {
+  h.invoke.mockResolvedValue(true);
+  const settings = useSettingsStore(); settings.onboardingState = "done";
+  const { wrapper } = await render();
+  if (modal === "upgrade") settings.showPromptUpgradeNotice = true;
+  else if (modal === "manual-update") {
+    Array.from(wrapper.element.querySelectorAll("button")).find((button) => button.textContent?.trim() === i18n.global.t("mainApp.update.checkUpdate"))!.click();
+  } else await vi.advanceTimersByTimeAsync(5000);
+  await flushPromises();
+  const dialog = modals()[0];
+  expect(dialog).toBeDefined();
+  let finish!: (value: boolean) => void;
+  h.invoke.mockImplementation((command: string) => command === "get_permission_status"
+    ? new Promise<boolean>((resolve) => { finish = resolve; }) : Promise.resolve());
+  (event === "focus" ? window : document).dispatchEvent(new Event(event));
+  await flushPromises();
+  expect(dialog.isConnected).toBe(true);
+  expect(modals()).toEqual([dialog]);
+  finish(true); await flushPromises();
+  expect(modals()).toEqual([dialog]);
+});
+
+it.each(["reinitializing", "reinitializeError"])("輔助使用引導在焦點查詢期間保留 %s 與元件實例", async (state) => {
+  useSettingsStore().onboardingState = "done";
+  const { wrapper } = await render();
+  const { usePermissionStatusStore } = await import("../../src/stores/usePermissionStatusStore");
+  const store = usePermissionStatusStore();
+  let reject!: (error: Error) => void;
+  h.invoke.mockImplementation((command: string) => command === "ensure_input_monitors"
+    ? new Promise<void>((_resolve, fail) => { reject = fail; }) : Promise.resolve(false));
+  const recovering = store.ensure(); await flushPromises();
+  if (state === "reinitializeError") {
+    reject(new Error("fixture recovery failure")); await recovering; await flushPromises();
+  }
+  const guide = wrapper.getComponent({ name: "AccessibilityGuide" }).vm.$.uid;
+  const dialog = modals()[0];
+  const message = i18n.global.t(`accessibility.${state}`);
+  expect(dialog.textContent).toContain(message);
+  let finish!: (value: boolean) => void;
+  h.invoke.mockImplementation((command: string) => command === "get_permission_status"
+    ? new Promise<boolean>((resolve) => { finish = resolve; }) : Promise.resolve());
+  window.dispatchEvent(new Event("focus")); await flushPromises();
+  expect(dialog.isConnected).toBe(true);
+  expect(wrapper.getComponent({ name: "AccessibilityGuide" }).vm.$.uid).toBe(guide);
+  expect(dialog.textContent).toContain(message);
+  finish(false); await flushPromises();
+  expect(wrapper.getComponent({ name: "AccessibilityGuide" }).vm.$.uid).toBe(guide);
+  expect(dialog.textContent).toContain(message);
+  if (state === "reinitializing") {
+    reject(new Error("fixture recovery failure")); await recovering; await flushPromises();
+    expect(dialog.textContent).toContain(i18n.global.t("accessibility.reinitializeError"));
+  }
 });

@@ -29,6 +29,8 @@ struct CorrectionMonitorResultPayload {
 }
 
 pub struct KeyboardMonitorState {
+    #[cfg(target_os = "macos")]
+    pub(super) tap: super::permission_health::TapSlot,
     // Quality monitor state (existing)
     pub is_monitoring: Arc<AtomicBool>,
     pub was_modified: Arc<AtomicBool>,
@@ -54,20 +56,6 @@ impl KeyboardMonitorState {
         // 啟動持久的平台鍵盤監聽器（建立一次，永不銷毀）
         // 靠 is_monitoring / correction_monitoring flag 控制是否處理事件
         // 避免每次轉錄重新建立/銷毀 CGEventTap — 這是幽靈 Enter 的根因
-        #[cfg(target_os = "macos")]
-        {
-            let m = is_monitoring.clone();
-            let w = was_modified.clone();
-            let cm = correction_monitoring.clone();
-            let cak = correction_any_key_pressed.clone();
-            let cep = correction_enter_pressed.clone();
-            let clkt = correction_last_key_time.clone();
-            std::thread::Builder::new()
-                .name("keyboard-monitor".to_string())
-                .spawn(move || run_persistent_event_tap(m, w, cm, cak, cep, clkt))
-                .ok();
-        }
-
         #[cfg(target_os = "windows")]
         {
             let m = is_monitoring.clone();
@@ -86,6 +74,8 @@ impl KeyboardMonitorState {
         log::info!("[keyboard-monitor] Platform not supported, keyboard monitoring disabled");
 
         Self {
+            #[cfg(target_os = "macos")]
+            tap: Default::default(),
             is_monitoring,
             was_modified,
             cancel_token: Arc::new(AtomicBool::new(false)),
@@ -98,6 +88,8 @@ impl KeyboardMonitorState {
     }
 
     pub fn shutdown(&self) {
+        #[cfg(target_os = "macos")]
+        self.tap.stop();
         if self.is_monitoring.load(Ordering::SeqCst) {
             self.cancel_token.store(true, Ordering::SeqCst);
         }
@@ -168,21 +160,27 @@ fn run_persistent_event_tap(
     correction_any_key_pressed: Arc<AtomicBool>,
     correction_enter_pressed: Arc<AtomicBool>,
     correction_last_key_time: Arc<Mutex<Instant>>,
+    ticket: super::permission_health::TapTicket,
 ) {
     use core_foundation::runloop::{kCFRunLoopCommonModes, CFRunLoop};
     use core_graphics::event::{
         CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventType,
     };
 
+    let callback_ticket = ticket.clone();
     let tap_result = CGEventTap::new(
         CGEventTapLocation::Session,
         CGEventTapPlacement::HeadInsertEventTap,
         CGEventTapOptions::ListenOnly,
         vec![CGEventType::KeyDown],
-        move |_proxy, _event_type, event| {
-            let keycode = event.get_integer_value_field(
-                core_graphics::event::EventField::KEYBOARD_EVENT_KEYCODE,
-            ) as u16;
+        move |_proxy, event_type, event| {
+            if matches!(event_type, CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput) {
+                callback_ticket.disabled();
+                return None;
+            }
+            let keycode = event
+                .get_integer_value_field(core_graphics::event::EventField::KEYBOARD_EVENT_KEYCODE)
+                as u16;
 
             // Quality monitor logic (unchanged)
             if is_monitoring.load(Ordering::SeqCst)
@@ -222,16 +220,35 @@ fn run_persistent_event_tap(
                 let run_loop = CFRunLoop::get_current();
                 run_loop.add_source(&loop_source, kCFRunLoopCommonModes);
                 tap.enable();
+                if !ticket.publish(run_loop) {
+                    return;
+                }
                 CFRunLoop::run_current();
+                ticket.finish();
                 log::info!("[keyboard-monitor] Persistent CGEventTap stopped");
             }
         }
         Err(()) => {
+            ticket.fail("改字監聽建立失敗");
             log::error!(
                 "[keyboard-monitor] Failed to create CGEventTap (no Accessibility permission?)"
             );
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+pub(super) fn start_event_tap(
+    state: &KeyboardMonitorState,
+    ticket: super::permission_health::TapTicket,
+) {
+    let m = state.is_monitoring.clone();
+    let w = state.was_modified.clone();
+    let cm = state.correction_monitoring.clone();
+    let cak = state.correction_any_key_pressed.clone();
+    let cep = state.correction_enter_pressed.clone();
+    let clkt = state.correction_last_key_time.clone();
+    std::thread::spawn(move || run_persistent_event_tap(m, w, cm, cak, cep, clkt, ticket));
 }
 
 // ========== Windows: Persistent Keyboard Hook ==========
@@ -364,11 +381,8 @@ pub fn start_quality_monitor<R: Runtime>(app: AppHandle<R>) {
     let cancel_token = state.cancel_token.clone();
 
     std::thread::spawn(move || {
-        let cancelled = wait_with_cancellation(
-            &cancel_token,
-            MONITOR_DURATION_MS,
-            CANCEL_CHECK_INTERVAL_MS,
-        );
+        let cancelled =
+            wait_with_cancellation(&cancel_token, MONITOR_DURATION_MS, CANCEL_CHECK_INTERVAL_MS);
         if cancelled {
             #[cfg(debug_assertions)]
             log::info!("[keyboard-monitor] Quality monitoring cancelled");
@@ -378,8 +392,18 @@ pub fn start_quality_monitor<R: Runtime>(app: AppHandle<R>) {
     });
 }
 
-#[tauri::command]
-pub fn start_correction_monitor<R: Runtime>(app: AppHandle<R>) {
+#[tauri::command(async)]
+pub fn start_correction_monitor<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    start_after_ensure(|| super::permission_health::ensure_input_monitors(app.clone()), || start_correction_session(app.clone()))
+}
+
+pub(super) fn start_after_ensure(ensure: impl FnOnce() -> Result<(), String>, start: impl FnOnce()) -> Result<(), String> {
+    ensure()?;
+    start();
+    Ok(())
+}
+
+fn start_correction_session<R: Runtime>(app: AppHandle<R>) {
     let state = app.state::<KeyboardMonitorState>();
 
     // 若已有 correction 監控進行中，先取消

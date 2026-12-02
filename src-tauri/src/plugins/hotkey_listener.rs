@@ -190,7 +190,7 @@ struct HotkeySharedState {
     trigger_key: TriggerKey,
     trigger_mode: TriggerMode,
     active_modifiers: HashSet<ModifierFlag>,
-    /// gh-30：目前按著的實體修飾鍵（平台鍵碼、左右分開），只由鍵盤事件維護，**永不清空**
+    /// gh-30：目前按著的實體修飾鍵（平台鍵碼、左右分開），健康 tap 運行時只由鍵盤事件維護，**不清空**（tap 丟失後重建會重置）
     /// （清空後系統合併 flag 分不出「左鍵新按下」與「右鍵仍按住、左鍵剛放開」）；失同步靠家族全放開自癒
     held_modifier_keys: HashSet<u16>,
     double_tap: DoubleTapState,
@@ -203,7 +203,7 @@ pub struct HotkeyListenerState {
     is_pressed: Arc<AtomicBool>,
     is_toggled_on: Arc<AtomicBool>,
     #[cfg(target_os = "macos")]
-    run_loop_ref: Arc<Mutex<Option<core_foundation::runloop::CFRunLoop>>>,
+    pub(super) run_loop_ref: super::permission_health::TapSlot,
 }
 
 impl Clone for HotkeyListenerState {
@@ -228,6 +228,17 @@ impl HotkeyListenerState {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub(super) fn prepare_tap_recovery(&self) {
+        self.reset_key_states();
+        if let Ok(mut shared) = self.shared.lock() {
+            shared.held_modifier_keys.clear();
+            shared.recording.held.clear();
+            shared.recording.snapshot.clear();
+            shared.toggle_long_press_fired = false;
+        }
+    }
+
     pub fn update_config(&self, key: TriggerKey, mode: TriggerMode) {
         if let Ok(mut shared) = self.shared.lock() {
             shared.trigger_key = key;
@@ -241,7 +252,7 @@ impl HotkeyListenerState {
 
     #[cfg(target_os = "macos")]
     pub fn shutdown(&self) {
-        stop_existing_event_tap(&self.run_loop_ref);
+        self.run_loop_ref.stop();
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -613,7 +624,7 @@ pub fn open_accessibility_settings() -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
-fn prompt_accessibility_permission() {
+pub(super) fn prompt_accessibility_permission() {
     use core_foundation::base::TCFType;
     use core_foundation::boolean::CFBoolean;
     use core_foundation::dictionary::CFDictionary;
@@ -766,13 +777,15 @@ fn handle_recording_event_macos<R: Runtime>(
 }
 
 #[cfg(target_os = "macos")]
-fn start_event_tap<R: Runtime>(app_handle: AppHandle<R>, state: HotkeyListenerState) {
-    let run_loop_ref = state.run_loop_ref.clone();
+pub(super) fn start_event_tap<R: Runtime>(
+    app_handle: AppHandle<R>,
+    state: HotkeyListenerState,
+    ticket: super::permission_health::TapTicket,
+) {
     std::thread::spawn(move || {
         log::info!("[hotkey-listener] Creating CGEventTap on thread...");
 
-        let app_handle_error = app_handle.clone();
-
+        let callback_ticket = ticket.clone();
         let tap_result = CGEventTap::new(
             CGEventTapLocation::Session,
             CGEventTapPlacement::HeadInsertEventTap,
@@ -783,6 +796,10 @@ fn start_event_tap<R: Runtime>(app_handle: AppHandle<R>, state: HotkeyListenerSt
                 CGEventType::KeyUp,
             ],
             move |_proxy, event_type, event| {
+                if matches!(event_type, CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput) {
+                    callback_ticket.disabled();
+                    return None;
+                }
                 let keycode = event.get_integer_value_field(
                     core_graphics::event::EventField::KEYBOARD_EVENT_KEYCODE,
                 ) as u16;
@@ -971,14 +988,11 @@ fn start_event_tap<R: Runtime>(app_handle: AppHandle<R>, state: HotkeyListenerSt
                     let current_run_loop = CFRunLoop::get_current();
                     current_run_loop.add_source(&loop_source, kCFRunLoopCommonModes);
                     tap.enable();
-                    if let Ok(mut guard) = run_loop_ref.lock() {
-                        *guard = Some(current_run_loop);
+                    if !ticket.publish(current_run_loop) {
+                        return;
                     }
-                    log::info!("[hotkey-listener] RunLoop started, listening for hotkey events...");
                     CFRunLoop::run_current();
-                    if let Ok(mut guard) = run_loop_ref.lock() {
-                        *guard = None;
-                    }
+                    ticket.finish();
                     log::info!("[hotkey-listener] RunLoop stopped");
                 }
             }
@@ -988,26 +1002,10 @@ fn start_event_tap<R: Runtime>(app_handle: AppHandle<R>, state: HotkeyListenerSt
                     "[hotkey-listener] Go to System Settings > Privacy & Security > Accessibility"
                 );
                 log::error!("[hotkey-listener] and add this application.");
-                let _ = app_handle_error.emit(
-                    "hotkey:error",
-                    serde_json::json!({
-                        "error": "accessibility_permission",
-                        "message": "CGEventTap creation failed. Grant Accessibility permission."
-                    }),
-                );
+                ticket.fail("快捷鍵監聽建立失敗");
             }
         }
     });
-}
-
-#[cfg(target_os = "macos")]
-fn stop_existing_event_tap(run_loop_ref: &Arc<Mutex<Option<core_foundation::runloop::CFRunLoop>>>) {
-    if let Ok(guard) = run_loop_ref.lock() {
-        if let Some(ref rl) = *guard {
-            rl.stop();
-            log::info!("[hotkey-listener] Stopped existing CFRunLoop");
-        }
-    }
 }
 
 #[tauri::command]
@@ -1036,32 +1034,7 @@ pub fn cancel_hotkey_recording(state: tauri::State<'_, HotkeyListenerState>) {
 
 #[tauri::command]
 pub fn reinitialize_hotkey_listener<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    {
-        if !check_accessibility_permission() {
-            return Err("Accessibility permission not granted".to_string());
-        }
-
-        let state = app.state::<HotkeyListenerState>();
-
-        stop_existing_event_tap(&state.run_loop_ref);
-
-        std::thread::sleep(std::time::Duration::from_millis(200));
-
-        state.reset_key_states();
-
-        let hook_state = state.inner().clone();
-        start_event_tap(app, hook_state);
-
-        log::info!("[hotkey-listener] Reinitialized hotkey listener");
-        Ok(())
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = &app;
-        Ok(())
-    }
+    super::permission_health::ensure_input_monitors(app)
 }
 
 // ========== Windows Implementation ==========
@@ -1404,7 +1377,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
                 is_pressed: Arc::new(AtomicBool::new(false)),
                 is_toggled_on: Arc::new(AtomicBool::new(false)),
                 #[cfg(target_os = "macos")]
-                run_loop_ref: Arc::new(Mutex::new(None)),
+                run_loop_ref: Default::default(),
             };
 
             let hook_state = state.clone();
@@ -1413,17 +1386,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 
             #[cfg(target_os = "macos")]
             {
-                let trusted = check_accessibility_permission();
-                if !trusted {
-                    log::info!("[hotkey-listener] Prompting for Accessibility permission...");
-                    prompt_accessibility_permission();
-                    std::thread::sleep(std::time::Duration::from_secs(1));
-                    let trusted_after = check_accessibility_permission();
-                    if !trusted_after {
-                        log::info!("[hotkey-listener] WARNING: Still no Accessibility permission.");
-                    }
-                }
-                start_event_tap(app.clone(), hook_state);
+                let _ = hook_state; // 兩個 state 就緒後，由 lib setup 共用入口啟動。
             }
 
             #[cfg(target_os = "windows")]
@@ -1465,8 +1428,42 @@ mod tests {
             is_pressed: Arc::new(AtomicBool::new(false)),
             is_toggled_on: Arc::new(AtomicBool::new(false)),
             #[cfg(target_os = "macos")]
-            run_loop_ref: Arc::new(Mutex::new(None)),
+            run_loop_ref: Default::default(),
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn tap_recovery_clears_lost_keyup_but_healthy_tap_preserves_keys() {
+        let state = make_test_state();
+        {
+            let mut shared = state.shared.lock().unwrap();
+            shared.active_modifiers.insert(ModifierFlag::Command);
+            shared.held_modifier_keys.insert(55);
+            shared.recording.held.push(55);
+            shared.recording.snapshot.push(55);
+            shared.toggle_long_press_fired = true;
+        }
+        state.is_pressed.store(true, Ordering::SeqCst);
+        state.prepare_tap_recovery();
+        assert!(!state.is_pressed.load(Ordering::SeqCst));
+        {
+            let shared = state.shared.lock().unwrap();
+            assert!(!matches_combo_trigger(40, &[ModifierFlag::Command], 40, &shared.active_modifiers));
+            assert!(shared.held_modifier_keys.is_empty());
+            assert!(shared.recording.held.is_empty());
+            assert!(shared.recording.snapshot.is_empty());
+            assert!(!shared.toggle_long_press_fired);
+        }
+        state.run_loop_ref.ensure(|t| { std::thread::spawn(move || { assert!(t.publish(core_foundation::runloop::CFRunLoop::get_current())); }); }).unwrap();
+        state.shared.lock().unwrap().active_modifiers.insert(ModifierFlag::Command);
+        state.shared.lock().unwrap().held_modifier_keys.insert(55);
+        state.is_pressed.store(true, Ordering::SeqCst);
+        state.run_loop_ref.ensure(|_| state.prepare_tap_recovery()).unwrap();
+        assert!(state.is_pressed.load(Ordering::SeqCst));
+        let shared = state.shared.lock().unwrap();
+        assert!(shared.active_modifiers.contains(&ModifierFlag::Command));
+        assert!(shared.held_modifier_keys.contains(&55));
     }
 
     #[test]
@@ -2060,7 +2057,7 @@ mod tests {
             is_pressed: Arc::new(AtomicBool::new(true)),
             is_toggled_on: Arc::new(AtomicBool::new(false)),
             #[cfg(target_os = "macos")]
-            run_loop_ref: Arc::new(Mutex::new(None)),
+            run_loop_ref: Default::default(),
         };
         state.reset_key_states();
         let shared = state.shared.lock().unwrap();
@@ -2225,7 +2222,7 @@ mod tests {
             is_pressed: Arc::new(AtomicBool::new(true)),
             is_toggled_on: Arc::new(AtomicBool::new(false)),
             #[cfg(target_os = "macos")]
-            run_loop_ref: Arc::new(Mutex::new(None)),
+            run_loop_ref: Default::default(),
         };
         state.reset_key_states();
         let mut shared = state.shared.lock().unwrap();

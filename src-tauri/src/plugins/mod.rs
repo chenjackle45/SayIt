@@ -9,3 +9,5 @@ pub mod logging;
 pub mod sound_feedback;
 pub mod text_field_reader;
 pub mod transcription;
+
+pub mod permission_health;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePermissionHealth } from "@/composables/usePermissionHealth";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import {
   DICTIONARY_IMPORT_MAX_ENTRIES,
@@ -39,6 +40,7 @@ import {
 import InboxSection from "@/components/vocabulary/InboxSection.vue";
 import { captureError } from "../lib/sentry";
 
+const { permissions } = usePermissionHealth();
 const vocabularyStore = useVocabularyStore();
 const settingsStore = useSettingsStore();
 const { t, locale } = useI18n();
@@ -283,6 +285,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="p-6">
+    <p v-if="permissions.status?.accessibility === 'denied'" role="alert" class="text-sm text-warning">{{ $t('permissionHealth.impacts.accessibility') }}</p>
+    <p v-if="permissions.status?.inputMonitoring === 'denied'" role="alert" class="text-sm text-warning">{{ $t('permissionHealth.impacts.inputMonitoring') }}</p>
+    <p v-if="permissions.status?.accessibility === 'granted' && !permissions.status.monitorsReady" role="alert" class="text-sm text-warning">{{ $t('permissionHealth.impacts.monitors') }}</p>
+
     <InboxSection />
 
     <!-- Page header -->

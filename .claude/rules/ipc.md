@@ -30,12 +30,15 @@ paths:
 | `paste_text` | `plugins/clipboard_paste.rs` | useVoiceFlowStore | `text: String` | `Result<(), ClipboardError>` |
 | `copy_to_clipboard` | `plugins/clipboard_paste.rs` | HistoryView | `text: String` | `Result<(), ClipboardError>` |
 | `capture_target_window` | `plugins/clipboard_paste.rs` | useVoiceFlowStore | — | `()` |
-| `check_accessibility_permission_command` | `plugins/hotkey_listener.rs` | AccessibilityGuide.vue、SidebarStatus.vue（透過 useAccessibilityPermission） | — | `bool` |
-| `open_accessibility_settings` | `plugins/hotkey_listener.rs` | AccessibilityGuide.vue、SidebarStatus.vue（透過 useAccessibilityPermission） | — | `Result<(), String>` |
-| `reinitialize_hotkey_listener` | `plugins/hotkey_listener.rs` | AccessibilityGuide.vue、OnboardingDialog.vue、MigrationNoticeDialog.vue、SidebarStatus.vue（透過 useAccessibilityPermission 共用授權輪次去重） | `app: AppHandle` | `Result<(), String>` |
+| `get_permission_status` | `plugins/permission_health.rs` | usePermissionStatusStore、HUD microphonePermission | `app: AppHandle` | `{ accessibility, inputMonitoring, microphone: PermissionState, monitorsReady: bool }`；被動查詢，不跳授權窗；PermissionState＝granted／denied／notDetermined／restricted／unknown／notApplicable |
+| `ensure_input_monitors` | `plugins/permission_health.rs` | usePermissionStatusStore、Rust 啟動與 start_correction_monitor | `app: AppHandle` | `Result<(), String>`；macOS 必要 tap 全部 enable 後才 Ok，2 秒逾時 Err，保留健康 tap；command(async) 背景執行，參數與回傳不變；恢復失敗不送 hotkey:error |
+| `open_privacy_settings` | `plugins/permission_health.rs` | usePermissionStatusStore | `pane: accessibility / inputMonitoring / microphone` | `Result<(), String>`；Windows 僅 microphone |
+| `check_accessibility_permission_command` | `plugins/hotkey_listener.rs` | 舊契約保留；Rust permission_health | — | `bool` |
+| `open_accessibility_settings` | `plugins/hotkey_listener.rs` | 舊契約保留 | — | `Result<(), String>` |
+| `reinitialize_hotkey_listener` | `plugins/hotkey_listener.rs` | 舊契約保留；轉接 ensure_input_monitors | `app: AppHandle` | `Result<(), String>` |
 | `reset_hotkey_state` | `plugins/hotkey_listener.rs` | useVoiceFlowStore | `state: State<HotkeyListenerState>` | `()` |
 | `start_quality_monitor` | `plugins/keyboard_monitor.rs` | useVoiceFlowStore | `app: AppHandle` | `()` |
-| `start_correction_monitor` | `plugins/keyboard_monitor.rs` | useVoiceFlowStore | `app: AppHandle` | `()` |
+| `start_correction_monitor` | `plugins/keyboard_monitor.rs` | useVoiceFlowStore | `app: AppHandle` | `Result<(), String>`；command(async) 背景執行；開始改字監聽前先 ensure，失敗回 Err |
 | `read_focused_text_field` | `plugins/text_field_reader.rs` | useVoiceFlowStore | — | `Result<Option<String>, String>` |
 | `read_selected_text` | `plugins/text_field_reader.rs` | useVoiceFlowStore | — | `Result<Option<String>, String>` |
 | `read_selection_state` | `plugins/text_field_reader.rs` | useVoiceFlowStore | — | `SelectionState { kind, text }` |
@@ -68,7 +71,7 @@ paths:
 | `hotkey:pressed` | hotkey_listener.rs | `HOTKEY_PRESSED` | — |
 | `hotkey:released` | hotkey_listener.rs | `HOTKEY_RELEASED` | — |
 | `hotkey:toggled` | hotkey_listener.rs | `HOTKEY_TOGGLED` | `HotkeyEventPayload` |
-| `hotkey:error` | hotkey_listener.rs | `HOTKEY_ERROR` | `HotkeyErrorPayload` |
+| `hotkey:error` | hotkey_listener.rs、permission_health.rs（macOS 僅啟動失敗） | `HOTKEY_ERROR` | `HotkeyErrorPayload` |
 | `hotkey:mode-toggle` | hotkey_listener.rs | `HOTKEY_MODE_TOGGLE` | `()` |
 | `escape:pressed` | hotkey_listener.rs | `ESCAPE_PRESSED` | `()` |
 | `hotkey:recording-captured` | hotkey_listener.rs | `HOTKEY_RECORDING_CAPTURED` | `RecordingCapturedPayload`（`keycode`、`modifiers`、`chordKeycodes`：≥2 顆＝純修飾鍵和弦，對應 `TriggerKey::Chord { keycodes }`；gh-30） |
