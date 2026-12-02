@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { GROQ_KEYS_URL, GROQ_KEY_TUTORIAL_URL } from "@/composables/groqKeyOnboarding";
 import ConnectionTestButton from "./ConnectionTestButton.vue";
 import { useSettingsStore } from "@/stores/useSettingsStore";
 import { useAccessibilityPermission } from "@/composables/useAccessibilityPermission";
@@ -26,6 +27,7 @@ const icons = { permission: ShieldCheck, key: KeyRound, hotkey: Keyboard, try: M
 const inputKey = ref(settings.getApiKey());
 const savedTestedKey = ref(settings.getApiKey());
 const isTesting = ref(false);
+const savedUnverified = ref(false);
 const error = ref("");
 const finishing = ref(false);
 const trialInput = ref<InstanceType<typeof Textarea> | null>(null);
@@ -45,13 +47,19 @@ const triggerKeyLabel = computed(() => {
 async function testAndSaveKey() {
   const key = inputKey.value.trim();
   savedTestedKey.value = "";
+  savedUnverified.value = false;
   isTesting.value = true;
   try {
     const result = await testWhisperConnection(settings.selectedWhisperModelId, key);
-    if (!result.ok || key !== inputKey.value.trim() || !isActive) return result;
+    if (!result.ok && result.status === 401) return { ...result, errorMessage: t("onboarding.key.invalidKey") };
+    if ((!result.ok && result.status !== 429) || key !== inputKey.value.trim() || !isActive) return result;
     try {
       await settings.saveApiKey(key);
       savedTestedKey.value = key;
+      if (!result.ok) {
+        savedUnverified.value = true;
+        return { ...result, errorMessage: t("onboarding.key.rateLimitedSaved") };
+      }
       return result;
     } catch (err) {
       return { ok: false as const, durationMs: result.durationMs, errorMessage: extractErrorMessage(err) };
@@ -138,10 +146,20 @@ function advance() {
         <p v-if="permission.reinitializeError.value" role="alert" class="text-sm text-destructive">{{ permission.reinitializeError.value }}</p>
       </div>
       <div v-else-if="step === 'key'" class="space-y-3" data-testid="onboarding-key">
+        <ol class="list-inside list-decimal space-y-2 text-sm">
+          <li>{{ t("onboarding.key.step1") }}</li>
+          <li>{{ t("onboarding.key.step2") }}</li>
+          <li>{{ t("onboarding.key.step3") }}</li>
+        </ol>
+        <div class="flex flex-wrap items-center gap-2">
+          <Button as-child><a :href="GROQ_KEYS_URL" target="_blank" rel="noreferrer">{{ t("onboarding.key.apply") }}<ExternalLink class="size-4" /></a></Button>
+          <Button as-child variant="link"><a :href="GROQ_KEY_TUTORIAL_URL" target="_blank" rel="noreferrer">{{ t("settings.apiKey.tutorial") }}</a></Button>
+        </div>
         <Label for="onboarding-api-key">{{ t("settings.apiKey.title") }}</Label>
-        <Input id="onboarding-api-key" v-model="inputKey" type="password" autocomplete="off" />
+        <Input id="onboarding-api-key" v-model="inputKey" type="password" autocomplete="off" placeholder="gsk_…" />
         <ConnectionTestButton :key="inputKey" :on-test="testAndSaveKey" :disabled="!inputKey.trim() || isTesting" />
-        <p v-if="canAdvance" class="flex items-center gap-2 text-sm text-success"><CheckCircle2 class="size-4" />{{ t("onboarding.completed") }}</p>
+        <p v-if="canAdvance && savedUnverified" role="status" class="text-sm text-muted-foreground">{{ t("onboarding.key.savedUnverified") }}</p>
+        <p v-if="canAdvance && !savedUnverified" class="flex items-center gap-2 text-sm text-success"><CheckCircle2 class="size-4" />{{ t("onboarding.completed") }}</p>
       </div>
       <div v-else-if="step === 'hotkey'" class="space-y-3" data-testid="onboarding-hotkey">
         <kbd class="inline-block rounded-lg border border-border bg-muted px-4 py-2 text-lg">{{ triggerKeyLabel }}</kbd>

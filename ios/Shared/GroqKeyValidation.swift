@@ -1,16 +1,28 @@
 import Foundation
 
-/// 樣張的金鑰 401 狀態：只查模型清單，不送錄音或文字、不產生轉錄。
+/// 只查模型清單，不送錄音或文字；429 儲存後仍未驗證有效性。
 enum GroqKeyValidation {
+    enum Result: Equatable {
+        case verifiedSaved
+        case savedUnverified
+        case failed(String)
+    }
+    static let rateLimitedMessage = "金鑰已儲存。Groq 目前限制請求，請稍後再試。"
+
     static func save(_ key: String, write: (String) throws -> Void,
-                     send: (URLRequest) async throws -> (Data, Int) = TextEnhancement.send) async throws {
+                     send: (URLRequest) async throws -> (Data, Int) = TextEnhancement.send) async -> Result {
         let value = key.trimmingCharacters(in: .whitespacesAndNewlines)
         var request = URLRequest(url: URL(string: "https://api.groq.com/openai/v1/models")!)
         request.timeoutInterval = 15
         request.setValue("Bearer \(value)", forHTTPHeaderField: "Authorization")
-        let (_, status) = try await send(request)
-        if status == 401 { throw GroqTranscription.Failure(message: "這把金鑰無效（Groq 回 401），請再檢查一次") }
-        guard (200..<300).contains(status) else { throw GroqTranscription.Failure(message: "金鑰尚未驗證（HTTP \(status)），請稍後重試") }
-        try write(value)
+        do {
+            let (_, status) = try await send(request)
+            if status == 401 { return .failed("Groq 說這把金鑰不能用。請確認貼的是 gsk_ 開頭的完整一串，或在 Groq 重建一把。") }
+            guard (200..<300).contains(status) || status == 429 else { return .failed("金鑰尚未驗證（HTTP \(status)），請稍後重試") }
+            try write(value)
+            return status == 429 ? .savedUnverified : .verifiedSaved
+        } catch is URLError {
+            return .failed("連不上 Groq，請檢查網路後再試。")
+        } catch { return .failed(error.localizedDescription) }
     }
 }

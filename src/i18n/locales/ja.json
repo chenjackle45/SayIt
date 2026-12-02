@@ -76,7 +76,8 @@
       "saved": "API Key を保存しました",
       "deleted": "API Key を削除しました",
       "confirmDelete": "削除してよろしいですか？",
-      "delete": "API Key を削除"
+      "delete": "API Key を削除",
+      "tutorial": "画像付きガイドを見る"
     },
     "provider": {
       "title": "LLM プロバイダー",
@@ -499,7 +500,8 @@
     },
     "upgradeNotice": {
       "title": "SayIt 更新のお知らせ",
-      "item1": "iPhone 版の準備：Mac の AI 整形設定と辞書が iCloud キーチェーン経由で iPhone に自動で引き継がれます（iOS 音声キーボードは近日公開予定です）",
+      "item1": "iPhone 版が公開されました：App Store で「SayIt 語音鍵盤」を検索してください。同じ Apple アカウントなら、Mac の整形設定と辞書が自動で引き継がれます",
+      "item2": "初めてでも設定しやすくなりました：Groq キーを初めて設定するときに、どこで取得してどうコピーするかを案内し、画像付きのガイドも用意しました",
       "dismiss": "了解"
     },
     "status": {
@@ -551,7 +553,14 @@
     },
     "key": {
       "title": "Groq キーを設定する",
-      "description": "キーを入力して接続をテストします。テストと保存に成功すると次へ進めます。"
+      "description": "SayIt はご自身の Groq アカウントで音声を文字に変換します。無料で登録でき、約3分で完了します。",
+      "step1": "Groq に Google でログイン",
+      "step2": "Create API Key を押す",
+      "step3": "gsk_ で始まるキーをコピー（表示は一度だけ）",
+      "apply": "Groq でキーを取得",
+      "savedUnverified": "保存済み・未検証",
+      "rateLimitedSaved": "キーを保存しました。Groq が現在リクエストを制限しています。しばらくしてからお試しください。",
+      "invalidKey": "Groq がこのキーを受け付けませんでした。gsk_ で始まるキー全体を貼り付けたか確認するか、Groq で新しいキーを作成してください。"
     },
     "hotkey": {
       "title": "話すときに使うキーを選ぶ",

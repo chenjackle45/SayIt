@@ -34,8 +34,8 @@ final class KeyboardPresentationTests: XCTestCase {
         XCTAssertFalse(KeyboardPresentation.movesEditingKeysToBottom(issue: nil, consent: false))
         XCTAssertEqual(KeyboardPresentation.settingsPath(for: .fullAccessRequired), "設定 › 一般 › 鍵盤 › 鍵盤 › SayIt › 允許完整取用")
         XCTAssertEqual(KeyboardPresentation.settingsPath(for: .microphoneDenied), "設定 › SayIt › 麥克風")
-        XCTAssertEqual(KeyboardPresentation.settingsPath(for: .keyMissing), "SayIt App › Groq 金鑰")
-        XCTAssertEqual(KeyboardPresentation.settingsPath(for: .keyReadFailed("原因")), "SayIt App › Groq 金鑰")
+        XCTAssertEqual(KeyboardPresentation.settingsPath(for: .keyMissing), "打開 SayIt App › 右上角齒輪 › 轉錄與整理")
+        XCTAssertEqual(KeyboardPresentation.settingsPath(for: .keyReadFailed("原因")), "打開 SayIt App › 右上角齒輪 › 轉錄與整理")
         XCTAssertEqual(KeyboardPresentation.settingsPath(for: .offline), "連上網路後再試；也可以先用打字")
     }
 

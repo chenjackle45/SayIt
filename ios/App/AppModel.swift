@@ -97,13 +97,11 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// 成功回 nil；失敗回原因，由引導的輸入框下方顯示，不另跳視窗。
-    func validateAndSaveGroq(_ value: String) async -> String? {
-        do {
-            try await GroqKeyValidation.save(value, write: { try self.keychain.write($0, for: .apiKey) })
-            refresh()
-            return nil
-        } catch { return error.localizedDescription }
+    func validateAndSaveGroq(_ value: String) async -> GroqKeyValidation.Result {
+        let result = await GroqKeyValidation.save(value, write: { try self.keychain.write($0, for: .apiKey) })
+        if case .failed = result { return result }
+        refresh()
+        return result
     }
     func saveKey(_ value: String, provider: EnhancementProvider = .groq) {
         do { try keychain.write(value.trimmingCharacters(in: .whitespacesAndNewlines), for: provider.keyAccount); refresh() }

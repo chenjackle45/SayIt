@@ -21,7 +21,10 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => h.invok
 vi.mock("@tauri-apps/api/event", () => ({ emit: vi.fn(), listen: vi.fn(async (event: string, callback: (event: { payload: unknown }) => void) => {
   h.listeners.set(event, callback); return () => h.listeners.delete(event);
 }) }));
-vi.mock("../../src/lib/connectionTest", () => ({ testWhisperConnection: (...args: unknown[]) => h.test(...args) }));
+vi.mock("../../src/lib/connectionTest", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/lib/connectionTest")>();
+  return { ...actual, testWhisperConnection: (...args: Parameters<typeof actual.testWhisperConnection>) => h.test(...args) };
+});
 vi.mock("../../src/lib/sentry", () => ({ captureError: vi.fn() }));
 
 const wrappers: VueWrapper[] = [];
@@ -215,4 +218,85 @@ it("關閉對話框寫完成旗標", async () => {
 it("設定載入失敗留下null觸發鍵時不顯示null或拋錯", async () => {
   const { settings } = await render(false, true); settings.hotkeyConfig = null;
   await action("next").trigger("click"); expect(document.querySelector("kbd")?.textContent).toBe("");
+});
+
+it("金鑰引導列出申請步驟、遮罩欄位與另開的申請及教學連結", async () => {
+  await render();
+  expect(Array.from(document.querySelectorAll('[data-testid="onboarding-key"] ol li'), (item) => item.textContent)).toEqual([
+    "到 Groq 用 Google 登入", "按 Create API Key", "複製 gsk_ 開頭那串（只出現一次）",
+  ]);
+  expect(field().attributes("placeholder")).toBe("gsk_…");
+  expect(field().attributes("type")).toBe("password");
+  for (const [href, label] of [
+    ["https://console.groq.com/keys", "到 Groq 申請金鑰"],
+    ["https://jackle.pro/tools/sayIt-groq", "看圖文教學"],
+  ]) {
+    const link = new DOMWrapper(document.querySelector(`a[href="${href}"]`)!);
+    expect(link.text()).toBe(label);
+    expect(link.attributes("target")).toBe("_blank");
+  }
+});
+
+describe("真實連線函式處理 Rust 狀態碼", () => {
+  beforeEach(async () => {
+    const actual = await vi.importActual<typeof import("../../src/lib/connectionTest")>("../../src/lib/connectionTest");
+    h.test.mockImplementation(actual.testWhisperConnection);
+  });
+  it("429 後重新測試成功才移除未驗證標示", async () => {
+    const { wrapper } = await render();
+    h.invoke.mockRejectedValueOnce("Groq API returned error (429): rate limited");
+    await testKey(wrapper, "gsk_test");
+    expect(document.body.textContent).toContain("已儲存，尚未驗證");
+    await testKey(wrapper, "gsk_test");
+    expect(nextDisabled()).toBe(false);
+    expect(document.body.textContent).not.toContain("已儲存，尚未驗證");
+    expect(wrapper.getComponent(ConnectionTestButton).text()).toContain("✅");
+  });
+  it.each(["whitespace", "return", "save-pending"])("429 儲存後編輯 %s：回到同一金鑰仍標未驗證", async (scenario) => {
+    const { wrapper } = await render();
+    h.invoke.mockImplementation(async (command: string) => {
+      if (command === "test_whisper_connection") throw "Groq API returned error (429): rate limited";
+      return true;
+    });
+    let finishSave!: () => void;
+    if (scenario === "save-pending") h.save.mockReturnValueOnce(new Promise<void>((resolve) => { finishSave = resolve; }));
+    await testKey(wrapper, "gsk_test");
+    if (scenario !== "whitespace") {
+      await field().setValue("different");
+      if (scenario === "save-pending") { finishSave(); await flushPromises(); }
+      expect(nextDisabled()).toBe(true);
+      expect(document.body.textContent).not.toContain("已儲存，尚未驗證");
+    }
+    await field().setValue(scenario === "whitespace" ? "gsk_test " : "gsk_test");
+    expect(nextDisabled()).toBe(false);
+    expect(document.body.textContent).toContain("已儲存，尚未驗證");
+    expect(document.body.textContent).not.toContain("已完成");
+  });
+  it.each([429, 401, "save-failed"])("%s：只有 429 且儲存成功才放行", async (scenario) => {
+    const { wrapper, settings } = await render();
+    const save = vi.spyOn(settings, "saveApiKey");
+    if (scenario === "save-failed") save.mockRejectedValueOnce(new Error("寫入失敗"));
+    h.invoke.mockImplementation(async (command: string) => {
+      if (command === "test_whisper_connection") throw `Groq API returned error (${scenario === 401 ? 401 : 429}): rate limited`;
+      return true;
+    });
+    await testKey(wrapper, "  gsk_test  ");
+    expect(h.invoke).toHaveBeenCalledWith("test_whisper_connection", { apiKey: "gsk_test", modelId: settings.selectedWhisperModelId });
+    expect(save).toHaveBeenCalledTimes(scenario === 401 ? 0 : 1);
+    if (scenario !== 401) expect(save).toHaveBeenCalledWith("gsk_test");
+    expect(nextDisabled()).toBe(scenario !== 429);
+    expect(document.body.textContent).not.toContain("測試成功");
+    expect(wrapper.getComponent(ConnectionTestButton).text()).not.toContain("✅");
+    if (scenario === 429) {
+      expect(document.body.textContent).toContain("已儲存，尚未驗證");
+      expect(document.body.textContent).toContain("金鑰已儲存。Groq 目前限制請求，請稍後再試。");
+      expect(document.body.textContent).not.toContain("已完成");
+      await field().setValue("different");
+      expect(nextDisabled()).toBe(true);
+      expect(document.body.textContent).not.toContain("已儲存，尚未驗證");
+    } else {
+      expect(document.body.textContent).toContain(scenario === 401 ? "請確認貼的是 gsk_ 開頭的完整一串" : "寫入失敗");
+      expect((field().element as HTMLInputElement).value).toBe("  gsk_test  ");
+    }
+  });
 });

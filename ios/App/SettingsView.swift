@@ -53,6 +53,10 @@ struct TranscriptionSettingsView: View {
                 }
                 Picker("服務", selection: $provider) { ForEach(EnhancementProvider.allCases, id: \.self) { Text($0.displayName).tag($0) } }.padding(.horizontal, 16)
                 SecureField("貼上金鑰", text: $apiKey).textInputAutocapitalization(.never).autocorrectionDisabled().padding(16)
+                if provider == .groq {
+                    Link("到 Groq 申請金鑰 ↗", destination: AppStyle.groqKeysURL).frame(minHeight: 44)
+                    Link("看圖文教學", destination: AppStyle.groqKeyTutorialURL).frame(minHeight: 44)
+                }
                 Button("儲存金鑰") { model.saveKey(apiKey, provider: provider); apiKey = "" }.frame(minHeight: 44)
                     .disabled(apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button { confirmsDelete = true } label: { AppRow(title: "刪除 \(provider.displayName) 金鑰", subtitle: "會連你的 Mac 一起刪除", chevron: true, destructive: true) }

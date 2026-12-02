@@ -76,7 +76,8 @@
       "saved": "API Key 已保存",
       "deleted": "API Key 已删除",
       "confirmDelete": "确认删除？",
-      "delete": "删除 API Key"
+      "delete": "删除 API Key",
+      "tutorial": "查看图文教程"
     },
     "provider": {
       "title": "LLM 模型服务",
@@ -499,7 +500,8 @@
     },
     "upgradeNotice": {
       "title": "SayIt 更新摘要",
-      "item1": "为 iPhone 版做准备：Mac 的 AI 整理设置与词库，会通过 iCloud 钥匙串自动同步到 iPhone（iOS 语音键盘即将推出）",
+      "item1": "iPhone 版上架了：在 App Store 搜索“SayIt 语音键盘”。使用同一个 Apple 账号，Mac 的整理设置和词库会自动同步过去",
+      "item2": "新手更容易上手：第一次设置 Groq 密钥时，会告诉你去哪里申请、怎么复制，还附有图文教程",
       "dismiss": "了解"
     },
     "status": {
@@ -551,7 +553,14 @@
     },
     "key": {
       "title": "设置 Groq 密钥",
-      "description": "输入密钥并测试连接，测试与保存成功后即可继续。"
+      "description": "SayIt 用你自己的 Groq 账号把声音转成文字。免费申请，约 3 分钟。",
+      "step1": "前往 Groq，用 Google 登录",
+      "step2": "点击 Create API Key",
+      "step3": "复制 gsk_ 开头的密钥（只显示一次）",
+      "apply": "前往 Groq 申请密钥",
+      "savedUnverified": "已保存，尚未验证",
+      "rateLimitedSaved": "密钥已保存。Groq 目前限制请求，请稍后重试。",
+      "invalidKey": "Groq 提示此密钥不可用。请确认粘贴的是以 gsk_ 开头的完整密钥，或在 Groq 重新创建一个。"
     },
     "hotkey": {
       "title": "选一个说话用的快捷键",

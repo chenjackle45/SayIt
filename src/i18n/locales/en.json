@@ -76,7 +76,8 @@
       "saved": "API Key saved",
       "deleted": "API Key deleted",
       "confirmDelete": "Confirm deletion?",
-      "delete": "Delete API Key"
+      "delete": "Delete API Key",
+      "tutorial": "View the illustrated guide"
     },
     "provider": {
       "title": "LLM Provider",
@@ -499,7 +500,8 @@
     },
     "upgradeNotice": {
       "title": "What's New in SayIt",
-      "item1": "Getting ready for iPhone: your Mac's AI cleanup settings and vocabulary now sync to iPhone through iCloud Keychain — the iOS voice keyboard is coming soon",
+      "item1": "SayIt for iPhone is here — search \"SayIt\" on the App Store. With the same Apple Account, your Mac's cleanup settings and vocabulary carry over automatically",
+      "item2": "Easier first-time setup: when you set up your Groq key, SayIt now shows where to get one and how to copy it, with a step-by-step illustrated guide",
       "dismiss": "Got it"
     },
     "status": {
@@ -551,7 +553,14 @@
     },
     "key": {
       "title": "Set up your Groq key",
-      "description": "Enter your key and test the connection. Continue after the test and save succeed."
+      "description": "SayIt uses your own Groq account to turn speech into text. Creating a free account takes about 3 minutes.",
+      "step1": "Sign in to Groq with Google",
+      "step2": "Click Create API Key",
+      "step3": "Copy the key starting with gsk_ (shown only once)",
+      "apply": "Get a Groq API key",
+      "savedUnverified": "Saved, not yet verified",
+      "rateLimitedSaved": "Your key has been saved. Groq is currently limiting requests. Please try again later.",
+      "invalidKey": "Groq rejected this key. Make sure you pasted the full key starting with gsk_, or create a new one in Groq."
     },
     "hotkey": {
       "title": "Choose a key for speaking",

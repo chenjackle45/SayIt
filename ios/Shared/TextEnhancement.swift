@@ -50,8 +50,10 @@ enum TextEnhancement {
             headers["x-goog-api-key"] = key
             body = ["contents": [["role": "user", "parts": [["text": user]]]]]
             if !snapshot.systemPrompt.isEmpty { body["system_instruction"] = ["parts": [["text": snapshot.systemPrompt]]] }
-            var generation: [String: Any] = ["temperature": 0.1, "maxOutputTokens": 16384]
-            if snapshot.model.hasPrefix("gemini-3") { generation["thinkingConfig"] = ["thinkingLevel": "MINIMAL"] }
+            // 不送 temperature：Gemini 3.6 起被忽略、未來世代回 400。3.8 不支援 MINIMAL，最低 LOW。
+            var generation: [String: Any] = ["maxOutputTokens": 16384]
+            if snapshot.model.hasPrefix("gemini-3.8") { generation["thinkingConfig"] = ["thinkingLevel": "LOW"] }
+            else if snapshot.model.hasPrefix("gemini-3") { generation["thinkingConfig"] = ["thinkingLevel": "MINIMAL"] }
             body["generationConfig"] = generation
         }
         var request = URLRequest(url: URL(string: url)!)

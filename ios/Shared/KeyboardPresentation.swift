@@ -45,7 +45,7 @@ enum KeyboardPresentation {
         switch issue {
         case .fullAccessRequired: return "設定 › 一般 › 鍵盤 › 鍵盤 › SayIt › 允許完整取用"
         case .microphoneDenied: return "設定 › SayIt › 麥克風"
-        case .keyMissing, .keyReadFailed: return "SayIt App › Groq 金鑰"
+        case .keyMissing, .keyReadFailed: return "打開 SayIt App › 右上角齒輪 › 轉錄與整理"
         case .offline: return "連上網路後再試；也可以先用打字"
         }
     }
