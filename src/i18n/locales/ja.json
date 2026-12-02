@@ -76,7 +76,8 @@
       "saved": "API Key を保存しました",
       "deleted": "API Key を削除しました",
       "confirmDelete": "削除してよろしいですか？",
-      "delete": "API Key を削除"
+      "delete": "API Key を削除",
+      "tutorial": "画像付きガイドを見る"
     },
     "provider": {
       "title": "LLM プロバイダー",
@@ -551,7 +552,14 @@
     },
     "key": {
       "title": "Groq キーを設定する",
-      "description": "キーを入力して接続をテストします。テストと保存に成功すると次へ進めます。"
+      "description": "SayIt はご自身の Groq アカウントで音声を文字に変換します。無料で登録でき、約3分で完了します。",
+      "step1": "Groq に Google でログイン",
+      "step2": "Create API Key を押す",
+      "step3": "gsk_ で始まるキーをコピー（表示は一度だけ）",
+      "apply": "Groq でキーを取得",
+      "savedUnverified": "保存済み・未検証",
+      "rateLimitedSaved": "キーを保存しました。Groq が現在リクエストを制限しています。しばらくしてからお試しください。",
+      "invalidKey": "Groq がこのキーを受け付けませんでした。gsk_ で始まるキー全体を貼り付けたか確認するか、Groq で新しいキーを作成してください。"
     },
     "hotkey": {
       "title": "話すときに使うキーを選ぶ",

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { enhanceText, type ApiKeySource } from "./enhancer";
 import {
+  extractErrorMessage,
   getEnhancementErrorMessage,
   getTranscriptionErrorMessage,
 } from "./errorUtils";
@@ -15,6 +16,7 @@ export interface TestFailure {
   ok: false;
   durationMs: number;
   errorMessage: string;
+  status?: number;
 }
 
 export type TestResult = TestSuccess | TestFailure;
@@ -54,6 +56,7 @@ export async function testWhisperConnection(
       ok: false,
       durationMs: elapsed(start),
       errorMessage: getTranscriptionErrorMessage(err),
+      status: Number(extractErrorMessage(err).match(/Groq API returned error \((\d{3})\)/)?.[1]) || undefined,
     };
   }
 }

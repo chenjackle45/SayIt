@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { GROQ_KEYS_URL, GROQ_KEY_TUTORIAL_URL } from "../composables/groqKeyOnboarding";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
@@ -1322,7 +1323,7 @@ onBeforeUnmount(() => {
               </Badge>
             </div>
             <a
-              href="https://console.groq.com/keys"
+              :href="GROQ_KEYS_URL"
               target="_blank"
               rel="noreferrer"
               class="text-sm text-muted-foreground hover:text-foreground transition-colors"
@@ -1330,6 +1331,10 @@ onBeforeUnmount(() => {
               {{ $t("settings.apiKey.goToConsole") }} &rarr;
             </a>
           </div>
+
+          <Button as-child variant="link" class="h-auto p-0">
+            <a :href="GROQ_KEY_TUTORIAL_URL" target="_blank" rel="noreferrer">{{ $t("settings.apiKey.tutorial") }}</a>
+          </Button>
 
           <p class="text-sm text-muted-foreground leading-relaxed">
             {{ $t("settings.apiKey.instruction") }}

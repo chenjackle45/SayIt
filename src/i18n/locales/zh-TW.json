@@ -76,7 +76,8 @@
       "saved": "API Key 已儲存",
       "deleted": "API Key 已刪除",
       "confirmDelete": "確認刪除？",
-      "delete": "刪除 API Key"
+      "delete": "刪除 API Key",
+      "tutorial": "看圖文教學"
     },
     "provider": {
       "title": "LLM 模型服務",
@@ -551,7 +552,14 @@
     },
     "key": {
       "title": "設定 Groq 金鑰",
-      "description": "輸入金鑰並測試連線，測試與儲存成功後即可繼續。"
+      "description": "SayIt 用你自己的 Groq 帳號把聲音轉成文字。免費申請，約 3 分鐘。",
+      "step1": "到 Groq 用 Google 登入",
+      "step2": "按 Create API Key",
+      "step3": "複製 gsk_ 開頭那串（只出現一次）",
+      "apply": "到 Groq 申請金鑰",
+      "savedUnverified": "已儲存，尚未驗證",
+      "rateLimitedSaved": "金鑰已儲存。Groq 目前限制請求，請稍後再試。",
+      "invalidKey": "Groq 說這把金鑰不能用。請確認貼的是 gsk_ 開頭的完整一串，或在 Groq 重建一把。"
     },
     "hotkey": {
       "title": "選一個說話用的快捷鍵",

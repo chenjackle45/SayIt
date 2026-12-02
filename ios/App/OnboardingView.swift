@@ -11,6 +11,7 @@ struct OnboardingView: View {
     @State private var editsKey = false
     @State private var savingKey = false
     @State private var keyError = ""
+    @State private var keyResult: GroqKeyValidation.Result?
     @State private var trialBaseline: String?
     @State private var trialSucceeded = false
 
@@ -30,7 +31,7 @@ struct OnboardingView: View {
                             Text("步驟 \(step)／4").font(.system(size: 13)).foregroundStyle(AppStyle.secondary).padding(.leading, 4)
                         }.frame(height: 44)
                     }
-                    Text(titles[step]).font(AppStyle.title(step == 0 ? 38 : step == 5 ? 26 : 29))
+                    Text(step == 4 && (editsKey || model.keyStatuses[.groq] != "已設定") ? "貼上 Groq 金鑰" : titles[step]).font(AppStyle.title(step == 0 ? 38 : step == 5 ? 26 : 29))
                         .multilineTextAlignment(step == 0 ? .center : .leading)
                     content
                 }.frame(maxWidth: .infinity, alignment: step == 0 ? .center : .leading)
@@ -96,12 +97,32 @@ struct OnboardingView: View {
                 }
                 note("之後在 Mac 改，iPhone 會自動跟上")
             } else {
-                note("SayIt 用 Groq 把語音轉成文字，需要一把你自己的金鑰，免費申請。")
+                note("SayIt 用你自己的 Groq 帳號轉文字，免費申請，約 3 分鐘。")
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("① 到 Groq 用 Google 登入")
+                    Text("② 按 Create API Key")
+                    Text("③ 複製 gsk_ 開頭那串（只出現一次）")
+                }.font(.system(size: 15))
+                Link(destination: AppStyle.groqKeysURL) {
+                    Text("到 Groq 申請金鑰 ↗").font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 54)
+                }.foregroundStyle(AppStyle.inverse).background(AppStyle.ink, in: RoundedRectangle(cornerRadius: 16))
                 SecureField("貼上 Groq 金鑰（gsk_…）", text: $apiKey).textInputAutocapitalization(.never).autocorrectionDisabled()
                     .padding(16).frame(height: 54).background(AppStyle.field, in: RoundedRectangle(cornerRadius: 14))
+                    .disabled(savingKey)
+                    .onChange(of: apiKey) { _, _ in keyResult = nil; keyError = "" }
                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(keyError.isEmpty ? AppStyle.fieldLine : AppStyle.danger, lineWidth: 1.5))
                 if !keyError.isEmpty { Label(keyError, systemImage: "exclamationmark.circle").font(.system(size: 14.5)).foregroundStyle(AppStyle.warning) }
-                Link("到 Groq 免費申請金鑰 ↗", destination: URL(string: "https://console.groq.com/keys")!).frame(minHeight: 44)
+                PasteButton(payloadType: String.self) { values in
+                    if let value = values.first { apiKey = value }
+                }.disabled(savingKey)
+                if let keyResult {
+                    switch keyResult {
+                    case .verifiedSaved: Label("金鑰可以用", systemImage: "checkmark.circle").foregroundStyle(AppStyle.good)
+                    case .savedUnverified: Text(GroqKeyValidation.rateLimitedMessage).foregroundStyle(AppStyle.warning)
+                    case .failed: EmptyView()
+                    }
+                }
+                Link("看圖文教學", destination: AppStyle.groqKeyTutorialURL).frame(minHeight: 44)
                 note("只有 Groq 金鑰時，只轉文字不整理；在 Mac 上設定 SayIt 就能帶入 AI 整理")
             }
         default:
@@ -152,14 +173,23 @@ struct OnboardingView: View {
                     AppPrimaryButton(title: "下一步") { beginTrial() }
                     Button("改用其他金鑰") { editsKey = true }.frame(height: 46)
                 } else {
-                    AppPrimaryButton(title: savingKey ? "確認中…" : "儲存") {
-                        savingKey = true
-                        Task {
-                            if let reason = await model.validateAndSaveGroq(apiKey) { keyError = reason }
-                            else { keyError = ""; apiKey = ""; editsKey = false; beginTrial() }
-                            savingKey = false
-                        }
-                    }.disabled(savingKey || apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if keyResult == .savedUnverified {
+                        AppPrimaryButton(title: "下一步") { beginTrial() }
+                    } else {
+                        AppPrimaryButton(title: savingKey ? "確認中…" : "儲存") {
+                            editsKey = true
+                            savingKey = true
+                            Task {
+                                let result = await model.validateAndSaveGroq(apiKey)
+                                keyResult = result
+                                if case .failed(let reason) = result { keyError = reason }
+                                else { keyError = "" }
+                                savingKey = false
+                                // 驗證成功照舊直接進試講；429 留在這步顯示「已儲存」並給「下一步」
+                                if result == .verifiedSaved { beginTrial() }
+                            }
+                        }.disabled(savingKey || apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
                     Button("稍後再設") { beginTrial() }.disabled(savingKey).frame(height: 46)
                 }
             default:

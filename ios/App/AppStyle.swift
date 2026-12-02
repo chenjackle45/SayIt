@@ -24,6 +24,8 @@ enum AppStyle {
     static let field = color(0xffffff, 0x171615)
     static let fieldLine = color(0xc9c3b3, 0x46433e)
     static func title(_ size: CGFloat = 32) -> Font { .custom("Songti TC", size: size).weight(.semibold) }
+    static let groqKeysURL = URL(string: "https://console.groq.com/keys")!
+    static let groqKeyTutorialURL = URL(string: "https://jackle.pro/tools/sayIt-groq")!
     static let privacyURL = URL(string: "https://github.com/chenjackle45/SayIt/blob/main/PRIVACY.md")!
 
     static func duration(_ ms: Int) -> String {
