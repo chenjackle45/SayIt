@@ -36,6 +36,9 @@ targets:
     info:
       path: App/Info.plist
       properties:
+        CFBundleShortVersionString: "1.0.1"
+        CFBundleVersion: "2"
+        ITSAppUsesNonExemptEncryption: false
         SayItKeychainAccessGroup: $(AppIdentifierPrefix)tw.jackle.sayit.shared
         CFBundleDisplayName: SayIt
         NSMicrophoneUsageDescription: SayIt 需要麥克風來把你說的話轉成文字。
@@ -77,6 +80,8 @@ targets:
     info:
       path: Keyboard/Info.plist
       properties:
+        CFBundleShortVersionString: "1.0.1"
+        CFBundleVersion: "2"
         SayItKeychainAccessGroup: $(AppIdentifierPrefix)tw.jackle.sayit.shared
         CFBundleDisplayName: SayIt
         NSMicrophoneUsageDescription: SayIt 需要麥克風來把你說的話轉成文字。
