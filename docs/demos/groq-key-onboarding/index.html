@@ -1,0 +1,4275 @@
+<!doctype html>
+<html lang="zh-TW" data-vt-page="sayit-groq-onboarding" data-vt-round="1">
+  <!-- data-vt-page＝頁面 ID：主題的 kebab-case（例：html-visualizer-ryugi-proposal），複製範本後必填，verify 擋空值；
+       data-vt-round＝第幾輪，同主題更新一次 +1。見 references/same-topic-update.md -->
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- 空 favicon：不加的話瀏覽器每次開頁都去要 /favicon.ico、主控台留一筆 404。Session 識別會再換成彩色圖示 -->
+    <link rel="icon" href="data:," />
+    <title>SayIt 新手 Groq 金鑰引導：樣張（官網、iPhone、Mac）</title>
+    <style>
+      /* ════════════════════════════════════════════ */
+      /* Anthropic / Claude 官方品牌風 design tokens     */
+      /* ════════════════════════════════════════════ */
+      /* 只含數字的字族，排在 --serif 最前面：Georgia 的數字是舊式字形（0 像小寫 o），而且不吃 lining-nums */
+      @font-face {
+        font-family: "VTDigits";
+        src: local("Times New Roman"), local("Times");
+        unicode-range: U+0030-0039, U+002C-002F, U+003A;
+      }
+      :root {
+        --wrap-max: 1760px; /* 內容寬度：設定檔 tokens.layout.maxWidth 與調整面板改的就是它 */
+        --ivory: #faf9f5;
+        --paper: #ffffff;
+        --slate: #141413;
+        --clay: #d97757;
+        --clay-d: #b85c3e;
+        --oat: #e3dacc;
+        --olive: #788c5d;
+        --g100: #f0eee6;
+        --g200: #e6e3da;
+        --g300: #d1cfc5;
+        --g500: #87867f;
+        --g700: #3d3d3a;
+
+        /* 中文襯線要點名：只寫 ui-serif／Georgia 時，中文標題交給系統回退，換台機器就換字體 */
+        --serif:
+          "VTDigits", ui-serif, Georgia, "Songti TC", "Noto Serif TC",
+          "Source Han Serif TC", "Times New Roman", serif;
+        --sans:
+          system-ui, -apple-system, "Segoe UI", Roboto, "PingFang TC",
+          "Noto Sans TC", Helvetica, Arial, sans-serif;
+        --mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+
+        /* ── 墨色：24px 以下的字只用這組 ──────────────────
+           每個在 ivory／paper／g100 與各 *-soft 底上都 ≥ 4.5:1。
+           --clay／--olive／#c49845／--g500 只當填色、邊框、圖示與 24px 以上的展示字
+           （它們當小字只有 2.5–3.5:1）。 */
+        --text-soft: #6c6b65;
+        --clay-ink: #a64b2e;
+        --green-ink: #566b40;
+        --yellow-ink: #7d6019;
+
+        /* 狀態 semantic（warm-aligned，低調用）。--green／--red／--yellow 是字色，指到墨色 */
+        --green: var(--green-ink);
+        --green-soft: #eff1e8;
+        --green-border: #c8d2b8;
+        --red: var(--clay-ink);
+        --red-soft: #faebe3;
+        --red-border: #e8c4af;
+        --yellow: var(--yellow-ink);
+        --yellow-line: #c49845; /* 黃色只當邊線／圖示 */
+        --yellow-soft: #f8efd9;
+        --yellow-border: #e8d4a0;
+        --olive-soft: #eff1e8;
+        --olive-border: #c8d2b8;
+        --clay-soft: #fbe9df;
+        --clay-border: #e8c4af;
+
+        /* ── 兼容舊 component-library snippet ─────────── */
+        --bg: var(--ivory);
+        --bg-card: var(--paper);
+        --bg-soft: var(--g100);
+        --bg-soft-2: var(--g200);
+        --border: var(--g300);
+        --border-strong: var(--g500);
+        --text: var(--slate);
+        --text-muted: var(--g700);
+        --accent: var(--clay);
+        --accent-soft: var(--clay-soft);
+        --accent-strong: var(--clay-d);
+      }
+
+      /* 偽元素也用 border-box：寫了寬度又加框線的箭頭、圓點，寬度才是寫的那個數 */
+      *,
+      ::before,
+      ::after {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+        /* 錨點跳轉與 Tab 捲動時讓出頂端章節列（約 49px）＋16px；回傳列腳本會依實際列高覆寫上下兩個值 */
+        scroll-padding-top: 72px;
+      }
+      /* html body：權重高於裸 body，內文行高 1.65（舊版要蓋過外部 CSS 框架的重置才這樣寫，現在不載入框架，留著無害） */
+      html body {
+        margin: 0;
+        background: var(--ivory);
+        color: var(--slate);
+        font-family: var(--sans);
+        font-size: calc(16px * var(--fs, 1));
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+        /* 保險絲：擋掉合成斜體與合成粗體。中文字體沒有義大利體與部分字重，
+           瀏覽器會機械傾斜／加粗漢字，筆畫變形。寧可不強調也不要變形字。 */
+        font-synthesis: none;
+      }
+      :focus-visible {
+        outline: 2px solid var(--clay-d);
+        outline-offset: 2px;
+        border-radius: 4px;
+      }
+      /* 表單元件跟著內文的字：瀏覽器預設是 13.3px、行高 normal，按鈕會矮 3px、選項字變小。
+         權重 (0,0,2) 低於任何 class 規則 */
+      body :is(button, input, textarea, select) {
+        font: inherit;
+        letter-spacing: inherit;
+        color: inherit;
+        margin: 0;
+      }
+      /* 行內圖示對齊文字中線：瀏覽器預設是 baseline，圖示會比字低半格 */
+      svg {
+        vertical-align: middle;
+      }
+
+      /* ════════════════════════════════════════════ */
+      /* Layout                                       */
+      /* ════════════════════════════════════════════ */
+      .wrap {
+        width: min(
+          94vw,
+          var(--wrap-max, 1760px)
+        ); /* --wrap-max：設定檔或調整面板的「內容寬度」 */
+        margin: 0 auto;
+        padding: 0 calc(32px * var(--dens, 1));
+      }
+      /* 行長護欄：容器可以滿寬，裡面的文字不行。兩行以上的文字一律 ≤ 72ch
+         （寬螢幕上一行上百字，讀到行尾找不回下一行開頭） */
+      p,
+      .lead,
+      .sec-intro,
+      .callout > div,
+      .body-text {
+        max-width: 72ch;
+      }
+      p {
+        margin: 0;
+      }
+      p + p {
+        margin-top: calc(10px * var(--dens, 1));
+      }
+      /* 排印細節：pretty 讓段落尾行不留孤字、balance 讓多行標題長度接近 */
+      p,
+      li,
+      td {
+        text-wrap: pretty;
+      }
+      /* 中文標題：只在標點、空白與 .ph 片段之間換行，不把詞切開；整串沒斷點才硬斷。
+         長標題請把語意片段包成 <span class="ph">…</span>（例：<span class="ph">為什麼登入</span><span class="ph">要發兩張憑證</span>） */
+      h1,
+      h2,
+      h3 {
+        text-wrap: balance;
+        word-break: keep-all;
+        overflow-wrap: anywhere;
+        font-variant-numeric: lining-nums tabular-nums;
+      }
+      .ph {
+        display: inline-block;
+      }
+      .grid-safe > * {
+        min-width: 0;
+      }
+      pre {
+        max-width: 100%;
+        overflow-x: auto;
+      }
+
+      /* ════════════════════════════════════════════ */
+      /* 閱讀進度線＋頂端章節列（章節 ≥ 3 時用；少於 3 段可整段刪，腳本有防護） */
+      /* ════════════════════════════════════════════ */
+      .progress {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        z-index: 60;
+        pointer-events: none;
+      }
+      .progress i {
+        display: block;
+        height: 100%;
+        background: var(--clay);
+        transform-origin: 0 50%;
+        transform: scaleX(0);
+      }
+      .topnav {
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        background: rgba(250, 249, 245, 0.92);
+        backdrop-filter: blur(10px);
+        border-bottom: 1px solid var(--g200);
+      }
+      .topnav .in {
+        display: flex;
+        align-items: center;
+        gap: calc(4px * var(--dens, 1));
+        padding: calc(9px * var(--dens, 1)) 0;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .topnav a {
+        flex-shrink: 0;
+        font-size: calc(13px * var(--fs, 1));
+        padding: calc(5px * var(--dens, 1)) calc(12px * var(--dens, 1));
+        border-radius: 999px;
+        color: var(--g700);
+        text-decoration: none;
+        white-space: nowrap;
+        transition:
+          background 0.15s,
+          color 0.15s;
+      }
+      .topnav a .n {
+        font-family: var(--mono);
+        font-size: calc(12px * var(--fs, 1));
+        color: var(--text-soft);
+        margin-right: calc(6px * var(--dens, 1));
+      }
+      .topnav a:hover {
+        background: var(--g100);
+        color: var(--slate);
+      }
+      .topnav a.on {
+        background: var(--slate);
+        color: #fff;
+      }
+      .topnav a.on .n {
+        color: var(--clay-soft);
+      }
+
+      /* ════════════════════════════════════════════ */
+      /* Masthead：左＝標題與一句話，右＝結論卡（首屏就拿到結論） */
+      /* ════════════════════════════════════════════ */
+      header.masthead {
+        padding: clamp(calc(40px * var(--dens, 1)), 6vw, calc(88px * var(--dens, 1))) 0 clamp(calc(32px * var(--dens, 1)), 4vw, calc(56px * var(--dens, 1)));
+      }
+      .hero-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        gap: clamp(calc(28px * var(--dens, 1)), 4vw, calc(72px * var(--dens, 1)));
+        align-items: end;
+      }
+      .eyebrow {
+        font-family: var(--mono);
+        font-size: calc(12px * var(--fs, 1));
+        letter-spacing: 0.1em;
+        color: var(--text-soft);
+        margin-bottom: calc(18px * var(--dens, 1));
+        display: flex;
+        align-items: center;
+        gap: calc(12px * var(--dens, 1));
+      }
+      .eyebrow::before {
+        content: "";
+        width: 24px;
+        height: 1.5px;
+        background: var(--clay);
+        flex-shrink: 0;
+      }
+      /* body h1：權重比裸 h1 高一級（舊版要蓋過外部 CSS 框架的重置才這樣寫，現在不載入框架，留著無害） */
+      body h1 {
+        font-family: var(--serif);
+        font-weight: 500;
+        font-size: calc(clamp(36px, 5vw, 64px) * var(--fs, 1));
+        line-height: 1.1;
+        letter-spacing: -0.018em;
+        margin: 0;
+        color: var(--slate);
+      }
+      /* 中文標題強調 — 不要用斜體（漢字沒有斜體傳統，見上方 font-synthesis 註解）。
+         兩種手法依語氣選：換字重＋深赤陶（預設、安靜）／螢光筆（重、一頁最多一兩次）。
+         標題 em 用 --clay-d：--clay 在米白底只有 2.96:1，連大字的 3:1 都不到 */
+      h1 em,
+      h2 em,
+      h3 em {
+        font-style: normal;
+        font-weight: 700;
+        color: var(--clay-d);
+      }
+      .hl {
+        background: linear-gradient(transparent 58%, #f7d9a0 58%);
+        font-style: normal;
+      }
+      /* 內文的 <em>：保險絲擋掉合成斜體後，中文 em 會跟正文一模一樣（強調消失），補字重 */
+      em {
+        font-weight: 600;
+        font-style: normal;
+      }
+      .lead {
+        font-size: calc(clamp(16.5px, 1.35vw, 19px) * var(--fs, 1));
+        line-height: 1.75;
+        color: var(--g700);
+        margin-top: calc(20px * var(--dens, 1));
+      }
+      /* 連結：墨色＋底線。body a 的權重低於 .topnav a、a.link-card 這類帶 class 的規則，導覽列與連結卡不受影響。
+         底線明寫 text-decoration-line（舊版要蓋過外部 CSS 框架的重置才這樣寫，現在不載入框架，留著無害） */
+      body a {
+        color: var(--clay-ink);
+        text-decoration-line: underline;
+        text-decoration-color: var(--clay-border);
+        text-underline-offset: 3px;
+      }
+      body a:hover {
+        text-decoration-color: var(--clay-ink);
+      }
+      /* body code：等寬字、0.88em；權重比裸 code 高一級（舊版要蓋過外部 CSS 框架的重置才這樣寫，現在不載入框架，留著無害） */
+      body code {
+        font-family: var(--mono);
+        font-size: 0.88em;
+        background: var(--g100);
+        border-radius: 4px;
+        padding: calc(1px * var(--dens, 1)) calc(5px * var(--dens, 1));
+      }
+
+      /* 結論卡：一句話結論＋最多三格數字。讀者只看首屏也知道結果 */
+      .verdict {
+        background: var(--paper);
+        border: 1.5px solid var(--g300);
+        border-top: 3px solid var(--slate);
+        border-radius: 14px;
+        padding: calc(22px * var(--dens, 1)) calc(24px * var(--dens, 1));
+      }
+      .verdict .k {
+        font-family: var(--mono);
+        font-size: calc(12px * var(--fs, 1));
+        letter-spacing: 0.1em;
+        color: var(--clay-ink);
+        font-weight: 600;
+      }
+      .verdict .say {
+        font-family: var(--serif);
+        font-size: calc(clamp(19px, 1.6vw, 23px) * var(--fs, 1));
+        line-height: 1.45;
+        margin-top: calc(8px * var(--dens, 1));
+      }
+      .kpis {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0;
+        margin-top: calc(18px * var(--dens, 1));
+        border-top: 1px solid var(--g200);
+      }
+      .kpi {
+        padding: calc(14px * var(--dens, 1)) calc(12px * var(--dens, 1)) calc(2px * var(--dens, 1)) 0;
+      }
+      .kpi + .kpi {
+        padding-left: calc(14px * var(--dens, 1));
+        border-left: 1px solid var(--g200);
+      }
+      .kpi .num {
+        font-family: var(--serif);
+        font-size: calc(clamp(30px, 2.8vw, 42px) * var(--fs, 1));
+        line-height: 1;
+        letter-spacing: -0.02em;
+      }
+      .kpi .num small {
+        font-family: var(--sans);
+        font-size: calc(13px * var(--fs, 1));
+        color: var(--g700);
+        margin-left: calc(3px * var(--dens, 1));
+        letter-spacing: 0;
+      }
+      .kpi .lab {
+        font-size: calc(12.5px * var(--fs, 1));
+        color: var(--g700);
+        margin-top: calc(6px * var(--dens, 1));
+        line-height: 1.45;
+      }
+      .kpi.bad .num {
+        color: var(--clay-d);
+      }
+
+      /* ════════════════════════════════════════════ */
+      /* 章節：eyebrow（01 · 章名）→ serif h2 → 一句說明 */
+      /* 小節編號用 .badge-n 小方框；不用 ①②③、不用裸數字   */
+      /* ════════════════════════════════════════════ */
+      section {
+        padding-top: clamp(calc(56px * var(--dens, 1)), 7vw, calc(96px * var(--dens, 1)));
+        scroll-margin-top: 56px;
+      }
+      .sec-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        column-gap: calc(12px * var(--dens, 1));
+        row-gap: calc(10px * var(--dens, 1));
+        margin-bottom: calc(10px * var(--dens, 1));
+      }
+      .sec-head .idx {
+        flex-basis: 100%;
+        font-family: var(--mono);
+        font-size: calc(12px * var(--fs, 1));
+        letter-spacing: 0.1em;
+        color: var(--clay-ink);
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: calc(12px * var(--dens, 1));
+      }
+      .sec-head .idx::before {
+        content: "";
+        width: 24px;
+        height: 1.5px;
+        background: var(--clay);
+      }
+      .sec-head h2 {
+        font-family: var(--serif);
+        font-weight: 500;
+        font-size: calc(clamp(26px, 2.6vw, 36px) * var(--fs, 1));
+        line-height: 1.2;
+        margin: 0;
+        letter-spacing: -0.012em;
+        color: var(--slate);
+      }
+      .sec-head .count {
+        font-size: calc(12.5px * var(--fs, 1));
+        color: var(--g700);
+        background: var(--g100);
+        padding: calc(2px * var(--dens, 1)) calc(10px * var(--dens, 1));
+        border-radius: 999px;
+        white-space: nowrap;
+      }
+      .sec-intro {
+        font-size: calc(15.5px * var(--fs, 1));
+        color: var(--g700);
+        margin: 0 0 calc(26px * var(--dens, 1));
+      }
+      .badge-n {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 30px;
+        padding: calc(2px * var(--dens, 1)) calc(8px * var(--dens, 1));
+        font-family: var(--mono);
+        font-size: calc(12.5px * var(--fs, 1));
+        font-weight: 700;
+        color: var(--clay-ink);
+        background: var(--clay-soft);
+        border: 1.5px solid var(--clay-border);
+        border-radius: 7px;
+      }
+
+      /* ════════════════════════════════════════════ */
+      /* Cards：卡片網格（2–4 欄自動）、單卡、淡底子區塊   */
+      /* 一個資訊層級最多一層框：卡片裡的子區塊用 .card-soft 底色，不再套白卡 */
+      /* ════════════════════════════════════════════ */
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+        gap: calc(16px * var(--dens, 1));
+      }
+      .cards > * {
+        min-width: 0;
+      }
+      .card {
+        background: var(--paper);
+        border: 1.5px solid var(--g300);
+        border-radius: 14px;
+        padding: calc(22px * var(--dens, 1)) calc(24px * var(--dens, 1));
+      }
+      .card h3 {
+        font-family: var(--serif);
+        font-weight: 500;
+        font-size: calc(20px * var(--fs, 1));
+        line-height: 1.35;
+        margin: 0 0 calc(8px * var(--dens, 1));
+        letter-spacing: -0.008em;
+      }
+      .card p {
+        font-size: calc(14.5px * var(--fs, 1));
+        color: var(--g700);
+      }
+      .card .tag {
+        font-family: var(--mono);
+        font-size: calc(12px * var(--fs, 1));
+        letter-spacing: 0.08em;
+        color: var(--clay-ink);
+        font-weight: 600;
+        display: block;
+        margin-bottom: calc(8px * var(--dens, 1));
+      }
+      .card-soft {
+        background: var(--g100);
+        border-radius: 10px;
+        padding: calc(14px * var(--dens, 1)) calc(16px * var(--dens, 1));
+      }
+      a.link-card {
+        display: flex;
+        flex-direction: column;
+        background: var(--paper);
+        border: 1.5px solid var(--g300);
+        border-radius: 14px;
+        text-decoration: none;
+        color: inherit;
+        transition:
+          box-shadow 150ms ease,
+          border-color 150ms ease;
+        overflow: hidden;
+      }
+      a.link-card:hover {
+        box-shadow: 0 10px 30px rgba(20, 20, 19, 0.1);
+        border-color: var(--slate);
+      }
+      .link-card .body {
+        padding: calc(18px * var(--dens, 1)) calc(20px * var(--dens, 1)) calc(16px * var(--dens, 1));
+      }
+      .link-card .title {
+        font-family: var(--serif);
+        font-size: calc(19px * var(--fs, 1));
+        font-weight: 500;
+        line-height: 1.3;
+        color: var(--slate);
+        margin-bottom: calc(7px * var(--dens, 1));
+      }
+      .link-card .desc {
+        font-size: calc(13.5px * var(--fs, 1));
+        color: var(--g700);
+        line-height: 1.55;
+      }
+      .link-card .file {
+        font-family: var(--mono);
+        font-size: calc(12px * var(--fs, 1));
+        color: var(--text-soft);
+        border-top: 1px solid var(--g100);
+        padding-top: calc(11px * var(--dens, 1));
+        margin-top: calc(14px * var(--dens, 1));
+      }
+
+      /* 提示框：外框可滿寬，內文受 72ch 護欄 */
+      .callout {
+        display: flex;
+        gap: calc(12px * var(--dens, 1));
+        align-items: flex-start;
+        margin-top: calc(18px * var(--dens, 1));
+        padding: calc(14px * var(--dens, 1)) calc(18px * var(--dens, 1));
+        border-radius: 10px;
+        border-left: 3px solid var(--clay);
+        background: var(--clay-soft);
+        font-size: calc(14.5px * var(--fs, 1));
+        color: var(--slate);
+      }
+      .callout .ic {
+        width: 1.15em;
+        height: 1.15em;
+        flex-shrink: 0;
+        margin-top: 0.25em;
+        color: var(--clay-d);
+      }
+      .callout.warn {
+        border-left-color: var(--yellow-line);
+        background: var(--yellow-soft);
+      }
+      .callout.warn .ic {
+        color: var(--yellow-ink);
+      }
+      .callout.ok {
+        border-left-color: var(--olive);
+        background: var(--green-soft);
+      }
+      .callout.ok .ic {
+        color: var(--green-ink);
+      }
+
+      /* 表格：桌機 fixed＋colgroup 明定欄寬；手機整表橫向捲動，不硬壓成一字一行 */
+      .tbl-wrap {
+        overflow-x: auto;
+        border: 1.5px solid var(--g300);
+        border-radius: 12px;
+        background: var(--paper);
+      }
+      table.tbl {
+        width: 100%;
+        min-width: 560px;
+        border-collapse: collapse;
+        table-layout: fixed;
+      }
+      table.tbl th {
+        text-align: left;
+        font-size: calc(12.5px * var(--fs, 1));
+        font-weight: 600;
+        color: var(--g700);
+        background: var(--g100);
+        padding: calc(10px * var(--dens, 1)) calc(16px * var(--dens, 1));
+        border-bottom: 1.5px solid var(--g300);
+      }
+      table.tbl td {
+        padding: calc(13px * var(--dens, 1)) calc(16px * var(--dens, 1));
+        font-size: calc(14.5px * var(--fs, 1));
+        vertical-align: top;
+        border-bottom: 1px solid var(--g200);
+        line-height: 1.6;
+      }
+      table.tbl tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .tbl-hint {
+        display: none;
+        font-size: calc(12.5px * var(--fs, 1));
+        color: var(--text-soft);
+        margin-top: calc(8px * var(--dens, 1));
+      }
+
+      /* 漸進揭露：主線只留所有人都該知道的，推導／佐證／邊界收進來。
+         摘要行要寫成「讀了會知道什麼」，不能寫「更多」 */
+      details.reveal {
+        border: 1.5px solid var(--g300);
+        border-radius: 12px;
+        background: var(--paper);
+        margin-top: calc(12px * var(--dens, 1));
+      }
+      details.reveal > summary {
+        cursor: pointer;
+        padding: calc(14px * var(--dens, 1)) calc(20px * var(--dens, 1));
+        font-size: calc(15px * var(--fs, 1));
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: calc(12px * var(--dens, 1));
+        list-style: none;
+      }
+      details.reveal > summary::-webkit-details-marker {
+        display: none;
+      }
+      details.reveal > summary::before {
+        content: "";
+        width: 8px;
+        height: 8px;
+        border-right: 2px solid var(--clay-d);
+        border-bottom: 2px solid var(--clay-d);
+        transform: rotate(-45deg);
+        transition: transform 0.18s;
+        flex-shrink: 0;
+      }
+      details.reveal[open] > summary::before {
+        transform: rotate(45deg);
+      }
+      details.reveal > summary:hover {
+        background: var(--g100);
+        border-radius: 12px;
+      }
+      details.reveal > summary .tag {
+        margin-left: auto;
+        font-size: calc(12.5px * var(--fs, 1));
+        font-weight: 400;
+        color: var(--text-soft);
+        white-space: nowrap;
+      }
+      details.reveal .reveal-body {
+        padding: calc(4px * var(--dens, 1)) calc(20px * var(--dens, 1)) calc(18px * var(--dens, 1)) calc(40px * var(--dens, 1));
+        font-size: calc(14.5px * var(--fs, 1));
+        color: var(--g700);
+      }
+
+      /* ════════════════════════════════════════════ */
+      /* Pills / Badges：字一律墨色、不斷行             */
+      /* ════════════════════════════════════════════ */
+      .pill,
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: calc(5px * var(--dens, 1));
+        white-space: nowrap;
+        border-radius: 999px;
+      }
+      .pill {
+        padding: calc(4px * var(--dens, 1)) calc(11px * var(--dens, 1));
+        border: 1.5px solid var(--g300);
+        font-size: calc(12.5px * var(--fs, 1));
+        color: var(--g700);
+        background: var(--paper);
+      }
+      .pill.clay {
+        border-color: var(--clay);
+        color: var(--clay-ink);
+      }
+      .pill.olive {
+        border-color: var(--olive);
+        color: var(--green-ink);
+      }
+      .badge {
+        padding: calc(3px * var(--dens, 1)) calc(10px * var(--dens, 1));
+        font-size: calc(12px * var(--fs, 1));
+        font-weight: 600;
+        border: 1px solid transparent;
+      }
+      .badge-green {
+        background: var(--green-soft);
+        color: var(--green-ink);
+        border-color: var(--green-border);
+      }
+      .badge-red {
+        background: var(--red-soft);
+        color: var(--clay-ink);
+        border-color: var(--red-border);
+      }
+      .badge-yellow {
+        background: var(--yellow-soft);
+        color: var(--yellow-ink);
+        border-color: var(--yellow-border);
+      }
+      .badge-clay {
+        background: var(--clay-soft);
+        color: var(--clay-ink);
+        border-color: var(--clay-border);
+      }
+      .badge-oat {
+        background: var(--oat);
+        color: var(--g700);
+        border-color: var(--g300);
+      }
+
+      /* ════════════════════════════════════════════ */
+      /* Footer                                       */
+      /* ════════════════════════════════════════════ */
+      footer.foot {
+        margin: clamp(calc(72px * var(--dens, 1)), 8vw, calc(120px * var(--dens, 1))) 0 0;
+        border-top: 1.5px solid var(--g300);
+        padding: calc(28px * var(--dens, 1)) 0 calc(120px * var(--dens, 1));
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: calc(20px * var(--dens, 1));
+        flex-wrap: wrap;
+        font-size: calc(13px * var(--fs, 1));
+        color: var(--text-soft);
+      }
+
+      /* ════════════════════════════════════════════ */
+      /* 回傳列：每頁都有。讀者在這裡看到「可以選字留言」、已留幾則（有拍板題時加進度），
+         一鍵複製給 AI。拍板頁沿用同一條、把複製內容換成拍板摘要（見 marathon 範本）。
+         風格設定鈕會自動停在「預覽」左邊，所以底部列一律用這條、不要自己另做 */
+      /* ════════════════════════════════════════════ */
+      .sticky-bar {
+        position: sticky;
+        bottom: 0;
+        z-index: 30;
+        background: rgba(255, 255, 255, 0.94);
+        backdrop-filter: blur(12px);
+        border-top: 1.5px solid var(--clay);
+        box-shadow: 0 -8px 24px -10px rgba(20, 20, 19, 0.1);
+      }
+      .bar-in {
+        width: min(94vw, var(--wrap-max, 1760px));
+        margin: 0 auto;
+        padding: calc(12px * var(--dens, 1)) calc(32px * var(--dens, 1));
+      }
+      .bar-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: calc(18px * var(--dens, 1));
+      }
+      .bar-txt {
+        min-width: 0;
+      }
+      .bar-title {
+        font-size: calc(14.5px * var(--fs, 1));
+        font-weight: 600;
+      }
+      .bar-hint {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: calc(4px * var(--dens, 1)) calc(10px * var(--dens, 1));
+        font-size: calc(13px * var(--fs, 1));
+        color: var(--g700);
+        margin-top: calc(2px * var(--dens, 1));
+      }
+      .bar-hint .ic {
+        width: 1em;
+        height: 1em;
+        color: var(--clay-d);
+      }
+      .bar-hint .short {
+        display: none;
+      }
+      .bar-count {
+        font: inherit;
+        color: var(--clay-ink);
+        background: none;
+        border: 0;
+        padding: 0;
+        cursor: pointer;
+        text-decoration: underline;
+        text-decoration-color: var(--clay-border);
+        text-underline-offset: 3px;
+        white-space: nowrap;
+      }
+      .bar-btns {
+        display: flex;
+        align-items: center;
+        gap: calc(10px * var(--dens, 1));
+        flex-shrink: 0;
+      }
+      .btn-primary,
+      .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        gap: calc(8px * var(--dens, 1));
+        padding: calc(9px * var(--dens, 1)) calc(18px * var(--dens, 1));
+        border-radius: 10px;
+        font-size: calc(14px * var(--fs, 1));
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        min-height: 40px;
+      }
+      .btn-primary {
+        background: var(--clay-d);
+        color: #fff;
+        border: 1.5px solid var(--clay-d);
+      }
+      .btn-primary:hover {
+        background: var(--clay-ink);
+        border-color: var(--clay-ink);
+      }
+      .btn-secondary {
+        background: var(--paper);
+        color: var(--slate);
+        border: 1.5px solid var(--g300);
+        font-weight: 500;
+      }
+      .btn-secondary:hover {
+        border-color: var(--slate);
+      }
+      .btn-primary .ic,
+      .btn-secondary .ic {
+        width: 1.05em;
+        height: 1.05em;
+      }
+      /* 有拍板題時，列上第一行換成「已選 N / M · 還差：<題名>」，點題名跳到那題 */
+      .bar-status {
+        font-size: calc(14.5px * var(--fs, 1));
+        font-weight: 600;
+      }
+      .bar-status strong {
+        font-family: var(--mono);
+        color: var(--clay-ink);
+        white-space: nowrap;
+      }
+      .bar-status a {
+        color: var(--clay-ink);
+        text-decoration-line: underline;
+        text-decoration-color: var(--clay-border);
+        text-underline-offset: 3px;
+      }
+      .bar-status .short {
+        display: none;
+      }
+      /* 補充提示：寫了補充但那題沒選，複製時這段不會帶上 */
+      .vt-note-warn,
+      .vt-note-warn a {
+        color: var(--yellow-ink);
+      }
+      .bar-status .vt-note-warn .sep {
+        color: var(--slate);
+      }
+      .drawer-note {
+        margin-top: calc(10px * var(--dens, 1));
+        font-size: calc(13px * var(--fs, 1));
+        font-weight: 600;
+      }
+      .drawer-note[hidden] {
+        display: none;
+      }
+      .drawer-tools {
+        display: flex;
+        align-items: center;
+        gap: calc(14px * var(--dens, 1));
+      }
+      /* 清除我的選擇：文字鈕，只在有拍板題時出現 */
+      .vt-clear-picks {
+        background: none;
+        border: 0;
+        padding: 0;
+        font-size: calc(13px * var(--fs, 1));
+        font-weight: 500;
+        color: var(--text-soft);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .vt-clear-picks:hover {
+        color: var(--clay-ink);
+      }
+      .vt-clear-picks[hidden] {
+        display: none;
+      }
+
+      /* 預覽：從底部升起的抽屜，停在回傳列上方（複製鈕不被蓋住），附關閉鈕；不在列內往上長 */
+      #preview-area {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 50; /* 高過頂端章節列（40），手機上抽屜才不會被章節列切掉 */
+        background: var(--paper);
+        border-top: 1.5px solid var(--g300);
+        border-radius: 14px 14px 0 0;
+        box-shadow: 0 -16px 40px -16px rgba(20, 20, 19, 0.28);
+        animation: vt-drawer-up 0.2s ease-out;
+      }
+      #preview-area.hidden {
+        display: none;
+      }
+      @keyframes vt-drawer-up {
+        from {
+          transform: translateY(100%);
+        }
+      }
+      .drawer-in {
+        width: min(94vw, var(--wrap-max, 1760px));
+        margin: 0 auto;
+        padding: calc(12px * var(--dens, 1)) calc(32px * var(--dens, 1)) calc(16px * var(--dens, 1));
+      }
+      .drawer-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: calc(12px * var(--dens, 1));
+        margin-bottom: calc(10px * var(--dens, 1));
+        font-size: calc(14px * var(--fs, 1));
+        font-weight: 600;
+      }
+      pre.preview {
+        font-family: var(--mono);
+        font-size: calc(12.5px * var(--fs, 1));
+        background: var(--g100);
+        padding: calc(14px * var(--dens, 1));
+        border-radius: 8px;
+        border: 1.5px solid var(--g300);
+        white-space: pre-wrap;
+        max-height: min(340px, 48vh);
+        overflow-y: auto;
+        line-height: 1.55;
+        margin: 0;
+      }
+      .preview-close {
+        display: inline-flex;
+        align-items: center;
+        gap: calc(6px * var(--dens, 1));
+        font-size: calc(13px * var(--fs, 1));
+        color: var(--g700);
+        background: #fff;
+        border: 1.5px solid var(--g300);
+        border-radius: 8px;
+        padding: calc(6px * var(--dens, 1)) calc(12px * var(--dens, 1));
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .preview-close:hover {
+        border-color: var(--slate);
+      }
+
+      /* 已定案清單：同主題更新的第 2 輪起，上一輪已回答的題收成一行一題（題名＋已選答案＋第幾輪），不出單選。
+         放在題目地圖之前（沒有地圖就放第一張拍板卡前）；示範 HTML 在內文第一張拍板卡前的註解裡。
+         見 references/same-topic-update.md */
+      .settled {
+        margin: calc(8px * var(--dens, 1)) 0 calc(28px * var(--dens, 1));
+        background: var(--g100);
+        border: 1px solid var(--g300);
+        border-radius: 12px;
+        padding: calc(14px * var(--dens, 1)) calc(18px * var(--dens, 1));
+      }
+      .settled-head {
+        margin: 0 0 calc(4px * var(--dens, 1));
+        font-size: calc(13px * var(--fs, 1));
+        font-weight: 600;
+        color: var(--text-soft);
+      }
+      .settled ol {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .settled li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: calc(2px * var(--dens, 1)) calc(12px * var(--dens, 1));
+        padding: calc(7px * var(--dens, 1)) 0;
+        border-top: 1px solid var(--g200);
+        font-size: calc(14.5px * var(--fs, 1));
+      }
+      .settled li:first-child {
+        border-top: 0;
+      }
+      .settled-q {
+        color: var(--g700);
+      }
+      .settled-a {
+        font-weight: 600;
+        color: var(--slate);
+      }
+      .settled-r {
+        margin-left: auto;
+        font-family: var(--mono);
+        font-size: calc(12.5px * var(--fs, 1));
+        color: var(--text-soft);
+      }
+
+      /* ════════════════════════════════════════════ */
+      /* 拍板題：沒有拍板題就把這段 CSS、內文的 .decide 卡與「拍板」腳本那幾行一起刪掉 */
+      /* 一題一張卡、放在它的背景段落末尾：題目 → 樣張 → 選項 → 補充框            */
+      /* ════════════════════════════════════════════ */
+      .decide {
+        margin: calc(8px * var(--dens, 1)) 0 calc(28px * var(--dens, 1));
+        background: var(--paper);
+        border: 1.5px solid var(--g300);
+        border-top: 3px solid var(--clay-d);
+        border-radius: 14px;
+        padding: calc(22px * var(--dens, 1)) calc(24px * var(--dens, 1));
+        scroll-margin-top: 72px;
+      }
+      .decide-head {
+        display: flex;
+        align-items: baseline;
+        gap: calc(12px * var(--dens, 1));
+      }
+      .decide-head h3 {
+        font-family: var(--serif);
+        font-weight: 500;
+        font-size: calc(21px * var(--fs, 1));
+        line-height: 1.35;
+        margin: 0;
+      }
+      .decide .ask {
+        font-size: calc(14.5px * var(--fs, 1));
+        color: var(--g700);
+        margin-top: calc(8px * var(--dens, 1));
+      }
+      /* 樣張：每題附真實畫面或具象示意（現況／改後並排），不只給文字選項 */
+      .samples {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+        gap: calc(14px * var(--dens, 1));
+        margin-top: calc(16px * var(--dens, 1));
+      }
+      .mock {
+        min-width: 0;
+        background: var(--g100);
+        border: 1.5px solid var(--g300);
+        border-radius: 10px;
+        padding: calc(14px * var(--dens, 1)) calc(16px * var(--dens, 1));
+      }
+      .mock-tag {
+        display: inline-block;
+        font-size: calc(12px * var(--fs, 1));
+        font-weight: 600;
+        color: var(--g700);
+        background: var(--paper);
+        border: 1px solid var(--g300);
+        border-radius: 999px;
+        padding: calc(1px * var(--dens, 1)) calc(9px * var(--dens, 1));
+        white-space: nowrap;
+        margin-bottom: calc(10px * var(--dens, 1));
+      }
+      .mock-tag.after {
+        color: var(--clay-ink);
+        border-color: var(--clay-border);
+      }
+      .mock-ui {
+        background: var(--paper);
+        border: 1px solid var(--g200);
+        border-radius: 8px;
+        padding: calc(10px * var(--dens, 1)) calc(12px * var(--dens, 1));
+        font-size: calc(13.5px * var(--fs, 1));
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: calc(10px * var(--dens, 1));
+      }
+      .mock-btn {
+        font-size: calc(12.5px * var(--fs, 1));
+        font-weight: 600;
+        padding: calc(4px * var(--dens, 1)) calc(10px * var(--dens, 1));
+        border-radius: 7px;
+        border: 1.5px solid var(--g300);
+        white-space: nowrap;
+      }
+      .mock-btn.on {
+        background: var(--clay-d);
+        border-color: var(--clay-d);
+        color: #fff;
+      }
+      .choice-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+        gap: calc(10px * var(--dens, 1));
+        margin-top: calc(18px * var(--dens, 1));
+      }
+      /* 選項一律 radio、不用下拉；不預設勾選，推薦項掛「推薦」標籤讓讀者自己點 */
+      .choice {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: calc(10px * var(--dens, 1));
+        padding: calc(12px * var(--dens, 1)) calc(14px * var(--dens, 1));
+        border: 1.5px solid var(--g300);
+        border-radius: 10px;
+        background: var(--paper);
+        font-size: calc(14.5px * var(--fs, 1));
+        cursor: pointer;
+        transition: border-color 0.15s, background 0.15s;
+      }
+      .choice:hover {
+        border-color: var(--slate);
+      }
+      /* 原生圓點視覺隱藏、但留在 Tab 順序裡：不要用 display:none／visibility:hidden（鍵盤會選不到，版面健檢會擋） */
+      /* inset:0 讓隱形的 radio 蓋滿整張 label：Tab 到它時瀏覽器只把「radio 本身」捲進固定列之間。
+         只有 1px 時，選項文字換成兩三行（窄卡、「推薦」標籤擠到下一行）的高選項邊緣會被列蓋住 2–4px */
+      .choice input[type="radio"] {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        margin: 0;
+        pointer-events: none;
+      }
+      .choice:has(input:focus-visible) {
+        outline: 3px solid var(--clay-d);
+        outline-offset: 2px;
+      }
+      .choice-dot {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        border: 1.5px solid var(--g500);
+        background: var(--paper);
+        flex-shrink: 0;
+      }
+      .choice input:checked ~ .choice-dot {
+        border-color: var(--clay-d);
+        background: var(--clay-d);
+        box-shadow: inset 0 0 0 3px var(--paper);
+      }
+      .choice:has(input:checked) {
+        border-color: var(--clay-d);
+        background: var(--clay-soft);
+      }
+      .choice.choice-warning:has(input:checked) {
+        background: var(--red-soft);
+      }
+      .choice .rec {
+        margin-left: auto;
+        padding: calc(1px * var(--dens, 1)) calc(8px * var(--dens, 1));
+        font-size: calc(12px * var(--fs, 1));
+        font-weight: 600;
+        color: var(--clay-ink);
+        background: var(--clay-soft);
+        border: 1px solid var(--clay-border);
+        border-radius: 999px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      /* 補充框：每題常駐、可直接輸入。空的時候單行高、淡底；聚焦或有內容才長高 */
+      textarea.note {
+        display: block;
+        width: 100%;
+        margin-top: calc(10px * var(--dens, 1));
+        min-height: 40px;
+        max-height: 240px;
+        padding: calc(9px * var(--dens, 1)) calc(12px * var(--dens, 1));
+        font: inherit;
+        font-size: calc(14px * var(--fs, 1));
+        line-height: 1.5;
+        color: var(--slate);
+        background: var(--g100);
+        border: 1px solid transparent;
+        border-radius: 8px;
+        resize: vertical;
+        field-sizing: content;
+      }
+      textarea.note::placeholder {
+        color: var(--text-soft);
+      }
+      textarea.note:hover {
+        border-color: var(--g300);
+      }
+      textarea.note:focus,
+      textarea.note:not(:placeholder-shown) {
+        min-height: 72px;
+        background: var(--paper);
+        border-color: var(--g300);
+      }
+      textarea.note:focus {
+        outline: 2px solid var(--clay-d);
+        outline-offset: 1px;
+      }
+      /* 有回傳列時：右下浮動的評論計數改由列上的「已留 N 則」承接，評論清單往上讓出列高 */
+      body.vt-has-bar .vt-comment-pill {
+        display: none !important;
+      }
+      body.vt-has-bar .vt-comment-list {
+        bottom: 92px;
+      }
+
+      /* ── 平板：結論卡移到標題下方 ── */
+      @media (max-width: 900px) {
+        .hero-grid {
+          grid-template-columns: 1fr;
+          align-items: start;
+        }
+      }
+      /* ── 手機：收掉桌機的水平留白（390px 上容器＋卡片內距會吃掉近三成寬）── */
+      @media (max-width: 640px) {
+        .wrap {
+          width: 100%;
+          padding-left: calc(16px * var(--dens, 1));
+          padding-right: calc(16px * var(--dens, 1));
+        }
+        .card,
+        .verdict {
+          padding-left: calc(18px * var(--dens, 1));
+          padding-right: calc(18px * var(--dens, 1));
+        }
+        .kpis {
+          grid-template-columns: 1fr;
+        }
+        .kpi + .kpi {
+          padding-left: 0;
+          border-left: 0;
+          border-top: 1px solid var(--g200);
+        }
+        .kpi {
+          display: flex;
+          align-items: baseline;
+          gap: calc(14px * var(--dens, 1));
+          padding: calc(12px * var(--dens, 1)) 0;
+        }
+        .kpi .lab {
+          margin-top: 0;
+        }
+        .tbl-hint {
+          display: block;
+        }
+        ul,
+        ol {
+          padding-left: calc(20px * var(--dens, 1));
+        }
+        .bar-in {
+          padding: calc(8px * var(--dens, 1)) calc(12px * var(--dens, 1));
+        }
+        .bar-row {
+          gap: calc(8px * var(--dens, 1));
+        }
+        .bar-title {
+          display: none;
+        }
+        .bar-hint {
+          font-size: calc(12.5px * var(--fs, 1));
+        }
+        .bar-hint .long {
+          display: none;
+        }
+        .bar-hint .short {
+          display: inline;
+        }
+        .bar-status {
+          font-size: calc(13.5px * var(--fs, 1));
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .bar-status .long {
+          display: none;
+        }
+        .bar-status .short {
+          display: inline;
+        }
+        /* § 補充提示（手機）：有「寫了補充但沒選」的題時，這一行只放短版提示 */
+        .bar-status.has-note .vt-prog {
+          display: none;
+        }
+        .bar-status.has-note .sep {
+          display: none;
+        }
+        .drawer-in {
+          width: 100%;
+          padding: calc(10px * var(--dens, 1)) calc(12px * var(--dens, 1)) calc(12px * var(--dens, 1));
+        }
+        .decide {
+          padding: calc(18px * var(--dens, 1));
+        }
+        .btn-primary,
+        .btn-secondary {
+          min-height: 44px;
+          padding: 0 calc(12px * var(--dens, 1));
+          font-size: calc(13px * var(--fs, 1));
+        }
+        /* 風格設定鈕固定在左下；章節列左側讓出，不蓋住第一個章節 */
+        .topnav .in {
+          padding-left: calc(4px * var(--dens, 1));
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+      /* 列印／存 PDF：固定在畫面上的介面列不印，淡入中的內容一律現形 */
+      @media print {
+        .topnav,
+        .progress,
+        .sticky-bar,
+        .vt-tw-root,
+        .vt-comment-pill,
+        .vt-comment-trigger,
+        .vt-session-badge,
+        #preview-area {
+          display: none !important;
+        }
+        .rv,
+        .rv-pre {
+          opacity: 1 !important;
+          transform: none !important;
+        }
+        body {
+          background: #fff;
+        }
+      }
+    </style>
+  <style>
+/* ═══ SayIt 官網風：取代 skill 預設的 Anthropic 風（founder 自己產品的設計系統）═══ */
+:root {
+  --ivory: #efe8d8;
+  --paper: #f7f2e6;
+  --slate: #1c1915;
+  --clay: #c4553a;
+  --clay-d: #a8432a;
+  --oat: #e3dacc;
+  --g100: #e8e0cc;
+  --g200: #ddd4bd;
+  --g300: #c8bda1;
+  --g500: #8a8170;
+  --g700: #4a443a;
+  --text-soft: #5f594c;
+  --clay-ink: #9c3d25;
+  --green-ink: #4d6038;
+  --yellow-ink: #6f5614;
+  --green-soft: #e4e7d2;
+  --green-border: #bfc9a6;
+  --red-soft: #f1dccd;
+  --red-border: #dbb8a2;
+  --clay-soft: #f1dccd;
+  --clay-border: #dbb8a2;
+  --yellow-soft: #f2e6c4;
+  --serif: "VTDigits", "Songti TC", "Noto Serif TC", "Source Han Serif TC", ui-serif, Georgia, "Times New Roman", serif;
+}
+.topnav { background: rgba(239, 232, 216, 0.94); border-bottom-color: var(--g300); }
+.sticky-bar { background: rgba(247, 242, 230, 0.96); border-top-color: var(--clay); }
+.decide, .card, .verdict, .tbl-wrap, .callout, .settled { border-radius: 3px; }
+.verdict { border-top-color: var(--slate); }
+.choice, textarea.note { border-radius: 3px; }
+.mock { border-radius: 3px; }
+.badge-n { border-radius: 2px; }
+
+/* ═══ 並排：改前／改後 ═══ */
+.ba-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: calc(20px * var(--dens, 1)); margin-top: calc(18px * var(--dens, 1)); }
+.ba-grid.wide-after { grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); align-items: start; }
+.ba-col { min-width: 0; padding: calc(18px * var(--dens, 1)) calc(20px * var(--dens, 1)); background: var(--paper); border: 1px solid var(--g300); border-radius: 3px; }
+.ba-col.before { border-top: 3px solid var(--clay); }
+.ba-col.after { border-top: 3px solid var(--green-ink); }
+@media (max-width: 980px) {
+  .ba-grid, .ba-grid.wide-after { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) { .ba-col { padding: calc(14px * var(--dens, 1)) calc(12px * var(--dens, 1)); } }
+.sx-head { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8px * var(--dens, 1)); margin-bottom: calc(12px * var(--dens, 1)); }
+.sx-tag { font-size: calc(12.5px * var(--fs, 1)); font-weight: 700; padding: calc(2px * var(--dens, 1)) calc(10px * var(--dens, 1)); border-radius: 2px; background: var(--red-soft); color: var(--clay-ink); border: 1px solid var(--red-border); }
+.sx-tag.after { background: var(--green-soft); color: var(--green-ink); border-color: var(--green-border); }
+.sx-demo { font-size: calc(12.5px * var(--fs, 1)); color: var(--text-soft); border: 1px dashed var(--g500); padding: calc(1px * var(--dens, 1)) calc(8px * var(--dens, 1)); border-radius: 2px; }
+.sx-what { font-size: calc(14px * var(--fs, 1)); color: var(--g700); margin: 0 0 calc(12px * var(--dens, 1)); }
+.sx-sub { font-family: var(--serif); font-size: calc(19px * var(--fs, 1)); font-weight: 700; margin: calc(30px * var(--dens, 1)) 0 calc(4px * var(--dens, 1)); }
+.sx-sub .badge-n { margin-right: calc(8px * var(--dens, 1)); vertical-align: 2px; }
+.sx-subdesc { font-size: calc(14.5px * var(--fs, 1)); color: var(--g700); margin: 0 0 calc(6px * var(--dens, 1)); }
+.sx-note { margin-top: calc(14px * var(--dens, 1)); }
+
+/* ═══ 官網：瀏覽器框＋頁面 ═══ */
+.sx-guide-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: calc(24px * var(--dens, 1)); align-items: start; margin-top: calc(8px * var(--dens, 1)); }
+@media (max-width: 1100px) { .sx-guide-grid { grid-template-columns: minmax(0, 1fr); } }
+.sx-browser { border: 1px solid var(--slate); border-radius: 8px; background: #efe8d8; min-width: 0; }
+.sx-bbar { display: flex; align-items: center; gap: calc(12px * var(--dens, 1)); padding: calc(9px * var(--dens, 1)) calc(14px * var(--dens, 1)); background: #dcd3bd; border-bottom: 1px solid var(--slate); border-radius: 7px 7px 0 0; }
+.sx-dots { display: flex; gap: calc(6px * var(--dens, 1)); flex-shrink: 0; }
+.sx-dots i { width: 10px; height: 10px; border-radius: 50%; background: #a89e88; display: block; }
+.sx-url { flex: 1; min-width: 0; background: #f7f2e6; border: 1px solid #c8bda1; border-radius: 999px; padding: calc(3px * var(--dens, 1)) calc(14px * var(--dens, 1)); font-family: var(--mono); font-size: calc(13px * var(--fs, 1)); color: #4a443a; overflow-wrap: anywhere; }
+.sx-site { background: #efe8d8; color: #1c1915; padding: 0 calc(28px * var(--dens, 1)) calc(32px * var(--dens, 1)); border-radius: 0 0 7px 7px; }
+.sx-nav { display: flex; align-items: center; gap: calc(10px * var(--dens, 1)); padding: calc(16px * var(--dens, 1)) 0; border-bottom: 1px solid rgba(28, 25, 21, 0.28); font-family: var(--serif); font-weight: 700; font-size: calc(18px * var(--fs, 1)); }
+.sx-nav img { width: 26px; height: 26px; border-radius: 6px; display: block; }
+.sx-nav .sx-navr { margin-left: auto; font-family: var(--sans); font-weight: 400; font-size: calc(14px * var(--fs, 1)); color: #4a443a; }
+.sx-page { max-width: 880px; margin: 0 auto; padding-top: calc(34px * var(--dens, 1)); }
+.sx-eyebrow { font-size: calc(13px * var(--fs, 1)); letter-spacing: 0.12em; color: #5f594c; display: flex; align-items: center; gap: calc(10px * var(--dens, 1)); }
+.sx-eyebrow::before { content: ""; width: 24px; height: 1px; background: #1c1915; }
+.sx-h1 { font-family: var(--serif); font-weight: 700; font-size: calc(clamp(34px, 4.2vw, 54px) * var(--fs, 1)); line-height: 1.15; margin: calc(14px * var(--dens, 1)) 0 0; letter-spacing: -0.01em; }
+.sx-h1 em { color: #c4553a; font-weight: 700; }
+.sx-intro { font-size: calc(16.5px * var(--fs, 1)); line-height: 1.8; color: #3a352c; margin-top: calc(16px * var(--dens, 1)); max-width: 64ch; }
+.sx-tabs { display: flex; gap: 0; margin-top: calc(28px * var(--dens, 1)); border-bottom: 1px solid rgba(28, 25, 21, 0.4); }
+.sx-tab { padding: calc(10px * var(--dens, 1)) calc(20px * var(--dens, 1)); font-size: calc(15px * var(--fs, 1)); color: #4a443a; border-bottom: 3px solid transparent; margin-bottom: calc(-1px * var(--dens, 1)); }
+.sx-tab.on { color: #1c1915; font-weight: 700; border-bottom-color: #c4553a; }
+.sx-track { margin-top: calc(6px * var(--dens, 1)); }
+.sx-track-h { font-family: var(--serif); font-weight: 700; font-size: calc(22px * var(--fs, 1)); margin: calc(26px * var(--dens, 1)) 0 0; display: flex; align-items: center; gap: calc(10px * var(--dens, 1)); }
+.sx-track-h .sx-opt { font-family: var(--sans); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; color: #8a2f1a; border: 1px solid #c4553a; border-radius: 2px; padding: calc(1px * var(--dens, 1)) calc(8px * var(--dens, 1)); }
+.sx-track-d { font-size: calc(15px * var(--fs, 1)); color: #3a352c; line-height: 1.75; margin-top: calc(8px * var(--dens, 1)); max-width: 66ch; }
+.sx-step { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(0, 300px); gap: calc(8px * var(--dens, 1)) calc(18px * var(--dens, 1)); padding: calc(20px * var(--dens, 1)) 0; border-top: 1px solid rgba(28, 25, 21, 0.25); margin-top: calc(14px * var(--dens, 1)); }
+.sx-sn { font-family: var(--serif); font-size: calc(36px * var(--fs, 1)); line-height: 1; color: #c4553a; }
+.sx-stx { min-width: 0; }
+.sx-st { font-family: var(--serif); font-weight: 700; font-size: calc(20px * var(--fs, 1)); line-height: 1.3; }
+.sx-sp { font-size: calc(15px * var(--fs, 1)); line-height: 1.75; color: #3a352c; margin-top: calc(6px * var(--dens, 1)); max-width: 56ch; }
+.sx-warn { margin-top: calc(10px * var(--dens, 1)); padding: calc(10px * var(--dens, 1)) calc(14px * var(--dens, 1)); border-left: 3px solid #c4553a; background: #f1dccd; font-size: calc(14.5px * var(--fs, 1)); line-height: 1.65; color: #1c1915; max-width: 56ch; display: flex; gap: calc(8px * var(--dens, 1)); align-items: flex-start; }
+.sx-warn svg { width: 1.1em; height: 1.1em; flex-shrink: 0; margin-top: 0.3em; color: #a8432a; }
+.sx-shots { min-width: 0; display: flex; flex-direction: column; gap: calc(10px * var(--dens, 1)); }
+@media (max-width: 760px) {
+  .sx-site { padding: 0 calc(14px * var(--dens, 1)) calc(22px * var(--dens, 1)); }
+  .sx-step { grid-template-columns: 34px minmax(0, 1fr); }
+  .sx-shots { grid-column: 2; }
+}
+.sx-shot { position: relative; border: 1px solid rgba(28, 25, 21, 0.4); border-radius: 3px; background: #14161a; overflow: hidden; }
+.sx-shot img { display: block; width: 100%; height: auto; }
+.sx-crop { position: relative; width: 100%; overflow: hidden; }
+.sx-crop img { position: absolute; max-width: none; height: auto; display: block; }
+.sx-ring { position: absolute; border: 2px solid #e2613f; border-radius: 4px; box-shadow: 0 0 0 3px rgba(226, 97, 63, 0.3); pointer-events: none; }
+.sx-cover { position: absolute; background: rgba(0, 0, 0, 0.9); pointer-events: none; }
+.sx-cap { font-size: calc(12.5px * var(--fs, 1)); color: #5f594c; margin-top: calc(4px * var(--dens, 1)); }
+.sx-ph { aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; text-align: center; padding: calc(10px * var(--dens, 1)); border: 1.5px dashed #8a8170; background: #e1d9c4; color: #4a443a; font-size: calc(13.5px * var(--fs, 1)); line-height: 1.5; border-radius: 3px; }
+.sx-ph.p { aspect-ratio: 3 / 4; max-width: 170px; }
+.sx-pshot { width: 170px; border: 3px solid #1c1915; border-radius: 20px; background: #1c1915; overflow: hidden; }
+.sx-pshot .sx-urlbar { background: #f4f1ea; color: #3a352c; font-size: calc(12px * var(--fs, 1)); padding: calc(6px * var(--dens, 1)) calc(10px * var(--dens, 1)); text-align: center; font-family: var(--mono); }
+.sx-pshot .sx-crop { background: #fff; }
+.sx-gloss { margin-top: calc(28px * var(--dens, 1)); border-top: 1px solid rgba(28, 25, 21, 0.4); padding-top: calc(18px * var(--dens, 1)); }
+.sx-gloss-t { font-family: var(--serif); font-weight: 700; font-size: calc(18px * var(--fs, 1)); }
+.sx-gloss dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 calc(28px * var(--dens, 1)); margin: calc(10px * var(--dens, 1)) 0 0; }
+.sx-gloss dl > div { display: flex; justify-content: space-between; gap: calc(12px * var(--dens, 1)); padding: calc(8px * var(--dens, 1)) 0; border-bottom: 1px solid rgba(28, 25, 21, 0.2); font-size: calc(14.5px * var(--fs, 1)); }
+.sx-gloss dt { font-family: var(--mono); font-size: calc(13.5px * var(--fs, 1)); color: #1c1915; }
+.sx-gloss dd { margin: 0; color: #3a352c; text-align: right; }
+.sx-faq { margin-top: calc(30px * var(--dens, 1)); border-top: 1px solid rgba(28, 25, 21, 0.4); padding-top: calc(18px * var(--dens, 1)); }
+.sx-faq details { border-bottom: 1px solid rgba(28, 25, 21, 0.25); padding: calc(12px * var(--dens, 1)) 0; }
+.sx-faq summary { cursor: pointer; font-weight: 600; font-size: calc(15.5px * var(--fs, 1)); color: #1c1915; list-style-position: outside; }
+.sx-faq details > div { font-size: calc(14.5px * var(--fs, 1)); line-height: 1.75; color: #3a352c; margin-top: calc(8px * var(--dens, 1)); max-width: 62ch; }
+.sx-back { margin-top: calc(28px * var(--dens, 1)); font-size: calc(15px * var(--fs, 1)); color: #8a2f1a; font-weight: 600; }
+.sx-mini-note { font-size: calc(13px * var(--fs, 1)); color: #5f594c; margin-top: calc(6px * var(--dens, 1)); }
+
+/* 手機寬度縮圖：真實 390 寬的版面，用 zoom 縮小 */
+.sx-phone { width: min(300px, 100%); border: 9px solid #1c1915; border-radius: 42px; background: #f2f2f7; position: relative; }
+.sx-phone::before { content: ""; position: absolute; top: 8px; left: 50%; width: 84px; height: 22px; margin-left: calc(-42px * var(--dens, 1)); background: #1c1915; border-radius: 999px; z-index: 2; }
+.sx-phone-screen { padding-top: calc(38px * var(--dens, 1)); border-radius: 32px; overflow: hidden; background: #f2f2f7; }
+.sx-phone.site .sx-phone-screen { background: #efe8d8; padding-top: calc(34px * var(--dens, 1)); }
+.sx-m390 { width: 390px; zoom: 0.71; background: #efe8d8; color: #1c1915; padding: 0 calc(20px * var(--dens, 1)) calc(24px * var(--dens, 1)); }
+.sx-m390 .sx-nav { padding: calc(12px * var(--dens, 1)) 0; font-size: calc(17px * var(--fs, 1)); }
+.sx-m390 .sx-h1 { font-size: calc(36px * var(--fs, 1)); }
+.sx-m390 .sx-intro { font-size: calc(15.5px * var(--fs, 1)); }
+.sx-m390 .sx-tabs { margin-top: calc(20px * var(--dens, 1)); }
+.sx-m390 .sx-tab { padding: calc(9px * var(--dens, 1)) calc(12px * var(--dens, 1)); font-size: calc(14.5px * var(--fs, 1)); }
+.sx-m390 .sx-step { display: block; padding: calc(16px * var(--dens, 1)) 0; }
+.sx-m390 .sx-sn { font-size: calc(28px * var(--fs, 1)); }
+.sx-m390 .sx-st { font-size: calc(19px * var(--fs, 1)); margin-top: calc(4px * var(--dens, 1)); }
+.sx-m390 .sx-sp { font-size: calc(15px * var(--fs, 1)); }
+.sx-m390 .sx-shots { margin-top: calc(10px * var(--dens, 1)); }
+.sx-m390 .sx-pshot { width: 150px; }
+
+/* ═══ iPhone App 示意（iOS 淺色系統風）═══ */
+.sx-pn { display: flex; flex-wrap: wrap; gap: calc(22px * var(--dens, 1)); align-items: flex-start; }
+.sx-pn > .sx-phone { flex: 0 0 auto; }
+.sx-pn > .sx-notes { flex: 1 1 190px; min-width: 0; }
+.sx-notes { margin: 0; padding: 0; list-style: none; display: grid; gap: calc(12px * var(--dens, 1)); font-size: calc(14.5px * var(--fs, 1)); line-height: 1.6; color: var(--g700); }
+.sx-notes li { display: flex; gap: calc(10px * var(--dens, 1)); align-items: flex-start; }
+.sx-mk { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: #a8432a; color: #fff; font-size: calc(12px * var(--fs, 1)); font-weight: 700; flex-shrink: 0; font-family: var(--sans); }
+.sx-mk.g { background: #4d6038; }
+.sx-rel { position: relative; }
+.sx-rel > .sx-mk { position: absolute; right: -9px; top: -9px; z-index: 3; }
+.ios { padding: calc(12px * var(--dens, 1)) calc(18px * var(--dens, 1)) calc(22px * var(--dens, 1)); color: #1c1c1e; font-size: calc(14px * var(--fs, 1)); line-height: 1.5; font-family: -apple-system, system-ui, "PingFang TC", sans-serif; }
+.ios-t { font-size: calc(22px * var(--fs, 1)); font-weight: 700; line-height: 1.25; }
+.ios-d { margin-top: calc(8px * var(--dens, 1)); color: #48484a; }
+.ios-d.sx-rel { padding-right: calc(18px * var(--dens, 1)); }
+.ios-steps { list-style: none; margin: calc(12px * var(--dens, 1)) 0 0; padding: calc(12px * var(--dens, 1)) calc(12px * var(--dens, 1)); background: #fff; border-radius: 12px; display: grid; gap: calc(8px * var(--dens, 1)); font-size: calc(13.5px * var(--fs, 1)); }
+.ios-steps li { display: flex; gap: calc(8px * var(--dens, 1)); align-items: flex-start; }
+.ios-n { width: 20px; height: 20px; border-radius: 50%; background: #0b5fcf; color: #fff; font-size: calc(12px * var(--fs, 1)); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ios-btn { margin-top: calc(12px * var(--dens, 1)); text-align: center; padding: calc(11px * var(--dens, 1)) calc(12px * var(--dens, 1)); border-radius: 12px; background: #0b5fcf; color: #fff; font-weight: 600; font-size: calc(15px * var(--fs, 1)); }
+.ios-btn.soft { background: #dbe7fa; color: #0a4fae; }
+.ios-row { margin-top: calc(12px * var(--dens, 1)); display: flex; gap: calc(8px * var(--dens, 1)); align-items: stretch; }
+.ios-field { flex: 1; min-width: 0; background: #fff; border-radius: 10px; padding: calc(10px * var(--dens, 1)) calc(12px * var(--dens, 1)); color: #5e5e63; font-size: calc(13.5px * var(--fs, 1)); }
+.ios-paste { flex: 0 0 auto; display: inline-flex; align-items: center; padding: 0 calc(12px * var(--dens, 1)); border-radius: 10px; background: #dbe7fa; color: #0a4fae; font-weight: 600; font-size: calc(14px * var(--fs, 1)); }
+.ios-link { margin-top: calc(12px * var(--dens, 1)); color: #0a4fae; font-size: calc(14.5px * var(--fs, 1)); text-align: center; }
+.ios-link.l { text-align: left; margin-top: calc(8px * var(--dens, 1)); }
+.ios-foot { margin-top: calc(12px * var(--dens, 1)); font-size: calc(12.5px * var(--fs, 1)); color: #5e5e63; line-height: 1.55; }
+.ios-ok { margin-top: calc(10px * var(--dens, 1)); display: flex; gap: calc(6px * var(--dens, 1)); align-items: center; color: #1d6b32; font-weight: 600; font-size: calc(14px * var(--fs, 1)); }
+.ios-ok svg { width: 16px; height: 16px; }
+.sx-zoomed { zoom: 0.5; pointer-events: none; }
+
+/* 設定頁、鍵盤小樣張 */
+.sx-set { background: #f2f2f7; border-radius: 12px; padding: calc(14px * var(--dens, 1)); font-family: -apple-system, system-ui, "PingFang TC", sans-serif; color: #1c1c1e; font-size: calc(14px * var(--fs, 1)); }
+.sx-set-h { font-size: calc(12.5px * var(--fs, 1)); color: #5e5e63; margin: 0 0 calc(6px * var(--dens, 1)) calc(6px * var(--dens, 1)); }
+.sx-set-g { background: #fff; border-radius: 10px; }
+.sx-set-r { display: flex; justify-content: space-between; gap: calc(10px * var(--dens, 1)); padding: calc(11px * var(--dens, 1)) calc(14px * var(--dens, 1)); border-bottom: 1px solid #e5e5ea; font-size: calc(14.5px * var(--fs, 1)); }
+.sx-set-r:last-child { border-bottom: 0; }
+.sx-set-r span:last-child { color: #5e5e63; }
+.sx-set-r.lk { color: #0a4fae; }
+.sx-set-r.lk span:last-child { color: #0a4fae; }
+.sx-kb { background: #d4d6dc; border-radius: 10px; padding: calc(10px * var(--dens, 1)); }
+.kb-card { background: #fff; border-radius: 10px; padding: calc(11px * var(--dens, 1)) calc(13px * var(--dens, 1)); display: flex; gap: calc(10px * var(--dens, 1)); align-items: center; font-size: calc(14px * var(--fs, 1)); color: #1c1c1e; font-family: -apple-system, system-ui, "PingFang TC", sans-serif; line-height: 1.5; }
+.kb-card svg { width: 18px; height: 18px; flex-shrink: 0; color: #0a4fae; }
+.kb-keys { display: grid; gap: calc(6px * var(--dens, 1)); margin-top: calc(10px * var(--dens, 1)); }
+.kb-keys div { display: flex; gap: calc(5px * var(--dens, 1)); justify-content: center; }
+.kb-keys i { display: block; width: 24px; height: 30px; background: #fbfbfd; border-radius: 5px; box-shadow: 0 1px 0 #9a9ca3; }
+
+/* ═══ Mac 視窗（深色）═══ */
+.sx-mac { border-radius: 10px; background: #2a2825; border: 1px solid #0e0d0c; color: #ece7dc; max-width: 540px; width: 100%; font-family: -apple-system, system-ui, "PingFang TC", sans-serif; }
+.mac-bar { display: flex; gap: calc(7px * var(--dens, 1)); align-items: center; padding: calc(11px * var(--dens, 1)) calc(14px * var(--dens, 1)); border-bottom: 1px solid #3d3a36; }
+.mac-bar i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.mac-bar i:nth-child(1) { background: #ff5f57; }
+.mac-bar i:nth-child(2) { background: #febc2e; }
+.mac-bar i:nth-child(3) { background: #28c840; }
+.mac-body { padding: calc(20px * var(--dens, 1)) calc(24px * var(--dens, 1)) calc(18px * var(--dens, 1)); }
+.mac-h { font-size: calc(20px * var(--fs, 1)); font-weight: 700; }
+.mac-p { margin-top: calc(8px * var(--dens, 1)); font-size: calc(14px * var(--fs, 1)); line-height: 1.6; color: #cfc9bb; }
+.mac-steps { list-style: none; margin: calc(14px * var(--dens, 1)) 0 0; padding: calc(12px * var(--dens, 1)) calc(14px * var(--dens, 1)); background: #1f1d1b; border-radius: 8px; display: grid; gap: calc(8px * var(--dens, 1)); font-size: calc(14px * var(--fs, 1)); color: #ece7dc; }
+.mac-steps li { display: flex; gap: calc(8px * var(--dens, 1)); align-items: flex-start; }
+.mac-steps .ios-n { background: #3d86f0; color: #101010; }
+.mac-act { display: flex; flex-wrap: wrap; gap: calc(14px * var(--dens, 1)); align-items: center; margin-top: calc(14px * var(--dens, 1)); }
+.mac-btn { display: inline-block; padding: calc(7px * var(--dens, 1)) calc(16px * var(--dens, 1)); border-radius: 6px; background: #46423d; border: 1px solid #6a655c; font-size: calc(14px * var(--fs, 1)); color: #f3efe6; white-space: nowrap; }
+.mac-btn.p { background: #0a64d8; border-color: #0a64d8; color: #fff; }
+.mac-lnk { color: #8cb8f5; font-size: calc(14px * var(--fs, 1)); }
+.mac-lab { margin-top: calc(16px * var(--dens, 1)); font-size: calc(13px * var(--fs, 1)); color: #cfc9bb; }
+.mac-row { display: flex; gap: calc(10px * var(--dens, 1)); margin-top: calc(6px * var(--dens, 1)); align-items: stretch; }
+.mac-field { flex: 1; min-width: 0; background: #181715; border: 1px solid #5b564d; border-radius: 6px; padding: calc(8px * var(--dens, 1)) calc(10px * var(--dens, 1)); font-size: calc(14px * var(--fs, 1)); color: #b7b1a3; min-height: 36px; }
+.mac-ok { margin-top: calc(10px * var(--dens, 1)); display: flex; gap: calc(6px * var(--dens, 1)); align-items: center; color: #8fdc9a; font-size: calc(14px * var(--fs, 1)); }
+.mac-ok svg { width: 16px; height: 16px; }
+.mac-foot { display: flex; justify-content: space-between; align-items: center; gap: calc(10px * var(--dens, 1)); margin-top: calc(22px * var(--dens, 1)); padding-top: calc(14px * var(--dens, 1)); border-top: 1px solid #3d3a36; font-size: calc(14px * var(--fs, 1)); color: #cfc9bb; }
+.mac-foot .mac-btn { padding: calc(5px * var(--dens, 1)) calc(14px * var(--dens, 1)); }
+
+/* ═══ 引言卡、段落順序小條、驗收流程 ═══ */
+.sx-quotes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: calc(12px * var(--dens, 1)); }
+.sx-quote { background: #f7f2e6; color: #1c1915; border: 1px solid rgba(28, 25, 21, 0.4); border-radius: 2px; padding: calc(14px * var(--dens, 1)) calc(16px * var(--dens, 1)); min-width: 0; }
+.sx-quote q { display: block; quotes: none; font-family: var(--serif); font-size: calc(16px * var(--fs, 1)); line-height: 1.6; font-weight: 600; }
+.sx-quote .src { display: block; font-size: calc(13px * var(--fs, 1)); color: #5f594c; margin-top: calc(8px * var(--dens, 1)); }
+.sx-quote .lnk { display: inline-block; margin-top: calc(6px * var(--dens, 1)); font-size: calc(13.5px * var(--fs, 1)); color: #8a2f1a; text-decoration: underline; text-underline-offset: 3px; }
+.sx-order { display: grid; gap: calc(8px * var(--dens, 1)); }
+.sx-order div { padding: calc(10px * var(--dens, 1)) calc(14px * var(--dens, 1)); border: 1px solid var(--g300); border-radius: 2px; background: #efe8d8; font-size: calc(14px * var(--fs, 1)); color: var(--g700); }
+.sx-order div.new { background: var(--green-soft); border-color: var(--green-border); color: var(--slate); font-weight: 600; }
+.sx-order div.gap { border-style: dashed; background: transparent; }
+.sx-dl { display: flex; flex-wrap: wrap; align-items: center; gap: calc(12px * var(--dens, 1)); }
+.sx-dl .lab { font-size: calc(15px * var(--fs, 1)); font-weight: 600; }
+.sx-appstore { display: inline-flex; align-items: center; gap: calc(8px * var(--dens, 1)); background: #1c1915; color: #f7f2e6; padding: calc(9px * var(--dens, 1)) calc(18px * var(--dens, 1)); border-radius: 2px; font-size: calc(15px * var(--fs, 1)); font-weight: 600; }
+.sx-appstore svg { width: 18px; height: 18px; }
+.sx-pill-soon { display: inline-block; padding: calc(7px * var(--dens, 1)) calc(16px * var(--dens, 1)); border: 1px solid #8a8170; border-radius: 2px; color: #4a443a; font-size: calc(15px * var(--fs, 1)); }
+.sx-hero-small { font-size: calc(14.5px * var(--fs, 1)); color: #4a443a; letter-spacing: 0.03em; }
+.sx-flow-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin-top: calc(4px * var(--dens, 1)); }
+.sx-flow-grid > div { position: relative; padding: calc(16px * var(--dens, 1)) calc(18px * var(--dens, 1)); border: 1px solid var(--g300); background: var(--paper); font-size: calc(14.5px * var(--fs, 1)); line-height: 1.6; }
+.sx-flow-grid > div + div { border-left: 0; }
+.sx-flow-grid b { display: block; font-family: var(--serif); font-size: calc(17px * var(--fs, 1)); margin-bottom: calc(4px * var(--dens, 1)); }
+.sx-flow-grid .ok { background: var(--green-soft); border-color: var(--green-border); }
+.sx-flow-grid .retry { background: var(--red-soft); border-color: var(--red-border); }
+@media (max-width: 900px) { .sx-flow-grid { grid-template-columns: minmax(0, 1fr); } .sx-flow-grid > div + div { border-left: 1px solid var(--g300); border-top: 0; } }
+
+/* 題目地圖 */
+.sx-qmap { background: var(--paper); border: 1px solid var(--g300); border-top: 3px solid var(--clay-d); border-radius: 3px; padding: calc(16px * var(--dens, 1)) calc(20px * var(--dens, 1)); margin-top: calc(22px * var(--dens, 1)); }
+.sx-qmap-h { font-family: var(--serif); font-weight: 700; font-size: calc(18px * var(--fs, 1)); }
+#qmap-list { list-style: none; margin: calc(10px * var(--dens, 1)) 0 0; padding: 0; }
+#qmap-list li { border-top: 1px solid var(--g200); }
+#qmap-list a { display: flex; flex-wrap: wrap; align-items: center; gap: calc(4px * var(--dens, 1)) calc(12px * var(--dens, 1)); padding: calc(10px * var(--dens, 1)) calc(2px * var(--dens, 1)); text-decoration: none; color: var(--slate); font-size: calc(15px * var(--fs, 1)); }
+#qmap-list a:hover { background: var(--g100); }
+#qmap-list .sx-qsec { margin-left: auto; font-size: calc(13px * var(--fs, 1)); color: var(--text-soft); }
+.sx-qstate { font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; padding: calc(1px * var(--dens, 1)) calc(9px * var(--dens, 1)); border-radius: 2px; background: var(--g100); color: var(--text-soft); border: 1px solid var(--g300); min-width: 3.2em; text-align: center; }
+.sx-qstate.done { background: var(--green-soft); color: var(--green-ink); border-color: var(--green-border); }
+
+/* 拍板選項的說明字 */
+.choice .ctx { display: grid; gap: calc(2px * var(--dens, 1)); min-width: 0; }
+.choice .ctx small { font-size: calc(13px * var(--fs, 1)); color: var(--text-soft); line-height: 1.5; }
+.choice-row.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.choice { align-items: flex-start; }
+.choice .choice-dot { margin-top: calc(3px * var(--dens, 1)); }
+.samples .mock { padding: calc(14px * var(--dens, 1)); }
+.mini-b { border: 1px solid var(--slate); border-radius: 6px; background: #efe8d8; }
+.mini-b .sx-bbar { padding: calc(6px * var(--dens, 1)) calc(10px * var(--dens, 1)); border-radius: 5px 5px 0 0; }
+.mini-b .sx-url { font-size: calc(12.5px * var(--fs, 1)); padding: calc(2px * var(--dens, 1)) calc(10px * var(--dens, 1)); }
+.mini-b .body { padding: calc(12px * var(--dens, 1)) calc(14px * var(--dens, 1)); display: grid; gap: calc(8px * var(--dens, 1)); }
+.mini-b .t { font-family: var(--serif); font-weight: 700; font-size: calc(17px * var(--fs, 1)); color: #1c1915; }
+.mini-b .bar { padding: calc(8px * var(--dens, 1)) calc(10px * var(--dens, 1)); border: 1px dashed #8a8170; font-size: calc(13px * var(--fs, 1)); color: #4a443a; border-radius: 2px; }
+.mini-b .bar.hot { border: 1px solid #1c1915; background: #f1dccd; color: #1c1915; font-weight: 600; }
+.mini-b .ln { height: 7px; border-radius: 2px; background: #cfc5ab; }
+.mini-b .ln.s { width: 60%; }
+.mk-line { font-size: calc(13.5px * var(--fs, 1)); color: var(--g700); margin-top: calc(8px * var(--dens, 1)); }
+.mk-state { display: grid; gap: calc(8px * var(--dens, 1)); background: #fff; border-radius: 10px; padding: calc(12px * var(--dens, 1)); font-family: -apple-system, system-ui, "PingFang TC", sans-serif; font-size: calc(14px * var(--fs, 1)); color: #1c1c1e; }
+.mk-state .ios-field { background: #f2f2f7; }
+.mk-state .msg { padding: calc(8px * var(--dens, 1)) calc(10px * var(--dens, 1)); border-radius: 8px; line-height: 1.55; font-size: calc(13.5px * var(--fs, 1)); display: flex; gap: calc(6px * var(--dens, 1)); align-items: flex-start; }
+.mk-state .msg svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: calc(2px * var(--dens, 1)); }
+.mk-state .msg.good { background: #e2f0e4; color: #1d5c2e; }
+.mk-state .msg.hold { background: #fbeed2; color: #6b4a08; }
+.mk-state .nx { text-align: center; padding: calc(8px * var(--dens, 1)); border-radius: 10px; font-weight: 600; background: #0b5fcf; color: #fff; font-size: calc(14px * var(--fs, 1)); }
+.mk-state .nx.off { background: #d8d8dd; color: #4a4a50; }
+.sx-ic { width: 16px; height: 16px; flex-shrink: 0; }
+.sx-warn ul { margin: 0; padding-left: calc(18px * var(--dens, 1)); display: grid; gap: calc(6px * var(--dens, 1)); }
+.sx-warn .wt { font-weight: 700; margin-bottom: calc(4px * var(--dens, 1)); display: block; }
+.sx-gem { margin-top: calc(36px * var(--dens, 1)); padding-top: calc(4px * var(--dens, 1)); border-top: 2px solid #1c1915; }
+
+</style>
+<style id="vt-profile" data-profile-hash="da39a3ee5e"></style>
+</head>
+  <body>    <div class="progress" aria-hidden="true" data-tw-lock>
+      <i id="progress-bar"></i>
+    </div>
+
+    <header class="masthead" id="top">
+      <div class="wrap">
+        <div class="hero-grid">
+          <div>
+            <div class="eyebrow">SayIt · Groq 金鑰引導樣張 · 2026-12-02</div>
+            <h1>
+              <span class="ph">新手去 Groq 拿金鑰，</span><span class="ph">官網、iPhone、Mac</span><span class="ph">改完<em>長這樣</em></span>
+            </h1>
+            <p class="lead">
+              新使用者卡最久的就是「去 Groq 拿金鑰」：官網只有一句話、iPhone App 沒教怎麼建金鑰、Mac 引導那一步連 Groq 連結都沒有。這頁呈現三個地方改完後的樣子；看完回答底下的 3 題就能動工。
+            </p>
+          </div>
+          <aside class="verdict" aria-label="結論">
+            <div class="k">這頁給你看什麼</div>
+            <div class="say">三個地方都在補同一件事：教新手怎麼去 Groq 拿到金鑰。</div>
+            <div class="kpis">
+              <div class="kpi"><div class="num">3<small>處</small></div><div class="lab">官網、iPhone App、Mac App 要改</div></div>
+              <div class="kpi"><div class="num">5<small>步</small></div><div class="lab">官網引導頁的 iPhone 路線</div></div>
+              <div class="kpi bad"><div class="num">3<small>題</small></div><div class="lab">要你拍板，各放在相關段落末尾</div></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </header>
+
+    <nav class="topnav" aria-label="章節導覽">
+      <div class="wrap">
+        <div class="in">
+          <a href="#s0" data-sec="s0"><span class="n">00</span>總覽</a>
+          <a href="#s1" data-sec="s1"><span class="n">01</span>官網引導頁</a>
+          <a href="#s2" data-sec="s2"><span class="n">02</span>官網產品頁</a>
+          <a href="#s3" data-sec="s3"><span class="n">03</span>iPhone App</a>
+          <a href="#s4" data-sec="s4"><span class="n">04</span>Mac App</a>
+          <a href="#s5" data-sec="s5"><span class="n">05</span>怎麼驗收</a>
+        </div>
+      </div>
+    </nav>
+
+    <div class="wrap">
+      <main>
+        <!-- ═════════ 00 總覽 ═════════ -->
+        <section id="s0">
+          <div class="sec-head">
+            <span class="idx">00</span>
+            <h2>改前 → 改後總覽</h2>
+            <span class="count">3 個地方</span>
+          </div>
+          <p class="sec-intro">先看三個地方各改了什麼，再往下看每個畫面的樣張。</p>
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <colgroup><col style="width: 14%" /><col style="width: 38%" /><col style="width: 48%" /></colgroup>
+              <thead><tr><th>地方</th><th>現在</th><th>改後</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><b>官網</b></td>
+                  <td>一句「到 Groq 申請金鑰貼進 SayIt」＋連結；iPhone 寫「即將推出」</td>
+                  <td>獨立圖文教學頁（iPhone／電腦兩條路、5 步、截圖、常見問題）；產品頁換 App Store 下載、加「怎麼拿金鑰」連結、加 4 則推薦語</td>
+                </tr>
+                <tr>
+                  <td><b>iPhone App</b></td>
+                  <td>有連結和驗證，但沒教怎麼建立；要長按才能貼上；額度用完顯示成「金鑰尚未驗證」</td>
+                  <td>3 個小步驟＋「貼上」鈕＋看圖文教學；錯誤講人話；鍵盤提示指到正確位置</td>
+                </tr>
+                <tr>
+                  <td><b>Mac App</b></td>
+                  <td>引導的金鑰步驟沒有 Groq 連結</td>
+                  <td>加連結、3 個小步驟、看圖文教學；額度用完講清楚</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="tbl-hint">表格可左右滑動看完整欄位</p>
+
+          <div class="sx-qmap">
+            <div class="sx-qmap-h">本次要你拍 3 題</div>
+            <ol id="qmap-list">
+              <li><a href="#dec-q1" data-q="q1"><span class="badge-n">Q1</span><span>引導頁放哪？</span><span class="sx-qsec">第 1 段末</span><span class="sx-qstate">未選</span></a></li>
+              <li><a href="#dec-q3" data-q="q3"><span class="badge-n">Q3</span><span>推薦語要不要附「看原文」連結？</span><span class="sx-qsec">第 2 段末</span><span class="sx-qstate">未選</span></a></li>
+              <li><a href="#dec-q2" data-q="q2"><span class="badge-n">Q2</span><span>Groq 回「太忙或額度用完」時，金鑰要不要先存起來？</span><span class="sx-qsec">第 3 段 B 表後</span><span class="sx-qstate">未選</span></a></li>
+            </ol>
+          </div>
+        </section>
+
+        <!-- ═════════ 01 官網引導頁 ═════════ -->
+        <section id="s1">
+          <div class="sec-head">
+            <span class="idx">01</span>
+            <h2>第 1 段：官網引導頁樣張</h2>
+            <span class="count">暫定網址 jackle.pro/tools/sayIt-groq</span>
+          </div>
+          <p class="sec-intro">做成瀏覽器框裡的完整頁面，右邊附一張 390 寬的手機版縮圖（同樣內容改為直排）。樣張裡 iPhone、電腦兩條路都展開給你看；實際頁面一次只顯示一邊。</p>
+
+          <div class="sx-guide-grid">
+            <div class="ba-col after sx-browser-col" style="padding:0;border:0;background:none">
+              <div class="sx-browser">
+                <div class="sx-bbar">
+                  <span class="sx-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="sx-url">jackle.pro/tools/sayIt-groq</span>
+                </div>
+                <div class="sx-site">
+                  <div class="sx-nav"><img src="img/app-icon.webp" alt="SayIt 圖示" width="26" height="26" /><span>SayIt（言）</span><span class="sx-navr">回到介紹頁</span></div>
+                  <div class="sx-page">
+                    <div class="sx-eyebrow">SayIt（言）・設定教學</div>
+                    <div class="sx-h1">3 分鐘拿到 <em>Groq</em> 金鑰</div>
+                    <p class="sx-intro">SayIt 用你自己的 Groq 帳號把聲音轉成文字，錄音不經過我們。註冊免費，一般人每天用的量在免費額度內。</p>
+                    <div class="sx-tabs"><span class="sx-tab on">用 iPhone</span><span class="sx-tab">用 Mac 或 Windows</span></div>
+
+                    <!-- iPhone 路線 -->
+                    <div class="sx-track">
+                      <div class="sx-track-h">用 iPhone</div>
+                      <div class="sx-step">
+                        <div class="sx-sn">1</div>
+                        <div class="sx-stx"><div class="sx-st">打開 Groq</div><p class="sx-sp">在 SayIt 按「到 Groq 申請金鑰」，或用 Safari 打開 console.groq.com/keys。</p></div>
+                        <div class="sx-shots">
+                          <div class="sx-pshot">
+                            <div class="sx-urlbar">console.groq.com/keys</div>
+                            <div class="sx-crop" style="aspect-ratio: 1179 / 1000"><img src="img/groq-login-mobile.png" alt="Groq 手機版登入頁：Continue with Google、GitHub、SSO、email" style="width:100%;left:0;top:-24%" /></div>
+                          </div>
+                          <div class="sx-cap">Groq 手機版登入頁（真實截圖）</div>
+                        </div>
+                      </div>
+                      <div class="sx-step">
+                        <div class="sx-sn">2</div>
+                        <div class="sx-stx"><div class="sx-st">用 Google 帳號登入</div><p class="sx-sp">點「Continue with Google」最快。也可以填 Email，Groq 會寄登入連結給你。</p></div>
+                        <div class="sx-shots">
+                          <div class="sx-pshot">
+                            <div class="sx-crop" style="aspect-ratio: 1179 / 650"><img src="img/groq-login-mobile.png" alt="Groq 手機版登入頁，圈出 Continue with Google" style="width:100%;left:0;top:-38.5%" /><span class="sx-ring" style="left:14%;top:3%;width:72%;height:20%"></span></div>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="sx-step">
+                        <div class="sx-sn">3</div>
+                        <div class="sx-stx"><div class="sx-st">建立金鑰</div><p class="sx-sp">按「Create API Key」，名稱填 SayIt，按「Submit」。按 Create API Key 後，Groq 會先自動檢查一下（Cloudflare），通過後才出現 Submit。</p></div>
+                        <div class="sx-shots"><div class="sx-ph p">待截：Create API Key 對話框（手機）</div></div>
+                      </div>
+                      <div class="sx-step">
+                        <div class="sx-sn">4</div>
+                        <div class="sx-stx"><div class="sx-st">複製金鑰</div><p class="sx-sp">畫面會出現一串 gsk_ 開頭的字，按複製。</p>
+                          <div class="sx-warn"><svg class="sx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>這串只會出現一次。沒複製到就刪掉，再建一把。</span></div></div>
+                        <div class="sx-shots"><div class="sx-ph p">待截：金鑰只顯示一次（手機）</div></div>
+                      </div>
+                      <div class="sx-step">
+                        <div class="sx-sn">5</div>
+                        <div class="sx-stx"><div class="sx-st">貼回 SayIt</div><p class="sx-sp">回到 SayIt，按「貼上」再按「儲存」，看到「金鑰可以用」就完成。</p></div>
+                        <div class="sx-shots"><div class="sx-zoomed" aria-hidden="true"><div class="sx-phone"><div class="sx-phone-screen"><div class="ios"><div class="ios-t">貼上 Groq 金鑰</div><div class="ios-d">SayIt 用你自己的 Groq 帳號轉文字，免費申請，約 3 分鐘。</div><ol class="ios-steps sx-rel"><li><span class="ios-n">1</span><span>到 Groq 用 Google 登入</span></li><li><span class="ios-n">2</span><span>按 Create API Key</span></li><li><span class="ios-n">3</span><span>複製 gsk_ 開頭那串（只出現一次）</span></li></ol><div class="ios-btn">到 Groq 申請金鑰 ↗</div><div class="ios-row sx-rel"><div class="ios-field">貼上 Groq 金鑰（gsk_…）</div><span class="ios-paste">貼上</span></div><div class="ios-btn soft">儲存</div><div class="ios-link sx-rel">看圖文教學</div><div class="ios-foot">只有 Groq 金鑰時，只轉文字不整理；在 Mac 上設定 SayIt 就能帶入 AI 整理</div></div></div></div></div><div class="sx-cap">縮圖：第 3 段的改後畫面（示意）</div></div>
+                      </div>
+                    </div>
+
+                    <!-- 電腦路線 -->
+                    <div class="sx-track">
+                      <div class="sx-track-h">用 Mac 或 Windows</div>
+                      <div class="sx-step">
+                        <div class="sx-sn">1</div>
+                        <div class="sx-stx"><div class="sx-st">打開 Groq</div><p class="sx-sp">在 SayIt 按「到 Groq 申請金鑰」，或用瀏覽器打開 console.groq.com/keys。</p></div>
+                        <div class="sx-shots"><div class="sx-shot"><img src="img/groq-login-desktop.jpg" alt="Groq 電腦版登入頁" /></div><div class="sx-cap">Groq 電腦版登入頁（真實截圖）</div></div>
+                      </div>
+                      <div class="sx-step">
+                        <div class="sx-sn">2</div>
+                        <div class="sx-stx"><div class="sx-st">用 Google 帳號登入</div><p class="sx-sp">點「Continue with Google」最快。也可以填 Email，Groq 會寄登入連結給你。</p></div>
+                        <div class="sx-shots"><div class="sx-shot"><div class="sx-crop" style="aspect-ratio: 450 / 315"><img src="img/groq-login-desktop.jpg" alt="Groq 電腦版登入頁，圈出 Continue with Google" style="width:348.4%;left:-124.4%;top:-27%" /><span class="sx-ring" style="left:17.6%;top:19%;width:64.6%;height:11.2%"></span></div></div></div>
+                      </div>
+                      <div class="sx-step">
+                        <div class="sx-sn">3</div>
+                        <div class="sx-stx"><div class="sx-st">建立金鑰</div><p class="sx-sp">按「Create API Key」，名稱填 SayIt，按「Submit」。按 Create API Key 後，Groq 會先自動檢查一下（Cloudflare），通過後才出現 Submit。</p></div>
+                        <div class="sx-shots">
+                          <div><div class="sx-shot"><img src="img/groq-keys-desktop.jpg" alt="Groq 金鑰列表，右上角有 Create API Key 按鈕" /><span class="sx-ring" style="left:65.8%;top:11%;width:8.9%;height:5.6%"></span></div><div class="sx-cap">先按右上的 Create API Key</div></div>
+                          <div><div class="sx-shot"><img src="img/groq-create-desktop.jpg" alt="Create API Key 對話框，名稱已填 SayIt，右下是 Submit" /><span class="sx-ring" style="left:61.6%;top:64%;width:5.2%;height:5.8%"></span></div><div class="sx-cap">名稱填 SayIt，按 Submit</div></div>
+                        </div>
+                      </div>
+                      <div class="sx-step">
+                        <div class="sx-sn">4</div>
+                        <div class="sx-stx"><div class="sx-st">複製金鑰</div><p class="sx-sp">畫面會出現一串 gsk_ 開頭的字，按複製。</p>
+                          <div class="sx-warn"><svg class="sx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>這串只會出現一次。沒複製到就刪掉，再建一把。</span></div></div>
+                        <div class="sx-shots"><div class="sx-shot"><img src="img/groq-key-once-desktop.jpg" alt="Groq 顯示新金鑰：Copy it now, as we will not display it again，旁邊有 Copy 按鈕" /><span class="sx-cover" style="left:28.5%;top:25.6%;width:6.6%;height:4.6%"></span><span class="sx-ring" style="left:61%;top:48.6%;width:5.8%;height:6.4%"></span></div><div class="sx-cap">按 Copy（背景列表的金鑰末四碼已遮住）</div></div>
+                      </div>
+                      <div class="sx-step">
+                        <div class="sx-sn">5</div>
+                        <div class="sx-stx"><div class="sx-st">貼到 SayIt</div><p class="sx-sp">貼到 SayIt 的金鑰欄，按「測試連線」，出現「測試成功」就完成。</p></div>
+                        <div class="sx-shots"></div>
+                      </div>
+                    </div>
+
+                    <div class="sx-gloss">
+                      <div class="sx-gloss-t">Groq 是英文介面，對照表</div>
+                      <dl>
+                        <div><dt>Continue with Google</dt><dd>用 Google 登入</dd></div>
+                        <div><dt>API Keys</dt><dd>金鑰</dd></div>
+                        <div><dt>Create API Key</dt><dd>建立金鑰</dd></div>
+                        <div><dt>Display Name</dt><dd>名稱</dd></div>
+                        <div><dt>Submit</dt><dd>送出</dd></div>
+                        <div><dt>Copy</dt><dd>複製</dd></div>
+                      </dl>
+                    </div>
+
+                    <!-- 選用：Gemini -->
+                    <div class="sx-gem">
+                      <div class="sx-track-h">選用・讓 AI 幫你整理句子 <span class="sx-opt">選用</span></div>
+                      <p class="sx-track-d">Groq 金鑰負責把聲音轉成文字。想讓口誤、贅字自動整理，可以再加一把 Google Gemini 金鑰，也有免費額度。整理用的服務在 Mac 版設定，設定後會自動帶到 iPhone。</p>
+                      <div class="sx-step">
+                        <div class="sx-sn">1</div>
+                        <div class="sx-stx"><div class="sx-st">打開 Google AI Studio</div><p class="sx-sp">用電腦打開 aistudio.google.com/apikey，用 Google 帳號登入。</p></div>
+                        <div class="sx-shots"><div class="sx-shot"><img src="img/gemini-onboarding-desktop.jpg" alt="Google AI Studio 第一次進入的歡迎頁" /></div><div class="sx-cap">Google AI Studio 第一次進入的歡迎頁（真實截圖）</div></div>
+                      </div>
+                      <div class="sx-step">
+                        <div class="sx-sn">2</div>
+                        <div class="sx-stx"><div class="sx-st">第一次進入要勾選同意</div><p class="sx-sp">勾選第一個方框（確認年滿 18 歲），按「Continue」。第二個方框是訂閱電子報，可以不勾。</p></div>
+                        <div class="sx-shots"><div class="sx-shot"><div class="sx-crop" style="aspect-ratio: 430 / 350"><div role="img" aria-label="Google AI Studio 歡迎頁左半，圈出第一個方框" style="position:absolute;inset:0;background:url(img/gemini-onboarding-desktop.jpg) no-repeat;background-size:364.7% auto;background-position:22.86% 49.6%"></div><span class="sx-ring" style="left:1.6%;top:38.5%;width:6.6%;height:8%"></span></div></div></div>
+                      </div>
+                      <div class="sx-step">
+                        <div class="sx-sn">3</div>
+                        <div class="sx-stx"><div class="sx-st">建立金鑰</div><p class="sx-sp">按右上「Create API key」，名稱和專案用預設就好，按「Create key」，再複製那串 AQ. 開頭的字（舊金鑰是 AIza 開頭，也能用）。</p></div>
+                        <div class="sx-shots"><div><div class="sx-shot"><img src="img/gemini-keys-desktop.jpg" alt="Google AI Studio 的 API Keys 頁，右上角有 Create API key 按鈕" /><span class="sx-ring" style="left:84%;top:4.6%;width:9%;height:5.4%"></span></div><div class="sx-cap">先按右上的 Create API key</div></div><div><div class="sx-shot"><img src="img/gemini-create-desktop.jpg" alt="Create a new key 對話框，名稱與專案都用預設，右下是 Create key" /><span class="sx-ring" style="left:56.4%;top:58.2%;width:6.2%;height:5.4%"></span></div><div class="sx-cap">名稱和專案用預設，按 Create key</div></div><div><div class="sx-shot"><img src="img/gemini-key-details-desktop.jpg" alt="API key details 對話框，右下是 Copy key" /><span class="sx-ring" style="left:57%;top:72.2%;width:5.6%;height:5.4%"></span></div><div class="sx-cap">建好會跳出金鑰詳情，按右下「Copy key」複製</div></div></div>
+                      </div>
+                      <div class="sx-step">
+                        <div class="sx-sn">4</div>
+                        <div class="sx-stx"><div class="sx-st">貼到 SayIt</div><p class="sx-sp">Mac 版：設定 › AI 整理，服務選 Google Gemini，貼上金鑰，按「測試連線」。</p></div>
+                        <div class="sx-shots"></div>
+                      </div>
+                      <div class="sx-warn"><svg class="sx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><div><span class="wt">先知道這三件事</span><ul>
+                        <li>免費版送出的文字，Google 可能拿去改善服務、可能有人工檢視，在意的話改用付費方案或不開 AI 整理。</li>
+                        <li>在歐盟、英國、瑞士，依 Google 規定只能用付費方案。</li>
+                        <li>香港、中國大陸、澳門不能用。</li>
+                      </ul></div></div>
+                    </div>
+
+                    <div class="sx-faq">
+                      <div class="sx-gloss-t">常見問題</div>
+                      <details open><summary>要付錢嗎？</summary><div>不用。Groq 免費方案轉文字每天最多 2,000 次、合計 8 小時錄音（Groq 2026 年 12 月公布的數字，以 Groq 為準）。</div></details>
+                      <details><summary>免費額度用完會怎樣？</summary><div>當天暫時轉不了，隔天自動恢復。SayIt 會顯示「Groq 現在太忙或今天額度用完了」，不是你的金鑰壞了。</div></details>
+                      <details><summary>在香港或中國大陸可以用嗎？</summary><div>Groq 在這些地區通常連不上，SayIt 也就轉不了文字，目前沒有替代做法。</div></details>
+                      <details><summary>金鑰不小心外流了怎麼辦？</summary><div>到 Groq 的 API Keys 頁刪掉那把，再建一把貼回 SayIt。SayIt 只把金鑰存在你自己的裝置上。</div></details>
+                      <details><summary>只有 iPhone、沒有 Mac 可以用嗎？</summary><div>可以，會直接轉成文字。口誤贅字的 AI 整理目前要先在 Mac 版設定，再自動帶到 iPhone。</div></details>
+                      <details><summary>我的 Mac 已經設定過，iPhone 還要再貼一次嗎？</summary><div>不用。Mac 和 iPhone 登入同一個 Apple 帳號，金鑰會自動帶過來。</div></details>
+                      <details><summary>OpenAI 或 Anthropic 也可以嗎？</summary><div>可以，但它們沒有免費方案，要先儲值至少 5 美元。</div></details>
+                    </div>
+                    <div class="sx-back">回到 SayIt 介紹頁 →</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="ba-col after">
+              <div class="sx-head"><span class="sx-tag after">手機版縮圖</span><span class="sx-demo">390 寬・示意</span></div>
+              <div class="sx-phone site">
+                <div class="sx-phone-screen">
+                  <div class="sx-m390">
+                    <div class="sx-nav"><img src="img/app-icon.webp" alt="SayIt 圖示" width="26" height="26" /><span>SayIt（言）</span></div>
+                    <div style="padding-top:calc(22px * var(--dens, 1))">
+                      <div class="sx-eyebrow">SayIt（言）・設定教學</div>
+                      <div class="sx-h1">3 分鐘拿到 <em>Groq</em> 金鑰</div>
+                      <p class="sx-intro">SayIt 用你自己的 Groq 帳號把聲音轉成文字，錄音不經過我們。註冊免費，一般人每天用的量在免費額度內。</p>
+                      <div class="sx-tabs"><span class="sx-tab on">用 iPhone</span><span class="sx-tab">用 Mac 或 Windows</span></div>
+                      <div class="sx-step">
+                        <div class="sx-sn">1</div>
+                        <div class="sx-st">打開 Groq</div>
+                        <p class="sx-sp">在 SayIt 按「到 Groq 申請金鑰」，或用 Safari 打開 console.groq.com/keys。</p>
+                        <div class="sx-shots"><div class="sx-pshot"><div class="sx-crop" style="aspect-ratio: 1179 / 1000"><img src="img/groq-login-mobile.png" alt="Groq 手機版登入頁" style="width:100%;left:0;top:-24%" /></div></div></div>
+                      </div>
+                      <div class="sx-step">
+                        <div class="sx-sn">2</div>
+                        <div class="sx-st">用 Google 帳號登入</div>
+                        <p class="sx-sp">點「Continue with Google」最快。也可以填 Email，Groq 會寄登入連結給你。</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <p class="sx-mini-note">只列到第 2 步；後面的步驟、對照表、常見問題同電腦版內容，改成直排。</p>
+            </div>
+          </div>
+
+          <div class="decide" data-decision data-id="q1" id="dec-q1" data-title="Q1 引導頁放哪？">
+            <div class="decide-head">
+              <span class="badge-n">Q1</span>
+              <h3>引導頁放哪？</h3>
+            </div>
+            <p class="ask">App 裡的「到 Groq 申請金鑰」與「看圖文教學」要連到這一頁，所以位置要先定。</p>
+            <div class="samples">
+              <div class="mock">
+                <span class="mock-tag">A</span>
+                <div class="mini-b">
+                  <div class="sx-bbar"><span class="sx-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="sx-url">jackle.pro/tools/sayIt-groq</span></div>
+                  <div class="body"><div class="t">3 分鐘拿到 Groq 金鑰</div><div class="ln"></div><div class="ln s"></div></div>
+                </div>
+                <p class="mk-line">獨立一頁：產品頁維持原本長度，App 連到固定網址。</p>
+              </div>
+              <div class="mock">
+                <span class="mock-tag">B</span>
+                <div class="mini-b">
+                  <div class="sx-bbar"><span class="sx-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="sx-url">jackle.pro/tools/sayIt#groq</span></div>
+                  <div class="body">
+                    <div class="bar">產品頁其他段落</div>
+                    <div class="bar">用過的人怎麼說</div>
+                    <div class="bar hot">Groq 金鑰教學（#groq 錨點）</div>
+                    <div class="bar">免費，而且程式碼全部公開</div>
+                  </div>
+                </div>
+                <p class="mk-line">放在產品頁裡的一段：產品頁變長，以後改版錨點容易壞。</p>
+              </div>
+            </div>
+            <div class="choice-row two" role="radiogroup" aria-label="Q1 的選項">
+              <label class="choice" data-recommended
+                ><input type="radio" name="q1" value="A 獨立一頁 jackle.pro/tools/sayIt-groq" /><span class="choice-dot"></span
+                ><span class="ctx"><b>A 獨立一頁 jackle.pro/tools/sayIt-groq</b><small>App 裡的連結有固定目標；產品頁不會變更長。</small></span><span class="rec">推薦</span></label
+              >
+              <label class="choice"
+                ><input type="radio" name="q1" value="B 放在產品頁裡的一段（#groq 錨點）" /><span class="choice-dot"></span
+                ><span class="ctx"><b>B 放在產品頁裡的一段（#groq 錨點）</b><small>少做一個頁面，但產品頁會變長，以後改版錨點容易壞。</small></span></label
+              >
+            </div>
+            <textarea class="note" rows="1" data-comment-for="q1" aria-label="Q1 補充" placeholder="補充（選填）：條件、但書、不同意的理由"></textarea>
+          </div>
+        </section>
+
+        <!-- ═════════ 02 官網產品頁 ═════════ -->
+        <section id="s2">
+          <div class="sec-head">
+            <span class="idx">02</span>
+            <h2>第 2 段：官網產品頁的三處小改</h2>
+            <span class="count">3 處</span>
+          </div>
+          <p class="sec-intro">每一處都是改前、改後並排。畫面是官網的樣子，只示意被改到的那一塊。</p>
+
+          <div class="sx-sub"><span class="badge-n">1</span>下載區</div>
+          <p class="sx-subdesc">改前是「iPhone 版：即將推出」；改後變成黑色「App Store 下載」按鈕（連到 apps.apple.com/app/id6840703161），旁邊小字連到引導頁。</p>
+          <div class="ba-grid">
+            <div class="ba-col before">
+              <div class="sx-head"><span class="sx-tag">改前</span><span class="sx-demo">示意</span></div>
+              <div class="sx-site" style="padding:calc(18px * var(--dens, 1))"><div class="sx-dl"><span class="lab">iPhone 版</span><span class="sx-pill-soon">即將推出</span></div></div>
+            </div>
+            <div class="ba-col after">
+              <div class="sx-head"><span class="sx-tag after">改後</span><span class="sx-demo">示意</span></div>
+              <div class="sx-site" style="padding:calc(18px * var(--dens, 1))"><div class="sx-dl"><span class="sx-appstore"><svg class="sx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.94c1.5 0 2.75 1.06 4 1.06 3 0 6-8 6-12.22A4.91 4.91 0 0 0 17 5c-2.22 0-4 1.44-5 2-1-.56-2.78-2-5-2a4.9 4.9 0 0 0-5 4.78C2 14 5 22 8 22c1.25 0 2.5-1.06 4-1.06Z"/><path d="M10 2c1 .5 2 2 2 5"/></svg>App Store 下載</span><span class="sx-hero-small">第一次用？3 分鐘拿到 Groq 金鑰 →</span></div></div>
+            </div>
+          </div>
+
+          <div class="sx-sub"><span class="badge-n">2</span>第一屏的小字，和常見問題</div>
+          <p class="sx-subdesc">改前是「Mac・Windows 可用／iPhone 即將推出／免費、開源」；改後是「Mac・Windows・iPhone 都能用／免費、開源」。常見問題裡的「iPhone 版什麼時候可以用？」整題拿掉。</p>
+          <div class="ba-grid">
+            <div class="ba-col before">
+              <div class="sx-head"><span class="sx-tag">改前</span><span class="sx-demo">示意</span></div>
+              <div class="sx-site" style="padding:calc(18px * var(--dens, 1));display:grid;gap:calc(12px * var(--dens, 1))">
+                <div class="sx-hero-small">Mac・Windows 可用／iPhone 即將推出／免費、開源</div>
+                <div class="sx-faq" style="margin-top:0;padding-top:0;border-top:0"><details><summary>iPhone 版什麼時候可以用？</summary><div></div></details></div>
+              </div>
+            </div>
+            <div class="ba-col after">
+              <div class="sx-head"><span class="sx-tag after">改後</span><span class="sx-demo">示意</span></div>
+              <div class="sx-site" style="padding:calc(18px * var(--dens, 1));display:grid;gap:calc(12px * var(--dens, 1))">
+                <div class="sx-hero-small">Mac・Windows・iPhone 都能用／免費、開源</div>
+                <div class="sx-hero-small" style="border:1px dashed #8a8170;padding:calc(8px * var(--dens, 1)) calc(12px * var(--dens, 1))">常見問題：「iPhone 版什麼時候可以用？」整題拿掉</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sx-sub"><span class="badge-n">3</span>新增「用過的人怎麼說」</div>
+          <p class="sx-subdesc">放在「免費，而且程式碼全部公開」前面，4 張引言卡，每張有一句引言、站名／作者和「看原文」連結（要不要附連結見 Q3）。</p>
+          <div class="ba-grid wide-after">
+            <div class="ba-col before">
+              <div class="sx-head"><span class="sx-tag">改前</span><span class="sx-demo">段落順序</span></div>
+              <div class="sx-order"><div>產品頁其他段落</div><div>免費，而且程式碼全部公開</div></div>
+            </div>
+            <div class="ba-col after">
+              <div class="sx-head"><span class="sx-tag after">改後</span><span class="sx-demo">示意</span></div>
+              <div class="sx-order" style="margin-bottom:calc(12px * var(--dens, 1))"><div>產品頁其他段落</div><div class="new">用過的人怎麼說（新增）</div></div>
+              <div class="sx-site" style="padding:calc(16px * var(--dens, 1))">
+                <div class="sx-quotes">
+                  <div class="sx-quote"><q>轉換速度極快，幾乎是講完後不到 1 秒就完成</q><span class="src">電腦王阿達・Rocky</span><span class="lnk">看原文</span></div>
+                  <div class="sx-quote"><q>它目前是我用過最貼近 Typeless 的免費開源工具。</q><span class="src">方格子・林承慶的沙龍</span><span class="lnk">看原文</span></div>
+                  <div class="sx-quote"><q>SayIt covers about 70–80% of the Typeless experience and works fine for everyday use.</q><span class="src">LuMakes・Liang-Chin Lu</span><span class="lnk">看原文</span></div>
+                  <div class="sx-quote"><q>這款 App 就像是電腦裡的隱形鍵盤。</q><span class="src">Threads・@jeffkoko</span><span class="lnk">看原文</span></div>
+                </div>
+              </div>
+              <div class="sx-order" style="margin-top:calc(12px * var(--dens, 1))"><div class="gap">免費，而且程式碼全部公開</div></div>
+            </div>
+          </div>
+          <div class="callout">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+            <div><b>給你看的旁註：</b>引言上線前會逐句核對原文。</div>
+          </div>
+
+          <div class="decide" data-decision data-id="q3" id="dec-q3" data-title="Q3 推薦語要不要附「看原文」連結？" style="margin-top:calc(28px * var(--dens, 1))">
+            <div class="decide-head">
+              <span class="badge-n">Q3</span>
+              <h3>推薦語要不要附「看原文」連結？</h3>
+            </div>
+            <p class="ask">同一張引言卡，附連結與不附的差別如下。</p>
+            <div class="samples">
+              <div class="mock">
+                <span class="mock-tag after">A 每則都附</span>
+                <div class="sx-quote"><q>這款 App 就像是電腦裡的隱形鍵盤。</q><span class="src">Threads・@jeffkoko</span><span class="lnk">看原文</span></div>
+              </div>
+              <div class="mock">
+                <span class="mock-tag">B 不附</span>
+                <div class="sx-quote"><q>這款 App 就像是電腦裡的隱形鍵盤。</q><span class="src">Threads・@jeffkoko</span></div>
+              </div>
+            </div>
+            <div class="choice-row two" role="radiogroup" aria-label="Q3 的選項">
+              <label class="choice" data-recommended
+                ><input type="radio" name="q3" value="A 每則都附" /><span class="choice-dot"></span
+                ><span class="ctx"><b>A 每則都附</b><small>符合合理引用的慣例，也讓讀者方便查證。</small></span><span class="rec">推薦</span></label
+              >
+              <label class="choice"
+                ><input type="radio" name="q3" value="B 不附，只寫站名作者" /><span class="choice-dot"></span
+                ><span class="ctx"><b>B 不附，只寫站名作者</b></span></label
+              >
+            </div>
+            <textarea class="note" rows="1" data-comment-for="q3" aria-label="Q3 補充" placeholder="補充（選填）：條件、但書、不同意的理由"></textarea>
+          </div>
+        </section>
+
+        <!-- ═════════ 03 iPhone App ═════════ -->
+        <section id="s3">
+          <div class="sec-head">
+            <span class="idx">03</span>
+            <h2>第 3 段：iPhone App</h2>
+            <span class="count">A–D 四處</span>
+          </div>
+          <p class="sec-intro">畫面用 iOS 淺色系統風畫成示意，文字都是 App 裡真實的字。</p>
+
+          <div class="sx-sub"><span class="badge-n">A</span>引導第 4 步「Groq 金鑰」</div>
+          <div class="ba-grid">
+            <div class="ba-col before">
+              <div class="sx-head"><span class="sx-tag">改前</span><span class="sx-demo">示意・照現況</span></div>
+              <div class="sx-pn">
+                <div class="sx-phone"><div class="sx-phone-screen"><div class="ios">
+                  <div class="ios-t">帶入 Mac 的設定</div>
+                  <div class="ios-d sx-rel">SayIt 用 Groq 把語音轉成文字，需要一把你自己的金鑰，免費申請。<span class="sx-mk">1</span></div>
+                  <div class="ios-row sx-rel"><div class="ios-field">貼上 Groq 金鑰（gsk_…）</div><span class="sx-mk">2</span></div>
+                  <div class="ios-link l">到 Groq 免費申請金鑰 ↗</div>
+                  <div class="ios-foot">只有 Groq 金鑰時，只轉文字不整理；在 Mac 上設定 SayIt 就能帶入 AI 整理</div>
+                  <div class="ios-btn">儲存</div>
+                  <div class="ios-link">稍後再設</div>
+                </div></div></div>
+                <ul class="sx-notes">
+                  <li><span class="sx-mk">1</span><span>沒教怎麼建金鑰。</span></li>
+                  <li><span class="sx-mk">2</span><span>要長按才能貼上。</span></li>
+                </ul>
+              </div>
+            </div>
+            <div class="ba-col after">
+              <div class="sx-head"><span class="sx-tag after">改後</span><span class="sx-demo">示意</span></div>
+              <div class="sx-pn">
+                <div class="sx-phone"><div class="sx-phone-screen"><div class="ios"><div class="ios-t">貼上 Groq 金鑰</div><div class="ios-d">SayIt 用你自己的 Groq 帳號轉文字，免費申請，約 3 分鐘。</div><ol class="ios-steps sx-rel"><span class="sx-mk g">1</span><li><span class="ios-n">1</span><span>到 Groq 用 Google 登入</span></li><li><span class="ios-n">2</span><span>按 Create API Key</span></li><li><span class="ios-n">3</span><span>複製 gsk_ 開頭那串（只出現一次）</span></li></ol><div class="ios-btn">到 Groq 申請金鑰 ↗</div><div class="ios-row sx-rel"><div class="ios-field">貼上 Groq 金鑰（gsk_…）</div><span class="ios-paste">貼上</span><span class="sx-mk g">2</span></div><div class="ios-btn soft">儲存</div><div class="ios-link sx-rel">看圖文教學<span class="sx-mk g">3</span></div><div class="ios-foot">只有 Groq 金鑰時，只轉文字不整理；在 Mac 上設定 SayIt 就能帶入 AI 整理</div></div></div></div>
+                <ul class="sx-notes">
+                  <li><span class="sx-mk g">1</span><span>三個編號小步驟，直接教怎麼建金鑰。</span></li>
+                  <li><span class="sx-mk g">2</span><span>輸入框旁一顆「貼上」鈕（系統貼上鈕，不跳權限詢問）。</span></li>
+                  <li><span class="sx-mk g">3</span><span>文字連結「看圖文教學」，連到第 1 段那一頁。</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <div class="sx-sub"><span class="badge-n">B</span>驗證結果的五種訊息</div>
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <colgroup><col style="width: 18%" /><col style="width: 32%" /><col style="width: 50%" /></colgroup>
+              <thead><tr><th>情況</th><th>改前</th><th>改後</th></tr></thead>
+              <tbody>
+                <tr><td><b>貼的不是 gsk_ 開頭</b></td><td>送去 Groq 才回錯</td><td>「這看起來不是 Groq 金鑰（要 gsk_ 開頭），請回 Groq 再複製一次」（不連網）</td></tr>
+                <tr><td><b>金鑰無效（401）</b></td><td>「這把金鑰無效（Groq 回 401），請再檢查一次」</td><td>「Groq 說這把金鑰不能用，可能沒複製完整或已刪除。請在 Groq 重建一把。」</td></tr>
+                <tr><td><b>太忙或額度用完（429）</b></td><td>「金鑰尚未驗證（HTTP 429），請稍後重試」</td><td>「金鑰沒問題，已經存好。Groq 現在太忙或今天額度用完，稍後就能用。」（拍板題 2）</td></tr>
+                <tr><td><b>連不上</b></td><td>顯示系統原文（英文或技術字）</td><td>「連不上 Groq，請檢查網路。在香港或中國大陸可能無法使用 Groq。」</td></tr>
+                <tr><td><b>成功</b></td><td>進下一步</td><td>「金鑰可以用 <svg class="sx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>」後進下一步</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="tbl-hint">表格可左右滑動看完整欄位</p>
+
+          <div class="decide" data-decision data-id="q2" id="dec-q2" data-title="Q2 Groq 回「太忙或額度用完」時，金鑰要不要先存起來？" style="margin-top:calc(26px * var(--dens, 1))">
+            <div class="decide-head">
+              <span class="badge-n">Q2</span>
+              <h3>Groq 回「太忙或額度用完」時，金鑰要不要先存起來？</h3>
+            </div>
+            <p class="ask">這種回應（429）代表金鑰本身有效。下面是兩種做法在引導步驟裡的樣子（示意）。</p>
+            <div class="samples">
+              <div class="mock">
+                <span class="mock-tag after">A 先存起來</span>
+                <div class="mk-state">
+                  <div class="ios-field">gsk_••••••••••••</div>
+                  <div class="msg good"><svg class="sx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>金鑰沒問題，已經存好。Groq 現在太忙或今天額度用完，稍後就能用。</span></div>
+                  <div class="nx">下一步</div>
+                </div>
+              </div>
+              <div class="mock">
+                <span class="mock-tag">B 不存</span>
+                <div class="mk-state">
+                  <div class="ios-field">gsk_••••••••••••</div>
+                  <div class="msg hold"><svg class="sx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>金鑰不存，請稍後重試。</span></div>
+                  <div class="nx off">停在這一步</div>
+                </div>
+              </div>
+            </div>
+            <div class="choice-row two" role="radiogroup" aria-label="Q2 的選項">
+              <label class="choice" data-recommended
+                ><input type="radio" name="q2" value="A 先存起來，告訴使用者稍後就能用" /><span class="choice-dot"></span
+                ><span class="ctx"><b>A 先存起來，告訴使用者稍後就能用</b><small>這種回應代表金鑰本身有效，別讓人卡在引導步驟。</small></span><span class="rec">推薦</span></label
+              >
+              <label class="choice"
+                ><input type="radio" name="q2" value="B 不存，請使用者稍後重試" /><span class="choice-dot"></span
+                ><span class="ctx"><b>B 不存，請使用者稍後重試</b><small>比較保守，但新手會以為金鑰壞了。</small></span></label
+              >
+            </div>
+            <textarea class="note" rows="1" data-comment-for="q2" aria-label="Q2 補充" placeholder="補充（選填）：條件、但書、不同意的理由"></textarea>
+          </div>
+
+          <div class="sx-sub"><span class="badge-n">C</span>設定頁 › 轉錄與整理</div>
+          <p class="sx-subdesc">改後在 Groq 金鑰欄下方加上「到 Groq 申請金鑰 ↗」和「看圖文教學」，儲存 Groq 金鑰時走同一套驗證（改前沒驗證、沒連結）。</p>
+          <div class="ba-grid">
+            <div class="ba-col before">
+              <div class="sx-head"><span class="sx-tag">改前</span><span class="sx-demo">示意</span></div>
+              <div class="sx-set"><div class="sx-set-h">轉錄與整理</div><div class="sx-set-g"><div class="sx-set-r"><span>Groq 金鑰</span><span>gsk_••••••••</span></div></div></div>
+              <p class="mk-line">沒有連結，儲存時也沒驗證。</p>
+            </div>
+            <div class="ba-col after">
+              <div class="sx-head"><span class="sx-tag after">改後</span><span class="sx-demo">示意</span></div>
+              <div class="sx-set"><div class="sx-set-h">轉錄與整理</div><div class="sx-set-g"><div class="sx-set-r"><span>Groq 金鑰</span><span>gsk_••••••••</span></div><div class="sx-set-r lk"><span>到 Groq 申請金鑰 ↗</span><span></span></div><div class="sx-set-r lk"><span>看圖文教學</span><span></span></div></div></div>
+              <p class="mk-line">儲存時走和引導一樣的驗證。</p>
+            </div>
+          </div>
+
+          <div class="sx-sub"><span class="badge-n">D</span>鍵盤沒有金鑰時的卡片</div>
+          <p class="sx-subdesc">改前路徑寫「SayIt App › Groq 金鑰」，但 App 裡其實沒有這個名字；改後指到真正的位置。</p>
+          <div class="ba-grid">
+            <div class="ba-col before">
+              <div class="sx-head"><span class="sx-tag">改前</span><span class="sx-demo">示意</span></div>
+              <div class="sx-kb"><div class="kb-card"><svg class="sx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg><span>SayIt App › Groq 金鑰</span></div><div class="kb-keys" aria-hidden="true"><div><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+            </div>
+            <div class="ba-col after">
+              <div class="sx-head"><span class="sx-tag after">改後</span><span class="sx-demo">示意</span></div>
+              <div class="sx-kb"><div class="kb-card"><svg class="sx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg><span>打開 SayIt App › 右上角齒輪 › 轉錄與整理</span></div><div class="kb-keys" aria-hidden="true"><div><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═════════ 04 Mac App ═════════ -->
+        <section id="s4">
+          <div class="sec-head">
+            <span class="idx">04</span>
+            <h2>第 4 段：Mac App</h2>
+            <span class="count">首次啟動引導</span>
+          </div>
+          <p class="sec-intro">首次啟動引導的「設定 Groq 金鑰」步驟，兩個 Mac 視窗並排（深色示意）。</p>
+          <div class="ba-grid">
+            <div class="ba-col before">
+              <div class="sx-head"><span class="sx-tag">改前</span><span class="sx-demo">示意・照現況</span></div>
+              <div class="sx-mac"><div class="mac-bar"><i></i><i></i><i></i></div><div class="mac-body">
+                <div class="mac-h">設定 Groq 金鑰</div>
+                <div class="mac-p">輸入金鑰並測試連線，測試與儲存成功後即可繼續。</div>
+                <div class="mac-lab">Groq API Key</div>
+                <div class="mac-row"><div class="mac-field"></div><span class="mac-btn">測試連線</span></div>
+                <div class="mac-foot"><span>略過引導</span><span><span class="mac-btn">上一步</span> <span class="mac-btn p">下一步</span></span></div>
+              </div></div>
+              <p class="mk-line">沒說去哪拿金鑰。</p>
+            </div>
+            <div class="ba-col after">
+              <div class="sx-head"><span class="sx-tag after">改後</span><span class="sx-demo">示意</span></div>
+              <div class="sx-mac"><div class="mac-bar"><i></i><i></i><i></i></div><div class="mac-body">
+                <div class="mac-h">設定 Groq 金鑰</div>
+                <div class="mac-p">SayIt 用你自己的 Groq 帳號把聲音轉成文字。免費申請，約 3 分鐘。</div>
+                <ol class="mac-steps">
+                  <li><span class="ios-n">1</span>到 Groq 用 Google 登入</li>
+                  <li><span class="ios-n">2</span>按 Create API Key</li>
+                  <li><span class="ios-n">3</span>複製 gsk_ 開頭那串（只出現一次）</li>
+                </ol>
+                <div class="mac-act"><span class="mac-btn p">到 Groq 申請金鑰 ↗</span><span class="mac-lnk">看圖文教學</span></div>
+                <div class="mac-lab">Groq API Key</div>
+                <div class="mac-row"><div class="mac-field">gsk_…</div><span class="mac-btn">測試連線</span></div>
+                <div class="mac-ok"><svg class="sx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>測試成功（420ms）</span></div>
+                <div class="mac-foot"><span>略過引導</span><span><span class="mac-btn">上一步</span> <span class="mac-btn p">下一步</span></span></div>
+              </div></div>
+            </div>
+          </div>
+
+          <div class="sx-sub">錯誤訊息改後</div>
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <colgroup><col style="width: 22%" /><col style="width: 30%" /><col style="width: 48%" /></colgroup>
+              <thead><tr><th>情況</th><th>改前</th><th>改後</th></tr></thead>
+              <tbody>
+                <tr><td><b>非 gsk_ 開頭</b></td><td>（沒有這項檢查）</td><td>「這看起來不是 Groq 金鑰（要 gsk_ 開頭）」</td></tr>
+                <tr><td><b>401</b></td><td>「API Key 無效或已過期」</td><td>「Groq 說這把金鑰不能用，請在 Groq 重建一把」</td></tr>
+                <tr><td><b>429</b></td><td>「請求過於頻繁，稍後再試」</td><td>「Groq 現在太忙或今天額度用完，金鑰本身沒問題」</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="tbl-hint">表格可左右滑動看完整欄位</p>
+          <div class="callout">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+            <div><b>註：</b>Windows 版用同一個畫面（只是少了權限那一步）。</div>
+          </div>
+        </section>
+
+        <!-- ═════════ 05 驗收 ═════════ -->
+        <section id="s5">
+          <div class="sec-head">
+            <span class="idx">05</span>
+            <h2>第 5 段：怎麼驗收</h2>
+          </div>
+          <p class="sec-intro">改完之後用一個真人測，不靠我們自己覺得順。</p>
+          <div class="sx-flow-grid">
+            <div><b>1　找人</b>找一位沒有 Mac、也沒用過 Groq 的人。</div>
+            <div><b>2　只給兩樣</b>只給他 iPhone 和 App Store 連結，全程不幫忙並計時。</div>
+            <div class="ok"><b>3　過關</b>5 分鐘內完成第一次語音輸入就算過關。</div>
+            <div class="retry"><b>或　沒過</b>把卡住的地方記下來再修。</div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="foot">
+        <div>SayIt Groq 金鑰引導樣張 · 產出於 2026-12-02</div>
+        <div><a href="#top">回頂部</a></div>
+      </footer>
+    </div>
+
+<footer class="sticky-bar" data-tw-lock>
+      <div class="bar-in">
+        <div class="bar-row">
+          <div class="bar-txt">
+            <div class="bar-title" data-en="Send feedback to AI">回饋給 AI</div>
+            <div class="bar-status" id="bar-status" hidden></div>
+            <div class="bar-hint">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z" /></svg>
+              <span class="long">反白任何一段文字就能留言</span><span class="short">反白文字可留言</span>
+              <button type="button" class="bar-count" id="bar-comments">已留 0 則</button>
+            </div>
+          </div>
+          <div class="bar-btns">
+            <button id="preview-btn" class="btn-secondary" type="button" data-en="Preview">預覽</button>
+            <button id="copy-btn" class="btn-primary" type="button">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /></svg>
+              <span data-en="Copy for AI">複製給 AI</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </footer>
+    <!-- 預覽抽屜：放在列外面。列有 backdrop-filter，fixed 的子元素會被困在列的框裡 -->
+    <div id="preview-area" class="hidden" role="dialog" aria-label="複製給 AI 的內容" data-tw-lock>
+      <div class="drawer-in">
+        <div class="drawer-head">
+          <span>按「複製給 AI」會複製這段</span>
+          <span class="drawer-tools">
+            <button id="vt-clear-picks" class="vt-clear-picks" type="button" hidden>清除我的選擇</button>
+            <button id="preview-close" class="preview-close" type="button">關閉</button>
+          </span>
+        </div>
+        <pre id="preview-content" class="preview"></pre>
+        <p class="drawer-note vt-note-warn" id="preview-note" hidden></p>
+      </div>
+    </div>
+
+    <script>
+      // 閱讀進度線＋章節列高亮。刪掉章節列或進度線時這段自己跳過，不會炸。
+      (function () {
+        var bar = document.getElementById("progress-bar");
+        var links = [].slice.call(
+          document.querySelectorAll(".topnav a[data-sec]"),
+        );
+        var secs = links
+          .map(function (a) {
+            return document.getElementById(a.dataset.sec);
+          })
+          .filter(Boolean);
+        var navIn = document.querySelector(".topnav .in");
+        var cur = null;
+        function sync() {
+          var h = document.documentElement;
+          var max = h.scrollHeight - h.clientHeight;
+          if (bar)
+            bar.style.transform =
+              "scaleX(" + (max > 0 ? Math.min(1, h.scrollTop / max) : 0) + ")";
+          var now = null;
+          secs.forEach(function (s) {
+            if (s.getBoundingClientRect().top <= window.innerHeight * 0.3)
+              now = s.id;
+          });
+          if (now === cur) return;
+          cur = now;
+          links.forEach(function (l) {
+            var on = l.dataset.sec === now;
+            l.classList.toggle("on", on);
+            if (on && navIn && navIn.scrollWidth > navIn.clientWidth) {
+              navIn.scrollTo({
+                left: l.offsetLeft - (navIn.clientWidth - l.offsetWidth) / 2,
+                behavior: "smooth",
+              });
+            }
+          });
+        }
+        window.addEventListener("scroll", sync, { passive: true });
+        window.addEventListener("resize", sync);
+        sync();
+      })();
+    </script>
+
+    <script>
+      // 回傳列：留言數同步、拍板進度、補充提示、拍板保存、預覽抽屜、複製。沒有拍板題（頁面沒有 [data-decision]）時只收留言。
+      // 各段用「// § 段名」標頭分開，範例頁照抄時搜標頭整段換
+      (function () {
+        var bar = document.querySelector(".sticky-bar");
+        if (!bar) return;
+        document.body.classList.add("vt-has-bar");
+        var decs = [].slice.call(document.querySelectorAll("[data-decision]"));
+        function getValue(name) {
+          var r = document.querySelector(`input[type="radio"][name="${name}"]:checked`);
+          return r ? r.value : null;
+        }
+        function getComment(id) {
+          var ta = document.querySelector(`[data-comment-for="${id}"]`);
+          return ta && ta.value.trim() ? " — " + ta.value.trim() : "";
+        }
+        function titleOf(d) {
+          return d.dataset.title || (d.querySelector("h3") || d).textContent.trim();
+        }
+        function unpicked() {
+          return decs.filter(function (d) { return !d.querySelector('input[type="radio"]:checked'); });
+        }
+        // § 跳題落焦：捲到題卡後把焦點移到那題第一個選項，讀者接著按空白鍵或方向鍵就能選。
+        //   題卡頂到第一個選項比兩條列之間還高（手機上題目＋樣張常超過一屏）時，改成把選項格捲進兩條列之間。
+        //   只捲一次：頁面開了平滑捲動，連捲兩次時第二次會打斷第一次，題卡頂被捲出畫面
+        function jumpTo(d) {
+          return function (e) {
+            e.preventDefault();
+            area.classList.add("hidden");
+            var r = d.querySelector('input[type="radio"]');
+            var lab = r && r.closest("label");
+            var cs = getComputedStyle(document.documentElement);
+            // 沒有頂端章節列的頁 scroll-padding-top 是 auto，parseFloat 得 NaN，比較恆為 false，所以當 0
+            var room = innerHeight - (parseFloat(cs.scrollPaddingTop) || 0) - (parseFloat(cs.scrollPaddingBottom) || 0);
+            if (lab && lab.getBoundingClientRect().bottom - d.getBoundingClientRect().top > room) lab.scrollIntoView({ block: "nearest" });
+            else d.scrollIntoView({ block: "start" });
+            if (r) r.focus({ preventScroll: true });
+          };
+        }
+
+        // § scroll-padding：Tab 落到的元素不被固定列蓋住。上＝頂端章節列高＋16，下＝回傳列高＋16。
+        //   用 ResizeObserver 盯兩條列：視窗變寬窄、進度那行換行、風格設定把字放大（不會發 resize 事件）都會重算
+        var topnav = document.querySelector(".topnav");
+        function padScroll() {
+          var s = document.documentElement.style;
+          s.scrollPaddingBottom = bar.getBoundingClientRect().height + 16 + "px";
+          if (topnav) s.scrollPaddingTop = topnav.getBoundingClientRect().height + 16 + "px";
+        }
+        var ro = new ResizeObserver(padScroll);
+        ro.observe(bar);
+        if (topnav) ro.observe(topnav);
+
+        // § buildFeedback 複製格式（唯一格式，見 interaction-patterns.md § 複製摘要格式）
+        //   # <標題> · 拍板摘要（沒有拍板題時「· 回饋」）／頁面：<id> · 第 N 輪 · 時間：…／空行／- <題名>：<選項> — <補充>／還有 K 題沒選：…（之後再貼）／留言
+        function buildFeedback() {
+          var lb = (window.VT_SESSION || {}).label;
+          var t = document.title;
+          // 識別 snippet 會在分頁標題前加「<session> · 」；只拿掉那一段，標題自己的「 · 」保留
+          if (lb && t.indexOf(lb + " · ") === 0) t = t.slice(lb.length + 3);
+          // 頁面 ID 與回合（<html data-vt-page／data-vt-round>）：AI 靠它找回要更新的那一頁；沒填就照舊只寫時間
+          var vdat = document.documentElement.dataset;
+          var when = (vdat.vtPage ? "頁面：" + vdat.vtPage + " · 第 " + vdat.vtRound + " 輪 · " : "") + "時間：" + new Date().toLocaleString("zh-TW");
+          var lines = ["# " + t + (decs.length ? " · 拍板摘要" : " · 回饋"), when];
+          if (decs.length) {
+            // 只放已選的題，一題一行；id 照抄卡片的 data-id（刪掉示範題時這幾行一起刪、換成你的題）
+            lines.push("");
+            var v1 = getValue("q1");
+            if (v1) lines.push("- Q1 引導頁放哪？：" + v1 + getComment("q1"));
+            var v3 = getValue("q3");
+            if (v3) lines.push("- Q3 推薦語要不要附「看原文」連結？：" + v3 + getComment("q3"));
+            var v2 = getValue("q2");
+            if (v2) lines.push("- Q2 Groq 回「太忙或額度用完」時，金鑰要不要先存起來？：" + v2 + getComment("q2"));
+            var left = unpicked();
+            lines.push(left.length ? "還有 " + left.length + " 題沒選：" + left.map(titleOf).join("、") + "（之後再貼）" : "全部 " + decs.length + " 題都選了");
+          }
+          var body = window.vtCollectComments?.() || "";
+          if (!decs.length && !body) body = "\n\n（還沒有留言：反白頁面上任一段文字就能留言）";
+          return lines.join("\n") + body;
+        }
+        window.vtBuildDecisionExport = buildFeedback;
+
+        // § 補充提示：補充框寫了字、那題卻沒選 → 複製時這段會被丟掉（只含已選的題），在列上與抽屜底部講出來
+        function noteOrphans() {
+          return decs.filter(function (d) {
+            var ta = d.querySelector("[data-comment-for]");
+            return ta && ta.value.trim() && !d.querySelector('input[type="radio"]:checked');
+          });
+        }
+        //   列上那份另帶短版（手機只剩一行）：有這種題時手機整行只顯示「第 N 題補充還沒選 →」，蓋過進度與下一題
+        function renderNote(el, withShort) {
+          var o = noteOrphans();
+          el.hidden = !o.length;
+          if (!o.length) return;
+          var ns = o.map(function (d) { return decs.indexOf(d) + 1; }).join("、");
+          var a = document.createElement("a");
+          a.href = "#" + o[0].id;
+          a.textContent = "第 " + ns + " 題寫了補充但還沒選，這段不會複製";
+          if (withShort) {
+            a.innerHTML = '<span class="long"></span><span class="short"></span>';
+            a.firstChild.textContent = "第 " + ns + " 題寫了補充但還沒選，這段不會複製";
+            a.lastChild.textContent = "第 " + ns + " 題補充還沒選 →";
+          }
+          a.addEventListener("click", jumpTo(o[0]));
+          el.textContent = "";
+          el.appendChild(a);
+        }
+
+        // 拍板進度：「已選 N / M · 還差：<題名>」，點題名跳到那題；後面接補充提示
+        var st = document.getElementById("bar-status");
+        function syncStatus() {
+          if (!decs.length || !st) return;
+          var left = unpicked();
+          st.hidden = false;
+          st.textContent = "";
+          // 先清掉：最後一題是「寫了補充才選」時，下面在「都選了」就 return，舊的 has-note 會讓手機整行藏成空白
+          st.classList.remove("has-note");
+          // 進度與下一題包在 .vt-prog：手機上有補充提示時整段藏起來，讓出一行給提示
+          var pg = document.createElement("span");
+          pg.className = "vt-prog";
+          pg.textContent = "已選 ";
+          st.appendChild(pg);
+          var n = document.createElement("strong");
+          n.textContent = decs.length - left.length + " / " + decs.length;
+          pg.appendChild(n);
+          if (!left.length) {
+            pg.appendChild(document.createTextNode(" · 都選了，按「複製給 AI」貼回"));
+            return;
+          }
+          pg.appendChild(document.createTextNode(" · "));
+          var a = document.createElement("a");
+          a.href = "#" + left[0].id;
+          a.innerHTML = '<span class="long"></span><span class="short">下一題 →</span>';
+          a.firstChild.textContent = "還差：" + titleOf(left[0]);
+          a.addEventListener("click", jumpTo(left[0]));
+          pg.appendChild(a);
+          var nt = document.createElement("span");
+          nt.className = "vt-note-warn";
+          renderNote(nt, true);
+          st.classList.toggle("has-note", !nt.hidden);
+          if (!nt.hidden) {
+            var sep = document.createElement("span");
+            sep.className = "sep";
+            sep.textContent = " · ";
+            nt.insertBefore(sep, nt.firstChild);
+            st.appendChild(nt);
+          }
+        }
+
+        // § 拍板保存（localStorage）：選項與補充存在「vt-decisions-<路徑>」，裡面以題目 id 分開，每題 {v, note, h}；
+        //   載入時還原讀者自己選過的值（沒選的題只還原補充）。「清除我的選擇」在預覽抽屜
+        //   h：這一題的題名、題目標題、各選項 value 與文字串起來的雜湊（FNV-1a 32 位元轉 36 進位）。
+        //   逐題比對：AI 同主題更新時改了哪一題，只有那題的舊答案不還原，其他題照常還原；刪掉的題不還原
+        function sigOf(d) {
+          var hd = d.querySelector("h2, h3, h4");
+          return [d.dataset.id, titleOf(d), hd ? hd.textContent.trim() : ""].concat(
+            [].slice.call(d.querySelectorAll('input[type="radio"]')).map(function (i) {
+              return i.value + "=" + i.closest("label").textContent.trim();
+            })
+          ).join("\u0001");
+        }
+        function fnv(s) {
+          var x = 0x811c9dc5;
+          for (var i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); }
+          return (x >>> 0).toString(36);
+        }
+        var qh = {};
+        decs.forEach(function (d) { qh[d.dataset.id] = fnv(sigOf(d)); });
+        var SK = "vt-decisions-" + location.pathname;
+        var saved = JSON.parse(localStorage.getItem(SK) || "null");
+        if (!saved) {
+          // 舊格式升級：舊鍵「<SK>-<整頁雜湊>」的雜湊等於這頁照舊算法算出的值（題目都沒變）才搬進新格式，
+          //   新鍵寫入後才刪舊鍵；對不上的舊鍵不還原、也不刪
+          var OSK = SK + "-" + fnv(decs.map(sigOf).join("\u0002"));
+          var old = JSON.parse(localStorage.getItem(OSK) || "null");
+          saved = {};
+          if (old) {
+            decs.forEach(function (d) {
+              var x = old[d.dataset.id];
+              saved[d.dataset.id] = { v: x.v, note: x.note, h: qh[d.dataset.id] };
+            });
+            localStorage.setItem(SK, JSON.stringify(saved));
+            localStorage.removeItem(OSK);
+          }
+        }
+        function savePicks() {
+          var o = {};
+          decs.forEach(function (d) {
+            var ta = d.querySelector("[data-comment-for]");
+            o[d.dataset.id] = { v: getValue(d.dataset.id), note: ta ? ta.value : "", h: qh[d.dataset.id] };
+          });
+          localStorage.setItem(SK, JSON.stringify(o));
+        }
+        decs.forEach(function (d) {
+          var x = saved[d.dataset.id];
+          if (!x || x.h !== qh[d.dataset.id]) return;
+          var r = [].slice.call(d.querySelectorAll('input[type="radio"]')).find(function (i) { return i.value === x.v; });
+          if (r) r.checked = true;
+          var ta = d.querySelector("[data-comment-for]");
+          if (ta) ta.value = x.note;
+        });
+        var clr = document.getElementById("vt-clear-picks");
+        if (clr && decs.length) {
+          clr.hidden = false;
+          clr.addEventListener("click", function () {
+            if (!confirm("清除這頁所有的選擇與補充？")) return;
+            decs.forEach(function (d) {
+              d.querySelectorAll('input[type="radio"]').forEach(function (i) { i.checked = false; });
+              var ta = d.querySelector("[data-comment-for]");
+              if (ta) ta.value = "";
+            });
+            localStorage.removeItem(SK);
+            syncStatus();
+            if (!area.classList.contains("hidden")) openPreview(buildFeedback());
+          });
+        }
+        // input 事件 radio 換選項與補充框打字都會發
+        decs.forEach(function (d) {
+          d.addEventListener("input", function () { savePicks(); syncStatus(); });
+        });
+
+        var cnt = document.getElementById("bar-comments");
+        function syncCount() {
+          var src = document.getElementById("vt-count");
+          if (cnt) cnt.textContent = "已留 " + (src ? src.textContent.trim() || "0" : "0") + " 則";
+        }
+        // 評論系統的計數元素在本段之後才出現，等整頁解析完再接上
+        document.addEventListener("DOMContentLoaded", function () {
+          var src = document.getElementById("vt-count");
+          if (src && window.MutationObserver) new MutationObserver(syncCount).observe(src, { childList: true, characterData: true, subtree: true });
+          syncCount();
+        });
+        if (cnt) cnt.addEventListener("click", function () {
+          var pill = document.getElementById("vt-comment-pill");
+          if (pill) pill.click();
+        });
+
+        // 預覽抽屜：停在回傳列上方，複製鈕不被蓋住；按「關閉」或再按一次「預覽」收起。底部接補充提示
+        var area = document.getElementById("preview-area");
+        var content = document.getElementById("preview-content");
+        var pnote = document.getElementById("preview-note");
+        function openPreview(text) {
+          content.textContent = text;
+          if (pnote) renderNote(pnote);
+          area.style.bottom = bar.getBoundingClientRect().height + "px";
+          area.classList.remove("hidden");
+          // 評論清單也浮在右下，開著會蓋住抽屜的關閉鈕：開預覽時先收起
+          var cl = document.getElementById("vt-comment-list");
+          if (cl) cl.classList.remove("is-open");
+        }
+        syncStatus();
+        function closePreview() { area.classList.add("hidden"); }
+        var pv = document.getElementById("preview-btn");
+        if (pv) pv.addEventListener("click", function () {
+          if (area.classList.contains("hidden")) openPreview(buildFeedback());
+          else closePreview();
+        });
+        var pc = document.getElementById("preview-close");
+        if (pc) pc.addEventListener("click", closePreview);
+        var cb = document.getElementById("copy-btn");
+        if (cb) cb.addEventListener("click", async function () {
+          var text = buildFeedback();
+          var orig = cb.innerHTML;
+          var ok = window.vtCopyText ? await window.vtCopyText(text) : false;
+          if (ok) {
+            cb.textContent = "已複製";
+          } else if (window.vtSelectForManualCopy) {
+            openPreview(text);
+            window.vtSelectForManualCopy(text, content, area);
+            cb.textContent = "已選取，請按 Cmd+C";
+          }
+          setTimeout(function () { cb.innerHTML = orig; }, ok ? 2000 : 6000);
+        });
+      })();
+    </script>
+
+    <!-- vt-direct-send:start（直接送給 AI：base-template 與 7 份範例同一段，改一份就照抄到其他 7 份，tests/run.py 比對逐字相同）-->
+    <style>
+      .vt-send-msg {
+        display: block;
+        margin-top: calc(2px * var(--dens, 1));
+        font-size: calc(12.5px * var(--fs, 1));
+        color: var(--g700, #4a4a46);
+      }
+      .vt-send-msg.is-err {
+        color: var(--red, #a64b2e);
+        font-weight: 600;
+      }
+      .vt-send-msg[hidden] {
+        display: none;
+      }
+      #vt-send-btn svg {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+      }
+      /* 手機回傳列最多兩行、約 90px：直送鈕只留圖示；送出結果浮在列上方單獨一行，不佔左欄 */
+      @media (max-width: 640px) {
+        /* 多一顆鈕會把左邊文字擠成四行：只在有直送鈕時，收窄那一排按鈕的間距與左右內距，讓回來的寬度剛好放得下 */
+        .sticky-bar :has(> #vt-send-btn) {
+          gap: calc(5px * var(--dens, 1));
+        }
+        .sticky-bar :has(> #vt-send-btn) > button {
+          padding-left: calc(8px * var(--dens, 1));
+          padding-right: calc(8px * var(--dens, 1));
+        }
+        #vt-send-btn .vt-long {
+          display: none;
+        }
+        .vt-send-msg {
+          position: absolute;
+          right: 12px;
+          bottom: calc(100% + 6px);
+          max-width: calc(100% - 24px);
+          margin: 0;
+          padding: calc(5px * var(--dens, 1)) calc(10px * var(--dens, 1));
+          border-radius: 8px;
+          background: #fff;
+          border: 1px solid var(--g200, #e6e4dd);
+          box-shadow: 0 4px 12px -6px rgba(20, 20, 19, 0.25);
+        }
+      }
+    </style>
+    <script>
+      // 直接送給 AI：頁面經共用預覽伺服器（preview_server.py）用 http(s) 開、GET /__vt/capabilities 回 {feedback:true} 才出現；
+      //   file://、舊的 http.server（回 404）、離線一律不出現，「複製給 AI」照舊在、是退路。
+      // 送出的文字就是「複製給 AI」用的同一個摘要函式（window.vtBuildDecisionExport）。
+      // 凍結：摘要拿掉第 2 行的「時間：…」後跟上次一樣，就沿用上次的文字、時間與 client_id（失敗重試、重按都靠它讓伺服器去重）；
+      //   只動第 2 行：標題（第 1 行）也可能含「時間：」；
+      //   選項、補充、留言、設定任何一處變了，摘要就不同，下一次送出換新的 client_id。
+      // 頁面 ID、輪次、session 取頁面載入時的值：檔案在分頁開著時被覆寫成新一輪，送出的仍是讀者看到的那一輪
+      (function () {
+        var copy = document.getElementById("copy-btn");
+        if (!/^https?:$/.test(location.protocol)) return;
+        var btn, msg, page, frozen = null;
+        document.addEventListener("DOMContentLoaded", function () {
+          var d = document.documentElement.dataset, s = window.VT_SESSION || {};
+          page = { page_id: d.vtPage || "", page_round: d.vtRound || "", session_label: s.label || "", session_id: s.id || "" };
+          fetch("/__vt/capabilities")
+            .then(function (r) { return r.json(); })
+            .then(function (c) { if (c && c.feedback === true) show(); })
+            .catch(function () {});
+        });
+        function show() {
+          btn = document.createElement("button");
+          btn.type = "button";
+          btn.id = "vt-send-btn";
+          btn.className = "btn-secondary";
+          btn.setAttribute("aria-label", "直接送給 AI");
+          btn.title = "直接送給 AI";
+          btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" /></svg><span class="vt-long">直接送給 AI</span>';
+          copy.parentNode.insertBefore(btn, copy);
+          msg = document.createElement("span");
+          msg.className = "vt-send-msg";
+          msg.id = "vt-send-msg";
+          msg.setAttribute("role", "status");
+          msg.hidden = true;
+          copy.closest(".bar-row").querySelector(".bar-txt").appendChild(msg);
+          btn.addEventListener("click", send);
+        }
+        function say(text, isErr) {
+          msg.textContent = text;
+          msg.hidden = false;
+          msg.classList.toggle("is-err", !!isErr);
+        }
+        async function send() {
+          var text = window.vtBuildDecisionExport();
+          var key = text.replace(/^([^\n]*\n[^\n]*?)時間：[^\n]*/, "$1");
+          if (!frozen || frozen.key !== key)
+            frozen = { key: key, body: Object.assign({
+              page_path: decodeURIComponent(location.pathname).replace(/^\//, ""),
+              text: text,
+              client_id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2),
+              client_ts: new Date().toISOString(),
+            }, page) };
+          var label = btn.innerHTML;
+          btn.disabled = true;
+          btn.textContent = "送出中";
+          msg.hidden = true;
+          try {
+            var r = await fetch("/__vt/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(frozen.body) });
+            var j = await r.json();
+            if (r.ok) say(j.duplicate ? "這段已經送過" : "已送進收件匣（AI 讀取時處理）");
+            else say("送出失敗（" + r.status + "）：" + (j.error || r.statusText || "伺服器沒給原因") + "。可改按「複製給 AI」貼回", true);
+          } catch (e) {
+            say("送出失敗：連不上預覽伺服器。可改按「複製給 AI」貼回", true);
+          }
+          btn.disabled = false;
+          btn.innerHTML = label;
+        }
+      })();
+    </script>
+    <!-- vt-direct-send:end -->
+    <!-- vt-comment:start（全頁評論系統整段，範例頁用腳本從這行替換到 vt-comment:end）-->
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <!-- 全頁評論系統 — 預設內建、可手動移除                       -->
+    <!-- 完整 snippet 見 references/interaction-patterns.md       -->
+    <!-- § 全頁評論系統（page-wide commenting，預設內建）         -->
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <style>
+      .vt-comment-trigger {
+        position: fixed;
+        z-index: 9998;
+        background: var(--paper);
+        border: 1.5px solid var(--clay);
+        border-radius: 999px;
+        padding: calc(6px * var(--dens, 1)) calc(12px * var(--dens, 1));
+        font-size: calc(12px * var(--fs, 1));
+        color: var(--clay-ink, #a64b2e);
+        font-family: var(--mono);
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(20, 20, 19, 0.12);
+        display: none;
+        align-items: center;
+        gap: calc(6px * var(--dens, 1));
+        transition: all 0.15s;
+      }
+      .vt-comment-trigger:hover {
+        background: var(--clay-d, #b85c3e);
+        color: var(--paper);
+      }
+      .vt-comment-popup {
+        position: fixed;
+        z-index: 9999;
+        background: var(--paper);
+        border: 1.5px solid var(--g300);
+        border-radius: 12px;
+        box-shadow: 0 12px 32px rgba(20, 20, 19, 0.15);
+        padding: calc(14px * var(--dens, 1)) calc(16px * var(--dens, 1));
+        width: 340px;
+        display: none;
+      }
+      .vt-comment-popup .quote {
+        background: var(--g100);
+        border-left: 3px solid var(--clay);
+        padding: calc(8px * var(--dens, 1)) calc(10px * var(--dens, 1));
+        font-size: calc(12.5px * var(--fs, 1));
+        color: var(--g700);
+        line-height: 1.45;
+        margin-bottom: calc(10px * var(--dens, 1));
+        max-height: 80px;
+        overflow-y: auto;
+      }
+      .vt-comment-popup textarea {
+        width: 100%;
+        border: 1.5px solid var(--g300);
+        border-radius: 8px;
+        padding: calc(8px * var(--dens, 1)) calc(10px * var(--dens, 1));
+        font-size: calc(13px * var(--fs, 1));
+        font-family: var(--sans);
+        resize: vertical;
+        min-height: 60px;
+        color: var(--slate);
+        box-sizing: border-box;
+      }
+      .vt-comment-popup textarea:focus {
+        outline: none;
+        border-color: var(--clay);
+      }
+      .vt-comment-popup .actions {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: calc(10px * var(--dens, 1));
+        font-size: calc(12px * var(--fs, 1));
+      }
+      .vt-comment-popup .hint {
+        color: var(--text-soft);
+        font-family: var(--mono);
+      }
+      .vt-comment-popup button.send {
+        background: var(--clay-d, #b85c3e);
+        color: var(--paper);
+        border: none;
+        border-radius: 8px;
+        padding: calc(6px * var(--dens, 1)) calc(14px * var(--dens, 1));
+        font-size: calc(12.5px * var(--fs, 1));
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .vt-comment-popup button.send:hover {
+        background: var(--clay-ink, #a64b2e);
+      }
+      .vt-comment-popup button.cancel {
+        background: transparent;
+        border: 1px solid var(--g300);
+        color: var(--text-soft);
+        border-radius: 8px;
+        padding: calc(6px * var(--dens, 1)) calc(12px * var(--dens, 1));
+        font-size: calc(12.5px * var(--fs, 1));
+        cursor: pointer;
+        margin-right: calc(8px * var(--dens, 1));
+      }
+      mark.vt-comment-mark {
+        background: var(--oat);
+        padding: 0 calc(2px * var(--dens, 1));
+        border-radius: 2px;
+        cursor: pointer;
+      }
+      mark.vt-comment-mark:hover {
+        background: #d5c4a8;
+      }
+      /* 從清單點過來時短暫亮一下，讀者知道是哪一段 */
+      mark.vt-comment-mark.is-flash {
+        background: #f7d9a0;
+        box-shadow: 0 0 0 3px #f7d9a0;
+      }
+      .vt-comment-pill {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        z-index: 9990;
+        background: var(--paper);
+        border: 1.5px solid var(--clay);
+        border-radius: 999px;
+        padding: calc(8px * var(--dens, 1)) calc(14px * var(--dens, 1));
+        font-family: var(--mono);
+        font-size: calc(12px * var(--fs, 1));
+        color: var(--clay-ink, #a64b2e);
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(20, 20, 19, 0.1);
+        display: none;
+        align-items: center;
+        gap: calc(6px * var(--dens, 1));
+        transition: all 0.15s;
+      }
+      .vt-comment-pill.is-active {
+        display: inline-flex;
+      }
+      .vt-comment-pill:hover {
+        background: var(--clay-d, #b85c3e);
+        color: var(--paper);
+      }
+      .vt-comment-pill strong {
+        font-weight: 600;
+      }
+      .vt-comment-list {
+        position: fixed;
+        right: 16px;
+        bottom: 60px;
+        width: 360px;
+        max-height: 60vh;
+        z-index: 9991;
+        background: var(--paper);
+        border: 1.5px solid var(--g300);
+        border-radius: 14px;
+        box-shadow: 0 12px 32px rgba(20, 20, 19, 0.15);
+        display: none;
+        flex-direction: column;
+      }
+      .vt-comment-list.is-open {
+        display: flex;
+      }
+      .vt-comment-list-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: calc(8px * var(--dens, 1));
+        background: var(--paper);
+        border-bottom: 1.5px solid var(--g200);
+        padding: calc(12px * var(--dens, 1)) calc(16px * var(--dens, 1));
+        font-family: var(--mono);
+        font-size: calc(12px * var(--fs, 1));
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-soft);
+        font-weight: 600;
+        border-radius: 14px 14px 0 0;
+      }
+      .vt-list-close {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        margin: calc(-8px * var(--dens, 1)) calc(-8px * var(--dens, 1)) calc(-8px * var(--dens, 1)) 0;
+        padding: 0;
+        background: none;
+        border: 0;
+        border-radius: 8px;
+        color: var(--g700);
+        cursor: pointer;
+      }
+      .vt-list-close:hover {
+        background: var(--g100);
+        color: var(--slate);
+      }
+      .vt-comment-list-items {
+        overflow-y: auto;
+        flex: 1;
+      }
+      .vt-comment-item {
+        padding: calc(12px * var(--dens, 1)) calc(16px * var(--dens, 1));
+        border-bottom: 1px solid var(--g200);
+      }
+      .vt-comment-item:last-child {
+        border-bottom: none;
+      }
+      /* 引文：正體、12px、墨色。找得回原文的是按鈕（點了捲過去），找不回的標「原文已變動」 */
+      .vt-comment-item .item-quote {
+        display: block;
+        width: 100%;
+        text-align: left;
+        font: inherit;
+        font-size: calc(12px * var(--fs, 1));
+        color: var(--text-soft);
+        font-style: normal;
+        background: none;
+        border: 0;
+        border-left: 2px solid var(--oat);
+        padding: 0 0 0 calc(8px * var(--dens, 1));
+        line-height: 1.45;
+        margin-bottom: calc(6px * var(--dens, 1));
+      }
+      button.item-quote {
+        cursor: pointer;
+      }
+      button.item-quote:hover {
+        color: var(--slate);
+        border-left-color: var(--clay);
+      }
+      /* 留言編號：摘要裡的 C<n> 跟這裡同一個號，AI 回覆時用它逐條對應 */
+      .vt-comment-item .item-n {
+        display: block;
+        font-family: var(--mono);
+        font-size: calc(12px * var(--fs, 1));
+        color: var(--text-soft);
+        margin-bottom: calc(2px * var(--dens, 1));
+      }
+      .vt-comment-item .item-lost {
+        display: inline-block;
+        margin-left: calc(6px * var(--dens, 1));
+        padding: 0 calc(7px * var(--dens, 1));
+        font-size: calc(12px * var(--fs, 1));
+        color: var(--yellow-ink);
+        background: var(--yellow-soft);
+        border-radius: 999px;
+        white-space: nowrap;
+      }
+      .vt-comment-item .item-body {
+        font-size: calc(13px * var(--fs, 1));
+        color: var(--slate);
+        line-height: 1.5;
+      }
+      .vt-comment-item .item-del {
+        font-size: calc(12px * var(--fs, 1));
+        color: var(--text-soft);
+        background: none;
+        border: none;
+        cursor: pointer;
+        margin-top: calc(4px * var(--dens, 1));
+        padding: 0;
+        font-family: inherit;
+      }
+      .vt-comment-item .item-del:hover {
+        color: var(--red);
+      }
+      .vt-comment-list-footer {
+        border-top: 1.5px solid var(--g200);
+        padding: calc(10px * var(--dens, 1)) calc(16px * var(--dens, 1));
+        display: flex;
+        justify-content: space-between;
+        gap: calc(8px * var(--dens, 1));
+        border-radius: 0 0 14px 14px;
+        background: var(--g100);
+      }
+      .vt-comment-list-footer button {
+        background: transparent;
+        border: 1.5px solid var(--g300);
+        border-radius: 8px;
+        padding: calc(6px * var(--dens, 1)) calc(12px * var(--dens, 1));
+        font-size: calc(12px * var(--fs, 1));
+        color: var(--g700);
+        cursor: pointer;
+        font-family: inherit;
+      }
+      .vt-comment-list-footer button:hover {
+        border-color: var(--slate);
+        color: var(--slate);
+      }
+      .vt-comment-list-footer button.copy {
+        background: var(--clay-d, #b85c3e);
+        color: var(--paper);
+        border-color: var(--clay-d, #b85c3e);
+      }
+      .vt-comment-list-footer button.copy:hover {
+        background: var(--clay-ink, #a64b2e);
+      }
+      body.vt-has-existing-export .vt-comment-list-footer button.copy {
+        display: none;
+      }
+    </style>
+    <button class="vt-comment-trigger" id="vt-comment-trigger"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.125em"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></svg> 留言</button>
+    <div class="vt-comment-popup" id="vt-comment-popup">
+      <div class="quote" id="vt-popup-quote"></div>
+      <textarea
+        id="vt-popup-textarea"
+        placeholder="對這段文字的留言：疑問、補充、不同意的地方…"
+      ></textarea>
+      <div class="actions">
+        <span class="hint">⌘ + Enter 送出 · Esc 取消</span>
+        <div>
+          <button class="cancel" id="vt-popup-cancel">取消</button
+          ><button class="send" id="vt-popup-send">送出</button>
+        </div>
+      </div>
+    </div>
+    <button class="vt-comment-pill" id="vt-comment-pill">
+      <svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.125em"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></svg> <strong id="vt-count">0</strong>
+    </button>
+    <div class="vt-comment-list" id="vt-comment-list">
+      <div class="vt-comment-list-header">
+        <span>我的留言</span>
+        <button type="button" class="vt-list-close" id="vt-list-close" aria-label="關閉留言清單"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg></button>
+      </div>
+      <div class="vt-comment-list-items" id="vt-comment-list-items"></div>
+      <div class="vt-comment-list-footer">
+        <button id="vt-clear-all">全部清除</button>
+        <button class="copy" id="vt-copy-fallback"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.125em"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg> 複製留言</button>
+      </div>
+    </div>
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <!-- 共用複製工具 — file:// 下瀏覽器停用 navigator.clipboard，   -->
+    <!-- 一定會落到 execCommand 備援；備援也可能失敗，必須誠實回報   -->
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <script>
+      // 三段式：clipboard API → execCommand 備援 → 都失敗回 false（不假報成功）
+      window.vtCopyText = async function (text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          try {
+            await navigator.clipboard.writeText(text);
+            return true;
+          } catch (err) {
+            // 落到 execCommand 備援
+          }
+        }
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.top = "-9999px";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        try {
+          ta.select();
+          ta.setSelectionRange(0, ta.value.length);
+          return document.execCommand("copy") === true;
+        } catch (err) {
+          return false;
+        } finally {
+          ta.remove();
+        }
+      };
+
+      // 複製失敗時的出路：把文字放進可選取區域並全選，使用者按一次 Cmd+C 即可
+      // target 有給就用頁面既有的預覽區（wrap 為它的外層、會自動展開）；
+      // 沒有預覽區就建一個臨時可選取區（雙擊可關閉）。
+      window.vtSelectForManualCopy = function (text, target, wrap) {
+        let node = target;
+        if (node) {
+          node.textContent = text;
+          if (wrap) wrap.classList.remove("hidden");
+        } else {
+          node = document.getElementById("vt-manual-copy-box");
+          if (!node) {
+            node = document.createElement("pre");
+            node.id = "vt-manual-copy-box";
+            node.title = "雙擊關閉";
+            node.style.cssText =
+              "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:10000;" +
+              "max-width:min(720px,92vw);max-height:40vh;overflow:auto;white-space:pre-wrap;" +
+              "background:#fff;color:#111;border:1.5px solid #999;border-radius:10px;" +
+              "padding:14px 16px;font-size:12.5px;line-height:1.6;" +
+              "box-shadow:0 12px 40px rgba(0,0,0,.28)";
+            node.addEventListener("dblclick", function () {
+              node.remove();
+            });
+            document.body.appendChild(node);
+          }
+          node.textContent = text;
+        }
+        node.scrollIntoView({ block: "nearest" });
+        const sel = window.getSelection();
+        if (sel) {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+        return node;
+      };
+    </script>
+
+    <script>
+      (function () {
+        const S = "vt-comments-" + location.pathname,
+          Q = "vt-comments-seq-" + location.pathname,
+          L = 80;
+        let c = JSON.parse(localStorage.getItem(S) || "[]"),
+          sel = null;
+        // § 留言編號 C<n>：建立時給號，之後不變；歷史最高號另存在 Q，刪掉最高號、全部清除、重新整理後都不重用
+        let sq = +localStorage.getItem(Q) || 0;
+        // 編號上線前存的舊留言沒有 n：依建立時間補號並存回
+        const nn = c.filter((x) => !x.n).sort((a, b) => a.ts - b.ts);
+        if (nn.length) {
+          nn.forEach((x) => (x.n = ++sq));
+          ps();
+        }
+        const $ = (i) => document.getElementById(i),
+          tr = $("vt-comment-trigger"),
+          p = $("vt-comment-popup"),
+          pq = $("vt-popup-quote"),
+          pt = $("vt-popup-textarea"),
+          pi = $("vt-comment-pill"),
+          ce = $("vt-count"),
+          le = $("vt-comment-list"),
+          li = $("vt-comment-list-items");
+        window.vtCollectComments = function () {
+          if (!c.length) return "";
+          return (
+            "\n\n---\n\n" +
+            c
+              .map((x) => {
+                const q =
+                  x.quote.length > L ? x.quote.slice(0, L) + "…" : x.quote;
+                return `C${x.n} @評論「${q}」\n  → ${x.body}`;
+              })
+              .join("\n\n")
+          );
+        };
+        const UI = ".vt-comment-popup,.vt-comment-trigger,.vt-comment-pill,.vt-comment-list";
+        // 讀目前的選取：不到 2 個字、焦點在表單欄位裡、或選在留言介面裡就回 null
+        function rs() {
+          const s = getSelection(),
+            t = s.toString().trim();
+          if (!t || t.length < 2 || !s.rangeCount) return null;
+          // 在補充框、留言框裡選字（編輯自己打的字）不算：Chrome 的選取會回傳框內文字，錨點卻在框外
+          if (document.activeElement && document.activeElement.matches("input,textarea,select")) return null;
+          // 在留言清單或留言框裡選字不算：否則會對清單裡的引文再留一則言（第 4 輪複查補回）
+          const a = s.anchorNode,
+            ae = a && (a.nodeType === 1 ? a : a.parentElement);
+          if (ae && ae.closest(UI)) return null;
+          return { text: t, range: s.getRangeAt(0).cloneRange() };
+        }
+        function sh() {
+          const x = rs();
+          if (!x) {
+            tr.style.display = "none";
+            return;
+          }
+          sel = x;
+          const b = x.range.getBoundingClientRect();
+          tr.style.display = "inline-flex";
+          tr.style.top = Math.max(8, b.top - 38) + "px";
+          tr.style.left = Math.max(8, b.left + b.width / 2 - 40) + "px";
+        }
+        function hs(e) {
+          if (
+            e.target.closest(
+              ".vt-comment-popup,.vt-comment-trigger,.vt-comment-pill,.vt-comment-list,button,input,select,textarea",
+            )
+          )
+            return;
+          setTimeout(sh, 10);
+        }
+        document.addEventListener("mouseup", hs);
+        document.addEventListener("touchend", hs);
+        // § selectionchange：手機拖選取把手不一定送 touchend，選取一變就重算留言鈕（防抖 150ms）
+        let sw;
+        document.addEventListener("selectionchange", () => {
+          clearTimeout(sw);
+          // 留言框開著時不動：讀者在框外又選了別段，送出時要存的還是框上那段引文（第 4 輪複查補回）
+          sw = setTimeout(() => {
+            if (p.style.display !== "block") sh();
+          }, 150);
+        });
+        tr.addEventListener("click", op);
+        function op() {
+          // 按下當下重讀選取：防抖期間選取又改過時，以按下那一刻為準
+          const x = rs();
+          if (x) sel = x;
+          if (!sel) return;
+          const q = sel.text.length > L ? sel.text.slice(0, L) + "…" : sel.text;
+          pq.textContent = q;
+          pt.value = "";
+          const t = tr.getBoundingClientRect();
+          let l = t.left;
+          if (l + 340 > innerWidth - 16) l = innerWidth - 356;
+          let to = t.bottom + 6;
+          if (to + 220 > innerHeight) to = t.top - 230;
+          p.style.left = Math.max(8, l) + "px";
+          p.style.top = Math.max(8, to) + "px";
+          tr.style.display = "none";
+          p.style.display = "block";
+          setTimeout(() => pt.focus(), 50);
+        }
+        $("vt-popup-cancel").addEventListener("click", cp);
+        $("vt-popup-send").addEventListener("click", sc);
+        pt.addEventListener("keydown", (e) => {
+          if (e.isComposing || e.keyCode === 229) return;
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            e.stopPropagation();
+            sc();
+          }
+          if (e.key === "Escape") cp();
+        });
+        function cp() {
+          p.style.display = "none";
+          sel = null;
+        }
+        function sc() {
+          const b = pt.value.trim();
+          if (!b || !sel) return cp();
+          const id = "c-" + Date.now(),
+            q = sel.text,
+            x = { id, n: ++sq, quote: q, body: b, ts: Date.now() };
+          try {
+            const m = document.createElement("mark");
+            m.className = "vt-comment-mark";
+            m.dataset.commentId = id;
+            sel.range.surroundContents(m);
+          } catch (e) {
+            // 選取跨了元素（粗體、徽章、連結）：surroundContents 包不了，改成逐個文字節點各包一段
+            if (!wr(sel.range, id)) x.nomark = 1; // 一段都包不了才不標；清單照列，但不能標成「原文已變動」
+          }
+          c.push(x);
+          ps();
+          rn();
+          cp();
+          getSelection().removeAllRanges();
+        }
+        function ps() {
+          localStorage.setItem(S, JSON.stringify(c));
+          localStorage.setItem(Q, sq);
+        }
+        const mk = (id) =>
+          document.querySelector(`mark.vt-comment-mark[data-comment-id="${id}"]`);
+        // § 跨元素標記：一則留言可以有好幾個 mark（同一個 data-comment-id），每個文字節點各包一段。
+        //   只有空白的片段不包（表格列之間的換行包了 mark 會讓表格結構出錯）
+        function wp(n, a, b, id) {
+          if (a >= b || !n.nodeValue.slice(a, b).trim()) return 0;
+          const r = document.createRange();
+          r.setStart(n, a);
+          r.setEnd(n, b);
+          const e = document.createElement("mark");
+          e.className = "vt-comment-mark";
+          e.dataset.commentId = id;
+          r.surroundContents(e);
+          return 1;
+        }
+        const tws = (root) =>
+          document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+            acceptNode: (n) =>
+              n.parentElement &&
+              !n.parentElement.closest(
+                "script,style,.vt-comment-popup,.vt-comment-trigger,.vt-comment-pill,.vt-comment-list",
+              )
+                ? NodeFilter.FILTER_ACCEPT
+                : NodeFilter.FILTER_REJECT,
+          });
+        // 把一個跨元素的選取範圍逐節點包起來；回傳包了幾段
+        function wr(range, id) {
+          const root = range.commonAncestorContainer,
+            ns = [];
+          if (root.nodeType === 3) ns.push(root);
+          else for (let n, w = tws(root); (n = w.nextNode()); ) if (range.intersectsNode(n)) ns.push(n);
+          let k = 0;
+          ns.forEach((n) => {
+            const a = n === range.startContainer ? range.startOffset : 0,
+              b = n === range.endContainer ? range.endOffset : n.nodeValue.length;
+            k += wp(n, a, b, id);
+          });
+          return k;
+        }
+        // 重新整理後標記會消失（只存了引文）：依引文在內文找回位置再包一次。
+        // 只找單一文字節點內的引文；空白不計較（原始碼換行縮排 vs 選取時的單一空格）
+        function ra(x) {
+          if (mk(x.id)) return;
+          const w = x.quote.trim().split(/\s+/).filter(Boolean);
+          if (!w.length) return;
+          const re = new RegExp(
+            w.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+"),
+          );
+          const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+            acceptNode: (n) =>
+              n.parentElement &&
+              !n.parentElement.closest(
+                "script,style,.vt-comment-popup,.vt-comment-trigger,.vt-comment-pill,.vt-comment-list",
+              )
+                ? NodeFilter.FILTER_ACCEPT
+                : NodeFilter.FILTER_REJECT,
+          });
+          for (let n; (n = tw.nextNode()); ) {
+            const m = re.exec(n.nodeValue);
+            if (!m) continue;
+            const r = document.createRange();
+            r.setStart(n, m.index);
+            r.setEnd(n, m.index + m[0].length);
+            const e = document.createElement("mark");
+            e.className = "vt-comment-mark";
+            e.dataset.commentId = x.id;
+            r.surroundContents(e);
+            return;
+          }
+          // 單一文字節點找不到：把文字節點串起來再找（引文跨了粗體、徽章、連結），找到後逐段包回。
+          // 跨元素時選取文字在元素交界可能多一個換行、也可能沒有，所以詞與詞之間空白可有可無
+          const all = [];
+          let txt = "";
+          for (let n, w = tws(document.body); (n = w.nextNode()); ) {
+            all.push([n, txt.length]);
+            txt += n.nodeValue;
+          }
+          const re2 = new RegExp(
+            w.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*"),
+          );
+          const m2 = re2.exec(txt);
+          if (!m2) return;
+          const st = m2.index,
+            en = st + m2[0].length;
+          all
+            .filter(([n, o]) => o < en && o + n.nodeValue.length > st)
+            .forEach(([n, o]) => wp(n, Math.max(0, st - o), Math.min(n.nodeValue.length, en - o), x.id));
+        }
+        function rn() {
+          ce.textContent = c.length;
+          pi.classList.toggle("is-active", c.length > 0);
+          if (!c.length) le.classList.remove("is-open");
+          li.innerHTML = c
+            .map((x) => {
+              const q =
+                x.quote.length > 60 ? x.quote.slice(0, 60) + "…" : x.quote;
+              const quote = mk(x.id)
+                ? `<button type="button" class="item-quote" data-jump="${eh(x.id)}" title="捲到這段">「${eh(q)}」</button>`
+                : `<div class="item-quote">「${eh(q)}」${x.nomark ? "" : '<span class="item-lost">原文已變動</span>'}</div>`;
+              return `<div class="vt-comment-item" data-id="${eh(x.id)}"><span class="item-n">C${x.n}</span>${quote}<div class="item-body">${eh(x.body)}</div><button class="item-del" data-del="${eh(x.id)}">刪除</button></div>`;
+            })
+            .join("");
+          li.querySelectorAll("[data-del]").forEach((b) =>
+            b.addEventListener("click", () => dc(b.dataset.del)),
+          );
+          li.querySelectorAll("[data-jump]").forEach((b) =>
+            b.addEventListener("click", () => jp(b.dataset.jump)),
+          );
+        }
+        // 清單點引文：捲到那段、短暫高亮；手機上清單會蓋住內文，捲過去時順手收起
+        function jp(id) {
+          const m = mk(id);
+          if (!m) return;
+          m.scrollIntoView({ block: "center" });
+          const ms = document.querySelectorAll(`mark.vt-comment-mark[data-comment-id="${id}"]`);
+          ms.forEach((e) => e.classList.add("is-flash"));
+          setTimeout(() => ms.forEach((e) => e.classList.remove("is-flash")), 1600);
+          if (innerWidth <= 640) le.classList.remove("is-open");
+        }
+        function dc(id) {
+          c = c.filter((x) => x.id !== id);
+          document
+            .querySelectorAll(`mark.vt-comment-mark[data-comment-id="${id}"]`)
+            .forEach((m) => {
+              const pr = m.parentNode;
+              while (m.firstChild) pr.insertBefore(m.firstChild, m);
+              pr.removeChild(m);
+              pr.normalize();
+            });
+          ps();
+          rn();
+        }
+        function eh(s) {
+          return String(s).replace(
+            /[&<>"']/g,
+            (ch) =>
+              ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;",
+              })[ch],
+          );
+        }
+        pi.addEventListener("click", () => le.classList.toggle("is-open"));
+        // 清單關閉：右上關閉鈕、Esc
+        $("vt-list-close").addEventListener("click", () => le.classList.remove("is-open"));
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") le.classList.remove("is-open");
+        });
+        // 有回傳列時，清單底緣跟著列高（列在手機與拍板頁會變高），不要壓到列
+        const bar = document.querySelector(".sticky-bar");
+        if (bar) new ResizeObserver(() => (le.style.bottom = bar.getBoundingClientRect().height + 12 + "px")).observe(bar);
+        $("vt-clear-all").addEventListener("click", () => {
+          if (!c.length) return;
+          if (!confirm("確定清除全部 " + c.length + " 則留言？")) return;
+          document.querySelectorAll("mark.vt-comment-mark").forEach((m) => {
+            const pr = m.parentNode;
+            while (m.firstChild) pr.insertBefore(m.firstChild, m);
+            pr.removeChild(m);
+            pr.normalize();
+          });
+          c = [];
+          ps();
+          rn();
+        });
+        $("vt-copy-fallback").addEventListener("click", async (e) => {
+          if (!c.length) return;
+          const t = window.vtCollectComments().replace(/^\n\n---\n\n/, ""),
+            b = e.currentTarget,
+            o = b.innerHTML; // innerHTML：按鈕裡有 SVG 圖示，用 textContent 還原會把圖示弄丟
+          const ok = await window.vtCopyText(t);
+          if (ok) {
+            b.textContent = "已複製";
+          } else {
+            // 複製不到就不假報成功：把評論放進臨時區域並全選
+            window.vtSelectForManualCopy(t);
+            b.textContent = "已選取 → 請按 Cmd+C";
+          }
+          setTimeout(() => (b.innerHTML = o), ok ? 2000 : 6000);
+        });
+        setTimeout(() => {
+          if (typeof window.vtBuildDecisionExport === "function")
+            document.body.classList.add("vt-has-existing-export");
+        }, 100);
+        document.addEventListener("click", (e) => {
+          if (
+            p.style.display === "block" &&
+            !e.target.closest(".vt-comment-popup,.vt-comment-trigger")
+          )
+            cp();
+        });
+        c.forEach(ra);
+        rn();
+      })();
+    </script>
+    <!-- vt-comment:end -->
+  
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <!-- Session 識別 — 多視窗並行時分辨這份是哪個 session 產的     -->
+    <!-- 產出時把 scripts/session-label.sh 的結果填進下面兩個值      -->
+    <!-- 留空 = 整段停用（範本原檔即此狀態）                        -->
+    <!-- 完整說明見 references/session-identity.md                 -->
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <script>
+      window.VT_SESSION = { label: "SayIT", id: "ebac29d9", project: "say-it", polish: "c5ea280eb3d53181f2d2586fb5ff5f9c7668d526b8f8602868a2901dac50de19" };
+    </script>
+    <style>
+      .vt-session-badge {
+        display: flex;
+        align-items: center;
+        gap: calc(9px * var(--dens, 1));
+        padding: calc(5px * var(--dens, 1)) calc(16px * var(--dens, 1));
+        background: var(--vt-session-color, #666);
+        color: #fff;
+        font-family: var(--mono, ui-monospace, monospace);
+        font-size: calc(12px * var(--fs, 1)); /* 標籤常含中文：不低於 12px */
+        letter-spacing: 0.06em;
+      }
+      .vt-session-badge .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #fff;
+        opacity: 0.85;
+        flex-shrink: 0;
+      }
+      /* 不換行：窄螢幕放不下就截斷標籤、短 id 照留 */
+      .vt-session-badge .lb {
+        font-weight: 700;
+        text-transform: uppercase;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+      }
+      .vt-session-badge .id {
+        flex-shrink: 0;
+        margin-left: auto;
+        opacity: 0.75;
+      }
+    </style>
+    <script>
+      (function () {
+        const s = window.VT_SESSION || {};
+        if (!s.label) return;
+        const seed = s.id || s.label;
+        let hue = 7;
+        for (const c of seed) hue = (hue * 31 + c.charCodeAt(0)) % 360;
+        // 56% / 30%：hue 0–359 每一度配白字都 ≥ 4.5:1（最差 hue 60，4.72:1）。舊值 58% / 42% 在黃綠段只有 2.5:1
+        const col = `hsl(${hue} 56% 30%)`;
+        document.title = `${s.label} · ${document.title}`;
+        try {
+          const cv = document.createElement("canvas");
+          cv.width = cv.height = 64;
+          const g = cv.getContext("2d");
+          g.fillStyle = col;
+          if (g.roundRect) {
+            g.beginPath();
+            g.roundRect(2, 2, 60, 60, 14);
+            g.fill();
+          } else {
+            g.fillRect(2, 2, 60, 60);
+          }
+          g.fillStyle = "#fff";
+          g.font = '700 38px ui-sans-serif, system-ui, "PingFang TC"';
+          g.textAlign = "center";
+          g.textBaseline = "middle";
+          const ch = (s.label.match(/[A-Za-z0-9\u4e00-\u9fff]/) || ["?"])[0];
+          g.fillText(ch.toUpperCase(), 32, 36);
+          const link = document.createElement("link");
+          link.rel = "icon";
+          link.href = cv.toDataURL();
+          document.head.appendChild(link);
+        } catch (e) {}
+        const b = document.createElement("div");
+        b.className = "vt-session-badge";
+        b.style.setProperty("--vt-session-color", col);
+        b.innerHTML =
+          '<span class="dot"></span><span class="lb"></span><span class="id"></span>';
+        b.querySelector(".lb").textContent = s.label;
+        b.querySelector(".id").textContent = s.id || "";
+        const host = document.body;
+        host.insertBefore(b, host.firstChild);
+      })();
+    </script>
+  <script>
+(function () {
+  var rows = document.querySelectorAll("#qmap-list [data-q]");
+  function sync() {
+    var picked = {};
+    document.querySelectorAll('input[type="radio"]:checked').forEach(function (i) { picked[i.name] = true; });
+    rows.forEach(function (r) {
+      var st = r.querySelector(".sx-qstate");
+      if (!st) return;
+      var on = !!picked[r.getAttribute("data-q")];
+      st.textContent = on ? "已選" : "未選";
+      st.classList.toggle("done", on);
+    });
+  }
+  document.addEventListener("input", sync);
+  sync();
+})();
+
+</script>
+<!-- vt-tweaks:begin v=e98c10a402 -->
+<style id="vt-tweaks-css">
+/* 風格設定面板 — 與 tweaks.js 成對，由 scripts/stamp.py 在 verify 時注入頁尾（作者不用複製）。
+   字級與間距的倍率靠兩個變數：--fs（字級）、--dens（間距）。stamp.py 會把頁面裡寫死的
+   px 字級與間距改成 calc(原值 * var(--fs|--dens, 1))，這裡只負責「哪些區塊不吃倍率」。 */
+
+/* 不吃倍率：結構圖、畫面樣張（它們是示意畫面，照比例縮放才對）、頁面介面本身
+   （風格設定面板、評論工具、session 徽章；字放到 200% 時還得能把它調回來）、作者手動鎖定的區塊。
+   ⚠️ 要逐一列出，不能用「class 以 vt- 開頭」：評論工具會在 body 加 vt-has-existing-export，
+   前綴比對會把整頁鎖死；被評論標記的文字（vt-comment-mark）也該跟著內文縮放。 */
+svg,
+.mock,
+[data-tw-lock],
+.vt-tw-root,
+.vt-comment-trigger,
+.vt-comment-popup,
+.vt-comment-pill,
+.vt-comment-list,
+.vt-session-badge {
+  --fs: 1;
+  --dens: 1;
+}
+/* 沒宣告字級的頁面（spec-alignment 範本就是）：零權重，任何頁面規則都蓋得過它 */
+:where(body) {
+  font-size: calc(16px * var(--fs, 1));
+}
+/* Tailwind 文字 class 的覆寫由 stamp.py 視頁面需要產生（只在有 Tailwind、倍率≠1 時生效），不放這裡 */
+
+/* ── 面板本體（按鈕與面板都掛 vt-tw-root → 在上面的排除清單裡，不吃倍率）── */
+/* 沒有底部列可停的頁：浮在左下角（右下角是評論工具） */
+.vt-tw-launch {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 9100;
+  display: flex;
+  align-items: center;
+  gap: calc(5px * var(--dens, 1));
+  font: 600 calc(12px * var(--fs, 1)) var(--sans, system-ui, sans-serif);
+  padding: calc(5px * var(--dens, 1)) calc(10px * var(--dens, 1));
+  border-radius: 999px;
+  border: 1.5px solid var(--slate, #141413);
+  background: var(--slate, #141413);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(20, 20, 19, 0.2);
+}
+.vt-tw-launch svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+/* 停在底部列「預覽摘要」左邊：外觀跟旁邊的次要按鈕一致，各寬度都停（窄螢幕只顯示圖示，見檔尾） */
+.vt-tw-launch.vt-tw-docked {
+  position: static;
+  display: inline-flex; /* 父層是一般區塊時才不會獨佔一行、把列撐高（第三輪 MED-D） */
+  font: 500 calc(14px * var(--fs, 1)) var(--sans, system-ui, sans-serif);
+  padding: calc(10px * var(--dens, 1)) calc(16px * var(--dens, 1));
+  border-radius: 10px;
+  border: 1.5px solid var(--g300, #d1cfc5);
+  background: #fff;
+  color: var(--slate, #141413);
+  box-shadow: none;
+}
+.vt-tw-launch.vt-tw-docked:hover {
+  border-color: var(--slate, #141413);
+}
+/* 位置（bottom、left／right、max-height）由 tweaks.js 依按鈕位置算 */
+.vt-tw-pop {
+  position: fixed;
+  width: min(330px, 92vw);
+  overflow: auto;
+  z-index: 9100;
+  background: #fff;
+  color: var(--slate, #141413);
+  border: 1.5px solid var(--g300, #d1cfc5);
+  border-radius: 12px;
+  box-shadow: 0 16px 44px rgba(20, 20, 19, 0.22);
+  padding: calc(14px * var(--dens, 1)) calc(16px * var(--dens, 1)) calc(16px * var(--dens, 1));
+  font: calc(13px * var(--fs, 1))/1.5 var(--sans, system-ui, sans-serif);
+  text-align: left;
+}
+.vt-tw-pop[hidden] {
+  display: none;
+}
+.vt-tw-sec {
+  font: 600 calc(10.5px * var(--fs, 1)) var(--mono, ui-monospace, monospace);
+  color: var(--g500, #87867f);
+  letter-spacing: 0.06em;
+  margin: calc(12px * var(--dens, 1)) 0 calc(6px * var(--dens, 1));
+  padding-top: calc(10px * var(--dens, 1));
+  border-top: 1px solid var(--g200, #e6e3da);
+}
+.vt-tw-sec.vt-tw-first {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+/* 中英切換：面板頂端那行的右邊 */
+.vt-tw-lang {
+  font: 600 calc(11px * var(--fs, 1)) var(--sans, system-ui, sans-serif);
+  letter-spacing: 0;
+  padding: calc(2px * var(--dens, 1)) calc(8px * var(--dens, 1));
+  border-radius: 6px;
+  border: 1.5px solid var(--g300, #d1cfc5);
+  background: #fff;
+  color: var(--g700, #3d3d3a);
+  cursor: pointer;
+}
+.vt-tw-lang:hover {
+  border-color: var(--slate, #141413);
+}
+.vt-tw-item {
+  margin: calc(8px * var(--dens, 1)) 0;
+}
+.vt-tw-label {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(8px * var(--dens, 1));
+  font-weight: 600;
+  margin-bottom: calc(4px * var(--dens, 1));
+}
+.vt-tw-val {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-weight: 500;
+  color: var(--clay-d, #b85c3e);
+}
+.vt-tw-item input[type="range"] {
+  width: 100%;
+  accent-color: var(--clay, #d97757);
+}
+.vt-tw-seg {
+  display: flex;
+  border: 1.5px solid var(--g300, #d1cfc5);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.vt-tw-seg button {
+  flex: 1;
+  font: calc(12.5px * var(--fs, 1)) var(--sans, system-ui, sans-serif);
+  padding: calc(5px * var(--dens, 1)) calc(4px * var(--dens, 1));
+  border: 0;
+  border-right: 1px solid var(--g300, #d1cfc5);
+  background: #fff;
+  color: var(--g700, #3d3d3a);
+  cursor: pointer;
+}
+.vt-tw-seg button:last-child {
+  border-right: 0;
+}
+.vt-tw-seg button.vt-tw-on {
+  background: var(--slate, #141413);
+  color: #fff;
+}
+.vt-tw-hint {
+  font-size: calc(11.5px * var(--fs, 1));
+  color: var(--g500, #87867f);
+  line-height: 1.5;
+  margin-top: calc(5px * var(--dens, 1));
+}
+.vt-tw-actions {
+  display: flex;
+  gap: calc(8px * var(--dens, 1));
+  margin-top: calc(14px * var(--dens, 1));
+}
+.vt-tw-actions button {
+  flex: 1;
+  font: calc(12.5px * var(--fs, 1)) var(--sans, system-ui, sans-serif);
+  padding: calc(7px * var(--dens, 1)) calc(8px * var(--dens, 1));
+  border-radius: 8px;
+  border: 1.5px solid var(--g300, #d1cfc5);
+  background: #fff;
+  cursor: pointer;
+}
+.vt-tw-actions button.vt-tw-pri {
+  border-color: var(--clay, #d97757);
+  color: var(--clay-d, #b85c3e);
+  font-weight: 600;
+}
+.vt-tw-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.vt-tw-manual {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: calc(8px * var(--dens, 1));
+  padding: calc(6px * var(--dens, 1)) calc(8px * var(--dens, 1));
+  font: calc(11px * var(--fs, 1))/1.5 var(--mono, ui-monospace, monospace);
+  border: 1.5px solid var(--g300, #d1cfc5);
+  border-radius: 8px;
+  resize: vertical;
+}
+.vt-tw-manual[hidden] {
+  display: none;
+}
+.vt-tw-actions button[aria-pressed="true"] {
+  background: var(--clay-d, #b85c3e);
+  border-color: var(--clay-d, #b85c3e);
+  color: #fff;
+}
+@media (max-width: 760px) {
+  .vt-tw-launch {
+    padding: calc(8px * var(--dens, 1));
+  }
+  .vt-tw-lbl {
+    display: none; /* 手機只留圖示，少蓋一點內容 */
+  }
+}
+/* 範本底部列在 900px 以下擠不下帶字的第三顆鈕：只留圖示、縮內距，高度跟旁邊的按鈕拉齊。
+   706–758px 與 320–356px 時列仍會折成兩行（等於更窄螢幕的版型），接受 */
+@media (max-width: 900px) {
+  .vt-tw-docked .vt-tw-lbl {
+    display: none;
+  }
+  .vt-tw-launch.vt-tw-docked {
+    padding: calc(10px * var(--dens, 1)) calc(11px * var(--dens, 1));
+    align-self: stretch;
+  }
+}
+
+</style>
+<script id="vt-tweaks-js" data-profile-tool="$HOME/.claude/skills/html-visualizer/scripts/profile.py">
+/* 風格設定面板 — 與 tweaks.css 成對，由 scripts/stamp.py 在 verify 時注入頁尾（作者不用複製）。
+ * 按鈕「風格設定」：頁面有範本底部列的「預覽摘要」（#preview-btn）就停在它左邊，各寬度都是（窄螢幕只顯示圖示）；
+ * 沒有底部列就固定在左下角（右下角是評論工具的位置）。面板從按鈕上方打開。
+ * 底部列一律用範本的，按鈕不偵測、不閃避頁面自己做的固定列（2026-09-24 founder 拍板統一底部列）。
+ * （本檔任何地方都不能出現 script 的結尾標籤字樣，否則內嵌時瀏覽器會在那裡把腳本切斷。）
+ *
+ * 固定層（每頁都有）：字級 90%–200%、密度、內容寬度，寫在 <html> 的 --fs／--dens／--wrap-max。
+ * 內容層（作者選配，預設 0 項）：頁面放一個 type 為 application/json、id 為 vt-tweaks 的 script 區塊，
+ *   內容是 [{id,label,options:[[值,顯示],...],hint}]。
+ * 選了之後在 <html> 設 data-tw-<id>="值"，作者只寫對應的 CSS，不寫 JS。hint 必填（這項會改到頁面上的什麼）。
+ * 調過的值只改畫面、不進複製摘要。讀者按「存成我的預設」才產生「設定檔變更」段落（給 AI 執行的一行
+ * profile.py 指令，使用者不用自己跑）：有拍板摘要的頁經 window.vtCollectComments 接進摘要，沒有的頁直接複製。
+ * 介面有中英兩種，面板頂端可切換（「設定檔變更」段落也跟著換語言）。
+ */
+(function () {
+  var root = document.documentElement;
+  var me = document.currentScript;
+  var tool = (me && me.getAttribute("data-profile-tool")) || "profile.py";
+  // 介面語言：讀者切換過就記在瀏覽器、之後的頁沿用；沒切過跟頁面的 lang 走。
+  // 沙盒 iframe（沒開 allow-same-origin）一碰 localStorage 就丟錯，所以包 try
+  var lang = null;
+  try {
+    lang = localStorage.getItem("vt-tw-lang");
+  } catch (e) {}
+  if (lang !== "zh" && lang !== "en") lang = /^en/i.test(root.lang) ? "en" : "zh";
+  var LANG = {
+    zh: {
+      name: "風格設定",
+      short: "風格設定",
+      title: "風格設定（字級、密度、寬度）",
+      fixed: "固定層 · 每頁都有",
+      content: "內容層 · 這頁專屬",
+      swap: "EN",
+      reset: "全部還原",
+      save: "存成我的預設",
+      added: "已加進複製摘要",
+      copied: "已複製，貼回對話即可",
+      select: "已選取，請按 Cmd+C",
+      need: function (n) {
+        return "調過" + n.slice(0, -1).join("、") + "或" + n[n.length - 1] + "，才能存成你的預設。";
+      },
+      undo: "存檔指令已加進這頁的複製摘要，複製後貼回對話即可；再按一次取消。",
+      toSummary: "按下後，存檔指令會加進這頁的複製摘要；貼回對話，AI 會寫進你的設定檔，之後的頁都用這組。",
+      toCopy: "按下後會複製一段指令；貼回對話，AI 會寫進你的設定檔，之後的頁都用這組。",
+      head: "## 設定檔變更\n給 AI：使用者要把這頁的顯示設定存成預設（",
+      pair: "：",
+      join: "、",
+      tail: "）。請執行下面這行寫入 html-visualizer 設定檔，完成後回報前後差異；使用者不用自己跑。\n",
+    },
+    en: {
+      name: "Style settings",
+      short: "Style",
+      title: "Style settings (text size, density, width)",
+      fixed: "Every page",
+      content: "This page only",
+      swap: "中文",
+      reset: "Reset all",
+      save: "Save as my default",
+      added: "Added to summary",
+      copied: "Copied",
+      select: "Press Cmd+C",
+      need: function (n) {
+        n = n.map(function (x) {
+          return x.toLowerCase();
+        });
+        return "Change the " + n.slice(0, -1).join(", ") + " or " + n[n.length - 1] + " to save it as your default.";
+      },
+      undo: "The save command is in this page's copy summary. Copy the summary and paste it into the chat. Click again to remove it.",
+      toSummary: "Adds a save command to this page's copy summary. Paste it into the chat and the AI writes it to your profile; later pages use these settings.",
+      toCopy: "Copies a save command. Paste it into the chat and the AI writes it to your profile; later pages use these settings.",
+      head: "## Profile changes\nFor the AI: the user wants to save this page's display settings as their default (",
+      pair: ": ",
+      join: ", ",
+      tail: "). Run the line below to write them to the html-visualizer profile, then report the before and after values. The user doesn't need to run it.\n",
+    },
+  };
+  var L = LANG[lang];
+  // 固定層的名稱與選項是 {zh, en}；作者寫的內容層（字串或數字）原樣顯示
+  function txt(x) {
+    return x && typeof x === "object" ? x[lang] : x;
+  }
+  var cs = getComputedStyle(root);
+  function cssNum(name, fallback) {
+    var v = parseFloat(cs.getPropertyValue(name));
+    return isNaN(v) ? fallback : v;
+  }
+  var baseFs = cssNum("--fs", 1);
+  var DENS = [
+    ["0.75", { zh: "緊湊", en: "Compact" }, "compact"],
+    ["1", { zh: "標準", en: "Standard" }, "standard"],
+    ["1.3", { zh: "寬鬆", en: "Relaxed" }, "relaxed"],
+  ];
+  var baseDens = String(cssNum("--dens", 1));
+  if (!DENS.some(function (d) { return d[0] === baseDens; })) baseDens = "1";
+  // 內容寬度只在頁面有用 --wrap-max 時提供（範本在 :root 宣告它）；沒宣告的頁按了也不會動，乾脆不顯示（實作閘 M3）
+  var rawWrap = cs.getPropertyValue("--wrap-max").trim();
+  var baseWrap = parseFloat(rawWrap) || 1760;
+  var wrapOpts = [
+    ["1760px", { zh: "滿版", en: "Full" }, "1760"],
+    ["1080px", { zh: "閱讀寬", en: "Reading" }, "1080"],
+  ];
+  if (baseWrap !== 1760 && baseWrap !== 1080) wrapOpts.unshift([baseWrap + "px", { zh: "預設", en: "Default" }, String(baseWrap)]);
+  var FIXED = [
+    { id: "fs", label: { zh: "字級", en: "Text size" }, kind: "range", min: 0.9, max: 2, step: 0.05, def: String(baseFs), css: "--fs", profile: "tokens.type.scale" },
+    { id: "dens", label: { zh: "密度", en: "Density" }, css: "--dens", def: baseDens, profile: "tokens.layout.density", options: DENS },
+  ];
+  if (rawWrap) {
+    FIXED.push({ id: "width", label: { zh: "內容寬度", en: "Width" }, css: "--wrap-max", def: baseWrap + "px", profile: "tokens.layout.maxWidth", options: wrapOpts });
+  }
+  // html.vt-fs：倍率≠1 時才讓 Tailwind 文字 class 的覆寫生效（stamp.py 產生的規則都掛在它底下）
+  root.classList.toggle("vt-fs", baseFs !== 1);
+  var content = [];
+  // 用 querySelector：沒有內容層的頁面本來就沒有這個元素，不該被 verify 的元素參照檢查報成缺漏
+  var decl = document.querySelector("script#vt-tweaks");
+  if (decl) {
+    try {
+      content = JSON.parse(decl.textContent);
+    } catch (e) {
+      console.error("vt-tweaks 宣告不是合法 JSON", e);
+    }
+  }
+  content = content.filter(function (c) {
+    var ok =
+      c && c.id && c.label && Array.isArray(c.options) && c.options.length >= 2;
+    if (!ok) console.error("vt-tweaks 項目缺 id／label／options", c);
+    else if (!c.hint)
+      console.error(
+        "vt-tweaks 項目缺 hint（要寫這項會改到頁面上的什麼）",
+        c.id,
+      );
+    return ok;
+  });
+  if (content.length > 3) {
+    console.error("vt-tweaks 最多 3 項，多的不顯示");
+    content = content.slice(0, 3);
+  }
+  content.forEach(function (c) {
+    c.attr = "data-tw-" + c.id;
+    c.def = String(c.options[0][0]);
+  });
+  var ALL = FIXED.concat(content);
+  var saved = false; // 按過「存成我的預設」（只在有拍板摘要的頁用得到）
+  var state = {};
+  ALL.forEach(function (t) {
+    state[t.id] = t.def;
+  });
+
+  function label(t, v) {
+    if (t.kind === "range") return Math.round(parseFloat(v) * 100) + "%";
+    for (var i = 0; i < t.options.length; i++)
+      if (String(t.options[i][0]) === v) return txt(t.options[i][1]);
+    return v;
+  }
+  function apply(t) {
+    if (t.css) root.style.setProperty(t.css, state[t.id]);
+    if (t.attr) root.setAttribute(t.attr, state[t.id]);
+    if (t.id === "fs") root.classList.toggle("vt-fs", parseFloat(state.fs) !== 1);
+  }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  // 切換語言時要重寫的文字：登記時先畫一次，切換時全部重跑
+  var paint = [];
+  function painted(fn) {
+    paint.push(fn);
+    fn();
+  }
+  // 頁面自己的介面文字（範本底部列的按鈕等）也跟著換：元素寫 data-en="英文"，原本的中文第一次換掉前先存進 data-zh。
+  // <html data-vt-lang> 給頁面腳本讀，組執行期文字（例如「已複製」）時用
+  painted(function () {
+    root.setAttribute("data-vt-lang", lang);
+    document.querySelectorAll("[data-en]").forEach(function (e) {
+      // 只換第一段非空白的直接文字、前後空白照留：整個蓋 textContent 會把裡面的子元素（例如計數 span）刪掉
+      var t = [].find.call(e.childNodes, function (n) {
+        return n.nodeType === 3 && n.nodeValue.trim();
+      });
+      if (!e.hasAttribute("data-zh")) e.setAttribute("data-zh", t.nodeValue.trim());
+      t.nodeValue = t.nodeValue.replace(t.nodeValue.trim(), e.getAttribute(lang === "en" ? "data-en" : "data-zh"));
+    });
+  });
+
+  var launch = el("button", "vt-tw-launch vt-tw-root");
+  launch.type = "button";
+  launch.setAttribute("aria-expanded", "false");
+  launch.innerHTML =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="21" y1="4" x2="14" y2="4"/><line x1="10" y1="4" x2="3" y2="4"/><line x1="21" y1="12" x2="12" y2="12"/><line x1="8" y1="12" x2="3" y2="12"/><line x1="21" y1="20" x2="16" y2="20"/><line x1="12" y1="20" x2="3" y2="20"/><line x1="14" y1="2" x2="14" y2="6"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="16" y1="18" x2="16" y2="22"/></svg>';
+  var lbl = launch.appendChild(el("span", "vt-tw-lbl"));
+  var pop = el("aside", "vt-tw-pop vt-tw-root");
+  pop.hidden = true;
+  painted(function () {
+    launch.setAttribute("aria-label", L.name);
+    launch.title = L.title;
+    lbl.textContent = L.short;
+    pop.setAttribute("aria-label", L.name);
+  });
+
+  function control(t) {
+    var wrap = el("div", "vt-tw-item");
+    var lab = el("div", "vt-tw-label");
+    var name = lab.appendChild(el("span"));
+    var val = el("span", "vt-tw-val");
+    lab.appendChild(val);
+    wrap.appendChild(lab);
+    function sync() {
+      val.textContent = label(t, state[t.id]);
+    }
+    if (t.kind === "range") {
+      var r = el("input");
+      r.type = "range";
+      r.min = t.min;
+      r.max = t.max;
+      r.step = t.step;
+      r.value = state[t.id];
+      r.addEventListener("input", function () {
+        state[t.id] = r.value;
+        apply(t);
+        sync();
+        refreshSave();
+      });
+      wrap.appendChild(r);
+      t.reset = function () {
+        r.value = t.def;
+      };
+    } else {
+      var seg = el("div", "vt-tw-seg");
+      t.options.forEach(function (o) {
+        var b = el("button");
+        b.type = "button";
+        painted(function () {
+          b.textContent = txt(o[1]);
+        });
+        b.setAttribute("data-v", String(o[0]));
+        b.addEventListener("click", function () {
+          state[t.id] = String(o[0]);
+          apply(t);
+          mark();
+          sync();
+          refreshSave();
+        });
+        seg.appendChild(b);
+      });
+      function mark() {
+        seg.querySelectorAll("button").forEach(function (b) {
+          b.classList.toggle(
+            "vt-tw-on",
+            b.getAttribute("data-v") === state[t.id],
+          );
+        });
+      }
+      mark();
+      t.reset = mark;
+      wrap.appendChild(seg);
+    }
+    if (t.hint) wrap.appendChild(el("div", "vt-tw-hint", t.hint));
+    t.sync = sync;
+    painted(function () {
+      name.textContent = txt(t.label);
+      if (r) r.setAttribute("aria-label", txt(t.label));
+      sync();
+    });
+    return wrap;
+  }
+  var first = pop.appendChild(el("div", "vt-tw-sec vt-tw-first"));
+  var firstText = first.appendChild(el("span"));
+  var langBtn = first.appendChild(el("button", "vt-tw-lang"));
+  langBtn.type = "button";
+  painted(function () {
+    firstText.textContent = L.fixed;
+    langBtn.textContent = L.swap;
+  });
+  FIXED.forEach(function (t) {
+    pop.appendChild(control(t));
+  });
+  if (content.length) {
+    var sec = pop.appendChild(el("div", "vt-tw-sec"));
+    painted(function () {
+      sec.textContent = L.content;
+    });
+    content.forEach(function (t) {
+      pop.appendChild(control(t));
+    });
+  }
+  var actions = el("div", "vt-tw-actions");
+  var resetBtn = el("button");
+  resetBtn.type = "button";
+  painted(function () {
+    resetBtn.textContent = L.reset;
+  });
+  var saveBtn = el("button", "vt-tw-pri");
+  saveBtn.type = "button";
+  actions.appendChild(resetBtn);
+  actions.appendChild(saveBtn);
+  pop.appendChild(actions);
+  var saveHint = el("div", "vt-tw-hint");
+  pop.appendChild(saveHint);
+  // 複製不到時的出路：指令放進這裡並全選，使用者按 Cmd+C（純展示頁沒有頁面自帶的複製函式，審查 HIGH-1）
+  var manual = el("textarea", "vt-tw-manual");
+  manual.readOnly = true;
+  manual.rows = 4;
+  manual.hidden = true;
+  pop.appendChild(manual);
+  var flashTimer = null;
+
+  function changedFixed() {
+    return FIXED.filter(function (t) {
+      return state[t.id] !== t.def;
+    });
+  }
+  function profileValue(t, v) {
+    if (t.options) {
+      for (var i = 0; i < t.options.length; i++)
+        if (String(t.options[i][0]) === v) return t.options[i][2];
+    }
+    return String(Math.round(parseFloat(v) * 100) / 100);
+  }
+  function hasSummary() {
+    return typeof window.vtBuildDecisionExport === "function";
+  }
+  function saveText(ch) {
+    return (
+      L.head +
+      ch
+        .map(function (t) {
+          return txt(t.label) + L.pair + label(t, state[t.id]);
+        })
+        .join(L.join) +
+      L.tail +
+      // 雙引號：路徑以 $HOME 開頭，單引號裡不會展開（重審 N3）
+      'python3 "' +
+      tool +
+      '" set ' +
+      ch
+        .map(function (t) {
+          return t.profile + "=" + profileValue(t, state[t.id]);
+        })
+        .join(" ")
+    );
+  }
+  function refreshSave() {
+    var n = changedFixed().length;
+    // 只看目前的值：拖滑桿途中經過預設值那一格不該把已存取消（審查 MED-1）
+    var on = saved && n > 0;
+    // 失敗時留下的文字框：設定一變，裡面的指令就過時了（重審 F1）
+    if (!manual.hidden && manual.value !== saveText(changedFixed())) manual.hidden = true;
+    saveBtn.disabled = !n;
+    if (hasSummary()) saveBtn.setAttribute("aria-pressed", String(on));
+    saveBtn.textContent = on ? L.added : L.save;
+    saveHint.textContent = !n
+      ? L.need(FIXED.map(function (t) {
+          return txt(t.label);
+        }))
+      : on
+        ? L.undo
+        : hasSummary()
+        ? L.toSummary
+        : L.toCopy;
+  }
+  window.vtCollectTweaks = function () {
+    var ch = changedFixed();
+    return saved && ch.length ? "\n\n" + saveText(ch) : "";
+  };
+  resetBtn.addEventListener("click", function () {
+    saved = false;
+    ALL.forEach(function (t) {
+      state[t.id] = t.def;
+      apply(t);
+      t.reset();
+      t.sync();
+    });
+    refreshSave();
+  });
+  saveBtn.addEventListener("click", async function () {
+    if (hasSummary()) {
+      saved = !saved;
+      refreshSave();
+      return;
+    }
+    // 沒有拍板摘要的頁：按鈕本身就是出口，直接複製
+    var text = saveText(changedFixed());
+    var ok = false;
+    manual.hidden = true;
+    if (window.vtCopyText) ok = await window.vtCopyText(text);
+    // 沒有頁面的複製函式就直接走下面：在點擊當下同步複製，不先 await 別的 API 把使用者手勢耗掉（重審 F3）
+    if (!ok) {
+      manual.value = text;
+      manual.hidden = false;
+      manual.select();
+      try {
+        ok = document.execCommand("copy");
+      } catch (e) {}
+      if (ok) manual.hidden = true;
+    }
+    saveBtn.textContent = ok ? L.copied : L.select;
+    clearTimeout(flashTimer); // 連點時舊計時器不能提早蓋掉新回饋（審查 LOW-1）
+    flashTimer = setTimeout(refreshSave, ok ? 2000 : 6000);
+  });
+  // 面板開在按鈕上方：按鈕在右半就右緣對齊、左半就左緣對齊；
+  // 按鈕上方不到 200px（視窗矮、底部列展開）就改貼畫面頂端，不讓面板頂端跑出畫面（審查 HIGH-2）
+  function place() {
+    var r = launch.getBoundingClientRect();
+    var w = Math.min(330, window.innerWidth * 0.92);
+    var x = r.left + r.width / 2 > window.innerWidth / 2 ? r.right - w : r.left;
+    // 預覽鈕在列中間時（非範本的列）對齊邊緣會出界，夾回畫面內
+    pop.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + "px";
+    var low = r.top - 24 < 200;
+    pop.style.top = low ? "12px" : "auto";
+    pop.style.bottom = low ? "auto" : window.innerHeight - r.top + 10 + "px";
+    pop.style.maxHeight = (low ? window.innerHeight - 24 : r.top - 24) + "px";
+  }
+  langBtn.addEventListener("click", function () {
+    lang = lang === "zh" ? "en" : "zh";
+    L = LANG[lang];
+    try {
+      localStorage.setItem("vt-tw-lang", lang);
+    } catch (e) {}
+    paint.forEach(function (f) {
+      f();
+    });
+    refreshSave();
+  });
+  function setOpen(open) {
+    if (open) place();
+    pop.hidden = !open;
+    launch.setAttribute("aria-expanded", String(open));
+  }
+  launch.addEventListener("click", function () {
+    setOpen(pop.hidden);
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && !pop.hidden) setOpen(false);
+  });
+  document.addEventListener("click", function (ev) {
+    // 用事件當下的路徑判斷（按鈕若在點擊後被重畫移除，closest 會找不到而誤關）
+    var inside = ev.composedPath().some(function (el) {
+      return el.classList && el.classList.contains("vt-tw-root");
+    });
+    if (!pop.hidden && !inside) setOpen(false);
+  });
+  // 把「設定檔變更」段接進評論收集函式：所有複製摘要都已經照規定拼接它，不必逐一改寫
+  function hook() {
+    var orig = window.vtCollectComments;
+    window.vtCollectComments = function () {
+      return window.vtCollectTweaks() + (orig ? orig() : "");
+    };
+  }
+  if (document.readyState === "loading")
+    document.addEventListener("DOMContentLoaded", hook);
+  else hook();
+  // querySelector：頁面沒有預覽鈕是正常的，不該讓 verify 的元素參照檢查報缺漏（同上方 vt-tweaks 的寫法）
+  var dock = document.querySelector("#preview-btn");
+  document.body.appendChild(pop);
+  if (dock) {
+    launch.classList.add("vt-tw-docked");
+    dock.parentNode.insertBefore(launch, dock);
+  } else document.body.insertBefore(launch, pop); // Tab 順序：按鈕→面板
+  // 縮放、捲動時按鈕會跟著列移動（捲到頁尾，列會被頁尾往上推），開著的面板要跟著對齊
+  function follow() {
+    if (!pop.hidden) place();
+  }
+  window.addEventListener("resize", follow);
+  window.addEventListener("scroll", follow, { passive: true });
+  refreshSave();
+})();
+
+</script>
+<!-- vt-tweaks:end -->
+<!-- vt-polish:begin -->
+<script>
+(function () {
+  var b = document.querySelector(".vt-session-badge");
+  if (!b) return;
+  var t = document.createElement("span");
+  t.className = "vt-polish";
+  t.style.cssText = "flex-shrink:0;border:1px solid #fff;border-radius:999px;padding:0 0.6em";
+  t.textContent = "Gemini 潤稿 · hydrogen-medium";
+  b.appendChild(t);
+})();
+</script>
+<!-- vt-polish:end -->
+</body>
+</html>
