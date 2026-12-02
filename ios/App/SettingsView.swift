@@ -127,8 +127,14 @@ struct PrivacySettingsView: View {
                 AppRow(title: "錄音 → Groq 轉文字", subtitle: "只有按「停止」才傳送。取消、離開鍵盤、達 30 秒上限不送出。")
                 consentRow(agreed: model.consent, enhancement: false)
                 Divider()
-                AppRow(title: "文字 → AI 整理", subtitle: model.snapshot.map { "\($0.provider.displayName) · \($0.model)，跟著 Mac 設定" } ?? "跟著 Mac 設定；還沒收到時只轉文字")
-                consentRow(agreed: model.enhancementConsent, enhancement: true)
+                if let settings = model.snapshot {
+                    AppRow(title: "文字 → AI 整理", subtitle: "\(settings.provider.displayName) · \(settings.model)，跟著 Mac 設定")
+                    consentRow(agreed: model.enhancementConsent, enhancement: true)
+                } else {
+                    NavigationLink { TranscriptionSettingsView(model: model) } label: {
+                        AppRow(title: "文字 → AI 整理", subtitle: "目前只轉文字。點此查看 Mac 設定同步狀態，取得整理服務設定後就能同意傳送文字。", chevron: true)
+                    }
+                }
                 Text("Mac 換了整理服務時，iPhone 會在下次錄音前重新詢問。已送出的錄音與文字無法收回。本 App 不在手機上保存音訊。")
                     .font(.system(size: 13.5)).foregroundStyle(AppStyle.secondary).padding(16)
             }
@@ -163,7 +169,6 @@ struct PrivacySettingsView: View {
                 if agreed { withdrawEnhancement = enhancement; confirmsWithdrawal = true }
                 else { model.setConsent(true, enhancement: enhancement) }
             }.font(.system(size: 14, weight: .semibold)).frame(minHeight: 44)
-                .disabled(enhancement && model.snapshot == nil)
         }.padding(.horizontal, 16)
     }
 }
