@@ -500,7 +500,8 @@
     },
     "upgradeNotice": {
       "title": "SayIt 업데이트 요약",
-      "item1": "iPhone 버전 준비: Mac의 AI 정리 설정과 단어장이 iCloud 키체인을 통해 iPhone으로 자동으로 전달됩니다(iOS 음성 키보드는 곧 출시됩니다)",
+      "item1": "iPhone 버전이 출시되었습니다: App Store에서 \"SayIt 語音鍵盤\"을 검색하세요. 같은 Apple 계정이면 Mac의 정리 설정과 단어장이 자동으로 옮겨집니다",
+      "item2": "처음 설정이 더 쉬워졌습니다: Groq 키를 처음 설정할 때 어디서 발급받고 어떻게 복사하는지 안내하며, 그림이 포함된 가이드도 제공합니다",
       "dismiss": "확인"
     },
     "status": {

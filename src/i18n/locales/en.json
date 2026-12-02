@@ -500,7 +500,8 @@
     },
     "upgradeNotice": {
       "title": "What's New in SayIt",
-      "item1": "Getting ready for iPhone: your Mac's AI cleanup settings and vocabulary now sync to iPhone through iCloud Keychain — the iOS voice keyboard is coming soon",
+      "item1": "SayIt for iPhone is here — search \"SayIt\" on the App Store. With the same Apple Account, your Mac's cleanup settings and vocabulary carry over automatically",
+      "item2": "Easier first-time setup: when you set up your Groq key, SayIt now shows where to get one and how to copy it, with a step-by-step illustrated guide",
       "dismiss": "Got it"
     },
     "status": {
