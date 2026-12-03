@@ -62,6 +62,7 @@ struct RecordingSession {
     private(set) var replacesSelection = false
     private var directory: URL?
     private let writeChunk: (Data, URL) throws -> Void
+    private let setResourceValues: (inout URL, URLResourceValues) throws -> Void
     private var hasStarted = false
     private var isRecoveryBlocked = false
     private var documentIdentifier: UUID?
@@ -78,9 +79,11 @@ struct RecordingSession {
         }
     }
 
-    init(directory: URL? = nil, writeChunk: @escaping (Data, URL) throws -> Void = RecordingSession.appendFile) {
+    init(directory: URL? = nil, writeChunk: @escaping (Data, URL) throws -> Void = RecordingSession.appendFile,
+         setResourceValues: @escaping (inout URL, URLResourceValues) throws -> Void = { try $0.setResourceValues($1) }) {
         self.directory = directory
         self.writeChunk = writeChunk
+        self.setResourceValues = setResourceValues
         recover()
     }
 
@@ -94,7 +97,12 @@ struct RecordingSession {
         isRecoveryBlocked = false
         do {
             guard FileManager.default.fileExists(atPath: directory.path) else { lastError = nil; return }
+            try excludeFromBackup(directory)
             let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])
+            if let audioURL, !files.contains(where: { $0.lastPathComponent == audioURL.lastPathComponent }) {
+                self.audioURL = nil
+                sampleCount = 0
+            }
             for file in files where file.pathExtension == "multipart" {
                 let modified = try file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate ?? now
                 if now.timeIntervalSince(modified) > 86_400 { try FileManager.default.removeItem(at: file) }
@@ -117,8 +125,9 @@ struct RecordingSession {
         guard let directory else { lastError = "無法存取共享錄音資料夾，請開啟完整取用"; return false }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try excludeFromBackup(directory)
             let file = directory.appendingPathComponent("\(id.uuidString).pcm")
-            try Data().write(to: file)
+            try Data().write(to: file, options: .completeFileProtectionUnlessOpen)
             audioURL = file
         } catch { lastError = "無法建立錄音檔：\(error.localizedDescription)"; return false }
         self.id = id
@@ -260,6 +269,13 @@ struct RecordingSession {
                 try? FileManager.default.removeItem(at: file)
             }
         } catch { lastError = "無法刪除錄音：\(error.localizedDescription)" }
+    }
+
+    private func excludeFromBackup(_ directory: URL) throws {
+        var directory = directory
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try setResourceValues(&directory, values)
     }
 
     private static func samples(in file: URL) throws -> Int {

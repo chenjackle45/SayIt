@@ -16,6 +16,100 @@ private final class RecordingHTTP: URLProtocol {
 }
 
 final class RecordingUploadTests: XCTestCase {
+    func testRecordingFilesUseUnlessOpenProtectionAndAppendThroughOpenHandle() throws {
+        var session = recordingSession()
+        let id = UUID()
+        XCTAssertTrue(session.begin(id: id))
+        session.started(id: id)
+        XCTAssertTrue(session.append(id: id, chunk: Data([1, 0])))
+        XCTAssertTrue(session.append(id: id, chunk: Data([2, 0])))
+        let pcm = try XCTUnwrap(session.audioURL)
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: pcm.path)[.protectionKey] as? FileProtectionType, .completeUnlessOpen)
+        XCTAssertEqual(try Data(contentsOf: pcm), Data([1, 0, 2, 0]))
+        let upload = try GroqTranscription.makeUpload(pcmURL: pcm, key: "fixture", boundary: "privacy")
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: upload.file.path)[.protectionKey] as? FileProtectionType, .completeUnlessOpen)
+        let handle = try FileHandle(forWritingTo: pcm)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data([3, 0]))
+        try handle.write(contentsOf: Data([4, 0]))
+        XCTAssertEqual(try Data(contentsOf: pcm), Data([1, 0, 2, 0, 3, 0, 4, 0]))
+    }
+
+    func testRecordingsExcludedOnCreationBeginAndRecovery() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("sayit-privacy-\(UUID())")
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        var marked: [URL] = []
+        var session = RecordingSession(directory: directory, setResourceValues: { url, values in
+            XCTAssertEqual(values.isExcludedFromBackup, true)
+            marked.append(url)
+        })
+        XCTAssertTrue(session.begin(id: UUID()))
+        XCTAssertEqual(marked, [directory])
+        session.cancel()
+        XCTAssertTrue(session.begin(id: UUID()))
+        XCTAssertEqual(marked, [directory, directory], "既有目錄也必須再標")
+        session.preserve()
+        session.recover()
+        XCTAssertEqual(marked, [directory, directory, directory])
+        #if os(iOS)
+        var actual = recordingSession()
+        XCTAssertTrue(actual.begin(id: UUID()))
+        let actualDirectory = try XCTUnwrap(actual.audioURL).deletingLastPathComponent()
+        XCTAssertEqual(try actualDirectory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        #endif
+    }
+
+    func testDeleteAllRemovesEveryRecordingAndClearsRetainedAndRebuiltPending() throws {
+        let container = FileManager.default.temporaryDirectory.appendingPathComponent("sayit-delete-all-\(UUID())")
+        addTeardownBlock { try? FileManager.default.removeItem(at: container) }
+        let directory = container.appendingPathComponent("recordings", isDirectory: true)
+        var session = recordingSession(directory: directory)
+        let id = UUID()
+        XCTAssertTrue(session.begin(id: id)); session.started(id: id)
+        XCTAssertTrue(session.append(id: id, chunk: Data(repeating: 7, count: 64_000)))
+        session.preserve()
+        let pcm = try XCTUnwrap(session.audioURL)
+        _ = try GroqTranscription.makeUpload(pcmURL: pcm, key: "fixture")
+        try Data([9, 0]).write(to: directory.appendingPathComponent("other.pcm"))
+        try Data([8]).write(to: directory.appendingPathComponent("orphan.multipart"))
+        let store = try LocalRecordStore(container: container)
+        try store.deleteAll()
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), [])
+        session.recover()
+        XCTAssertNil(session.pendingDuration)
+        XCTAssertTrue(session.canBegin)
+        XCTAssertNil(recordingSession(directory: directory).pendingDuration)
+        try FileManager.default.removeItem(at: directory)
+        try store.deleteAll() // 沒錄過音的使用者也能刪除全部。
+    }
+
+    func testDeleteAllPreservesUnrelatedFilesInRecordings() throws {
+        let container = FileManager.default.temporaryDirectory.appendingPathComponent("sayit-delete-filter-\(UUID())")
+        addTeardownBlock { try? FileManager.default.removeItem(at: container) }
+        let directory = container.appendingPathComponent("recordings", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let unrelated = directory.appendingPathComponent("keep.txt")
+        try Data([1]).write(to: unrelated)
+        try LocalRecordStore(container: container).deleteAll()
+        XCTAssertEqual(try Data(contentsOf: unrelated), Data([1]))
+    }
+
+    func testRecoverKeepsExistingPendingWhenEarlierNamedPCMRemains() throws {
+        var session = recordingSession()
+        let id = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
+        XCTAssertTrue(session.begin(id: id)); session.started(id: id)
+        XCTAssertTrue(session.append(id: id, chunk: Data(repeating: 7, count: 64_000)))
+        session.preserve()
+        let current = try XCTUnwrap(session.audioURL)
+        // 已插入段刪檔失敗仍可開始新段，可能留下排序較前的舊 PCM。
+        let old = current.deletingLastPathComponent().appendingPathComponent("00000000-0000-0000-0000-000000000000.pcm")
+        try Data([1, 0]).write(to: old)
+        session.recover()
+        XCTAssertEqual(session.audioURL, current)
+        XCTAssertEqual(session.pendingDuration, 2)
+    }
+
     private func transport(status: Int = 200) -> URLSession {
         RecordingHTTP.requests = 0; RecordingHTTP.status = status
         let configuration = GroqTranscription.networkConfiguration()

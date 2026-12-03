@@ -76,7 +76,7 @@ enum GroqTranscription {
             && old.lastPathComponent.hasPrefix(pcmURL.deletingPathExtension().lastPathComponent + ".") {
             try FileManager.default.removeItem(at: old)
         }
-        try Data().write(to: file)
+        try Data().write(to: file, options: .completeFileProtectionUnlessOpen)
         let input = try FileHandle(forReadingFrom: pcmURL)
         defer { try? input.close() }
         let output = try FileHandle(forWritingTo: file)

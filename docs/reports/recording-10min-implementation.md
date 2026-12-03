@@ -540,3 +540,68 @@ build-for-testing 使用 `-project ios/SayIt.xcodeproj -scheme SayIt -destinatio
 本批只改八檔：兩個 Rust plugin、WebAudioCapture.swift、RecordingSession.swift、RecordingSessionTests.swift、web-audio-capture.test.cjs、tests/manual/recording-10min.md、本報告。每個改動塊均對應上述四項；無 Git 提交。
 
 獨立唯讀首輪發現一項 MED（成功開始後取消仍受舊旗標阻擋），交未參與該輪的修復者修復；修後全新 context 獨立唯讀重審 GO，未發現新的 correctness regression、範圍外改動或可刪機制 finding；重審另重跑 Rust RMS／SNR 與 JS 29 項通過。沒有以自審冒充獨立閘門。
+
+## 隱私修復（2026-12-03）
+
+本批只處理使用者指定三條；就地修改，未 stage／commit／push。證據目錄：`/private/tmp/sayit-privacy/`。
+
+### 改動與需求追溯
+
+| 指定項目 | 正式修改與驗收 |
+|---|---|
+| 1：recordings 排除備份 | `RecordingSession.begin` 建立／確認資料夾後，以及 `recover` 確認既有資料夾時，都透過 `excludeFromBackup` 設資料夾本身 `isExcludedFromBackup = true`。新建、既有目錄、重新恢復皆測。 |
+| 2：PCM／multipart 保護 | `RecordingSession.begin` 與 `GroqTranscription.makeUpload` 的空檔建立指定 `.completeFileProtectionUnlessOpen`。測試實讀兩種檔案的 `.protectionKey == .completeUnlessOpen`，並確認正式 append 的位元組及同一開啟 FileHandle 的連續追加。既有逐塊開啟、追加、關閉 FileHandle 流程不變。 |
+| 3：主 App 刪除全部 | 主 App 原本委派的 `LocalRecordStore.deleteAll` 先刪同一容器 `recordings/` 的所有 `.pcm`／`.multipart`，再刪文字記錄；沿用既有刪除錯誤回報。`recover` 在目前檔案已不存在時清 audioURL／sampleCount；同一 controller 再出現與重建 session 的 pendingDuration 都為 nil，canBegin 為 true。測試亦涵蓋不同 UUID、孤兒 multipart、從未錄音、無關副檔名保留。 |
+
+代決：刪除入口／擴充既有 Shared store 的 deleteAll、保留 AppModel 原委派／讓測試直接覆蓋正式刪除操作，少一個新 API／若要移回 AppModel，可搬回同一操作並補 AppModel 的 iOS 測試依賴。
+
+沒有新增撤回同意刪錄音、PCM 自動到期、保護等級遷移或錄音狀態檔。既有超過一天 multipart 清理未改。
+
+### 修前紅、修後綠
+
+- 動工先加入測試與尚未接線的測試接點：`red.log`，三個新增案例共 9 條斷言失敗；完整 Shared 另有一條既有備份屬性失敗。
+- 最終測試再以修前行為重跑：`final-baseline-red.log`，保留僅供編譯的注入接點，移除本批行為修復，LocalRecords.swift 使用開工 HEAD 原檔；34 項中同三案例共 9 條斷言失敗。
+- 正式最終版：`focused-final.log`，RecordingSessionTests 21＋RecordingUploadTests 13＝34/34 通過。
+- 消融補測發現完整 URL 的 `/var`／`/private/var` 別名會把同一檔案誤判不存在（音檔位置與時長兩條斷言紅）；正式改為在同資料夾列舉結果中比對檔名，避免切換到殘留的舊 PCM。該測試現已綠。
+
+### 指令結果與驗證界線
+
+| 指令 | 結果／證據 |
+|---|---|
+| `cd ios && xcodegen generate` | exit 0；`xcodegen.log` |
+| `xcodebuild build-for-testing -project ios/SayIt.xcodeproj -scheme SayIt -destination 'generic/platform=iOS Simulator' -derivedDataPath /private/tmp/sayit-10min-derived CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -disable-sandbox'` | TEST BUILD SUCCEEDED；`final-build.log` |
+| `zsh /private/tmp/sayit-privacy/test.sh`（Shared/*.swift＋全部 *Tests.swift，macOS XCTest） | 150 項，149 pass／1 既有 failure；`final-all.log`。失敗仍為 LocalRecordsTests.testFailedBackupExclusionIsRetriedOnNextOpen 的 Optional(false) != Optional(true)，與修前相同；未列全綠。 |
+| `zsh /private/tmp/sayit-privacy/focused.sh` | 34/34 pass；`focused-final.log` |
+| `node --test ios/Tests/web-audio-capture.test.cjs` | 29/29 pass；`web-audio.log` |
+| `git diff --check` | exit 0 |
+
+macOS 實際可讀回 FileProtectionType；因此未改用僅檢查寫入 options 的替代測試。備份排除則在本機以正式 API 設 true 後仍讀回 false（`backup.swift`）；macOS 測試注入 `setResourceValues`，斷言傳入資料夾正確、值為 true、每次建立／確認存在都呼叫。iOS 的真實 isExcludedFromBackup 屬性斷言已加入並通過 build-for-testing 編譯，但未執行 Simulator XCTest；獨立複查亦確認 CoreSimulator 在本沙箱不可用。這些結果不證明 iPhone 備份或鎖屏後實際寫入／上傳；open-handle 測試只證明開啟期間連續追加與內容，裝置鎖定行為仍需實機驗收。
+
+### 消融實驗
+
+以最終正式 Shared 副本逐項變異，測試使用本批正式 XCTest，未改正式檔；每次獨立編譯與執行。測試支援程式不作遞迴消融；下列 log 均在證據目錄，完整結果見 `ablation.tsv`。
+
+| 元素 | 拿掉後結果／處置 |
+|---|---|
+| begin 的排除備份呼叫 | test-red；保留（backup-begin.log） |
+| recover 的排除備份呼叫 | test-red；保留（backup-recover.log） |
+| isExcludedFromBackup=true | 改 false 為 test-red；保留（backup-true.log） |
+| excludeFromBackup 裡的設定 API 呼叫 | test-red；保留（backup-api-call.log） |
+| excludeFromBackup 函式／directory 參數 | 各自 compile-red；保留（backup-function.log／backup-function-parameter.log） |
+| setResourceValues 注入參數／儲存屬性 | 各自 compile-red；保留（backup-injection-parameter.log／backup-property.log） |
+| 預設 setResourceValues 的真實 URL API 呼叫 | macOS 仍綠：本機備份屬性不可驗，注入測試驗證上層傳參；需求明列，保留。iOS 已補真屬性斷言、尚未執行，標 native-unverified（backup-default-api.log），不宣稱實測紅。 |
+| PCM 的保護 options | test-red；保留（pcm-protection.log） |
+| multipart 的保護 options | test-red；保留（multipart-protection.log） |
+| recover 清除失效快取分支 | test-red；保留（recover-cache-branch.log） |
+| 僅在檔名不存在時清快取的判斷 | 初輪仍綠；查到現實生產者：inserted 刪檔失敗仍允許 begin 新 PCM，留下舊段。補目前段 FFFF／殘留段 000 的測試後 test-red；保留（recover-cache-membership.log）。頻率未量測。 |
+| 清 audioURL／清 sampleCount | 各自 test-red；保留（recover-cache-url.log／recover-cache-count.log） |
+| deleteAll 的錄音刪除操作 | test-red；保留（delete-all-audio.log） |
+| recordings 不存在的分支 | test-red；真實生產者是從未錄過音的使用者，保留（delete-directory-guard.log） |
+| pcm／multipart 各自的篩選條件 | 各自 test-red；保留（delete-pcm.log／delete-multipart.log） |
+| 整個副檔名篩選 | test-red，無關檔案被刪；保留（delete-filter.log） |
+
+### 複查與檔案狀態
+
+計劃閘指出必須測同一 session 的恢復，納入後 GO。三份乾淨 context 唯讀實作複查均 GO；兩份獨立重跑錄音測試，當時 33/33 通過。補消融測試抓出 URL 別名問題後，修正的最終版本再以全新 context 唯讀重審 GO，獨立重跑 34/34 通過。未以自審替代獨立閘門。
+
+本批五檔：ios/Shared/RecordingSession.swift、ios/Shared/GroqTranscription.swift、ios/Shared/LocalRecords.swift、ios/Tests/RecordingUploadTests.swift、本報告。每個正式改動塊分別對應指定 1／2／3；新增測試與本節對應其驗證要求。工作樹原有兩個未追蹤 HTML 未修改；未 stage／commit／push。

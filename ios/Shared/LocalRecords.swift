@@ -137,7 +137,14 @@ struct LocalRecordStore {
     }
 
     func delete(_ id: UUID) throws { try deleteFiles([url(for: id)]) }
-    func deleteAll() throws { try deleteFiles(recordFiles()) }
+    func deleteAll() throws {
+        let recordings = directory.deletingLastPathComponent().appendingPathComponent("recordings", isDirectory: true)
+        if FileManager.default.fileExists(atPath: recordings.path) {
+            let files = try FileManager.default.contentsOfDirectory(at: recordings, includingPropertiesForKeys: nil)
+            try deleteFiles(files.filter { $0.pathExtension == "pcm" || $0.pathExtension == "multipart" })
+        }
+        try deleteFiles(recordFiles())
+    }
 
     func deleteFiles(_ files: [URL]) throws {
         for file in files {
