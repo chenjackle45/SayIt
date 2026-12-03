@@ -533,8 +533,9 @@
     },
     "upgradeNotice": {
       "title": "What's New in SayIt",
-      "item1": "SayIt for iPhone is here — search \"SayIt\" on the App Store. With the same Apple Account, your Mac's cleanup settings and vocabulary carry over automatically",
-      "item2": "Easier first-time setup: when you set up your Groq key, SayIt now shows where to get one and how to copy it, with a step-by-step illustrated guide",
+      "item1": "Recordings up to 10 minutes — when time runs out, SayIt sends the recording automatically. If transcription fails, the recording is kept so you can resend it from History",
+      "item2": "Missing permissions are flagged — if the microphone, Accessibility or a similar permission is off, SayIt tells you which one and opens the right settings page; once it is on, no restart is needed",
+      "item3": "New \"Clean up dictionary\" — finds file names and leftover word fragments in your dictionary. Nothing is deleted until you check it, and you can undo",
       "dismiss": "Got it"
     },
     "status": {
