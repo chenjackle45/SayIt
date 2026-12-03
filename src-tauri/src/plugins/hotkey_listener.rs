@@ -543,12 +543,7 @@ fn handle_key_event<R: Runtime>(
 
                 if !was_long_press {
                     // Short press → normal toggle
-                    let was_on = state.is_toggled_on.fetch_xor(true, Ordering::SeqCst);
-                    let action = if was_on {
-                        HotkeyAction::Stop
-                    } else {
-                        HotkeyAction::Start
-                    };
+                    let action = short_press_action(&state.is_toggled_on);
                     let _ = app_handle.emit(
                         "hotkey:toggled",
                         HotkeyEventPayload {
@@ -560,6 +555,12 @@ fn handle_key_event<R: Runtime>(
             }
         }
     }
+}
+
+// 正式入口與測試共用原子翻轉及短按判定。
+fn short_press_action(is_toggled_on: &AtomicBool) -> HotkeyAction {
+    let was_on = is_toggled_on.fetch_xor(true, Ordering::SeqCst);
+    if was_on { HotkeyAction::Stop } else { HotkeyAction::Start }
 }
 
 // ========== macOS Implementation ==========
@@ -1567,6 +1568,45 @@ mod tests {
     #[test]
     fn test_escape_keycode_macos() {
         assert_eq!(macos_keycodes::ESCAPE, 53);
+    }
+
+    #[test]
+    fn recording_time_limit_seals_resets_emits_once_and_next_toggle_starts() {
+        let state = make_test_state();
+        state.is_toggled_on.store(true, Ordering::SeqCst);
+        state.is_pressed.store(true, Ordering::SeqCst);
+        let should_stop = AtomicBool::new(false);
+        let mut events = vec![];
+        let mut samples = vec![7; 16000 * 600 - 3];
+        super::super::audio_recorder::append_recording_samples(
+            &mut samples, &[1, 2], 16000 * 600, &should_stop, &state,
+            |event| events.push(event.to_string()),
+        );
+        assert!(events.is_empty());
+        assert!(!should_stop.load(Ordering::SeqCst));
+        assert!(state.is_toggled_on.load(Ordering::SeqCst));
+        super::super::audio_recorder::append_recording_samples(
+            &mut samples, &[3, 4, 5], 16000 * 600, &should_stop, &state,
+            |event| events.push(event.to_string()),
+        );
+        assert_eq!(samples.len(), 9_600_000);
+        assert_eq!(&samples[samples.len() - 3..], &[1, 2, 3]);
+        assert!(should_stop.load(Ordering::SeqCst));
+        assert_eq!(events, vec!["recording:time-limit"]);
+        assert!(!state.is_pressed.load(Ordering::SeqCst));
+        assert!(!state.is_toggled_on.load(Ordering::SeqCst));
+        super::super::audio_recorder::append_recording_samples(
+            &mut samples, &[9; 100], 16000 * 600, &should_stop, &state,
+            |event| events.push(event.to_string()),
+        );
+        assert_eq!(*samples.last().unwrap(), 3);
+        assert_eq!(events.len(), 1);
+        // 與短按放開入口相同：舊鎖存值決定送 start 或 stop。
+        let action = short_press_action(&state.is_toggled_on);
+        assert!(matches!(action, HotkeyAction::Start));
+        assert!(state.is_toggled_on.load(Ordering::SeqCst));
+        assert!(matches!(short_press_action(&state.is_toggled_on), HotkeyAction::Stop));
+        assert!(!state.is_toggled_on.load(Ordering::SeqCst));
     }
 
     #[test]

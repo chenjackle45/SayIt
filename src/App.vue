@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Button } from "./components/ui/button";
 import { computed, onMounted, onUnmounted } from "vue";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import NotchHud from "./components/NotchHud.vue";
@@ -111,8 +112,16 @@ onUnmounted(() => {
 
 <template>
   <div class="h-screen w-screen bg-transparent">
+    <div v-if="voiceFlowStore.hasUnsavedRecording" class="fixed inset-0 z-50 flex flex-col items-start justify-center gap-1 bg-background p-2 text-foreground">
+      <span class="max-h-12 overflow-y-auto break-all text-xs">{{ voiceFlowStore.message }}</span>
+      <div class="flex gap-2">
+        <Button size="sm" :disabled="voiceFlowStore.isSavingRecording" @click="voiceFlowStore.retrySaveRecording()">{{ $t('voiceFlow.retrySave') }}</Button>
+        <Button size="sm" variant="destructive" :disabled="voiceFlowStore.isSavingRecording" @click="voiceFlowStore.discardUnsavedRecording()">{{ $t('voiceFlow.discard') }}</Button>
+      </div>
+    </div>
     <NotchHud
       :status="voiceFlowStore.status"
+      :is-time-limit-reached="voiceFlowStore.isTimeLimitReached"
       :message="voiceFlowStore.message"
       :recording-elapsed-seconds="voiceFlowStore.recordingElapsedSeconds"
       :can-retry="voiceFlowStore.canRetry"

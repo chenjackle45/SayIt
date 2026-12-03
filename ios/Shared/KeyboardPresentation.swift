@@ -59,6 +59,14 @@ enum KeyboardPresentation {
         !(selectedText ?? "").isEmpty
     }
 
+    static func pendingRecordingTitle(seconds: Int) -> String {
+        "上一段沒送出（\(seconds / 60) 分 \(seconds % 60) 秒）"
+    }
+
+    static func recordingTime(seconds: Int) -> String {
+        seconds >= 570 ? "剩餘 \(max(0, 600 - seconds)) 秒" : String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
     static func isMicrophoneDenied(_ reason: String) -> Bool {
         reason.components(separatedBy: ":").first == "NotAllowedError"
     }

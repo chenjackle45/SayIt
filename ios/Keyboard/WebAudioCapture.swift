@@ -54,7 +54,7 @@ final class WebAudioCapture: NSObject, WKUIDelegate, WKNavigationDelegate {
             self?.webView.evaluateJavaScript("captureHeartbeat()")
         }
         deadline = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.stop(reason: .timeLimit) }
+            MainActor.assumeIsolated { self?.stop(reason: .failure("麥克風遲遲未開始收音，未送出")) }
         }
         webView.evaluateJavaScript("startCapture('\(id.uuidString)'); 0") { [weak self] _, error in
             guard self?.recordingID == id else { return }
@@ -107,6 +107,7 @@ final class WebAudioCapture: NSObject, WKUIDelegate, WKNavigationDelegate {
             onStarted?(id, sampleRate)
             onStatus?("收音中 RMS=0.000 最高=0.000 累計樣本=0")
         case "audio":
+            deadline?.invalidate(); deadline = nil
             let rms = message["rms"] as! Double
             let count = message["count"] as! Int
             let chunk = Data(base64Encoded: message["pcm"] as! String)!
@@ -143,9 +144,52 @@ final class WebAudioCapture: NSObject, WKUIDelegate, WKNavigationDelegate {
         webView.loadHTMLString(Self.page, baseURL: Self.pageURL)
     }
 
-    // 心跳與硬上限從啟動請求就開始計時，涵蓋尚未完成的 getUserMedia。
+    // 牆鐘只看啟動逾時；錄滿由原生已成功寫入的 16 kHz 樣本數判定。
     private static let page = """
     <!doctype html><html><body><script>
+    // 與 Mac 共用 63-tap sinc、受輸入奈奎斯特限制的 cutoff 與輸出採樣相位。
+    window.createResampler = rate => {
+      const cutoff = Math.min(6000, 0.45 * rate) / rate;
+      const weights = Array.from({length: 63}, (_, i) => {
+        const x = i - 31;
+        const sinc = x === 0 ? 2 * cutoff : Math.sin(2 * Math.PI * cutoff * x) / (Math.PI * x);
+        return sinc * (0.54 - 0.46 * Math.cos(2 * Math.PI * i / 62));
+      });
+      const ring = new Float64Array(64);
+      let received = 0, emitted = 0;
+      return samples => {
+        const pcm = new Int16Array(Math.floor((received + samples.length) * 16000 / rate) - emitted);
+        let output = 0;
+        for (const sample of samples) {
+          const value = Math.trunc(Math.max(-1, Math.min(1, sample)) * 32767);
+          ring[received % 64] = value;
+          received++;
+          while (emitted < Math.floor(received * 16000 / rate)) {
+            const position = (emitted + 1) * rate / 16000 - 1;
+            const end = Math.ceil(position), fraction = position - Math.floor(position);
+            let filtered = value;
+            if (rate !== 16000) {
+              let current = 0, previous = 0;
+              for (let i = 0; i < 63 && i <= end; i++) {
+                current += ring[(end - i) % 64] * weights[i];
+                if (i < end) previous += ring[(end - 1 - i) % 64] * weights[i];
+              }
+              if (rate < 16000) {
+                filtered = 0;
+                for (let i = 0; i < 63 && i <= end; i++) {
+                  const x = i - 31 - (end - position);
+                  const sinc = x === 0 ? 2 * cutoff : Math.sin(2 * Math.PI * cutoff * x) / (Math.PI * x);
+                  filtered += ring[(end - i) % 64] * sinc;
+                }
+              } else filtered = fraction === 0 ? current : previous + (current - previous) * fraction;
+            }
+            pcm[output++] = Math.max(-32768, Math.min(32767, filtered));
+            emitted++;
+          }
+        }
+        return pcm;
+      };
+    };
     const post = message => window.webkit.messageHandlers.capture.postMessage(message);
     let lastHeartbeat = performance.now();
     window.captureHeartbeat = () => { lastHeartbeat = performance.now(); };
@@ -177,7 +221,7 @@ final class WebAudioCapture: NSObject, WKUIDelegate, WKNavigationDelegate {
       watchdog = setInterval(() => {
         if (performance.now() - lastHeartbeat > 1500) stop('原生心跳逾時');
       }, 250);
-      deadline = setTimeout(() => stop('已達 30 秒上限'), 30000);
+      deadline = setTimeout(() => stop('麥克風遲遲未開始收音，未送出'), 30000);
       try {
         if (audioSession) audioSession.type = 'play-and-record';
         stream = await navigator.mediaDevices.getUserMedia({audio: true});
@@ -193,18 +237,19 @@ final class WebAudioCapture: NSObject, WKUIDelegate, WKNavigationDelegate {
         source.connect(processor);
         processor.connect(sink);
         sink.connect(context.destination);
+        const resample = createResampler(context.sampleRate);
         processor.onaudioprocess = event => {
+          clearTimeout(deadline);
           const samples = event.inputBuffer.getChannelData(0);
+          const pcm = resample(samples);
           let energy = 0, binary = '';
-          const bytes = new DataView(new ArrayBuffer(samples.length * 2));
-          for (let i = 0; i < samples.length; i++) {
-            energy += samples[i] * samples[i];
-            bytes.setInt16(i * 2, Math.max(-1, Math.min(1, samples[i])) * 32767, true);
-          }
+          const bytes = new DataView(new ArrayBuffer(pcm.length * 2));
+          for (let i = 0; i < samples.length; i++) energy += samples[i] * samples[i];
+          for (let i = 0; i < pcm.length; i++) bytes.setInt16(i * 2, pcm[i], true);
           for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes.getUint8(i));
-          send({type: 'audio', rms: Math.sqrt(energy / samples.length), count: samples.length, pcm: btoa(binary)});
+          send({type: 'audio', rms: Math.sqrt(energy / samples.length), count: pcm.length, pcm: btoa(binary)});
         };
-        send({type: 'started', sampleRate: context.sampleRate});
+        send({type: 'started', sampleRate: 16000});
       } catch (error) {
         if (stopping) return;
         cleanup();

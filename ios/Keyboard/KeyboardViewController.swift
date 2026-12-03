@@ -1,5 +1,6 @@
 import UIKit
 import Network
+import Darwin
 
 @MainActor
 final class KeyboardViewController: UIInputViewController {
@@ -30,12 +31,9 @@ final class KeyboardViewController: UIInputViewController {
     private var ticker: Timer?
     private var captureAttached = false
     private var showsGlobe = false
-    private let network: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForResource = 30
-        return URLSession(configuration: configuration)
-    }()
-    private var uploadTask: URLSessionDataTask?
+    private let network = URLSession(configuration: GroqTranscription.networkConfiguration())
+    private var uploadTask: URLSessionUploadTask?
+    private var lastMemorySecond = 0
     #if SAYIT_EXPERIMENT
     private lazy var experiment = KeyboardExperiment(controller: self)
     #endif
@@ -69,14 +67,22 @@ final class KeyboardViewController: UIInputViewController {
         surface.onExperiment = { [weak self] in self?.experiment.makeToggleButton().sendActions(for: .touchUpInside) }
         capture.onExperimentFailure = { [weak self] reason in self?.experiment.recordCaptureFailure(reason) }
         #endif
-        capture.onStarted = { [weak self] id, rate in
+        capture.onStarted = { [weak self] id, _ in
             self?.surface.resetLevels()
-            self?.recording.started(id: id, sampleRate: rate)
+            self?.recording.started(id: id)
         }
         capture.onLevel = { [weak self] rms in self?.surface.updateLevel(rms) }
         capture.onPCM = { [weak self] id, chunk in
             guard let self else { return }
-            if !self.recording.append(id: id, chunk: chunk) { self.capture.stop(reason: .timeLimit) }
+            guard self.recording.id == id, self.recording.state == .recording else { return }
+            if self.recordingBegan == nil {
+                self.recordingBegan = Date()
+                self.lastMemorySecond = 0
+                self.recordMemory("開始收音")
+            }
+            if !self.recording.append(id: id, chunk: chunk) {
+                self.capture.stop(reason: .failure(self.recording.lastError ?? "錄音寫入失敗，未送出"))
+            } else if self.recording.hasReachedLimit { self.capture.stop(reason: .timeLimit) }
         }
         capture.onEnd = { [weak self] id, reason in self?.finish(id: id, reason: reason) }
         capture.onUnavailable = { [weak self] message in
@@ -101,6 +107,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         // 權限可能已在設定改好；重新顯示時允許重試，失敗才再判拒。
         microphoneDenied = false
+        recording.recover()
         SharedKeychain.confirmFullAccess(hasFullAccess: hasFullAccess, at: Date(), write: keychain.write)
         refreshEnvironment()
         isOnline = monitor.currentPath.status == .satisfied
@@ -117,7 +124,12 @@ final class KeyboardViewController: UIInputViewController {
                 self.recording.observe(.document(self.textDocumentProxy.documentIdentifier))
                 self.surface.updateSelection(self.textDocumentProxy.selectedText)
                 if let began = self.recordingBegan {
-                    self.surface.updateTime(Int(Date().timeIntervalSince(began)))
+                    let seconds = Int(Date().timeIntervalSince(began))
+                    self.surface.updateTime(seconds)
+                    if seconds >= self.lastMemorySecond + 10 {
+                        self.lastMemorySecond = seconds
+                        self.recordMemory("收音 \(seconds) 秒")
+                    }
                 }
             }
         }
@@ -158,7 +170,8 @@ final class KeyboardViewController: UIInputViewController {
             returnTitle: KeyboardPresentation.returnTitle(rawValue: textDocumentProxy.returnKeyType?.rawValue),
             globe: showsGlobe, selectedText: textDocumentProxy.selectedText,
             replacesSelection: recording.replacesSelection, consentProvider: consentProvider,
-            enhancementNotice: enhancementNotice)
+            enhancementNotice: enhancementNotice, pendingDuration: recording.pendingDuration,
+            canBeginRecording: recording.canBegin)
         if let began = recordingBegan { surface.updateTime(Int(Date().timeIntervalSince(began))) }
     }
 
@@ -208,9 +221,9 @@ final class KeyboardViewController: UIInputViewController {
             requestRecording(replacesSelection: true)
         case .retry:
             let id = UUID()
-            guard let wav = recording.retry(id: id) else { return }
+            recordDurationMs = recording.sampleCount * 1000 / RecordingSession.sampleRate
             recordingSnapshot = Result { try IosSyncedSettings.snapshot(read: keychain.read) }
-            upload(wav: wav, id: id)
+            upload(id: id)
         case .cancel: invalidate(reason: .cancelled); render()
         case .insert: insertResult(); render()
         case .typing: mode = .typing; render()
@@ -233,7 +246,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func requestRecording(replacesSelection: Bool = false) {
-        invalidate(reason: .cancelled)
+        guard recording.canBegin else { mode = .voice; render(); return }
+        invalidate(reason: .pageHidden)
         mode = .voice
         refreshEnvironment()
         guard issue == nil else { render(); return }
@@ -252,9 +266,13 @@ final class KeyboardViewController: UIInputViewController {
 
     private func beginRecording(replacesSelection: Bool) {
         let id = UUID()
-        recording.begin(id: id, documentIdentifier: textDocumentProxy.documentIdentifier,
-                        replacesSelection: replacesSelection)
-        recordingBegan = Date()
+        guard recording.begin(id: id, documentIdentifier: textDocumentProxy.documentIdentifier,
+                              replacesSelection: replacesSelection) else {
+            notice = recording.lastError
+            render()
+            return
+        }
+        recordingBegan = nil
         render()
         capture.start(id: id)
     }
@@ -264,7 +282,7 @@ final class KeyboardViewController: UIInputViewController {
         consentProvider = nil
         enhancementNotice = nil
         enhancementNoticeUntil = nil
-        recording.cancel()
+        if reason == .cancelled { recording.cancel() } else { recording.preserve() }
         enhancementTask?.cancel(); enhancementTask = nil
         uploadTask?.cancel(); uploadTask = nil
         recordingBegan = nil
@@ -273,36 +291,17 @@ final class KeyboardViewController: UIInputViewController {
 
     private func finish(id: UUID, reason: RecordingEndReason) {
         guard recording.id == id else { return }
-        if let began = recordingBegan { recordDurationMs = Int(Date().timeIntervalSince(began) * 1000) }
+        recordDurationMs = recording.sampleCount * 1000 / RecordingSession.sampleRate
         recordingBegan = nil
-        let wav = recording.finish(id: id, reason: reason)
-        guard let wav else {
-            if case .failure(let message) = reason {
-                microphoneDenied = KeyboardPresentation.isMicrophoneDenied(message)
-                notice = message
-            } else if reason == .userStop { notice = "沒有錄到音訊，未送出" }
-            else { notice = "\(reason.message)，未送出" }
-            refreshEnvironment()
-            render()
-            return
-        }
-        upload(wav: wav, id: id)
+        upload(id: id, reason: reason)
     }
 
-    private func upload(wav: Data, id: UUID) {
-        // 送出前重讀授權與金鑰，不沿用錄音前的快照。
-        guard hasFullAccess else {
-            invalidate(reason: .cancelled); refreshEnvironment(); render(); return
-        }
+    private func upload(id: UUID, reason: RecordingEndReason? = nil) {
         do {
-            guard try keychain.read(.consent) == "agreed" else {
-                invalidate(reason: .cancelled); notice = "傳送同意已撤回，未送出"; render(); return
-            }
-            guard let key = try keychain.read(.apiKey) else {
-                invalidate(reason: .cancelled); refreshEnvironment(); render(); return
-            }
             transcribeBegan = Date()
-            uploadTask = network.dataTask(with: GroqTranscription.makeRequest(wav: wav, key: key, snapshot: try? recordingSnapshot.get())) { [weak self] data, response, error in
+            uploadTask = try recording.upload(id: id, reason: reason, hasFullAccess: hasFullAccess,
+                read: keychain.read, network: network, snapshot: try? recordingSnapshot.get(),
+                onStage: recordMemory) { [weak self] data, response, error in
                 Task { @MainActor [weak self] in
                     guard let self, self.recording.id == id else { return }
                     self.uploadTask = nil
@@ -310,7 +309,7 @@ final class KeyboardViewController: UIInputViewController {
                         let code = (error as NSError).code
                         if code == NSURLErrorTimedOut { self.recording.fail(id: id, reason: .timeout) }
                         else {
-                            self.recording.cancel()
+                            self.recording.preserve()
                             self.notice = GroqTranscription.networkMessage(error)
                         }
                     } else if let http = response as? HTTPURLResponse, let data {
@@ -323,18 +322,25 @@ final class KeyboardViewController: UIInputViewController {
                             } catch {
                                 if error.localizedDescription == "未辨識到文字，請重新錄音" {
                                     self.recording.fail(id: id, reason: .noSpeech)
-                                } else { self.recording.cancel(); self.notice = error.localizedDescription }
+                                } else { self.recording.preserve(); self.notice = error.localizedDescription }
                             }
                         }
-                    } else { self.recording.cancel(); self.notice = "未取得 Groq 回應，請重新錄音" }
+                    } else { self.recording.preserve(); self.notice = "未取得 Groq 回應，請重新錄音" }
                     self.refreshEnvironment()
                     self.render()
                 }
             }
-            uploadTask?.resume()
+            if uploadTask != nil && reason == .timeLimit { notice = "已錄滿 10 分鐘，已自動送出" }
+            else if uploadTask == nil, let reason {
+                if case .failure(let message) = reason {
+                    microphoneDenied = KeyboardPresentation.isMicrophoneDenied(message)
+                    notice = message
+                } else { notice = "\(reason.message)，未送出" }
+            }
+            refreshEnvironment()
             render()
         } catch {
-            invalidate(reason: .cancelled)
+            invalidate(reason: .pageHidden)
             notice = error.localizedDescription
             refreshEnvironment()
             render()
@@ -378,6 +384,18 @@ final class KeyboardViewController: UIInputViewController {
             self.refreshEnvironment()
             self.render()
         }
+    }
+
+    private func recordMemory(_ stage: String) {
+        guard let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: RecordPreferences.group) else { return }
+        let file = directory.appendingPathComponent("recording-memory.log")
+        let line = Data("\(Date().timeIntervalSince1970) \(stage) available=\(os_proc_available_memory())\n".utf8)
+        if FileManager.default.fileExists(atPath: file.path) {
+            guard let handle = try? FileHandle(forWritingTo: file) else { return }
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: line)
+        } else { try? line.write(to: file) }
     }
 
     private func insertResult() {

@@ -124,12 +124,12 @@ struct PrivacySettingsView: View {
         AppPage(title: "隱私") {
             Label("傳送同意", systemImage: "checkmark.shield").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(AppStyle.secondary)
             AppPanel {
-                AppRow(title: "錄音 → Groq 轉文字", subtitle: "只有按「停止」才傳送。取消、離開鍵盤、達 30 秒上限不送出。")
+                AppRow(title: "錄音 → Groq 轉文字", subtitle: "按「停止」或錄滿 10 分鐘時傳送。離開鍵盤會保留錄音，回來可重送；取消會丟棄。")
                 consentRow(agreed: model.consent, enhancement: false)
                 Divider()
                 AppRow(title: "文字 → AI 整理", subtitle: model.snapshot.map { "\($0.provider.displayName) · \($0.model)，跟著 Mac 設定" } ?? "跟著 Mac 設定；還沒收到時只轉文字")
                 consentRow(agreed: model.enhancementConsent, enhancement: true)
-                Text("Mac 換了整理服務時，iPhone 會在下次錄音前重新詢問。已送出的錄音與文字無法收回。本 App 不在手機上保存音訊。")
+                Text("Mac 換了整理服務時，iPhone 會在下次錄音前重新詢問。已送出的錄音與文字無法收回。未完成的錄音會保存在手機，成功交付文字或按「放棄」後才刪除。")
                     .font(.system(size: 13.5)).foregroundStyle(AppStyle.secondary).padding(16)
             }
             Label("本機保存", systemImage: "lock").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(AppStyle.secondary)

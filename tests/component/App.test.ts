@@ -1,0 +1,49 @@
+import { mount } from "@vue/test-utils";
+import { reactive } from "vue";
+import { describe, expect, it, vi } from "vitest";
+import { createI18n } from "vue-i18n";
+import App from "../../src/App.vue";
+
+const { store } = vi.hoisted(() => ({
+  store: {
+    hasUnsavedRecording: true,
+    isSavingRecording: false,
+    message: "錄音只存在記憶體，無法存檔：disk full",
+    status: "error",
+    recordingElapsedSeconds: 0,
+    isTimeLimitReached: false,
+    retrySaveRecording: vi.fn(),
+    discardUnsavedRecording: vi.fn(),
+    cleanup: vi.fn(),
+  },
+}));
+vi.mock("../../src/stores/useVoiceFlowStore", () => ({ useVoiceFlowStore: () => reactive(store) }));
+vi.mock("../../src/stores/useSettingsStore", () => ({ useSettingsStore: () => ({ promptMode: "minimal" }) }));
+vi.mock("../../src/stores/useVocabularyStore", () => ({ useVocabularyStore: () => ({}) }));
+vi.mock("../../src/lib/database", () => ({ connectToDatabase: vi.fn() }));
+vi.mock("../../src/composables/useTauriEvents", () => ({
+  listenToEvent: vi.fn(async () => vi.fn()),
+  waitForDatabaseReady: () => new Promise(() => {}),
+  SETTINGS_UPDATED: "settings:updated", VOCABULARY_CHANGED: "vocabulary:changed",
+}));
+vi.mock("../../src/components/NotchHud.vue", () => ({ default: { props: ["isTimeLimitReached"], template: '<div data-testid="notch" :data-time-limit="isTimeLimitReached" />' } }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: vi.fn(), Window: {} }));
+
+describe("記憶體錄音重存提示", () => {
+  it("顯示原因與可操作按鈕，存檔進行時停用兩個按鈕", async () => {
+    const wrapper = mount(App, { global: { plugins: [createI18n({ legacy: false, locale: "zh-TW", messages: { "zh-TW": { voiceFlow: { retrySave: "再試存檔", discard: "放棄" }, settings: { prompt: { modeMinimal: "基本" } } } } })] } });
+    expect(wrapper.text()).toContain("disk full");
+    const buttons = wrapper.findAll("button");
+    expect(buttons.map(b => b.text())).toEqual(["再試存檔", "放棄"]);
+    await buttons[0]!.trigger("click"); await buttons[1]!.trigger("click");
+    expect(store.retrySaveRecording).toHaveBeenCalledOnce();
+    expect(store.discardUnsavedRecording).toHaveBeenCalledOnce();
+    reactive(store).isTimeLimitReached = true;
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="notch"]').attributes("data-time-limit")).toBe("true");
+    reactive(store).isSavingRecording = true;
+    await wrapper.vm.$nextTick();
+    expect(buttons.every(b => b.attributes("disabled") !== undefined)).toBe(true);
+    wrapper.unmount();
+  });
+});

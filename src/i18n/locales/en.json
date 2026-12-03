@@ -411,7 +411,11 @@
       "editing": "Editing",
       "pasted": "Pasted · {count} chars",
       "failedGoRetry": "Failed · retry in Records"
-    }
+    },
+    "timeLimit": "10-minute limit reached. Automatically submitted.",
+    "saveFailed": "Recording is only in memory. Could not save: {reason}",
+    "retrySave": "Retry saving",
+    "discard": "Discard"
   },
   "errors": {
     "keychainReadFailed": "Unable to read Keychain",

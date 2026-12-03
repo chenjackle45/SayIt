@@ -18,6 +18,7 @@ const i18n = createI18n({
   messages: {
     "zh-TW": {
       voiceFlow: {
+        timeLimit: "已錄滿 10 分鐘，已自動送出",
         vocabularyLearned: "已學習：{terms}",
         vocabularyLearnedTruncated: "已學習：{terms} 等 {count} 個詞",
         hud: {
@@ -58,6 +59,23 @@ describe("NotchHud", () => {
     expect(wrapper.find(".waveform-container").exists()).toBe(true);
     expect(wrapper.findAll(".waveform-element").length).toBe(6);
     expect(wrapper.find(".elapsed-timer").text()).toBe("0:03");
+  });
+
+  it.each([[569, "9:29"], [570, "0:30"], [599, "0:01"], [600, "0:00"]])("%s 秒錄音顯示 %s", (elapsed, text) => {
+    const wrapper = mountNotchHud({ status: "recording", recordingElapsedSeconds: elapsed, message: "" });
+    expect(wrapper.find(".elapsed-timer").text()).toBe(text);
+  });
+
+  it("確實錄滿並送出時顯示到時提示", () => {
+    const wrapper = mountNotchHud({ status: "transcribing", recordingElapsedSeconds: 0, message: "無關文字", isTimeLimitReached: true });
+    expect(wrapper.text()).toContain("已錄滿 10 分鐘，已自動送出");
+  });
+
+  it("翻譯字串相同但沒有錄滿旗標時仍顯示轉錄中", () => {
+    const wrapper = mountNotchHud({ status: "transcribing", message: "已錄滿 10 分鐘，已自動送出" });
+    expect(wrapper.text()).toContain("轉錄中");
+    expect(wrapper.text()).not.toContain("已錄滿");
+    wrapper.unmount();
   });
 
   it("[P0] transcribing 狀態應顯示脈衝 dots", async () => {

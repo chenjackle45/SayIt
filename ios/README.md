@@ -1,17 +1,17 @@
 # SayIt iOS（方案 A：鍵盤內 WebKit 收音）
 
-更新：2026-12-01。正式版進度：`docs/plan-ios-release.md`；試作規格與實機紀錄：`docs/plan-ios-keyboard-trial.md`。
+更新：2026-12-03。正式版進度：`docs/plan-ios-release.md`；試作規格與實機紀錄：`docs/plan-ios-keyboard-trial.md`。
 
 ## 目前能做什麼
 - 鍵盤按「🎙 錄音」→ 說話 → 按「停止」→ 音訊包成 WAV 送 Groq（採 Mac 快照的 Whisper 模型／提示／語言；無快照用 `whisper-large-v3`）→ 依 Mac 服務與模型整理文字 → 沿原有自動／待插入判定，每筆結果只能插一次。
-- **只有按「停止」才上傳**。取消、收起鍵盤、切 App、心跳逾時、30 秒上限都直接丟掉錄音、不送出；已送出的請求無法撤回。
+- 按「停止」或確實錄滿 **10 分鐘**時上傳，錄滿提示「已錄滿 10 分鐘，已自動送出」；9:30 起顯示倒數。收起鍵盤、切 App、心跳／啟動逾時、收音或寫檔失敗只保存，不自動上傳；明確取消／放棄才丟棄。已送出的請求無法撤回。
 - 首次錄音前先詢問 Groq 音訊傳送同意，再獨立詢問所選服務的文字整理同意；可選「只轉文字、不整理」。換服務重新詢問，主 App 可分別撤回或改同意。整理送出前重讀同意、金鑰與錄音資格；缺設定／金鑰、拒絕、未達門檻、錯誤與逾時會用原文並在頂列顯示原因 4 秒。
 - 主 App 正式 ID 為 `tw.jackle.sayit`（只支援 iPhone），鍵盤為 `tw.jackle.sayit.keyboard`（保留 iPhone／iPad）。
 - Groq 金鑰可在主 App 手動輸入，存在共用群組 `$(AppIdentifierPrefix)tw.jackle.sayit.shared`；service `tw.jackle.sayit.apikey`、account `groq`、`Synchronizable=true`、`UseDataProtectionKeychain=true`、`AfterFirstUnlock`，與 Mac 共用 iCloud 鑰匙圈契約。讀取分有值／確定沒有／OSStatus 失敗；不把失敗當未設定。
 - 傳送同意、哨兵與「上次確認完整取用已開」時間使用同群組的 `tw.jackle.sayit.local` service（不同步、`WhenUnlockedThisDeviceOnly`）；確認時間只在完整取用開啟時更新，寫入失敗不影響本機按鍵。正式主 App 不再提供「寫入哨兵」。
 - 沒開完整取用時不載入 WebView；固定字元、空白、刪除、換行、地球鍵照常可用（App Review 4.4.1）。
 - 主 App 首次引導後提供頂部「記錄｜詞庫」與五組設定。鍵盤在結果交回時將逐筆 JSON 原子寫入 App Group `group.tw.jackle.sayit/records/`；保存與清理在背景執行，不等待插字。預設保存開啟、保留永遠，可選 30 天／7 天／不保留及刪除；App 啟動、回前景、改期限與鍵盤寫前清理，沒使用時不保證準時刪除。資料夾建立時標記排除備份，不代表裝置限定保證。
-- 本 App 不在手機上保存音訊；Groq 的資料留存依其政策（可靠性／濫用調查可能留存，ZDR 需另申請）。
+- 未完成的錄音以 16 kHz、單聲道 Int16 PCM 即時追加保存在 App Group `recordings/<id>.pcm`，不在記憶體累積整段音訊。重開只按檔長恢復待重送（無狀態檔）；有待重送時麥克風與重講選字入口停用。所有失敗、撤回同意、缺金鑰、401 與撤完整取用都保留原檔；HTTP 成功但文字仍待插入也保留，只有文字已插入或明確放棄才刪除。送出時分塊產生 WAV＋multipart 暫存檔，用前景 `uploadTask(with:fromFile:)`，請求與資源皆 120 秒、不自動重試；只自動清理超過一天的 multipart 暫存檔，PCM 永不自動刪。Groq 的資料留存依其政策（可靠性／濫用調查可能留存，ZDR 需另申請）。
 
 ## 建置
 需要 Node.js 24、已安裝 repo 依賴（含 lockfile 的 `opencc-js`）、Xcode 與 XcodeGen 2.46.0 以上。從 repo 根目錄：
@@ -97,11 +97,11 @@ node --test ios/Tests/web-audio-capture.test.cjs
 2. 主 App 引導中允許麥克風、帶入／儲存金鑰，切到 SayIt 鍵盤更新完整取用的上次確認時間；完成一次實際語音插入。金鑰頁的 Groq 驗證只查模型清單，不送錄音或文字。
 3. 首次錄音：按取消不啟動；按同意才開始；主 App 撤回後再錄會重新詢問。
 4. 備忘錄、訊息、Safari 各連續 5 次「說話 → 停止 → 插入」：文字正確、不重複、插入連按只插一次。
-5. 非手動停止不送出：錄音中收起鍵盤／切 App／取消／等 30 秒 → 不出現結果。
-6. 錄 A 後立刻再錄 B：A 的晚到結果不能顯示或插入。
+5. 錄音中收起鍵盤／切 App → 回來看到原時長的待重送列，不自動 HTTP 或插字；按放棄才刪。撤回同意、缺金鑰、401、撤完整取用後再開仍可重送原檔。
+6. A 待重送或待插入時，麥克風與重講選字不可開始 B；放棄 A 後可開始 B，A 晚到結果不可顯示或插入。
 7. 沒金鑰、離線、金鑰錯誤（401）各一次：顯示具體原因、不插字。
-8. 30 秒錄音連續 3 次：鍵盤不被系統關掉。
+8. Release、不接 Xcode 各錄 1、5、10 分鐘；10 分鐘自動送出與提示、Groq 接受檔案且文字完整。App Group `recording-memory.log` 記錄 `os_proc_available_memory()`（開始、每 10 秒、組包前後、上傳開始）；另查裝置分析無 Jetsam。這些實機項目尚未驗收。
 
-## 已驗證（實機 iPhone 14 Pro／iOS 27.2）
+## 舊版已驗證（實機 iPhone 14 Pro／iOS 27.2；不代表本次 10 分鐘驗收）
 - 鍵盤收音（RMS > 0、累計樣本增加）、停止鍵／收起鍵盤／切 App 停止、30 秒上限：Debug 與 Release 皆通過。
 - Groq 接線、Keychain 共用、同意流程：**尚未實機驗證**。

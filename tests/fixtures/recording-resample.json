@@ -1,0 +1,16 @@
+{
+  "inputSampleRates": [44100, 48000],
+  "outputSampleRate": 16000,
+  "frequenciesHz": [1000, 12000],
+  "durationSeconds": 600,
+  "amplitude": 0.5,
+  "chunkSizes": [127, 1024, 333, 2048, 511],
+  "passbandMaxAttenuationDb": 1,
+  "stopbandMinAttenuationDb": 30,
+  "filterTaps": 63,
+  "cutoffHz": 6000,
+  "snrFrequencyHz": 3000,
+  "minimumSnrDb": 40,
+  "integerPhaseInput": [32767, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  "integerPhaseOutput": [-22, 55, -71, 0, 204, -454, 497, 0, -1389, 5165, 7357, 0, -936, 817, -371, 0, 147, -122, 47, 0, -19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+}

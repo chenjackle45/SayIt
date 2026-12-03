@@ -68,7 +68,6 @@ struct RecordingInner {
 struct RecordingHandle {
     inner: Arc<RecordingInner>,
     thread: Option<std::thread::JoinHandle<()>>,
-    start_time: Instant,
     sample_rate: u32,
 }
 
@@ -289,7 +288,6 @@ pub fn start_recording(
 
     let inner_for_thread = inner.clone();
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<u32, AudioRecorderError>>();
-    let start_time = Instant::now();
 
     let device_name_for_thread = device_name;
     let thread = std::thread::Builder::new()
@@ -305,7 +303,6 @@ pub fn start_recording(
             *guard = Some(RecordingHandle {
                 inner,
                 thread: Some(thread),
-                start_time,
                 sample_rate,
             });
             Ok(())
@@ -323,17 +320,21 @@ pub fn start_recording(
     }
 }
 
-#[command]
+#[command(async)]
 pub fn stop_recording(
     state: State<'_, AudioRecorderState>,
 ) -> Result<StopRecordingResult, AudioRecorderError> {
+    stop_recording_inner(&state)
+}
+
+fn stop_recording_inner(state: &AudioRecorderState) -> Result<StopRecordingResult, AudioRecorderError> {
     let mut guard = state
         .recording
         .lock()
         .map_err(|_| AudioRecorderError::LockPoisoned)?;
 
     let mut handle = guard.take().ok_or(AudioRecorderError::NotRecording)?;
-    let recording_duration_ms = handle.start_time.elapsed().as_secs_f64() * 1000.0;
+    drop(guard);
 
     // Signal the recording thread to stop
     handle.inner.should_stop.store(true, Ordering::SeqCst);
@@ -351,7 +352,8 @@ pub fn stop_recording(
         .map_err(|_| AudioRecorderError::LockPoisoned)?;
 
     // Encode WAV in memory
-    let wav_data = encode_wav(&samples, handle.sample_rate)?;
+    let recording_duration_ms = samples.len() as f64 / handle.sample_rate as f64 * 1000.0;
+    let wav_data = encode_recording_wav(&samples, handle.sample_rate)?;
 
     // Calculate peak & RMS energy levels (0.0 = silence, 1.0 = max volume)
     let (peak_energy_level, rms_energy_level) = if samples.is_empty() {
@@ -786,6 +788,7 @@ where
     let inner_for_callback = inner;
     let app_for_callback = app;
     let chunk_size = channels as usize;
+    let max_samples = config.sample_rate.0 as usize * 600;
 
     let fft = FftPlanner::<f32>::new().plan_fft_forward(FFT_SIZE);
     let mut ring_buffer = vec![0.0f32; FFT_SIZE];
@@ -799,6 +802,9 @@ where
         .build_input_stream(
             config,
             move |data: &[T], _: &cpal::InputCallbackInfo| {
+                if inner_for_callback.should_stop.load(Ordering::SeqCst) {
+                    return;
+                }
                 mono_batch.clear();
 
                 for chunk in data.chunks(chunk_size) {
@@ -822,7 +828,16 @@ where
                 }
 
                 if let Ok(mut samples) = inner_for_callback.samples.lock() {
-                    samples.extend_from_slice(&mono_batch);
+                    append_recording_samples(
+                        &mut samples,
+                        &mono_batch,
+                        max_samples,
+                        &inner_for_callback.should_stop,
+                        &app_for_callback.state::<super::hotkey_listener::HotkeyListenerState>(),
+                        |event| {
+                            let _ = app_for_callback.emit(event, ());
+                        },
+                    );
                 }
 
                 if total_mono_samples >= FFT_SIZE
@@ -856,6 +871,69 @@ where
             None,
         )
         .map_err(|e| AudioRecorderError::BuildStream(e.to_string()))
+}
+
+/// 正式收音回呼與測試共用封住、重設熱鍵及到時事件的同一條路徑。
+pub(super) fn append_recording_samples(
+    samples: &mut Vec<i16>,
+    chunk: &[i16],
+    max_samples: usize,
+    should_stop: &AtomicBool,
+    hotkey: &super::hotkey_listener::HotkeyListenerState,
+    emit: impl FnOnce(&str),
+) {
+    let remaining = max_samples.saturating_sub(samples.len());
+    samples.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
+    if remaining > 0 && samples.len() == max_samples {
+        should_stop.store(true, Ordering::SeqCst);
+        hotkey.reset_key_states();
+        emit("recording:time-limit");
+    }
+}
+
+/// 視窗化 sinc 低通後依有理數時鐘抽取，與 WebAudio 使用相同係數。
+fn encode_recording_wav(samples: &[i16], rate: u32) -> Result<Vec<u8>, AudioRecorderError> {
+    if rate == 16000 {
+        return encode_wav(samples, 16000);
+    }
+    let cutoff = 6000.0_f64.min(0.45 * rate as f64) / rate as f64;
+    let weights: Vec<f64> = (0..63)
+        .map(|i| {
+            let x = i as f64 - 31.0;
+            let sinc = if x == 0.0 {
+                2.0 * cutoff
+            } else {
+                (2.0 * std::f64::consts::PI * cutoff * x).sin() / (std::f64::consts::PI * x)
+            };
+            sinc * (0.54 - 0.46 * (2.0 * std::f64::consts::PI * i as f64 / 62.0).cos())
+        })
+        .collect();
+    let converted: Vec<i16> = (0..samples.len() as u64 * 16000 / rate as u64)
+        .map(|n| {
+            let position = (n + 1) as f64 * rate as f64 / 16000.0 - 1.0;
+            let end = position.ceil() as usize;
+            let fraction = position - position.floor();
+            let filtered = |end: usize| weights.iter().enumerate()
+                .filter(|(i, _)| *i <= end)
+                .map(|(i, w)| samples[end - i] as f64 * w).sum::<f64>();
+            let current = filtered(end);
+            let value = if rate < 16000 {
+                // 升取樣直接求小數相位 FIR，避免線性插值衰減通帶。
+                (0..63).filter(|&i| i <= end).map(|i| {
+                    let x = i as f64 - 31.0 - (end as f64 - position);
+                    let sinc = if x == 0.0 { 2.0 * cutoff } else {
+                        (2.0 * std::f64::consts::PI * cutoff * x).sin() / (std::f64::consts::PI * x)
+                    };
+                    samples[end - i] as f64 * sinc
+                }).sum()
+            } else if fraction == 0.0 { current } else {
+                let previous = end.checked_sub(1).map_or(0.0, filtered);
+                previous + (current - previous) * fraction
+            };
+            value as i16
+        })
+        .collect();
+    encode_wav(&converted, 16000)
 }
 
 // ========== WAV Encoding ==========
@@ -1016,6 +1094,134 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shared_resample_vectors_cover_600_seconds_and_wav_contract() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/recording-resample.json"
+        ))
+        .unwrap();
+        let duration = fixture["durationSeconds"].as_u64().unwrap() as usize;
+        let output_rate = fixture["outputSampleRate"].as_u64().unwrap() as usize;
+        let amplitude = fixture["amplitude"].as_f64().unwrap() * i16::MAX as f64;
+        let chunks: Vec<usize> = fixture["chunkSizes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap() as usize)
+            .collect();
+        for rate in fixture["inputSampleRates"].as_array().unwrap() {
+            let rate = rate.as_u64().unwrap() as usize;
+            for frequency in fixture["frequenciesHz"].as_array().unwrap() {
+                let frequency = frequency.as_f64().unwrap();
+                let period: Vec<i16> = (0..rate)
+                    .map(|i| {
+                        (amplitude
+                            * (2.0 * std::f64::consts::PI * frequency * i as f64 / rate as f64)
+                                .sin())
+                        .round() as i16
+                    })
+                    .collect();
+                let mut input = Vec::with_capacity(rate * duration);
+                let mut chunk_index = 0;
+                while input.len() < rate * duration {
+                    let count =
+                        chunks[chunk_index % chunks.len()].min(rate * duration - input.len());
+                    let start = input.len();
+                    input.extend((start..start + count).map(|i| period[i % rate]));
+                    chunk_index += 1;
+                }
+                let wav = encode_recording_wav(&input, rate as u32).unwrap();
+                let output: Vec<i16> = hound::WavReader::new(Cursor::new(&wav))
+                    .unwrap()
+                    .samples::<i16>()
+                    .map(Result::unwrap)
+                    .collect();
+                assert_eq!(output.len(), output_rate * duration);
+                let rms = (output[100..]
+                    .iter()
+                    .map(|s| (*s as f64).powi(2))
+                    .sum::<f64>()
+                    / (output.len() - 100) as f64)
+                    .sqrt();
+                let attenuation = -20.0 * (rms / (amplitude / 2.0_f64.sqrt())).log10();
+                if frequency == 1000.0 {
+                    assert!(
+                        attenuation.abs() <= fixture["passbandMaxAttenuationDb"].as_f64().unwrap(),
+                        "{rate}Hz: {attenuation}dB"
+                    );
+                } else {
+                    assert!(
+                        attenuation >= fixture["stopbandMinAttenuationDb"].as_f64().unwrap(),
+                        "{rate}Hz: {attenuation}dB"
+                    );
+                }
+                assert_eq!(&wav[0..4], b"RIFF");
+                assert_eq!(u32::from_le_bytes(wav[24..28].try_into().unwrap()), 16000);
+                assert_eq!(u16::from_le_bytes(wav[22..24].try_into().unwrap()), 1);
+                assert_eq!(u16::from_le_bytes(wav[34..36].try_into().unwrap()), 16);
+                assert_eq!(wav.len(), 44 + 9_600_000 * 2);
+                assert!(wav.len() < 25 * 1024 * 1024);
+            }
+        }
+        let unchanged = encode_recording_wav(&[1, -2, 3], 16000).unwrap();
+        assert_eq!(
+            hound::WavReader::new(Cursor::new(unchanged))
+                .unwrap()
+                .samples::<i16>()
+                .map(Result::unwrap)
+                .collect::<Vec<_>>(),
+            vec![1, -2, 3]
+        );
+    }
+
+    #[test]
+    fn low_rate_sine_rms_is_preserved() {
+        let input: Vec<i16> = (0..8000).map(|i| (0.25 * 32767.0 * (2.0 * std::f64::consts::PI * 3000.0 * i as f64 / 8000.0).sin()) as i16).collect();
+        let wav = encode_recording_wav(&input, 8000).unwrap();
+        let output: Vec<i16> = hound::WavReader::new(Cursor::new(wav)).unwrap().samples::<i16>().map(Result::unwrap).collect();
+        let rms = |values: &[i16]| (values.iter().map(|&x| (x as f64).powi(2)).sum::<f64>() / values.len() as f64).sqrt();
+        let gain = 20.0 * (rms(&output[160..]) / rms(&input[80..])).log10();
+        eprintln!("8 kHz RMS: {gain} dB");
+        assert!(gain.abs() <= 1.0, "{gain} dB");
+    }
+
+    #[test]
+    fn fallback_below_output_rate_has_no_previous_sample_at_start() {
+        let wav = encode_recording_wav(&[1000; 80], 8000).unwrap();
+        let output: Vec<i16> = hound::WavReader::new(Cursor::new(wav)).unwrap().samples::<i16>().map(Result::unwrap).collect();
+        assert_eq!(output.len(), 160);
+    }
+
+    #[test]
+    fn integer_resample_phase_is_unchanged() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../tests/fixtures/recording-resample.json")).unwrap();
+        let input: Vec<i16> = fixture["integerPhaseInput"].as_array().unwrap().iter().map(|v| v.as_i64().unwrap() as i16).collect();
+        let wav = encode_recording_wav(&input, 48000).unwrap();
+        let output: Vec<i16> = hound::WavReader::new(Cursor::new(wav)).unwrap().samples::<i16>().map(Result::unwrap).collect();
+        let expected: Vec<i16> = fixture["integerPhaseOutput"].as_array().unwrap().iter().map(|v| v.as_i64().unwrap() as i16).collect();
+        assert_eq!(output, expected);
+    }
+
+    #[test]
+    fn resample_sine_fit_snr() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../tests/fixtures/recording-resample.json")).unwrap();
+        let frequency = fixture["snrFrequencyHz"].as_f64().unwrap();
+        for rate in [8000, 44100, 48000] {
+            let input: Vec<i16> = (0..rate).map(|i| (16383.0 * (2.0 * std::f64::consts::PI * frequency * i as f64 / rate as f64).sin()) as i16).collect();
+            let wav = encode_recording_wav(&input, rate).unwrap();
+            let output: Vec<f64> = hound::WavReader::new(Cursor::new(wav)).unwrap().samples::<i16>().map(|s| s.unwrap() as f64).collect();
+            let points: Vec<_> = output.iter().enumerate().skip(160).map(|(i, &y)| {
+                let phase = 2.0 * std::f64::consts::PI * frequency * i as f64 / 16000.0;
+                (y, phase.sin(), phase.cos())
+            }).collect();
+            let a = 2.0 * points.iter().map(|(y,s,_)| y*s).sum::<f64>() / points.len() as f64;
+            let b = 2.0 * points.iter().map(|(y,_,c)| y*c).sum::<f64>() / points.len() as f64;
+            let residual = points.iter().map(|(y,s,c)| (y-a*s-b*c).powi(2)).sum::<f64>();
+            let snr = 10.0 * (points.iter().map(|(y,_,_)| y*y).sum::<f64>() / residual).log10();
+            assert!(snr >= fixture["minimumSnrDb"].as_f64().unwrap(), "{rate}: {snr} dB");
+        }
+    }
+
+    #[test]
     fn test_normalize_db_floor() {
         assert_eq!(normalize_db(-100.0), 0.0);
     }
@@ -1069,6 +1275,37 @@ mod tests {
         // Check sample rate in WAV header (bytes 24-27, little-endian u32)
         let sr = u32::from_le_bytes([wav[24], wav[25], wav[26], wav[27]]);
         assert_eq!(sr, 48000);
+    }
+
+    #[test]
+    fn stop_releases_recording_lock_before_join() {
+        let state = AudioRecorderState::new();
+        let inner = Arc::new(RecordingInner {
+            samples: Mutex::new(vec![1, 2, 3]),
+            should_stop: AtomicBool::new(false),
+        });
+        let worker_inner = inner.clone();
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (finish_tx, finish_rx) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            while !worker_inner.should_stop.load(Ordering::SeqCst) {
+                std::thread::yield_now();
+            }
+            entered_tx.send(()).unwrap();
+            finish_rx.recv().unwrap();
+        });
+        *state.recording.lock().unwrap() = Some(RecordingHandle {
+            inner, thread: Some(worker), sample_rate: 16000,
+        });
+        std::thread::scope(|scope| {
+            let stop = scope.spawn(|| stop_recording_inner(&state));
+            entered_rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+            // 正式 start／preview 共用這把鎖；join 尚未結束時就必須可取得。
+            let available = state.recording.try_lock().is_ok();
+            finish_tx.send(()).unwrap();
+            assert!(stop.join().unwrap().is_ok());
+            assert!(available, "join 仍持有錄音鎖");
+        });
     }
 
     #[test]

@@ -78,26 +78,30 @@ final class TextEnhancementTests: XCTestCase {
     }
 
     func testInitialAndRetryMultipartUseFrozenOptionsAndDefaults() async throws {
-        var recording = RecordingSession(); let id = UUID()
-        recording.begin(id: id); recording.started(id: id, sampleRate: 16000)
+        var recording = recordingSession(); let id = UUID()
+        recording.begin(id: id); recording.started(id: id)
         XCTAssertTrue(recording.append(id: id, chunk: Data([1, 0])))
-        let wav = try XCTUnwrap(recording.finish(id: id, reason: .userStop))
+        let pcm = try XCTUnwrap(recording.finish(id: id, reason: .userStop))
+        let wav = GroqTranscription.makeWAV(pcm: try Data(contentsOf: pcm), sampleRate: 16000)
         let settings = snapshot()
-        let first = GroqTranscription.makeRequest(wav: wav, key: "k", boundary: "fixed", snapshot: settings)
+        let firstUpload = try GroqTranscription.makeUpload(pcmURL: pcm, key: "k", boundary: "fixed", snapshot: settings)
+        let firstBody = try Data(contentsOf: firstUpload.file)
         recording.fail(id: id, reason: .timeout)
         let retry = try XCTUnwrap(recording.retry(id: UUID()))
-        let second = GroqTranscription.makeRequest(wav: retry, key: "k", boundary: "fixed", snapshot: settings)
-        XCTAssertEqual(first.httpBody, second.httpBody)
-        let text = String(decoding: first.httpBody!, as: UTF8.self)
+        let secondUpload = try GroqTranscription.makeUpload(pcmURL: retry, key: "k", boundary: "fixed", snapshot: settings)
+        let secondBody = try Data(contentsOf: secondUpload.file)
+        XCTAssertEqual(firstBody, secondBody)
+        let text = String(decoding: firstBody, as: UTF8.self)
         for field in ["name=\"model\"\r\n\r\nwhisper-large-v3-turbo", "name=\"prompt\"\r\n\r\nSayIt", "name=\"language\"\r\n\r\nzh"] { XCTAssertTrue(text.contains(field), field) }
         for language: String? in [nil, "auto"] {
             let body = GroqTranscription.makeMultipart(wav: wav, boundary: "fixed", snapshot: snapshot(language: language, prompt: ""))
             let text = String(decoding: body, as: UTF8.self)
             XCTAssertFalse(text.contains("name=\"prompt\"")); XCTAssertFalse(text.contains("name=\"language\""))
         }
-        let latest = GroqTranscription.makeRequest(wav: retry, key: "k", boundary: "fixed", snapshot: snapshot(language: "ja", prompt: "新詞"))
-        XCTAssertNotEqual(latest.httpBody, first.httpBody)
-        XCTAssertTrue(String(decoding: latest.httpBody!, as: UTF8.self).contains("新詞"))
+        let latest = try GroqTranscription.makeUpload(pcmURL: retry, key: "k", boundary: "fixed", snapshot: snapshot(language: "ja", prompt: "新詞"))
+        let latestBody = try Data(contentsOf: latest.file)
+        XCTAssertNotEqual(latestBody, firstBody)
+        XCTAssertTrue(String(decoding: latestBody, as: UTF8.self).contains("新詞"))
     }
 
     func testFourProvidersCompleteRequestShapes() async throws {
@@ -291,9 +295,9 @@ final class TextEnhancementTests: XCTestCase {
     }
 
     private func uploading(replacesSelection: Bool = false, document: UUID) -> RecordingSession {
-        var session = RecordingSession(); let id = UUID()
+        var session = recordingSession(); let id = UUID()
         session.begin(id: id, documentIdentifier: document, replacesSelection: replacesSelection)
-        session.started(id: id, sampleRate: 16000); _ = session.append(id: id, chunk: Data([1, 0])); _ = session.finish(id: id, reason: .userStop)
+        session.started(id: id); _ = session.append(id: id, chunk: Data([1, 0])); _ = session.finish(id: id, reason: .userStop)
         return session
     }
 

@@ -411,7 +411,11 @@
       "editing": "편집 중",
       "pasted": "붙여넣기 완료 · {count}자",
       "failedGoRetry": "인식 실패 · 기록에서 재시도"
-    }
+    },
+    "timeLimit": "10분에 도달하여 자동 전송했습니다",
+    "saveFailed": "녹음이 메모리에만 있습니다. 저장 실패: {reason}",
+    "retrySave": "저장 재시도",
+    "discard": "삭제"
   },
   "errors": {
     "keychainReadFailed": "키체인을 읽을 수 없습니다",

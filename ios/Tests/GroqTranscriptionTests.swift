@@ -1,6 +1,21 @@
 import XCTest
 
 final class GroqTranscriptionTests: XCTestCase {
+    func testReuploadRemovesOnlySameRecordingTemporaryFiles() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let pcm = directory.appendingPathComponent("A.pcm")
+        try Data([0, 0]).write(to: pcm)
+        let other = directory.appendingPathComponent("B.old.multipart")
+        try Data([7]).write(to: other)
+        let old = try GroqTranscription.makeUpload(pcmURL: pcm, key: "fixture", boundary: "old").file
+        let new = try GroqTranscription.makeUpload(pcmURL: pcm, key: "fixture", boundary: "new").file
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: new.path))
+        XCTAssertEqual(try Data(contentsOf: other), Data([7]))
+    }
+
     func testWAVKnownSamplesAndAll44HeaderBytes() {
         // JS 的 [-1, -0.5, 0, 0.5, 1] → Int16 LE，負值亦乘 32767。
         let pcm = Data([0x01, 0x80, 0x01, 0xc0, 0, 0, 0xff, 0x3f, 0xff, 0x7f])
@@ -37,15 +52,16 @@ final class GroqTranscriptionTests: XCTestCase {
     }
 
     func testRequestEndpointAuthorizationBoundaryBodyAndTimeout() {
-        let wav = GroqTranscription.makeWAV(pcm: Data([0, 0]), sampleRate: 48000)
-        let request = GroqTranscription.makeRequest(wav: wav, key: "fixture-key", boundary: "test-boundary")
+        let request = GroqTranscription.makeRequest(key: "fixture-key", boundary: "test-boundary")
         XCTAssertEqual(request.url?.absoluteString, "https://api.groq.com/openai/v1/audio/transcriptions")
         XCTAssertEqual(request.httpMethod, "POST")
-        XCTAssertEqual(request.timeoutInterval, 30)
+        XCTAssertEqual(request.timeoutInterval, 120)
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture-key")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "multipart/form-data; boundary=test-boundary")
-        XCTAssertEqual(request.httpBody, GroqTranscription.makeMultipart(wav: wav, boundary: "test-boundary"))
-        let other = GroqTranscription.makeRequest(wav: wav, key: "fixture-key")
+        XCTAssertNil(request.httpBody)
+        XCTAssertEqual(GroqTranscription.networkConfiguration().timeoutIntervalForRequest, 120)
+        XCTAssertEqual(GroqTranscription.networkConfiguration().timeoutIntervalForResource, 120)
+        let other = GroqTranscription.makeRequest(key: "fixture-key")
         XCTAssertTrue(other.value(forHTTPHeaderField: "Content-Type")!.hasPrefix("multipart/form-data; boundary="))
     }
 
@@ -72,8 +88,8 @@ final class GroqTranscriptionTests: XCTestCase {
     }
 
     func testOfflineTimeoutAndConnectionFailureMessages() {
-        XCTAssertEqual(GroqTranscription.networkMessage(URLError(.notConnectedToInternet)), "目前離線，請連上網路後重新錄音")
-        XCTAssertEqual(GroqTranscription.networkMessage(URLError(.timedOut)), "Groq 轉文字逾時（30 秒），請重新錄音")
-        XCTAssertEqual(GroqTranscription.networkMessage(URLError(.networkConnectionLost)), "網路連線失敗，請檢查連線後重新錄音")
+        XCTAssertEqual(GroqTranscription.networkMessage(URLError(.notConnectedToInternet)), "目前離線，請連上網路後重送")
+        XCTAssertEqual(GroqTranscription.networkMessage(URLError(.timedOut)), "Groq 轉文字逾時（120 秒），可重送同一段錄音")
+        XCTAssertEqual(GroqTranscription.networkMessage(URLError(.networkConnectionLost)), "網路連線失敗，請檢查連線後重送")
     }
 }

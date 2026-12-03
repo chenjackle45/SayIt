@@ -266,6 +266,7 @@ final class KeyboardSurface: UIView {
     private var returnKey: KeyboardKey?
     private var respeakKey: KeyboardKey?
     private var pendingTitle = "插入"
+    private var canBeginRecording = true
     private var isFix = false
     private var page = 0
     private var isShifted = false
@@ -301,8 +302,10 @@ final class KeyboardSurface: UIView {
                 state: RecordingSession.State, issue: KeyboardEnvironmentIssue?, consent: Bool,
                 notice: String?, returnTitle: String, globe: Bool,
                 selectedText: String? = nil, replacesSelection: Bool = false,
-                consentProvider: EnhancementProvider? = nil, enhancementNotice: String? = nil) {
+                consentProvider: EnhancementProvider? = nil, enhancementNotice: String? = nil,
+                pendingDuration: Int? = nil, canBeginRecording: Bool = true) {
         stopRepeating()
+        self.canBeginRecording = canBeginRecording
         keys = []; timeLabels = []; busyLabel = nil; returnKey = nil; respeakKey = nil
         pendingTitle = replacesSelection ? "取代選取" : "插入"
         self.isFix = isFix; self.page = page; isShifted = shifted
@@ -313,7 +316,7 @@ final class KeyboardSurface: UIView {
         top.isLayoutMarginsRelativeArrangement = true
         top.layoutMargins = UIEdgeInsets(top: 0, left: L.headerLeft, bottom: 0, right: L.headerRight)
         top.spacing = L.headerGap
-        if enhancementNotice == nil && KeyboardPresentation.showsBrand(mode: mode, badge: badge) {
+        if pendingDuration == nil && enhancementNotice == nil && KeyboardPresentation.showsBrand(mode: mode, badge: badge) {
             let brand = UIButton(type: .custom)
             let icon = UIImageView(image: UIImage(named: "KeyboardBrand"))
             icon.clipsToBounds = true
@@ -332,7 +335,7 @@ final class KeyboardSurface: UIView {
             top.addArrangedSubview(brand)
             if mode == .typing { top.setCustomSpacing(L.headerGap + L.tabMargin, after: brand) }
         }
-        if mode == .typing {
+        if mode == .typing && pendingDuration == nil {
             let tabs = row([], height: L.touchHeight)
             tabs.spacing = L.tabGap
             for (title, selected, fix) in [("ABC", !isFix, false), ("修正", isFix, true)] {
@@ -343,7 +346,14 @@ final class KeyboardSurface: UIView {
             addBadge(badge, to: top)
         }
         let spacer: UIView
-        if let enhancementNotice {
+        if let pendingDuration {
+            let caption = label(KeyboardPresentation.pendingRecordingTitle(seconds: pendingDuration), size: F.subtitle)
+            caption.numberOfLines = 2
+            caption.adjustsFontSizeToFitWidth = true
+            caption.minimumScaleFactor = 0.7
+            caption.accessibilityIdentifier = "pendingRecording"
+            spacer = caption
+        } else if let enhancementNotice {
             let caption = label(enhancementNotice, size: F.subtitle)
             caption.numberOfLines = 2
             caption.adjustsFontSizeToFitWidth = true
@@ -353,6 +363,10 @@ final class KeyboardSurface: UIView {
         } else { spacer = UIView() }
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         top.addArrangedSubview(spacer)
+        if pendingDuration != nil {
+            top.addArrangedSubview(chip("重送", selected: true, width: 40) { .retry })
+            top.addArrangedSubview(chip("放棄", selected: false, width: 40) { .cancel })
+        }
         if mode == .voice && badge == .pending { addBadge(badge, to: top) }
         top.addArrangedSubview(modeToggle(mode, issue: issue))
         // 收起鍵盤（使用者 2026-11-30 要求）；鍵盤收起時進行中的錄音照既有規則作廢。
@@ -431,13 +445,13 @@ final class KeyboardSurface: UIView {
         return button
     }
     func updateTime(_ seconds: Int) {
-        let text = String(format: "%d:%02d", seconds / 60, seconds % 60)
+        let text = KeyboardPresentation.recordingTime(seconds: seconds)
         timeLabels.forEach { $0.text = text }
         busyLabel?.text = "轉文字中…（\(text) 的錄音）"
     }
     func updateReturnTitle(_ title: String) { returnKey?.updateReturn(title) }
     func updateSelection(_ selectedText: String?) {
-        let available = KeyboardPresentation.canRespeak(selectedText: selectedText)
+        let available = canBeginRecording && KeyboardPresentation.canRespeak(selectedText: selectedText)
         respeakKey?.isEnabled = available
         respeakKey?.alpha = available ? 1 : 0.5
         respeakKey?.updateSubtitle(available ? "錄完後，點頂列取代選取" : "先選取要改的字")
@@ -586,7 +600,7 @@ final class KeyboardSurface: UIView {
             let text: String
             switch state {
             case .recording: text = "再點一下送出"
-            case .transcribing: text = "轉文字中…"
+            case .transcribing: text = notice ?? "轉文字中…"
             case .inserted: text = "已插入"
             case .error(let failure): text = failure.message
             default: text = badge == .pending ? "結果放在頂列，點一下插入" : notice ?? "點一下開始說話"
@@ -631,6 +645,8 @@ final class KeyboardSurface: UIView {
             let mic = key(state == .recording ? "送出" : retry ? "重試" : error ? "重錄" : "開始錄音",
                           symbol: error ? nil : "mic", primary: true, radius: L.capsuleRadius,
                           insetX: 0, insetY: L.capsuleInsetY, iconSize: L.capsuleIcon, capsule: true) { retry ? .retry : .microphone }
+            mic.isEnabled = canBeginRecording || state == .recording || retry
+            mic.alpha = mic.isEnabled ? 1 : 0.5
             mic.translatesAutoresizingMaskIntoConstraints = false; main.addSubview(mic)
             // 寬度用 required：defaultHigh 會輸給按鍵內部的內容壓縮，實機被壓成葉子形（2026-11-30 實機截圖）。
             // 窄螢幕時改由左右間距讓步。

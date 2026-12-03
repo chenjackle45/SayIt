@@ -36,6 +36,7 @@ import {
 } from "../lib/apiPricing";
 import type { StopRecordingResult, TranscriptionResult } from "../types/audio";
 import {
+  RECORDING_TIME_LIMIT,
   HOTKEY_ERROR,
   HOTKEY_PRESSED,
   HOTKEY_RELEASED,
@@ -170,6 +171,11 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
   // HUD「辨識失敗・到記錄重試」：只給「剛存了失敗記錄且有錄音」的那一次錯誤，且等記錄真的存進 DB 才顯示
   // （先顯示具體錯誤）。不能用 canRetry 判斷——錯誤停留期間收到的其他錯誤會沿用舊的重送狀態
   let retryHintRecordSave: Promise<boolean> | null = null;
+  let stoppedEpoch = -1;
+  const hasUnsavedRecording = ref(false);
+  const isTimeLimitReached = ref(false);
+  const isSavingRecording = ref(false);
+  let pendingSave: (() => Promise<void>) | null = null;
   let hudTransitionCount = 0;
   const isRetryInRecordsHintVisible = ref<boolean>(false);
   const canRetry = computed<boolean>(
@@ -409,6 +415,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
   function transitionTo(nextStatus: HudStatus, nextMessage = "") {
     clearAutoHideTimer();
     clearCollapseHideTimer();
+    if (nextStatus !== "transcribing") isTimeLimitReached.value = false;
     status.value = nextStatus;
     message.value = nextMessage;
     const recordSave = nextStatus === "error" ? retryHintRecordSave : null;
@@ -845,6 +852,9 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       // 修正偵測（fire-and-forget，需 LLM API key）
       startCorrectionDetectionFlow(params.text, params.record.id);
     } catch (pasteError) {
+      if (!params.skipRecordSaving) {
+        retryHintRecordSave = saveTranscriptionRecord({ ...params.record, status: "failed" });
+      }
       isRecording.value = false;
       failRecordingFlow(
         t("voiceFlow.pasteFailed"),
@@ -942,6 +952,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
   }
 
   function handleDoubleTapModeToggle() {
+    if (hasUnsavedRecording.value || isSavingRecording.value || (isRecording.value && stoppedEpoch === recordingEpoch && !doubleTapResolve)) return;
     if (doubleTapResolve) {
       // Hold mode double-tap: resolve the waiting promise
       clearDoubleTapTimer();
@@ -1006,20 +1017,24 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     if (
       currentStatus === "idle" ||
       currentStatus === "success" ||
-      currentStatus === "error" ||
+      (currentStatus === "error" && !isSavingRecording.value) ||
       currentStatus === "cancelled"
     )
       return;
 
     writeInfoLog(`useVoiceFlowStore: ESC abort from ${currentStatus}`);
     isAborted.value = true;
+    if (isSavingRecording.value) {
+      hasUnsavedRecording.value = false;
+      pendingSave = null;
+    }
     abortController?.abort();
     editSourceText.value = null;
 
     // 無條件重置 isRecording，避免永久鎖死
     isRecording.value = false;
 
-    if (currentStatus === "recording") {
+    if (currentStatus === "recording" && !isSavingRecording.value) {
       void invoke("stop_recording").catch(() => {});
       stopElapsedTimer();
     }
@@ -1052,7 +1067,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
   }
 
   async function handleStartRecording() {
-    if (isRecording.value) return;
+    if (isRecording.value || hasUnsavedRecording.value || isSavingRecording.value) return;
     isRecording.value = true;
     recordingStartTimestamp = performance.now();
     isAborted.value = false;
@@ -1135,7 +1150,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
   async function handleStopRecording() {
     const stopEpoch = recordingEpoch;
     if (!isRecording.value) return;
-    if (isAborted.value) return;
+    if (isAborted.value || stoppedEpoch === stopEpoch) return;
+    stoppedEpoch = stopEpoch;
 
     // Pre-estimate duration for double-tap detection (before any async work).
     // Use precise timestamp — recordingElapsedSeconds has 1s resolution, too coarse for 300ms threshold.
@@ -1158,6 +1174,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
 
     clearDelayedMuteTimer();
     await restoreSystemAudio();
+    if (stopEpoch !== recordingEpoch) return;
     playSoundIfEnabled("play_stop_sound");
     stopElapsedTimer();
 
@@ -1205,26 +1222,37 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
 
     try {
       const stopResult = await invoke<StopRecordingResult>("stop_recording");
-      if (isAborted.value) return;
+      if (isAborted.value || stopEpoch !== recordingEpoch) return;
       recordingDurationMs = stopResult.recordingDurationMs;
       peakEnergyLevel = stopResult.peakEnergyLevel;
       rmsEnergyLevel = stopResult.rmsEnergyLevel;
 
-      // 錄音檔儲存（不阻斷主流程）
-      try {
-        audioFilePath = await invoke<string>("save_recording_file", {
-          id: transcriptionId,
-        });
-        writeInfoLog(`useVoiceFlowStore: recording saved: ${audioFilePath}`);
-      } catch (saveErr) {
-        writeErrorLog(
-          `useVoiceFlowStore: save_recording_file failed (non-blocking): ${extractErrorMessage(saveErr)}`,
-        );
-        captureError(saveErr, {
-          source: "voice-flow",
-          step: "save-recording-file",
-        });
-      }
+      // 存檔成功前不得消耗唯一的 WAV 槽；重存沿用同一段流程與 ID。
+      await new Promise<void>((resolve) => {
+        pendingSave = async () => {
+          if (isSavingRecording.value) return;
+          isSavingRecording.value = true;
+          try {
+            const savedPath = await invoke<string>("save_recording_file", { id: transcriptionId });
+            if (stopEpoch !== recordingEpoch) return;
+            audioFilePath = savedPath;
+            isRecording.value = true;
+            hasUnsavedRecording.value = false;
+            pendingSave = null;
+            resolve();
+          } catch (saveErr) {
+            if (stopEpoch !== recordingEpoch) return;
+            hasUnsavedRecording.value = true;
+            failRecordingFlow(t("voiceFlow.saveFailed", { reason: extractErrorMessage(saveErr) }),
+              "useVoiceFlowStore: recording remains in memory");
+            clearAutoHideTimer();
+          } finally {
+            isSavingRecording.value = false;
+          }
+        };
+        void pendingSave();
+      });
+      if (isAborted.value) return;
 
       const MINIMUM_RECORDING_DURATION_MS = 300;
       if (recordingDurationMs < MINIMUM_RECORDING_DURATION_MS) {
@@ -1253,24 +1281,23 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       const settingsStore = useSettingsStore();
       const apiKey = await settingsStore.readApiKeyForRequest();
 
-      if (!apiKey) {
-        failRecordingFlow(
-          t("errors.apiKeyMissing"),
-          "useVoiceFlowStore: missing API key while transcribing",
-        );
-        return;
-      }
+      if (!apiKey) throw new Error("API_KEY_MISSING");
 
       const vocabularyStore = useVocabularyStore();
       const whisperTermList = await vocabularyStore.getWhisperTermList(settingsStore.isSmartDictionaryEnabled);
       const hasVocabulary = whisperTermList.length > 0;
 
-      const result = await invoke<TranscriptionResult>("transcribe_audio", {
+      const transcription = invoke<TranscriptionResult>("transcribe_audio", {
         apiKey,
         vocabularyTermList: hasVocabulary ? whisperTermList : null,
         modelId: settingsStore.selectedWhisperModelId,
         language: settingsStore.getWhisperLanguageCode(),
       });
+      if (recordingDurationMs >= 600000) {
+        isTimeLimitReached.value = true;
+        transitionTo("transcribing", t("voiceFlow.timeLimit"));
+      }
+      const result = await transcription;
       if (isAborted.value) return;
 
       // #39：轉譯語言為繁中時，把 Whisper 的簡體輸出轉成繁體（落地前一次到位）
@@ -1662,6 +1689,13 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       );
       captureError(editError, { source: "voice-flow", step: "edit-mode" });
 
+      retryHintRecordSave = saveTranscriptionRecord(buildTranscriptionRecord({
+        id: params.transcriptionId, rawText: params.voiceInstruction, processedText: null,
+        recordingDurationMs: params.recordingDurationMs,
+        transcriptionDurationMs: params.transcriptionDurationMs,
+        enhancementDurationMs: null, wasEnhanced: false, audioFilePath: params.audioFilePath,
+        status: "failed", isEditMode: true, editSourceText: params.selectedText,
+      }));
       // 編輯失敗不貼上任何東西（避免語音指令覆蓋選取文字）
       failRecordingFlow(
         editError instanceof ApiKeyReadError ? editError.message : t("voiceFlow.editFailed"),
@@ -1671,6 +1705,14 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     } finally {
       editSourceText.value = null;
     }
+  }
+
+  async function retrySaveRecording() { await pendingSave?.(); }
+  function discardUnsavedRecording() {
+    if (isSavingRecording.value) return;
+    hasUnsavedRecording.value = false;
+    pendingSave = null;
+    transitionTo("idle");
   }
 
   async function handleRetryTranscription() {
@@ -1968,6 +2010,11 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     await settingsStore.loadSettings();
 
     const listeners = await Promise.all([
+      listenToEvent(RECORDING_TIME_LIMIT, () => {
+        if (isRecording.value && stoppedEpoch !== recordingEpoch) {
+          void handleStopRecording();
+        }
+      }),
       listenToEvent(ESCAPE_PRESSED, () => {
         handleEscapeAbort();
       }),
@@ -2017,7 +2064,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             }
           })();
         }
-        transitionTo("error", hudMessage);
+        if (!hasUnsavedRecording.value) transitionTo("error", hudMessage);
         playSoundIfEnabled("play_error_sound");
         writeErrorLog(
           `useVoiceFlowStore: hotkey error: ${event.payload.message}`,
@@ -2049,6 +2096,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     status,
     message,
     recordingElapsedSeconds,
+    isTimeLimitReached, hasUnsavedRecording, isSavingRecording, retrySaveRecording, discardUnsavedRecording,
     lastWasModified,
     canRetry,
     pastedCharacterCount,

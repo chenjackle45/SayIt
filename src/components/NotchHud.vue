@@ -28,6 +28,7 @@ type VisualMode =
 
 const props = defineProps<{
   status: HudStatus;
+  isTimeLimitReached?: boolean;
   recordingElapsedSeconds: number;
   message: string;
   canRetry: boolean;
@@ -101,7 +102,9 @@ const processingLabel = computed(() => {
   if (props.status === "enhancing") {
     return t("voiceFlow.hud.enhancingWithMode", { mode: props.promptModeLabel });
   }
-  if (props.status === "transcribing") return t("voiceFlow.hud.transcribing");
+  if (props.status === "transcribing") {
+    return props.isTimeLimitReached ? t("voiceFlow.timeLimit") : t("voiceFlow.hud.transcribing");
+  }
   return "";
 });
 
@@ -127,7 +130,7 @@ const notchStyle = computed(() => {
 });
 
 const formattedElapsedTime = computed(() => {
-  const totalSeconds = props.recordingElapsedSeconds;
+  const totalSeconds = props.recordingElapsedSeconds >= 570 ? Math.max(0, 600 - props.recordingElapsedSeconds) : props.recordingElapsedSeconds;
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return `${minutes}:${String(seconds).padStart(2, "0")}`;

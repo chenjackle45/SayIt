@@ -81,3 +81,5 @@ export async function waitForDatabaseReady(timeoutMs = 8000): Promise<boolean> {
     timer = setTimeout(() => finish(false), timeoutMs);
   });
 }
+
+export const RECORDING_TIME_LIMIT = "recording:time-limit" as const;

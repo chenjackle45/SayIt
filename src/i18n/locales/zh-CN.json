@@ -411,7 +411,11 @@
       "editing": "编辑中",
       "pasted": "已粘贴・{count} 字",
       "failedGoRetry": "识别失败・到记录重试"
-    }
+    },
+    "timeLimit": "已录满 10 分钟，已自动发送",
+    "saveFailed": "录音只存在内存，无法保存：{reason}",
+    "retrySave": "重试保存",
+    "discard": "放弃"
   },
   "errors": {
     "keychainReadFailed": "无法读取钥匙串",

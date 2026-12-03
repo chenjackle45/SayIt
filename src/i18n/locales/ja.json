@@ -411,7 +411,11 @@
       "editing": "編集中",
       "pasted": "貼り付け完了・{count} 文字",
       "failedGoRetry": "認識失敗・記録から再試行"
-    }
+    },
+    "timeLimit": "10分に達したため、自動送信しました",
+    "saveFailed": "録音はメモリ内のみです。保存できません：{reason}",
+    "retrySave": "保存を再試行",
+    "discard": "破棄"
   },
   "errors": {
     "keychainReadFailed": "キーチェーンを読み取れません",

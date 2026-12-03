@@ -4,10 +4,10 @@ final class SelectionRetryTests: XCTestCase {
     private let document = UUID()
 
     private func uploading(replacesSelection: Bool = false) -> RecordingSession {
-        var session = RecordingSession()
+        var session = recordingSession()
         let id = UUID()
         session.begin(id: id, documentIdentifier: document, replacesSelection: replacesSelection)
-        session.started(id: id, sampleRate: 16000)
+        session.started(id: id)
         XCTAssertTrue(session.append(id: id, chunk: Data([1, 0, 2, 0])))
         XCTAssertNotNil(session.finish(id: id, reason: .userStop))
         return session
@@ -17,13 +17,6 @@ final class SelectionRetryTests: XCTestCase {
         var session = uploading()
         session.fail(id: session.id!, reason: failure)
         return session
-    }
-
-    private func assertReleased(_ session: inout RecordingSession,
-                                file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertNil(session.retainedWAV, file: file, line: line)
-        XCTAssertTrue(session.pcm.isEmpty, file: file, line: line)
-        XCTAssertNil(session.retry(id: UUID()), file: file, line: line)
     }
 
     func testRespeakRequiresReadableNonemptySelectionIncludingWhitespace() {
@@ -41,7 +34,7 @@ final class SelectionRetryTests: XCTestCase {
                                           hasSelection: hasSelection))
             XCTAssertEqual(session.state, .readyToInsert(automatically: false))
             XCTAssertTrue(session.replacesSelection)
-            XCTAssertNil(session.retainedWAV)
+            XCTAssertNotNil(session.audioURL)
         }
     }
 
@@ -99,145 +92,84 @@ final class SelectionRetryTests: XCTestCase {
         }
     }
 
-    func testOnlyTimeoutAnd429RetainExactWAVForNewGeneration() {
+    func testEveryFailureRetainsExactPCMAndAllowsOnlyExplicitRetry() throws {
         for failure in RecordingSession.Failure.allCases {
             var session = uploading()
-            let old = session.id!
-            let wav = session.retainedWAV!
+            let old = session.id!, file = session.audioURL!, bytes = try Data(contentsOf: file)
             session.fail(id: old, reason: failure)
-            let retryID = UUID()
-            let retryWAV = session.retry(id: retryID)
-            let retryable = failure == .timeout || failure == .rateLimited
-            XCTAssertEqual(failure.canRetry, retryable)
-            XCTAssertEqual(retryWAV, retryable ? wav : nil)
-            XCTAssertEqual(session.retainedWAV, retryable ? wav : nil)
-            XCTAssertEqual(session.id, retryable ? retryID : nil)
-            XCTAssertTrue(session.pcm.isEmpty)
+            XCTAssertTrue(failure.canRetry)
+            XCTAssertFalse(session.canBegin)
+            XCTAssertNil(session.id)
+            XCTAssertEqual(try Data(contentsOf: file), bytes)
+            let new = UUID()
+            XCTAssertEqual(session.retry(id: new), file)
+            XCTAssertNil(session.retry(id: UUID()))
+            XCTAssertFalse(session.receive(id: old, text: "晚到"))
+            session.fail(id: old, reason: .unauthorized)
+            XCTAssertEqual(session.id, new)
+            XCTAssertTrue(session.receive(id: new, text: "完成", documentIdentifier: document))
+            XCTAssertEqual(session.state, .readyToInsert(automatically: false))
+            XCTAssertEqual(try Data(contentsOf: file), bytes)
+            session.insertResult { _ in }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         }
     }
 
-    func testRetryCannotStartFromIdleRecordingTranscribingReadyOrInserted() {
-        var session = RecordingSession()
+    func testRetryCannotStartFromOtherStages() {
+        var session = recordingSession()
         XCTAssertNil(session.retry(id: UUID()))
-        session.begin(id: UUID())
+        let id = UUID(); session.begin(id: id); session.started(id: id)
+        XCTAssertTrue(session.append(id: id, chunk: Data([1, 0])))
         XCTAssertNil(session.retry(id: UUID()))
-        session = uploading()
+        _ = session.finish(id: id, reason: .userStop)
         XCTAssertNil(session.retry(id: UUID()))
-        XCTAssertTrue(session.receive(id: session.id!, text: "完成", documentIdentifier: document))
+        XCTAssertTrue(session.receive(id: id, text: "完成"))
         XCTAssertNil(session.retry(id: UUID()))
         session.insertResult { _ in }
         XCTAssertNil(session.retry(id: UUID()))
     }
 
-    func testCancelReleasesRetainedAudio() {
-        var session = failed()
+    func testAbandonDeletesAndRejectsLateResult() {
+        var session = failed(.rateLimited)
+        let id = UUID(), file = session.audioURL!
+        XCTAssertNotNil(session.retry(id: id))
         session.cancel()
-        assertReleased(&session)
+        XCTAssertNil(session.audioURL)
+        XCTAssertTrue(session.canBegin)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertFalse(session.receive(id: id, text: "晚到"))
     }
 
-    func testAbandonReleasesRetainedAudioAndRejectsLateResult() {
-        var session = failed(.rateLimited)
-        let retryID = UUID()
-        XCTAssertNotNil(session.retry(id: retryID))
-        session.cancel() // 放棄與取消接同一條 Session 出口。
-        assertReleased(&session)
-        XCTAssertFalse(session.receive(id: retryID, text: "晚到"))
-    }
-
-    func testRerecordReleasesOldAudioAndKeepsOnlyNewestClip() {
+    func testPendingCannotBeOverwrittenByRerecordingOrSelectionRecording() throws {
         var session = failed()
-        let oldWAV = session.retainedWAV!
-        let new = UUID()
-        session.begin(id: new, documentIdentifier: document)
-        XCTAssertNil(session.retainedWAV)
-        XCTAssertFalse(session.replacesSelection)
-        session.started(id: new, sampleRate: 48000)
-        XCTAssertTrue(session.append(id: new, chunk: Data([3, 0])))
-        let newWAV = session.finish(id: new, reason: .userStop)!
-        XCTAssertNotEqual(newWAV, oldWAV)
-        session.fail(id: new, reason: .timeout)
-        XCTAssertEqual(session.retry(id: UUID()), newWAV)
-        XCTAssertEqual(session.retainedWAV?.count, 46)
-    }
-
-    func testRetrySuccessReleasesAudioAndAlwaysWaitsWithoutOriginalSelectionTarget() {
-        var session = uploading(replacesSelection: true)
-        session.fail(id: session.id!, reason: .timeout)
-        let retryID = UUID()
-        XCTAssertNotNil(session.retry(id: retryID))
-        XCTAssertFalse(session.replacesSelection)
-        XCTAssertTrue(session.receive(id: retryID, text: "重試成功", documentIdentifier: document))
-        XCTAssertEqual(session.state, .readyToInsert(automatically: false))
-        assertReleased(&session)
-        XCTAssertEqual(session.consume(id: retryID), "重試成功")
-    }
-
-    func testNormalRecordingRetryWaitsEvenIfOriginalDocumentIsUnchanged() {
-        var session = failed()
-        let id = UUID()
-        XCTAssertNotNil(session.retry(id: id))
-        session.observe(.document(document))
-        XCTAssertTrue(session.receive(id: id, text: "一般錄音重試", documentIdentifier: document))
-        XCTAssertEqual(session.state, .readyToInsert(automatically: false))
-    }
-
-    func testRetry401ReleasesAudio() {
-        var session = failed()
-        let id = UUID()
-        XCTAssertNotNil(session.retry(id: id))
-        session.fail(id: id, reason: .unauthorized)
-        assertReleased(&session)
-        XCTAssertEqual(session.state, .error(.unauthorized))
-    }
-
-    func testRetryNoSpeechReleasesAudio() {
-        var session = failed(.rateLimited)
-        let id = UUID()
-        XCTAssertNotNil(session.retry(id: id))
-        session.fail(id: id, reason: .noSpeech)
-        assertReleased(&session)
-        XCTAssertEqual(session.state, .error(.noSpeech))
-    }
-
-    func testKeyboardHiddenReleasesAudioAndReopeningCannotRetry() {
-        var session = failed()
-        session.cancel() // viewWillDisappear → invalidate → cancel，與 controller 接線一致。
-        assertReleased(&session)
-        XCTAssertEqual(session.state, .idle)
-    }
-
-    func testRepeatedRetriesKeepExactlyOneThirtySecondWAV() {
-        var session = RecordingSession()
-        let first = UUID()
-        session.begin(id: first)
-        session.started(id: first, sampleRate: 48000)
-        XCTAssertTrue(session.append(id: first, chunk: Data(repeating: 1, count: 2_880_000)))
-        let wav = session.finish(id: first, reason: .userStop)!
-        session.fail(id: first, reason: .timeout)
-        for index in 0..<10 {
-            let id = UUID()
-            XCTAssertEqual(session.retry(id: id), wav)
-            XCTAssertEqual(session.retainedWAV?.count, 2_880_044)
-            XCTAssertTrue(session.pcm.isEmpty)
-            XCTAssertNil(session.retry(id: UUID())) // 重試進行中不能再次重送。
-            session.fail(id: id, reason: index.isMultiple(of: 2) ? .rateLimited : .timeout)
-            XCTAssertEqual(session.retainedWAV, wav)
+        let file = session.audioURL!, bytes = try Data(contentsOf: file)
+        for selection in [false, true] {
+            XCTAssertFalse(session.begin(id: UUID(), documentIdentifier: document, replacesSelection: selection))
+            XCTAssertEqual(try Data(contentsOf: file), bytes)
         }
     }
 
-    func testOldRetryResultAndFailureCannotChangeNewestGeneration() {
+    func testRetryAlwaysWaitsAndClearsOldSelectionTarget() {
+        var session = uploading(replacesSelection: true)
+        session.fail(id: session.id!, reason: .timeout)
+        let id = UUID(); XCTAssertNotNil(session.retry(id: id))
+        XCTAssertFalse(session.replacesSelection)
+        session.observe(.document(document))
+        XCTAssertTrue(session.receive(id: id, text: "重送結果", documentIdentifier: document))
+        XCTAssertEqual(session.state, .readyToInsert(automatically: false))
+        XCTAssertNotNil(session.audioURL)
+    }
+
+    func testRepeatedRetriesKeepOnlyOnePCM() throws {
         var session = failed()
-        let old = UUID(), new = UUID()
-        XCTAssertNotNil(session.retry(id: old))
-        session.fail(id: old, reason: .timeout)
-        XCTAssertNotNil(session.retry(id: new))
-        let wav = session.retainedWAV
-        XCTAssertFalse(session.receive(id: old, text: "舊結果", documentIdentifier: document))
-        session.fail(id: old, reason: .unauthorized)
-        XCTAssertEqual(session.id, new)
-        XCTAssertEqual(session.retainedWAV, wav)
-        XCTAssertEqual(session.state, .transcribing)
-        XCTAssertTrue(session.receive(id: new, text: "新結果", documentIdentifier: document))
-        XCTAssertEqual(session.consume(id: new), "新結果")
+        let file = session.audioURL!, bytes = try Data(contentsOf: file)
+        for _ in 0..<10 {
+            let id = UUID()
+            XCTAssertEqual(session.retry(id: id), file)
+            session.fail(id: id, reason: .timeout)
+            XCTAssertEqual(try Data(contentsOf: file), bytes)
+        }
+        let files = try FileManager.default.contentsOfDirectory(at: file.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+        XCTAssertEqual(files.filter { $0.pathExtension == "pcm" }.count, 1)
     }
 }
