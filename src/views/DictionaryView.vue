@@ -37,6 +37,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import VocabularyCleanup from "@/components/vocabulary/VocabularyCleanup.vue";
 import InboxSection from "@/components/vocabulary/InboxSection.vue";
 import { captureError } from "../lib/sentry";
 
@@ -294,6 +295,7 @@ onBeforeUnmount(() => {
     <!-- Page header -->
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div class="flex flex-wrap items-center gap-2">
+        <VocabularyCleanup />
         <Badge variant="secondary">{{ $t("dictionary.termCount", { count: vocabularyStore.termCount }) }}</Badge>
         <Button
           variant="outline"

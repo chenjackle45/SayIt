@@ -341,3 +341,48 @@ describe("原子快照、刪除與復原", () => {
     expect(emit).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("清理逐詞快照刪除", () => {
+  it.each(["correction", "manual", "rename", "applied", "case"])("候選後 %s 變更在原子刪除前受保護", async (change) => {
+    await initialize(); const s = await store();
+    await s.recordCorrections([{ term: "Note.md", misheard: "筆記" }]);
+    const original = s.termList.find(e => e.term === "Note.md")!;
+    state.beforeDelete = async () => {
+      if (change === "correction") await s.recordCorrections([{ term: "Note.md", misheard: "新筆記" }]);
+      if (change === "manual") state.connection.exec("UPDATE vocabulary SET source='manual' WHERE term='Note.md'");
+      if (change === "rename") state.connection.exec("UPDATE vocabulary SET term='Renamed.md' WHERE term='Note.md'");
+      if (change === "applied") await s.applyReplacement(s.suggestedReplacementList[0].id);
+      if (change === "case") state.connection.exec("INSERT INTO vocabulary(id,term,source) VALUES ('variant','note.md','manual')");
+    };
+    expect(await s.removeTermWithUndo(original.id, original)).toBeNull();
+    expect(state.connection.prepare("SELECT id FROM vocabulary WHERE id=?").get(original.id)).toBeDefined();
+  });
+  it("查詢實際 applied；兩詞快照完整復原，A 重學衝突 B 仍能還原", async () => {
+    await initialize(); const s = await store();
+    await s.recordCorrections([{term:"A.md",misheard:"甲"},{term:"B.md",misheard:"乙"}]);
+    const a = s.termList.find(e=>e.term==="A.md")!, b = s.termList.find(e=>e.term==="B.md")!;
+    await s.applyReplacement(s.suggestedReplacementList.find(p=>p.term==="A.md")!.id);
+    expect((await s.getCleanupCandidates()).extension.map(e=>e.term)).toEqual(["B.md"]);
+    await s.dismissReplacement(s.suggestedReplacementList.find(p=>p.term==="B.md")!.id);
+    const sa=await s.removeTermWithUndo(a.id), sb=await s.removeTermWithUndo(b.id,b);
+    expect(sb!.replacements[0].status).toBe("dismissed");
+    await s.restoreTerm(sa!); await s.restoreTerm(sb!);
+    expect(row("B.md")).toBeDefined(); expect(replacements()).toHaveLength(2);
+    const a2=await s.removeTermWithUndo(a.id), b2=await s.removeTermWithUndo(b.id,b);
+    await s.recordCorrections([{term:"a.md",misheard:"重學"}]);
+    await expect(s.restoreTerm(a2!)).rejects.toThrow("dictionary.inbox.restoreConflict");
+    await s.restoreTerm(b2!); expect(row("B.md")).toBeDefined(); expect(row("a.md")).toBeDefined();
+  });
+});
+
+it("清理刪除前已有 Unicode 同名，整組不刪",async()=>{
+ await initialize();const s=await store();await s.addAiSuggestedTerm('É.md');const original=s.termList[0];
+ state.connection.exec("INSERT INTO vocabulary(id,term,source) VALUES ('variant','é.md','manual')");
+ expect(await s.removeTermWithUndo(original.id,original)).toBeNull();expect(row('É.md')).toBeDefined();expect(row('é.md')).toBeDefined();
+});
+
+it("候選後透過正式改名操作變手動詞，刪除仍拒絕",async()=>{
+ await initialize();const s=await store();await s.addAiSuggestedTerm('Note.md');const original=s.termList[0];
+ await s.updateTerm(original.id,'Renamed.md');expect(row('Renamed.md')!.source).toBe('manual');
+ expect(await s.removeTermWithUndo(original.id,original)).toBeNull();expect(row('Renamed.md')).toBeDefined();
+});

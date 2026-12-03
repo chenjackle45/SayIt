@@ -21,6 +21,7 @@ import {
 import type { VocabularyChangedPayload } from "../types/events";
 import i18n from "../i18n";
 import { selectWhisperVocabulary, selectAiVocabulary } from "../lib/vocabularySelection";
+import { buildCleanupCandidates } from "../lib/vocabularyCleanup";
 import type { LearnedVocabularyPair } from "../lib/vocabularyLearning";
 
 /** 匯入時每批 upsert 的詞條數（500 × 4 個參數，遠低於 SQLite 變數上限） */
@@ -163,14 +164,35 @@ export const useVocabularyStore = defineStore("vocabulary", () => {
     }
   }
 
+  async function getCleanupCandidates() {
+    await fetchTermList();
+    const applied = await getDatabase().select<{ vocabulary_id: string }[]>(
+      "SELECT DISTINCT vocabulary_id FROM vocabulary_replacements WHERE status = 'applied'",
+    );
+    return buildCleanupCandidates(termList.value, applied.map((row) => row.vocabulary_id));
+  }
+
   async function markTermReviewed(id: string) {
     await getDatabase().execute("UPDATE vocabulary SET is_reviewed = 1 WHERE id = $1", [id]);
     await refreshInbox();
   }
 
-  async function removeTermWithUndo(id: string): Promise<VocabularySnapshot | null> {
-    const rows = await getDatabase().select<(RawVocabularyRow & { replacements: string })[]>(
-      "DELETE FROM vocabulary_snapshots WHERE id = $1 RETURNING *", [id],
+  async function removeTermWithUndo(id: string, cleanupEntry?: VocabularyEntry): Promise<VocabularySnapshot | null> {
+    const db = getDatabase();
+    let guard = "";
+    const params: (string | number)[] = [id];
+    if (cleanupEntry) {
+      const [{ terms }] = await db.select<{ terms: string }[]>(
+        "SELECT json_group_array(term) AS terms FROM (SELECT term FROM vocabulary ORDER BY term)",
+      );
+      if ((JSON.parse(terms) as string[]).filter((term) => term.toLowerCase() === cleanupEntry.term.toLowerCase()).length !== 1) return null;
+      guard = ` AND source = 'ai' AND correction_count < 2
+        AND NOT EXISTS (SELECT 1 FROM vocabulary_replacements r WHERE r.vocabulary_id = vocabulary_snapshots.id AND r.status = 'applied')
+        AND (SELECT json_group_array(term) FROM (SELECT term FROM vocabulary ORDER BY term)) = $2`;
+      params.push(terms);
+    }
+    const rows = await db.select<(RawVocabularyRow & { replacements: string })[]>(
+      `DELETE FROM vocabulary_snapshots WHERE id = $1${guard} RETURNING *`, params,
     );
     if (rows.length === 0) return null;
     const snapshot = { entry: mapRowToEntry(rows[0]), replacements: JSON.parse(rows[0].replacements) };
@@ -541,6 +563,7 @@ export const useVocabularyStore = defineStore("vocabulary", () => {
   }
 
   return {
+    getCleanupCandidates,
     termList,
     inboxTermList,
     suggestedReplacementList,
