@@ -48,7 +48,7 @@ async function runCleanupModels() {
   const appliedIds = query("SELECT DISTINCT vocabulary_id AS id FROM vocabulary_replacements WHERE status='applied'").map((row) => row.id);
   const { buildCleanupCandidates, requestCleanup } = await import('../../src/lib/vocabularyCleanup.ts');
   const { LLM_MODEL_LIST } = await import('../../src/lib/modelRegistry.ts');
-  const { labels } = JSON.parse(fs.readFileSync(new URL('../../tests/eval/vocab/results/cleanup-2026-12-03/label-set.json', import.meta.url), 'utf8'));
+  const { labels } = JSON.parse(fs.readFileSync(process.env.CLEANUP_LABEL_SET || new URL('../../tests/eval/vocab/results/cleanup-2026-12-03/label-set.json', import.meta.url), 'utf8'));
   const labelTerms = buildCleanupCandidates(labels.map((row, index) => ({ id: String(index), term: row.term, source: 'ai', correctionCount: 1 })), []).ai.map((row) => row.term);
   const founderTerms = buildCleanupCandidates(entries, appliedIds).ai.map((row) => row.term);
   const batches = [];
