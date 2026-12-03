@@ -133,6 +133,8 @@ function bumpUsage(kind) {
 }
 
 function getGroqKey() {
+  // v0.18.1 起金鑰改存 iCloud 鑰匙圈，舊設定檔沒有金鑰；由執行者以環境變數提供
+  if (process.env.GROQ_API_KEY) return process.env.GROQ_API_KEY;
   const settings = JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf8"));
   if (!settings.groqApiKey) throw new Error("本機設定沒有 Groq 金鑰");
   return settings.groqApiKey;
@@ -208,7 +210,7 @@ export async function transcribe(c, prompt) {
   return { status: 200, text: JSON.parse(result.text).text.trim() };
 }
 
-export async function chat(systemPrompt, userContent) {
+export async function chat(systemPrompt, userContent, temperature = 0.1) {
   const key = getGroqKey();
   const result = await postWithRetry(
     "https://api.groq.com/openai/v1/chat/completions",
@@ -217,7 +219,7 @@ export async function chat(systemPrompt, userContent) {
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model: LLM_MODEL,
-        temperature: 0.1,
+        temperature,
         reasoning_effort: "none",
         max_tokens: 8192, // 與 App 的 Groq 預設輸出上限相同（getDefaultMaxTokens）
         messages: [
