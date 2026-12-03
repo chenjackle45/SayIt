@@ -225,3 +225,142 @@
 
 等你動手：依手動文件執行 founder 詞庫的 fragment 實機檢查、原生 HTTP／Keychain／toast 驗收。
 我自動接手：本批修補、回歸、消融與報告已完成，無背景作業。
+
+
+## 修復批 2：多模型
+
+2026-12-03，開始 18:53:08（Asia/Taipei）。已完成保守分類 prompt、僅清理請求的輸出額度與 Gemini 文字合併、多模型驗收腳本及假資料測試。未呼叫外部 API、未 commit、未 stage；未將 founder 詞單或模型原始回應寫入 repo。真實模型準確率仍未驗。
+
+### 改動與原因
+
+- fragment 限定為被截斷的字、不成詞的半句／口頭填充；明列保護專名、縮寫、術語、版本名稱、連字號識別字及完整中文詞；不確定不列。含四個正例、四個額外反例，反例不用實機誤報詞單。
+- `requestCleanup` 單獨設定 `maxTokens: 8192`。四家實際 body 欄位均測試：Groq／Anthropic 的 max_tokens、OpenAI 的 max_completion_tokens、Gemini 的 generationConfig.maxOutputTokens。共用 provider 與其他呼叫端未改。
+- 保留既有 provider 錯誤／封鎖檢查；清理請求另合併 Gemini 第一個 candidate 中所有非 thought 的文字 parts，再交原有雙欄格式驗證，只採 fragment。未放寬解析規則。
+- 新增 `scripts/vocab-benchmark/cleanup-models.mjs`，Node 24 自帶 loader 替換 Tauri HTTP／i18n，其餘直接載入正式候選與請求函式，不複製 prompt。模型取 registry 全部 9 個 LLM，缺對應環境金鑰逐一標「未測：沒有金鑰」。
+- 兩組資料均經正式候選篩選，100 詞分批。SQLite 強制 file URI 與 immutable=1，只讀凍結副本；合成資料庫測試確認此模式拒絕 INSERT。輸出必填 repo 外絕對路徑，寫入前解析祖先 symlink；dry-run 不建立輸出目錄。
+- 逐批 `.raw.txt` 保存 HTTP 原始 body（含格式失敗與非 2xx）；請求無回應時另存 `.error.txt`，不捏造原始回應。去除所有已提供金鑰及其 JSON 跳脫形式，不保存請求 headers。每模型 `result.json` 與總表 `summary.json` 含完整誤判清單；終端只印數目。
+- 自動通過條件：格式失敗 0、請求失敗 0、keep 誤判 0、founder fragment 0、label-set fragment ≥3/4。common 被判 fragment 另列，不另加阻塞門檻；founder 非零保持未通過，完整詞單留輸出檔交 founder 逐一判。
+
+### 第 1 批格式失敗的判斷
+
+已查證：舊清理請求未指定 maxTokens；Gemini adapter 僅在明確指定時送 maxOutputTokens，不能把共用的 default 常數誤認為已實際送出。舊 Gemini parser 只取 parts[0]，後續文字會遺漏。Groq／OpenAI 原清理請求也未指定上限，Anthropic 則原本已有 8192 預設值。
+
+推論：輸出截斷、前言／格式偏離、思考區塊或多段文字均可能讓清理解析回 null。第 1 批原始回應沒有留存，無法判定哪一個實際發生；不宣稱已證實 token 不足。8192 是本請求的明確額度，不是任何長度輸入皆不截斷的保證。測試重現分段／thought 在前、截斷與缺內容；後兩者仍回未完成。後續真實呼叫有原文與 finishReason 可查。
+
+### dry-run 實跑
+
+指定 founder 凍結副本與指定輸出路徑執行成功，exit 0；輸出摘要：
+
+```text
+label-set 40 詞；founder 候選 143 詞；每模型 3 次
+9 個模型全部：未測：沒有金鑰
+每模型備妥金鑰後 3 次
+實際呼叫 0 次；備妥全部金鑰後 27 次
+```
+
+三次＝label-set 1 批＋founder 100／43 兩批。dry-run 不建立／寫入指定輸出目錄；第一次嘗試曾因建立該目錄受 sandbox EPERM 擋下，已改為 dry-run 完全不寫檔後重跑成功，沒有用其他路徑冒充指定驗收。
+
+### 消融實驗
+
+有效基準聚焦 48 項全綠後，逐輪僅改一元素並恢復：40 輪中 39 紅、1 綠。初輪曾被測試自身的 429 預期錯誤污染，已整輪作廢並重跑，以下只列有效輪。額外三輪仍綠，三項全刪。新加 membership 索引另以等價陣列掃描消融，規模 1000 的讀取上限測試紅，保留索引。測試原始日誌在 `/private/tmp/cleanup-models-*`、`/private/tmp/cleanup-ablate-*.log`，不納入 repo。
+
+| 元素 | 拿掉後結果 |
+|---|---|
+| tokens | 測試紅，保留 |
+| prompt | 測試紅，保留 |
+| gemini分支 | 測試紅，保留 |
+| thought排除 | 測試紅，保留 |
+| parts合併 | 測試紅，保留 |
+| 文字映射 | 測試紅，保留 |
+| evaluate函式 | 測試紅，保留 |
+| keep欄位 | 測試紅，保留 |
+| common欄位 | 測試紅，保留 |
+| 格式門檻 | 測試紅，保留 |
+| 請求門檻 | 測試紅，保留 |
+| keep門檻 | 測試紅，保留 |
+| founder門檻 | 測試紅，保留 |
+| 命中門檻 | 測試紅，保留 |
+| 去重 | 測試紅，保留 |
+| redact函式 | 測試紅，保留 |
+| 全金鑰去除 | 測試紅，保留 |
+| JSON跳脫去除 | 測試紅，保留 |
+| 缺輸出設定 | 測試紅，保留 |
+| repo外限制 | 測試紅，保留 |
+| symlink祖先解析 | 測試紅，保留 |
+| immutable檢查 | 測試紅，保留 |
+| sqlite唯讀參數 | 仍綠；已刪除。immutable=1 已提供唯讀語意，另以合成寫入拒絕測試確認 |
+| 正式候選函式 | 測試紅，保留 |
+| 100詞分批 | 測試紅，保留 |
+| 每批切片 | 測試紅，保留 |
+| 缺鑰跳過 | 測試紅，保留 |
+| dryrun跳過 | 測試紅，保留 |
+| 原文保存 | 測試紅，保留 |
+| 原文去key | 測試紅，保留 |
+| 重建response | 測試紅，保留 |
+| 格式失敗計數 | 測試紅，保留 |
+| 採用結果 | 測試紅，保留 |
+| 請求失敗計數 | 測試紅，保留 |
+| 錯誤保存 | 測試紅，保留 |
+| fetch還原 | 測試紅，保留 |
+| 模型結果保存 | 測試紅，保留 |
+| 總表保存 | 測試紅，保留 |
+| loader HTTP替身 | 測試紅，保留 |
+| loader i18n替身 | 測試紅，保留 |
+| 未使用回傳 | 仍綠，已刪除 |
+| 未使用匯出 | 仍綠，已刪除 |
+| Node忽略未知HTTP選項 | 仍綠，已刪除 |
+| membership 索引改等價 includes 掃描 | 規模測試紅，保留 Set；預測重複不重計亦有斷言 |
+| Gemini 合併後 trim、單一 part 的空字串預設 | 移除後基準仍綠，已刪除；join 自行處理缺文字，原解析器處理外層空白 |
+
+保留缺內容路徑的生產者是既有 provider 可能回空 candidate／截斷回應；保留 thought 排除與多 parts 合併的輸入形狀對應 Gemini parts 契約，已用合成回應重現，未假稱實機證實。保留金鑰去除的生產者是可能回顯金鑰的服務錯誤 body；重複／跳脫去除均有測試。沒有新增共用 provider 參數、MIME 設定或新型別。
+
+### 驗證與審查
+
+| 指令 | 最終結果 |
+|---|---|
+| `corepack pnpm --config.verify-deps-before-run=false exec eslint .` | exit 0；0 errors、1 個既有 no-explicit-any warning |
+| `corepack pnpm --config.verify-deps-before-run=false exec vue-tsc --noEmit` | exit 0 |
+| `corepack pnpm --config.verify-deps-before-run=false test` | exit 0；87 files passed；1385 passed／1 skipped |
+| 指定環境的 `node scripts/vocab-benchmark/cleanup-models.mjs --dry-run` | exit 0；40／143 詞、9 模型、備妥金鑰後 27 次；實際 0 次 |
+| `git diff --check` | exit 0 |
+
+- 獨立計劃審查無阻塞 HIGH+；實作審查唯一 MED 是候選 payload 缺測，已補手動詞、副檔名、applied、多次改正、同名篩選與分批 payload 斷言。全新 context 最終唯讀複查未發現 correctness finding，當時聚焦 48/48 通過；之後只增加 membership 複雜度測試，未再改生產邏輯。
+- 改動對照：需求 1→正式清理 prompt 與關鍵句測試；需求 2→清理 token 與 Gemini 合併、四 provider body／封鎖／截斷測試；需求 3→新腳本與 CLI 合成資料驗收；需求 4→門檻／去鑰／payload／原文／dry-run／複雜度測試；交付記錄→本節。沒有額外產品功能。
+- 本批檔案：src/lib/vocabularyCleanup.ts、scripts/vocab-benchmark/cleanup-models.mjs、tests/unit/vocabulary-cleanup.test.ts、tests/unit/cleanup-models.test.ts、本報告。開工已有兩個未追蹤 HTML 保留。
+
+### founder 沙箱外執行
+
+先在沙箱外 shell 提供 SAYIT_KEY_GROQ／SAYIT_KEY_GEMINI／SAYIT_KEY_OPENAI／SAYIT_KEY_ANTHROPIC；只提供部分也可，其餘會跳過。Node 24 與 sqlite3 須可用。以下指令不複製／讀取 App 的正式金鑰：
+
+```bash
+cd /Users/jackle/workspace/say-it/.claude/worktrees/v017-vocab-prompt
+export CLEANUP_VOCAB_DB='file:/Users/jackle/.claude/jobs/ebac29d9/tmp/vocab-copy.db?immutable=1'
+export CLEANUP_MODELS_OUT='/Users/jackle/.claude/jobs/ebac29d9/tmp/accept/models'
+node scripts/vocab-benchmark/cleanup-models.mjs --dry-run
+node scripts/vocab-benchmark/cleanup-models.mjs
+```
+
+每模型結果與原文在模型子目錄；summary.json 是總表及全部逐詞誤判清單。同一輸出目錄重跑會覆寫同名檔，要保留不同輪次請換 CLEANUP_MODELS_OUT。
+
+等你動手：沙箱外提供金鑰執行上列 benchmark；有任何 founder fragment 逐一確認，再做 Mac 原生驗收。
+我自動接手：本批離線修補、測試、消融、審查與報告完成，無背景 API 工作。離線實作可交接；模型上線門檻尚未驗收。
+
+### 真實模型實測（2026-12-04）
+
+founder 在沙箱外提供金鑰，用正式版程式碼跑 9 個模型 × 3 次，共 27 次呼叫。原始回應與逐詞清單在 repo 外的輸出目錄，本節不列 founder 的詞。
+
+第一輪後只改一處：system prompt 補「業界或公司內部用語也是完整詞」，例子用不在 founder 詞庫裡的四個業務詞，避免模型背答案。
+
+| 模型 | 第一輪 | 第二輪（補提示詞後） |
+|---|---|---|
+| qwen/qwen3.8-27b | 通過 | 通過（fragment 4/4） |
+| openai/gpt-oss-120b | 通過 | 通過（3/4） |
+| openai/gpt-oss-20b | 通過 | 通過（3/4） |
+| gemini-3.5-flash-lite | 通過 | 通過（3/4） |
+| gemini-3.6-flash | 未測到：Google 回 503 | 未測到：三批都是 503 high demand |
+| gpt-6-luna | 通過 | 通過（3/4） |
+| gpt-5.6-luna | 通過 | 通過（3/4） |
+| claude-haiku-5-5 | 通過 | 通過（3/4） |
+| claude-haiku-4-5-20251001 | 未通過：founder 詞庫 4 個業務詞被判 fragment | 通過（3/4），founder 誤判 0 |
+
+第二輪 8 個有回應的模型：格式失敗 0、keep 誤判 0、common 誤判 0、founder 詞庫 fragment 0。gemini-3.6-flash 兩輪都只拿到 503，是服務端過載，不是格式或判斷問題；它的判斷品質未驗證，等 Google 恢復後單獨補測。
