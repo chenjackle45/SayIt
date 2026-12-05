@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/nicedoc/resources/main/tauri-conf-v2.json",
   "productName": "SayIt",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "identifier": "com.sayit.app",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -70,7 +70,9 @@
     "active": true,
     "createUpdaterArtifacts": true,
     "targets": "all",
-    "resources": ["resources/silero_vad.LICENSE"],
+    "resources": [
+      "resources/silero_vad.LICENSE"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
