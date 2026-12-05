@@ -110,3 +110,7 @@ paths:
 ## Subagent
 
 - **tauri-reviewer** — 審查 Rust↔Vue IPC 一致性（Command 註冊、Event 名稱、Payload 型別）；改 IPC 後 commit 前必跑
+
+## TranscriptionResult（VAD）
+
+`transcribe_audio` 與 `retranscribe_from_file` 回傳 `sentAudioDurationMs: number`（Rust `sent_audio_duration_ms: f64`）：實際送出 WAV 的音訊毫秒數，本機 VAD 無人聲未送出為 0。初次送出的 Whisper 用量採此欄位；歷史錄音長度與能量維持原音。重送仍用原 WAV。

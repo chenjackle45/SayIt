@@ -80,6 +80,8 @@ impl serde::Serialize for TranscriptionError {
 #[serde(rename_all = "camelCase")]
 pub struct TranscriptionResult {
     pub raw_text: String,
+    /// 實際送出 WAV 的音訊毫秒數；本機無人聲未送出為 0。
+    pub sent_audio_duration_ms: f64,
     pub transcription_duration_ms: f64,
     pub no_speech_probability: f64,
     // Peak/RMS energy (0.0..=1.0) of the source audio. Populated by
@@ -302,6 +304,7 @@ async fn send_transcription_request(
     language: Option<String>,
     #[cfg(target_os = "macos")] app: tauri::AppHandle,
 ) -> Result<TranscriptionResult, TranscriptionError> {
+    let sent_audio_duration_ms = wav_duration_ms(&wav_data);
     #[cfg(target_os = "macos")]
     let _ = api_key;
     if wav_data.len() < MINIMUM_AUDIO_SIZE {
@@ -348,12 +351,14 @@ async fn send_transcription_request(
         .await
         {
             Ok((raw_text, no_speech_probability)) => {
+                // 成功時只計 HTTP（含重試等待）；無人聲時則計入 VAD 耗時。
                 let transcription_duration_ms = start_time.elapsed().as_secs_f64() * 1000.0;
                 log::info!(
                     "[transcription] Response in {transcription_duration_ms:.0}ms (attempt {attempt}): \"{raw_text}\" (noSpeechProb={no_speech_probability:.3})"
                 );
                 return Ok(TranscriptionResult {
                     raw_text,
+                    sent_audio_duration_ms,
                     transcription_duration_ms,
                     no_speech_probability,
                     // Live path doesn't compute energy here; retranscribe_from_file fills these in.
@@ -437,6 +442,48 @@ fn compute_wav_energy(wav_data: &[u8]) -> (f32, f32) {
     (peak, rms)
 }
 
+/// 解析失敗仍送原音；估算沿用錄音器的 16-bit mono 16 kHz 格式。
+fn wav_duration_ms(wav_data: &[u8]) -> f64 {
+    match hound::WavReader::new(std::io::Cursor::new(wav_data)) {
+        Ok(reader) => reader.duration() as f64 * 1000.0 / reader.spec().sample_rate as f64,
+        Err(error) => {
+            log::warn!("[transcription] WAV 長度解析失敗，改用位元組估算並照送：{error}");
+            wav_data.len().saturating_sub(44) as f64 / 32.0
+        }
+    }
+}
+
+async fn transcribe_wav<
+    F: std::future::Future<Output = Result<TranscriptionResult, TranscriptionError>>,
+>(
+    original: Vec<u8>,
+    infer: impl FnOnce(&[f32]) -> Result<Vec<f32>, String> + Send + 'static,
+    sender: impl FnOnce(Vec<u8>) -> F,
+) -> Result<TranscriptionResult, TranscriptionError> {
+    let start_time = Instant::now();
+    let wav_data = original.clone();
+    let prepared =
+        tokio::task::spawn_blocking(move || super::vad::prepare_wav(wav_data, infer)).await;
+    let wav_data = match prepared {
+        Ok(wav_data) => wav_data,
+        Err(error) => {
+            log::warn!("[vad] 背景剪輯失敗，送原始 WAV：{error}");
+            Some(original)
+        }
+    };
+    let Some(wav_data) = wav_data else {
+        return Ok(TranscriptionResult {
+            raw_text: String::new(),
+            sent_audio_duration_ms: 0.0,
+            transcription_duration_ms: start_time.elapsed().as_secs_f64() * 1000.0,
+            no_speech_probability: 1.0,
+            peak_energy_level: 0.0,
+            rms_energy_level: 0.0,
+        });
+    };
+    sender(wav_data).await
+}
+
 // ========== Commands ==========
 
 #[command]
@@ -465,16 +512,18 @@ pub async fn transcribe_audio(
         guard.take().ok_or(TranscriptionError::NoAudioData)?
     };
 
-    send_transcription_request(
-        wav_data,
-        &transcription_state,
-        api_key,
-        vocabulary_term_list,
-        model_id,
-        language,
-        #[cfg(target_os = "macos")]
-        app,
-    )
+    transcribe_wav(wav_data, super::vad::speech_probabilities, |wav_data| {
+        send_transcription_request(
+            wav_data,
+            &transcription_state,
+            api_key,
+            vocabulary_term_list,
+            model_id,
+            language,
+            #[cfg(target_os = "macos")]
+            app,
+        )
+    })
     .await
 }
 
@@ -703,6 +752,7 @@ mod tests {
     fn test_transcription_result_serialization() {
         let result = TranscriptionResult {
             raw_text: "hello".to_string(),
+            sent_audio_duration_ms: 1000.0,
             transcription_duration_ms: 320.5,
             no_speech_probability: 0.01,
             peak_energy_level: 0.5,
@@ -710,10 +760,166 @@ mod tests {
         };
         let json = serde_json::to_string(&result).unwrap();
         assert!(json.contains("\"rawText\""));
+        assert!(json.contains("\"sentAudioDurationMs\":1000.0"));
         assert!(json.contains("\"transcriptionDurationMs\""));
         assert!(json.contains("\"noSpeechProbability\""));
         assert!(json.contains("\"peakEnergyLevel\""));
         assert!(json.contains("\"rmsEnergyLevel\""));
+    }
+
+    fn sent_result(duration: f64) -> TranscriptionResult {
+        TranscriptionResult {
+            raw_text: "測試轉錄".into(),
+            sent_audio_duration_ms: duration,
+            transcription_duration_ms: 123.0,
+            no_speech_probability: 0.01,
+            peak_energy_level: 0.0,
+            rms_energy_level: 0.0,
+        }
+    }
+
+    #[test]
+    fn duration_16k() {
+        let wav = super::super::audio_recorder::encode_wav(&vec![0; 20000], 16000).unwrap();
+        assert_eq!(wav_duration_ms(&wav), 1250.0);
+    }
+
+    #[test]
+    fn duration_48k() {
+        let wav = super::super::audio_recorder::encode_wav(&vec![0; 60000], 48000).unwrap();
+        assert_eq!(wav_duration_ms(&wav), 1250.0);
+    }
+
+    #[test]
+    fn invalid_wav_uses_estimated_duration() {
+        let messages = super::super::vad::tests::log_messages();
+        for (length, expected) in [(3244, 100.0), (12, 0.0)] {
+            assert_eq!(wav_duration_ms(&vec![7; length]), expected);
+        }
+        assert!(messages.lock().unwrap().iter().any(|message| message ==
+            "[transcription] WAV 長度解析失敗，改用位元組估算並照送：Ill-formed WAVE file: no RIFF tag found"));
+    }
+
+    #[tokio::test]
+    async fn vad_real_model_trims_speech_and_skips_noise() {
+        let speech = include_bytes!("../../tests/fixtures/vad/speech_padded.wav").to_vec();
+        let mut calls = 0;
+        transcribe_wav(
+            speech.clone(),
+            super::super::vad::speech_probabilities,
+            |bytes| {
+                calls += 1;
+                assert_ne!(bytes, speech);
+                let reader = hound::WavReader::new(std::io::Cursor::new(&bytes)).unwrap();
+                let sample_count = reader.duration() as i64;
+                let expected_samples = (2400 + 500 - (992 - 500)) * 16;
+                assert!((sample_count - expected_samples).abs() <= 64 * 16);
+                std::future::ready(Ok(sent_result(wav_duration_ms(&bytes))))
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(calls, 1);
+
+        let noise = include_bytes!("../../tests/fixtures/vad/noise.wav").to_vec();
+        calls = 0;
+        let result = transcribe_wav(noise, super::super::vad::speech_probabilities, |_| {
+            calls += 1;
+            std::future::ready(Ok(sent_result(1000.0)))
+        })
+        .await
+        .unwrap();
+        assert_eq!(calls, 0);
+        assert_eq!(result.raw_text, "");
+    }
+
+    #[tokio::test]
+    async fn vad_silence_skips_sender_and_preserves_elapsed_time() {
+        let original = make_test_wav(&vec![0; 48000]);
+        let mut called = false;
+        let result = transcribe_wav(
+            original,
+            |_| {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                Ok(vec![0.0; 100])
+            },
+            |_| {
+                called = true;
+                std::future::ready(Ok(sent_result(1000.0)))
+            },
+        )
+        .await
+        .unwrap();
+        assert!(!called);
+        assert_eq!(result.raw_text, "");
+        assert_eq!(result.no_speech_probability, 1.0);
+        assert_eq!(result.sent_audio_duration_ms, 0.0);
+        assert!(result.transcription_duration_ms >= 10.0);
+    }
+
+    #[tokio::test]
+    async fn vad_speech_sends_trimmed_wav_on_blocking_thread() {
+        let original = make_test_wav(&vec![123; 48000]);
+        let expected = super::super::audio_recorder::encode_wav(&vec![123; 12096], 16000).unwrap();
+        let caller_thread = std::thread::current().id();
+        let mut called = false;
+        let result = transcribe_wav(
+            original,
+            move |_| {
+                assert_ne!(std::thread::current().id(), caller_thread);
+                Ok(vec![0.9; 8])
+            },
+            |bytes| {
+                called = true;
+                assert_eq!(bytes, expected);
+                std::future::ready(Ok(sent_result(756.0)))
+            },
+        )
+        .await
+        .unwrap();
+        assert!(called);
+        assert_eq!(result.transcription_duration_ms, 123.0);
+    }
+
+    #[tokio::test]
+    async fn vad_error_sends_original_wav() {
+        let original = make_test_wav(&vec![123; 48000]);
+        let mut called = false;
+        transcribe_wav(
+            original.clone(),
+            |_| Err("注入推論錯誤".into()),
+            |bytes| {
+                called = true;
+                assert_eq!(bytes, original);
+                std::future::ready(Ok(sent_result(3000.0)))
+            },
+        )
+        .await
+        .unwrap();
+        assert!(called);
+    }
+
+    #[tokio::test]
+    async fn vad_join_error_sends_original_wav() {
+        let messages = super::super::vad::tests::log_messages();
+        // 測試 profile 為 unwind，僅用 panic 製造 JoinError；release panic=abort 不可恢復。
+        let original = make_test_wav(&vec![123; 48000]);
+        let mut called = false;
+        transcribe_wav(
+            original.clone(),
+            |_| panic!("注入背景工作失敗"),
+            |bytes| {
+                called = true;
+                assert_eq!(bytes, original);
+                std::future::ready(Ok(sent_result(3000.0)))
+            },
+        )
+        .await
+        .unwrap();
+        assert!(called);
+        assert!(messages.lock().unwrap().iter().any(|message| message
+            .starts_with("[vad] 背景剪輯失敗，送原始 WAV：")
+            && message.contains("注入背景工作失敗")));
     }
 
     /// Build a minimal mono 16-bit PCM WAV around the given samples.
