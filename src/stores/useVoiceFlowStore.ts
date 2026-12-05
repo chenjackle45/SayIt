@@ -826,6 +826,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     record: TranscriptionRecord;
     chatUsage: ChatUsageData | null;
     skipRecordSaving?: boolean;
+    sentAudioDurationMs?: number;
   }) {
     try {
       const settingsStore = useSettingsStore();
@@ -841,7 +842,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       // retry 路徑使用 updateTranscriptionOnRetrySuccess，不走 INSERT
       if (!params.skipRecordSaving) {
         void saveTranscriptionRecord(params.record).then(() => {
-          saveApiUsageRecordList(params.record, params.chatUsage);
+          saveApiUsageRecordList(params.record, params.chatUsage, params.sentAudioDurationMs);
         });
       }
 
@@ -867,10 +868,11 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
   function saveApiUsageRecordList(
     record: TranscriptionRecord,
     chatUsage: ChatUsageData | null,
+    sentAudioDurationMs?: number,
   ) {
     const historyStore = useHistoryStore();
     const settingsStore = useSettingsStore();
-    const roundedAudioMs = record.recordingDurationMs;
+    const roundedAudioMs = Math.round(sentAudioDurationMs ?? record.recordingDurationMs);
 
     function fireAndForget(usageRecord: ApiUsageRecord) {
       historyStore
@@ -1423,6 +1425,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
           transcriptionId,
           recordingDurationMs,
           transcriptionDurationMs: result.transcriptionDurationMs,
+          sentAudioDurationMs: result.sentAudioDurationMs,
           audioFilePath,
         });
         return;
@@ -1520,6 +1523,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             successMessage: t("voiceFlow.pasteSuccess"),
             record,
             chatUsage: enhanceResult.usage,
+            sentAudioDurationMs: result.sentAudioDurationMs,
           });
 
           writeInfoLog(
@@ -1559,6 +1563,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             successMessage: enhanceError instanceof ApiKeyReadError ? enhanceError.message : t("voiceFlow.pasteSuccessUnenhanced"),
             record: fallbackRecord,
             chatUsage: null,
+            sentAudioDurationMs: result.sentAudioDurationMs,
           });
         }
       } else {
@@ -1579,6 +1584,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
           successMessage: t("voiceFlow.pasteSuccess"),
           record,
           chatUsage: null,
+          sentAudioDurationMs: result.sentAudioDurationMs,
         });
 
         writeInfoLog(
@@ -1629,6 +1635,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     transcriptionId: string;
     recordingDurationMs: number;
     transcriptionDurationMs: number;
+    sentAudioDurationMs?: number;
     audioFilePath: string | null;
   }) {
     transitionTo("editing", t("voiceFlow.editing"));
@@ -1677,6 +1684,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         successMessage: t("voiceFlow.editSuccess"),
         record,
         chatUsage: editResult.usage,
+        sentAudioDurationMs: params.sentAudioDurationMs,
       });
 
       writeInfoLog(

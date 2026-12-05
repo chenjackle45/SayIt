@@ -18,6 +18,8 @@ export interface StopRecordingResult {
 
 export interface TranscriptionResult {
   rawText: string;
+  /** 實際送出 WAV 的音訊毫秒數；本機無人聲未送出為 0。 */
+  sentAudioDurationMs: number;
   transcriptionDurationMs: number;
   noSpeechProbability: number;
   /** Peak energy 0.0..=1.0 of the source audio. 0 for the live path (energy comes

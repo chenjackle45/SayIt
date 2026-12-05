@@ -2701,11 +2701,76 @@ describe("useVoiceFlowStore", () => {
   // ==========================================================================
 
   describe("API Usage 記錄", () => {
+    it("Rust 回傳小數毫秒時，用量四捨五入為整數", async () => {
+      mockInvoke.mockImplementation(
+        createMockInvokeHandler({
+          transcribeResult: {
+            rawText: "短文字",
+            sentAudioDurationMs: 1234.5625,
+            transcriptionDurationMs: 200,
+            noSpeechProbability: 0.01,
+          },
+        }),
+      );
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() =>
+        expect(mockInvoke).toHaveBeenCalledWith("start_recording", { deviceName: "" }),
+      );
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() => expect(mockAddApiUsage).toHaveBeenCalledTimes(1));
+      expect(mockAddApiUsage.mock.calls[0][0].audioDurationMs).toBe(1235);
+      store.cleanup();
+    });
+
+    it("VAD 無人聲保留原錄音並可重送，不寫用量", async () => {
+      mockInvoke.mockImplementation(createMockInvokeHandler({ transcribeResult: {
+        rawText: "", sentAudioDurationMs: 0, transcriptionDurationMs: 25, noSpeechProbability: 1,
+      }}));
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("start_recording", { deviceName: "" }));
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() => expect(mockAddTranscription).toHaveBeenCalledTimes(1));
+      expect(mockAddTranscription.mock.calls[0][0]).toMatchObject({
+        status: "failed", audioFilePath: "/mock/recordings/test.wav", recordingDurationMs: 2500,
+      });
+      await vi.waitFor(() => expect(store.canRetry).toBe(true));
+      expect(mockAddApiUsage).not.toHaveBeenCalled();
+    });
+
+    it("編輯模式用量記送出長度，歷史保留原錄音長度", async () => {
+      const base = createMockInvokeHandler({ transcribeResult: {
+        rawText: "改成正式語氣", sentAudioDurationMs: 1200, transcriptionDurationMs: 200, noSpeechProbability: 0.01,
+      }});
+      mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+        if (cmd === "read_selection_state") return { kind: "selection", text: "原選取文字" };
+        return base(cmd, args);
+      });
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.isEditMode).toBe(true));
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() => expect(mockAddApiUsage).toHaveBeenCalledTimes(1));
+      expect(store.status).toBe("success");
+      expect(mockAddTranscription.mock.calls[0][0]).toMatchObject({
+        isEditMode: true, recordingDurationMs: 2500, status: "success",
+      });
+      expect(mockAddApiUsage.mock.calls[0][0]).toMatchObject({
+        apiType: "whisper", audioDurationMs: 1200,
+      });
+      store.cleanup();
+    });
+
     it("[P0] 跳過 AI 路徑應只呼叫 addApiUsage 一次（Whisper）", async () => {
       mockInvoke.mockImplementation(
         createMockInvokeHandler({
           transcribeResult: {
             rawText: "短文字",
+            sentAudioDurationMs: 1200,
             transcriptionDurationMs: 200,
             noSpeechProbability: 0.01,
           },
@@ -2737,7 +2802,8 @@ describe("useVoiceFlowStore", () => {
       const whisperRecord = mockAddApiUsage.mock.calls[0][0];
       expect(whisperRecord.apiType).toBe("whisper");
       expect(whisperRecord.model).toBe("whisper-large-v3");
-      expect(whisperRecord.audioDurationMs).toBeGreaterThanOrEqual(0);
+      expect(whisperRecord.audioDurationMs).toBe(1200);
+      expect(mockAddTranscription.mock.calls[0][0].recordingDurationMs).toBe(2500);
       expect(whisperRecord.estimatedCostCeiling).toBe(0.000308);
     });
 
@@ -2747,6 +2813,7 @@ describe("useVoiceFlowStore", () => {
         createMockInvokeHandler({
           transcribeResult: {
             rawText: longText,
+            sentAudioDurationMs: 1200,
             transcriptionDurationMs: 400,
             noSpeechProbability: 0.01,
           },
@@ -2788,6 +2855,8 @@ describe("useVoiceFlowStore", () => {
 
       const whisperRecord = mockAddApiUsage.mock.calls[0][0];
       expect(whisperRecord.apiType).toBe("whisper");
+      expect(whisperRecord.audioDurationMs).toBe(1200);
+      expect(mockAddTranscription.mock.calls[0][0].recordingDurationMs).toBe(2500);
 
       const chatRecord = mockAddApiUsage.mock.calls[1][0];
       expect(chatRecord.apiType).toBe("chat");
@@ -2804,6 +2873,7 @@ describe("useVoiceFlowStore", () => {
         createMockInvokeHandler({
           transcribeResult: {
             rawText: longText,
+            sentAudioDurationMs: 1200,
             transcriptionDurationMs: 400,
             noSpeechProbability: 0.01,
           },
@@ -2835,6 +2905,8 @@ describe("useVoiceFlowStore", () => {
 
       const whisperRecord = mockAddApiUsage.mock.calls[0][0];
       expect(whisperRecord.apiType).toBe("whisper");
+      expect(whisperRecord.audioDurationMs).toBe(1200);
+      expect(mockAddTranscription.mock.calls[0][0].recordingDurationMs).toBe(2500);
     });
   });
 

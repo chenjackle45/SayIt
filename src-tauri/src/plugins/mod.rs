@@ -11,3 +11,5 @@ pub mod text_field_reader;
 pub mod transcription;
 
 pub mod permission_health;
+
+pub mod vad;
