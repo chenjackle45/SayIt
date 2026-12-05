@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash .claude/hooks/protect-config.sh",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && bash .claude/hooks/protect-config.sh",
             "timeout": 5
           }
         ]
@@ -18,17 +18,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash .claude/hooks/typecheck.sh",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && bash .claude/hooks/typecheck.sh",
             "timeout": 30
           },
           {
             "type": "command",
-            "command": "bash .claude/hooks/rustfmt.sh",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && bash .claude/hooks/rustfmt.sh",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "bash .claude/hooks/eslint.sh",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && bash .claude/hooks/eslint.sh",
             "timeout": 15
           }
         ]
