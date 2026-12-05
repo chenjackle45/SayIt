@@ -533,9 +533,7 @@
     },
     "upgradeNotice": {
       "title": "What's New in SayIt",
-      "item1": "Recordings up to 10 minutes — when time runs out, SayIt sends the recording automatically. If transcription fails, the recording is kept so you can resend it from History",
-      "item2": "Missing permissions are flagged — if the microphone, Accessibility or a similar permission is off, SayIt tells you which one and opens the right settings page; once it is on, no restart is needed",
-      "item3": "New \"Clean up dictionary\" — finds file names and leftover word fragments in your dictionary. Nothing is deleted until you check it, and you can undo",
+      "item1": "No more made-up text — silent stretches in a recording used to come back as phrases like \"Thanks for watching\" or \"Please like and subscribe\". SayIt now trims the silence before sending, and skips sending entirely when nobody spoke",
       "dismiss": "Got it"
     },
     "status": {
