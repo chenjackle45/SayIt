@@ -352,3 +352,25 @@ Cargo.toml／Cargo.lock 的 SHA-256 與本批開始前一致：10454ccfa9bb30869
 | send_wav 與 async move 包裝（指定刪除） | 刪除後轉錄25條與全套232條測試通過，保持刪除 |
 
 沒有仍綠卻保留的新增產品機制，沒有建議改規格。基線、本批差異、消融與完整檢查輸出在 /tmp/vad-fix2/。未做外部 API、release build、Mac／Windows 實機或發版驗收，沿用前述驗證邊界。
+
+## Rust 實作端到端驗收（2026-12-06）
+
+用 commit 3192fcd 的 Rust VAD（`speech_probabilities`＋`speech_segments`＋`trim`）匯出 42 段量測錄音（一次性 ignored 測試，跑完已還原檔案），送 Groq（whisper-large-v3、verbose_json、language=zh、近似 App 詞庫提示）。原版沿用第二輪同音檔同提示的結果；剪後兩組共 76 次呼叫，0 失敗。
+
+| | 原版 | Rust 接縫 300 ms（現行） | 接縫 600 ms |
+|---|---|---|---|
+| 有聲全剪（硬門檻） | — | 0 | 0 |
+| 應送缺結果 | 0 | 0 | 0 |
+| 假文字（自動） | 10 | 0 | 0 |
+| 假文字（逐段人工核對尾段與無聲案例） | ≥ 12 | 0 | 0 |
+| 真實錄音相似度（對原版） | — | 0.970 | 0.972 |
+
+- 接縫 600 ms 無改善，維持 300 ms。
+- 已知代價：`control-fbcbee5b` 剪段中停頓後，Whisper 兩種接縫都把整段濃縮成一句，省略「另外我們討論的是」「更正一下」等口語。founder 聽核確認剪後音檔仍含「更正一下」，屬 Whisper 對連續語音的改寫；只剪頭尾時此段完整，但段中長停頓會產生假文字。22 段真實錄音中 1 段，語意保留，接受。
+- 量測腳本：`vad-bench/prep_rust_run.py`、`analyze2.py`（`RUN=rs`），結果 `results-rs/`。
+
+### 上線前仍待
+- CI：PR 的 macOS／Windows 建置，release matrix 的 Intel Mac 交叉建置與連結；安裝包大小。
+- 本機 release 建置：rustc 1.88 的 sqlx_macros dylib 問題（未改的 main 同樣失敗），升級 stable 後重試。
+- Windows、Intel Mac 實機跑一次並量 10 分鐘 VAD 耗時；首次載入模型耗時。
+- iPhone 第二階段（先實機量鍵盤記憶體）。
