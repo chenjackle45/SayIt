@@ -1,0 +1,15 @@
+{
+  "total": 240,
+  "runs": [
+    {
+      "at": "2026-12-06T15:27:19.297Z",
+      "calls": 20,
+      "filter": "a-zhTW-law-1|a-en-tech-1"
+    },
+    {
+      "at": "2026-12-06T15:34:50.603Z",
+      "calls": 220,
+      "filter": null
+    }
+  ]
+}
