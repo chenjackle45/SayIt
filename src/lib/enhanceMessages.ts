@@ -41,6 +41,14 @@ export interface EnhanceMessageOptions {
   screenContext?: string;
 }
 
+/**
+ * 把畫面文字裡長得像分隔標籤的角括號換成 &lt; &gt;，避免網頁用假標籤提前關掉 <context>、把後面的字偽裝成指示。
+ * 不刪字：刪除會讓前後片段拼成新標籤，也會吃掉 Hookable<Context> 這類正常名詞。
+ */
+function escapeDelimiterTags(text: string): string {
+  return text.replace(/<(\s*\/?\s*(?:context|transcript|vocabulary)\s*)>/gi, "&lt;$1&gt;");
+}
+
 export function buildEnhanceMessages(
   rawText: string,
   options: EnhanceMessageOptions,
@@ -52,7 +60,7 @@ export function buildEnhanceMessages(
     options.isRevisedBuiltinPrompt,
   );
   const systemContent = options.screenContext
-    ? `${systemPrompt}\n\n${CONTEXT_NOTE}\n<context>\n${options.screenContext}\n</context>`
+    ? `${systemPrompt}\n\n${CONTEXT_NOTE}\n<context>\n${escapeDelimiterTags(options.screenContext)}\n</context>`
     : systemPrompt;
   const userContent = options.isRevisedBuiltinPrompt ? `<transcript>\n${rawText}\n</transcript>` : rawText;
   return [
