@@ -126,6 +126,7 @@ onUnmounted(() => {
       :recording-elapsed-seconds="voiceFlowStore.recordingElapsedSeconds"
       :can-retry="voiceFlowStore.canRetry"
       :pasted-character-count="voiceFlowStore.pastedCharacterCount"
+      :paste-unenhanced-reason="voiceFlowStore.pasteUnenhancedReason"
       :is-retry-in-records-hint-visible="voiceFlowStore.isRetryInRecordsHintVisible"
       :prompt-mode-label="promptModeLabel"
       :mode-switch-label="voiceFlowStore.modeSwitchLabel"

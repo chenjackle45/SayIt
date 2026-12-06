@@ -439,7 +439,16 @@
       "enhancingWithMode": "정리 중 · {mode}",
       "editing": "편집 중",
       "pasted": "붙여넣기 완료 · {count}자",
-      "failedGoRetry": "인식 실패 · 기록에서 재시도"
+      "pastedWithReason": "붙여넣기 완료 · {count}자 · {reason}",
+      "failedGoRetry": "인식 실패 · 기록에서 재시도",
+      "unenhanced": {
+        "timeout": "AI 시간 초과",
+        "rateLimited": "AI 요청 과다",
+        "rejected": "AI 변경 과다",
+        "emptyResponse": "AI 응답 없음",
+        "failed": "정리 안 됨",
+        "keychain": "키체인 읽기 실패"
+      }
     },
     "timeLimit": "10분에 도달하여 자동 전송했습니다",
     "saveFailed": "녹음이 메모리에만 있습니다. 저장 실패: {reason}",

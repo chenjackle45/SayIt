@@ -439,7 +439,16 @@
       "enhancingWithMode": "整理中・{mode}",
       "editing": "編輯中",
       "pasted": "已貼上・{count} 字",
-      "failedGoRetry": "辨識失敗・到記錄重試"
+      "pastedWithReason": "已貼上・{count} 字・{reason}",
+      "failedGoRetry": "辨識失敗・到記錄重試",
+      "unenhanced": {
+        "timeout": "AI 逾時未整理",
+        "rateLimited": "AI 請求過多未整理",
+        "rejected": "AI 改動過大未整理",
+        "emptyResponse": "AI 沒回內容未整理",
+        "failed": "未整理",
+        "keychain": "無法讀取鑰匙圈"
+      }
     },
     "timeLimit": "已錄滿 10 分鐘，已自動送出",
     "saveFailed": "錄音只存在記憶體，無法存檔：{reason}",

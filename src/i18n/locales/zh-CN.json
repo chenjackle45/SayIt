@@ -439,7 +439,16 @@
       "enhancingWithMode": "整理中・{mode}",
       "editing": "编辑中",
       "pasted": "已粘贴・{count} 字",
-      "failedGoRetry": "识别失败・到记录重试"
+      "pastedWithReason": "已粘贴・{count} 字・{reason}",
+      "failedGoRetry": "识别失败・到记录重试",
+      "unenhanced": {
+        "timeout": "AI 超时未整理",
+        "rateLimited": "AI 请求过多未整理",
+        "rejected": "AI 改动过大未整理",
+        "emptyResponse": "AI 未返回内容未整理",
+        "failed": "未整理",
+        "keychain": "无法读取钥匙串"
+      }
     },
     "timeLimit": "已录满 10 分钟，已自动发送",
     "saveFailed": "录音只存在内存，无法保存：{reason}",

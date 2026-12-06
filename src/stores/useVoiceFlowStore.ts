@@ -16,7 +16,7 @@ import {
 } from "../lib/errorUtils";
 import { captureError } from "../lib/sentry";
 import { logInfoLine, logErrorLine } from "../lib/logger";
-import { enhanceText, buildSystemPrompt } from "../lib/enhancer";
+import { enhanceText, buildSystemPrompt, EnhancerApiError } from "../lib/enhancer";
 import { getEditModePromptForLocale } from "../i18n/prompts";
 import type { SupportedLocale } from "../i18n/languageConfig";
 import { hasInternalCorrection, learnVocabularyCorrections } from "../lib/vocabularyLearning";
@@ -168,6 +168,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
   const isRetryAttempt = ref<boolean>(false);
   // HUD「已貼上・N 字」：實際貼上文字的字數（record.charCount 是原文長度，不可沿用）
   const pastedCharacterCount = ref<number>(0);
+  /** 這次貼上沒經 AI 整理的原因（已翻譯）；HUD 成功列接在字數後面顯示（#94）。 */
+  const pasteUnenhancedReason = ref<string | null>(null);
   // HUD「辨識失敗・到記錄重試」：只給「剛存了失敗記錄且有錄音」的那一次錯誤，且等記錄真的存進 DB 才顯示
   // （先顯示具體錯誤）。不能用 canRetry 判斷——錯誤停留期間收到的其他錯誤會沿用舊的重送狀態
   let retryHintRecordSave: Promise<boolean> | null = null;
@@ -820,6 +822,18 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     })();
   }
 
+  /** AI 整理丟例外、改貼原文時，HUD 要顯示的原因（#94）。 */
+  function getUnenhancedReasonForError(error: unknown): string {
+    if (error instanceof ApiKeyReadError) return t("voiceFlow.hud.unenhanced.keychain");
+    if ((error as { code?: string } | null)?.code === "ENHANCEMENT_TIMEOUT") {
+      return t("voiceFlow.hud.unenhanced.timeout");
+    }
+    if (error instanceof EnhancerApiError && error.statusCode === 429) {
+      return t("voiceFlow.hud.unenhanced.rateLimited");
+    }
+    return t("voiceFlow.hud.unenhanced.failed");
+  }
+
   async function completePasteFlow(params: {
     text: string;
     successMessage: string;
@@ -827,6 +841,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     chatUsage: ChatUsageData | null;
     skipRecordSaving?: boolean;
     sentAudioDurationMs?: number;
+    unenhancedReason?: string;
   }) {
     try {
       const settingsStore = useSettingsStore();
@@ -836,6 +851,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       });
       isRecording.value = false;
       pastedCharacterCount.value = params.text.length;
+      pasteUnenhancedReason.value = params.unenhancedReason ?? null;
       transitionTo("success", params.successMessage);
       startQualityMonitorAfterPaste();
       // api_usage FK 依賴 transcriptions — 必須等 transcription 寫入後才存 usage
@@ -1484,6 +1500,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             if (isAborted.value) return;
           }
 
+          // 空回應：enhanceText 已退回原文，守衛看不出來，不能記成已整理（#94）
+          const isEmptyResponse = enhanceResult.isRawFallback === true;
           // 重試後仍異常（長度爆炸）或語意飄走（#43）→ fallback 到 rawText
           const finalAnomaly = detectEnhancementAnomaly({
             rawText: result.rawText,
@@ -1493,11 +1511,16 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             result.rawText,
             enhanceResult.text,
           );
-          const shouldFallbackToRaw = finalAnomaly.isAnomaly || drift.isDrift;
-          if (shouldFallbackToRaw) {
+          const isRejected = finalAnomaly.isAnomaly || drift.isDrift;
+          const shouldFallbackToRaw = isEmptyResponse || isRejected;
+          if (isEmptyResponse) {
+            writeErrorLog("useVoiceFlowStore: enhancement returned empty content, falling back to raw text");
+          } else if (isRejected) {
             writeErrorLog(
               `useVoiceFlowStore: enhancement rejected (anomaly=${finalAnomaly.reason ?? "none"}, drift=${drift.isDrift}, overlap=${drift.overlapRatio.toFixed(2)}), falling back to raw text`,
             );
+          }
+          if (shouldFallbackToRaw) {
             enhanceResult = { ...enhanceResult, text: result.rawText };
           }
 
@@ -1507,7 +1530,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
           const record = buildTranscriptionRecord({
             id: transcriptionId,
             rawText: result.rawText,
-            processedText: enhanceResult.text,
+            processedText: isEmptyResponse ? null : enhanceResult.text,
             recordingDurationMs,
             transcriptionDurationMs: result.transcriptionDurationMs,
             enhancementDurationMs,
@@ -1524,6 +1547,11 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             record,
             chatUsage: enhanceResult.usage,
             sentAudioDurationMs: result.sentAudioDurationMs,
+            unenhancedReason: isEmptyResponse
+              ? t("voiceFlow.hud.unenhanced.emptyResponse")
+              : isRejected
+                ? t("voiceFlow.hud.unenhanced.rejected")
+                : undefined,
           });
 
           writeInfoLog(
@@ -1564,6 +1592,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             record: fallbackRecord,
             chatUsage: null,
             sentAudioDurationMs: result.sentAudioDurationMs,
+            unenhancedReason: getUnenhancedReasonForError(enhanceError),
           });
         }
       } else {
@@ -1660,6 +1689,25 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         maxTokens: EDIT_MODE_MAX_TOKENS,
       });
       if (isAborted.value) return;
+      if (editResult.isRawFallback) {
+        // 空回應：選取文字原封不動，不能當成編輯成功貼回去（#94）
+        const failedRecord = buildTranscriptionRecord({
+          id: params.transcriptionId, rawText: params.voiceInstruction, processedText: null,
+          recordingDurationMs: params.recordingDurationMs,
+          transcriptionDurationMs: params.transcriptionDurationMs,
+          enhancementDurationMs: null, wasEnhanced: false, audioFilePath: params.audioFilePath,
+          status: "failed", isEditMode: true, editSourceText: params.selectedText,
+        });
+        // 不登記「到記錄重試」：歷史頁對編輯記錄停用重試
+        void saveTranscriptionRecord(failedRecord).then((saved) => {
+          if (saved) saveApiUsageRecordList(failedRecord, editResult.usage, params.sentAudioDurationMs);
+        });
+        failRecordingFlow(
+          t("voiceFlow.editFailed"),
+          "useVoiceFlowStore: edit mode returned empty content",
+        );
+        return;
+      }
 
       const editDurationMs = performance.now() - editStartTime;
 
@@ -1836,14 +1884,21 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             result.rawText,
             enhanceResult.text,
           );
-          const shouldFallbackToRaw =
-            resendAnomaly.isAnomaly || resendDrift.isDrift;
-          if (shouldFallbackToRaw) {
+          // 空回應同即時流程：不能記成已整理（#94）
+          const isEmptyResponse = enhanceResult.isRawFallback === true;
+          const isRejected = resendAnomaly.isAnomaly || resendDrift.isDrift;
+          const shouldFallbackToRaw = isEmptyResponse || isRejected;
+          if (isEmptyResponse) {
+            writeErrorLog("useVoiceFlowStore: resend enhancement returned empty content, falling back to raw text");
+          } else if (isRejected) {
             writeErrorLog(
               `useVoiceFlowStore: resend enhancement rejected (anomaly=${resendAnomaly.reason ?? "none"}, drift=${resendDrift.isDrift}, overlap=${resendDrift.overlapRatio.toFixed(2)}), falling back to raw text`,
             );
+          }
+          if (shouldFallbackToRaw) {
             enhanceResult = { ...enhanceResult, text: result.rawText };
           }
+          const resendProcessedText = isEmptyResponse ? null : enhanceResult.text;
 
           const enhancementDurationMs =
             performance.now() - enhancementStartTime;
@@ -1851,7 +1906,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
           const record = buildTranscriptionRecord({
             id: transcriptionId,
             rawText: result.rawText,
-            processedText: enhanceResult.text,
+            processedText: resendProcessedText,
             recordingDurationMs,
             transcriptionDurationMs: result.transcriptionDurationMs,
             enhancementDurationMs,
@@ -1868,6 +1923,11 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             record,
             chatUsage: enhanceResult.usage,
             skipRecordSaving: true,
+            unenhancedReason: isEmptyResponse
+              ? t("voiceFlow.hud.unenhanced.emptyResponse")
+              : isRejected
+                ? t("voiceFlow.hud.unenhanced.rejected")
+                : undefined,
           });
 
           // 更新 DB status（UPDATE 而非 INSERT）→ 完成後記錄 API 用量（FK 依賴）
@@ -1876,7 +1936,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             .updateTranscriptionOnRetrySuccess({
               id: transcriptionId,
               rawText: result.rawText,
-              processedText: enhanceResult.text,
+              processedText: resendProcessedText,
               transcriptionDurationMs: Math.round(
                 result.transcriptionDurationMs,
               ),
@@ -1922,6 +1982,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             record: fallbackRecord,
             chatUsage: null,
             skipRecordSaving: true,
+            unenhancedReason: getUnenhancedReasonForError(enhanceError),
           });
 
           const historyStore = useHistoryStore();
@@ -2108,6 +2169,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     lastWasModified,
     canRetry,
     pastedCharacterCount,
+    pasteUnenhancedReason,
     isRetryInRecordsHintVisible,
     modeSwitchLabel,
     isEditMode,

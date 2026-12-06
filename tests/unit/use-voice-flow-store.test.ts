@@ -1647,7 +1647,9 @@ describe("useVoiceFlowStore", () => {
           },
         }),
       );
-      mockEnhanceText.mockRejectedValueOnce(new Error("AI 整理逾時"));
+      mockEnhanceText.mockRejectedValueOnce(
+        Object.assign(new Error("Enhancement timeout"), { code: "ENHANCEMENT_TIMEOUT" }),
+      );
 
       const store = useVoiceFlowStore();
       await store.initialize();
@@ -1669,6 +1671,7 @@ describe("useVoiceFlowStore", () => {
 
       expect(store.status).toBe("success");
       expect(store.message).toBe("voiceFlow.pasteSuccessUnenhanced");
+      expect(store.pasteUnenhancedReason).toBe("voiceFlow.hud.unenhanced.timeout");
     });
 
     it("[P0] AI 整理 API 錯誤應 fallback 貼原始文字並顯示「已貼上（未整理）」", async () => {
@@ -1973,6 +1976,217 @@ describe("useVoiceFlowStore", () => {
   // ==========================================================================
   // 詞彙注入 Whisper (Story 3.2)
   // ==========================================================================
+
+  describe("未整理原因（#94）", () => {
+    const RAW = "這是一段超過十個字的測試轉錄文字內容";
+    const USAGE = {
+      promptTokens: 100, completionTokens: 0, totalTokens: 100,
+      promptTimeMs: 200, completionTimeMs: 0, totalTimeMs: 200,
+    };
+
+    async function recordOnce(store: ReturnType<typeof useVoiceFlowStore>, pasteCount: number) {
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() =>
+        expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "paste_text")).toHaveLength(pasteCount),
+      );
+      await vi.waitFor(() => expect(store.status).toBe("success"));
+    }
+
+    async function setupStore() {
+      mockInvoke.mockImplementation(createMockInvokeHandler({
+        transcribeResult: { rawText: RAW, transcriptionDurationMs: 400, noSpeechProbability: 0.01 },
+      }));
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      return store;
+    }
+
+    it("429 → 原因＝請求過多", async () => {
+      const { EnhancerApiError } = await import("../../src/lib/enhancer");
+      mockEnhanceText.mockRejectedValueOnce(new EnhancerApiError(429, "Too Many Requests", ""));
+      const store = await setupStore();
+      await recordOnce(store, 1);
+      expect(store.pasteUnenhancedReason).toBe("voiceFlow.hud.unenhanced.rateLimited");
+      store.cleanup();
+    });
+
+    it("其他錯誤 → 原因＝未整理", async () => {
+      mockEnhanceText.mockRejectedValueOnce(new Error("AI 整理失敗：500"));
+      const store = await setupStore();
+      await recordOnce(store, 1);
+      expect(store.pasteUnenhancedReason).toBe("voiceFlow.hud.unenhanced.failed");
+      store.cleanup();
+    });
+
+    it("讀金鑰失敗 → 原文已貼上、原因＝金鑰讀取失敗譯文", async () => {
+      const { ApiKeyReadError } = await import("../../src/lib/apiKeyError");
+      mockEnhanceText.mockRejectedValueOnce(new ApiKeyReadError("KEYCHAIN_READ_ERROR"));
+      const store = await setupStore();
+      await recordOnce(store, 1);
+      expect(mockInvoke).toHaveBeenCalledWith("paste_text", { text: RAW, restoreClipboard: false });
+      expect(store.pasteUnenhancedReason).toBe("voiceFlow.hud.unenhanced.keychain");
+      store.cleanup();
+    });
+
+    it("空回應 → 不記成已整理、processedText=null、仍記用量、原因＝空回應", async () => {
+      mockEnhanceText.mockResolvedValueOnce({ text: RAW, usage: USAGE, isRawFallback: true });
+      const store = await setupStore();
+      await recordOnce(store, 1);
+      expect(mockInvoke).toHaveBeenCalledWith("paste_text", { text: RAW, restoreClipboard: false });
+      await vi.waitFor(() => expect(mockAddApiUsage).toHaveBeenCalledTimes(2));
+      expect(mockAddTranscription.mock.calls[0][0]).toMatchObject({ wasEnhanced: false, processedText: null });
+      expect(mockAddApiUsage.mock.calls.map((c) => c[0].apiType)).toEqual(["whisper", "chat"]);
+      expect(store.pasteUnenhancedReason).toBe("voiceFlow.hud.unenhanced.emptyResponse");
+      store.cleanup();
+    });
+
+    it("第一次長度異常、重試回空 → 同空回應", async () => {
+      mockEnhanceText
+        .mockResolvedValueOnce({ text: RAW.repeat(4), usage: null })
+        .mockResolvedValueOnce({ text: RAW, usage: USAGE, isRawFallback: true });
+      const store = await setupStore();
+      await recordOnce(store, 1);
+      expect(mockEnhanceText).toHaveBeenCalledTimes(2);
+      expect(mockInvoke).toHaveBeenCalledWith("paste_text", { text: RAW, restoreClipboard: false });
+      await vi.waitFor(() => expect(mockAddApiUsage).toHaveBeenCalledTimes(2));
+      expect(mockAddApiUsage.mock.calls.map((c) => c[0].apiType)).toEqual(["whisper", "chat"]);
+      expect(mockAddApiUsage.mock.calls[1][0]).toMatchObject({ totalTokens: 100 });
+      expect(mockAddTranscription.mock.calls[0][0]).toMatchObject({ wasEnhanced: false, processedText: null });
+      expect(store.pasteUnenhancedReason).toBe("voiceFlow.hud.unenhanced.emptyResponse");
+      store.cleanup();
+    });
+
+    it("守衛擋下 → 原因＝改動過大；下一次正常貼上不殘留原因", async () => {
+      const exploded = { text: RAW.repeat(4), usage: null };
+      mockEnhanceText
+        .mockResolvedValueOnce(exploded).mockResolvedValueOnce(exploded)
+        .mockResolvedValueOnce(exploded).mockResolvedValueOnce(exploded)
+        .mockResolvedValueOnce({ text: `${RAW}。`, usage: null });
+      const store = await setupStore();
+      await recordOnce(store, 1);
+      expect(mockAddTranscription.mock.calls[0][0]).toMatchObject({ wasEnhanced: false, processedText: RAW });
+      expect(store.pasteUnenhancedReason).toBe("voiceFlow.hud.unenhanced.rejected");
+
+      await recordOnce(store, 2);
+      expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "paste_text").at(-1)?.[1]).toEqual({ text: `${RAW}。`, restoreClipboard: false });
+      expect(store.pasteUnenhancedReason).toBeNull();
+      store.cleanup();
+    });
+
+    describe("重送", () => {
+      async function setupRetry() {
+        mockInvoke.mockImplementation(createMockInvokeHandler({
+          transcribeResult: { rawText: "", transcriptionDurationMs: 280, noSpeechProbability: 0.95 },
+        }));
+        const store = useVoiceFlowStore();
+        await store.initialize();
+        triggerHotkeyEvent("hotkey:pressed");
+        await vi.waitFor(() => expect(store.status).toBe("recording"));
+        triggerHotkeyEvent("hotkey:released");
+        await vi.waitFor(() => expect(store.status).toBe("error"));
+        mockInvoke.mockImplementation(createMockInvokeHandler({
+          retranscribeResult: { rawText: RAW, transcriptionDurationMs: 350, noSpeechProbability: 0.02 },
+        }));
+        return store;
+      }
+
+      it("空回應 → DB 更新 wasEnhanced=false、processedText=null，並記用量", async () => {
+        mockEnhanceText.mockResolvedValueOnce({ text: RAW, usage: USAGE, isRawFallback: true });
+        const store = await setupRetry();
+        const usageBefore = mockAddApiUsage.mock.calls.length;
+        await store.handleRetryTranscription();
+        await vi.waitFor(() => expect(mockUpdateTranscriptionOnRetrySuccess).toHaveBeenCalled());
+        expect(mockInvoke).toHaveBeenCalledWith("paste_text", { text: RAW, restoreClipboard: false });
+        expect(mockUpdateTranscriptionOnRetrySuccess.mock.calls[0][0]).toMatchObject({
+          wasEnhanced: false, processedText: null,
+        });
+        await vi.waitFor(() => expect(mockAddApiUsage.mock.calls.length - usageBefore).toBe(2));
+        expect(mockAddApiUsage.mock.calls.slice(usageBefore).map((c) => c[0].apiType).sort()).toEqual(["chat", "whisper"]);
+        expect(store.pasteUnenhancedReason).toBe("voiceFlow.hud.unenhanced.emptyResponse");
+        store.cleanup();
+      });
+
+      it("守衛擋下 → DB 更新 wasEnhanced=false、原因＝改動過大", async () => {
+        mockEnhanceText.mockResolvedValueOnce({ text: RAW.repeat(4), usage: null });
+        const store = await setupRetry();
+        await store.handleRetryTranscription();
+        await vi.waitFor(() => expect(mockUpdateTranscriptionOnRetrySuccess).toHaveBeenCalled());
+        expect(mockInvoke).toHaveBeenCalledWith("paste_text", { text: RAW, restoreClipboard: false });
+        expect(mockUpdateTranscriptionOnRetrySuccess.mock.calls[0][0]).toMatchObject({
+          wasEnhanced: false, processedText: RAW,
+        });
+        expect(store.pasteUnenhancedReason).toBe("voiceFlow.hud.unenhanced.rejected");
+        store.cleanup();
+      });
+
+      it("讀金鑰失敗 → 原文已貼上、原因看得到", async () => {
+        const { ApiKeyReadError } = await import("../../src/lib/apiKeyError");
+        mockEnhanceText.mockRejectedValueOnce(new ApiKeyReadError("KEYCHAIN_READ_ERROR"));
+        const store = await setupRetry();
+        await store.handleRetryTranscription();
+        await vi.waitFor(() =>
+          expect(mockInvoke).toHaveBeenCalledWith("paste_text", { text: RAW, restoreClipboard: false }),
+        );
+        expect(store.pasteUnenhancedReason).toBe("voiceFlow.hud.unenhanced.keychain");
+        store.cleanup();
+      });
+    });
+
+    it("編輯模式：帶用量的空回應 → 不貼上、存 failed、語音與模型用量各記一次", async () => {
+      const base = createMockInvokeHandler({ transcribeResult: {
+        rawText: "改成正式語氣", sentAudioDurationMs: 1200, transcriptionDurationMs: 200, noSpeechProbability: 0.01,
+      }});
+      mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+        if (cmd === "read_selection_state") return { kind: "selection", text: "原選取文字" };
+        return base(cmd, args);
+      });
+      mockEnhanceText.mockResolvedValueOnce({ text: "原選取文字", usage: USAGE, isRawFallback: true });
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.isEditMode).toBe(true));
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() => expect(store.status).toBe("error"));
+      expect(store.message).toBe("voiceFlow.editFailed");
+      expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "paste_text")).toBe(false);
+      expect(mockAddTranscription).toHaveBeenCalledWith(expect.objectContaining({
+        status: "failed", isEditMode: true, editSourceText: "原選取文字", wasEnhanced: false, processedText: null,
+      }));
+      await vi.waitFor(() => expect(mockAddApiUsage).toHaveBeenCalledTimes(2));
+      expect(mockAddApiUsage.mock.calls.map((c) => c[0].apiType)).toEqual(["whisper", "chat"]);
+      expect(mockAddApiUsage.mock.calls[0][0]).toMatchObject({ audioDurationMs: 1200 });
+      // 存檔完成後不得改成「到記錄重試」：歷史頁對編輯記錄停用重試
+      expect(store.isRetryInRecordsHintVisible).toBe(false);
+      expect(store.message).toBe("voiceFlow.editFailed");
+      store.cleanup();
+    });
+
+    it("編輯模式：空回應存檔失敗時不記用量", async () => {
+      const base = createMockInvokeHandler({ transcribeResult: {
+        rawText: "改成正式語氣", sentAudioDurationMs: 1200, transcriptionDurationMs: 200, noSpeechProbability: 0.01,
+      }});
+      mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+        if (cmd === "read_selection_state") return { kind: "selection", text: "原選取文字" };
+        return base(cmd, args);
+      });
+      let rejectSave: (err: Error) => void = () => {};
+      mockAddTranscription.mockImplementationOnce(() => new Promise((_, reject) => { rejectSave = reject; }));
+      mockEnhanceText.mockResolvedValueOnce({ text: "原選取文字", usage: USAGE, isRawFallback: true });
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.isEditMode).toBe(true));
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() => expect(store.status).toBe("error"));
+      expect(mockAddApiUsage).not.toHaveBeenCalled();
+      rejectSave(new Error("db"));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(mockAddApiUsage).not.toHaveBeenCalled();
+      store.cleanup();
+    });
+  });
 
   describe("詞彙注入 Whisper", () => {
     it("[P0] 有詞彙時應將詞彙清單傳入 transcribe_audio", async () => {

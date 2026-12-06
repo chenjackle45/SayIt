@@ -12,6 +12,7 @@ const { store } = vi.hoisted(() => ({
     status: "error",
     recordingElapsedSeconds: 0,
     isTimeLimitReached: false,
+    pasteUnenhancedReason: "AI 逾時未整理",
     retrySaveRecording: vi.fn(),
     discardUnsavedRecording: vi.fn(),
     cleanup: vi.fn(),
@@ -26,7 +27,7 @@ vi.mock("../../src/composables/useTauriEvents", () => ({
   waitForDatabaseReady: () => new Promise(() => {}),
   SETTINGS_UPDATED: "settings:updated", VOCABULARY_CHANGED: "vocabulary:changed",
 }));
-vi.mock("../../src/components/NotchHud.vue", () => ({ default: { props: ["isTimeLimitReached"], template: '<div data-testid="notch" :data-time-limit="isTimeLimitReached" />' } }));
+vi.mock("../../src/components/NotchHud.vue", () => ({ default: { props: ["isTimeLimitReached", "pasteUnenhancedReason"], template: '<div data-testid="notch" :data-time-limit="isTimeLimitReached" :data-reason="pasteUnenhancedReason" />' } }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: vi.fn(), Window: {} }));
 
 describe("記憶體錄音重存提示", () => {
@@ -41,6 +42,7 @@ describe("記憶體錄音重存提示", () => {
     reactive(store).isTimeLimitReached = true;
     await wrapper.vm.$nextTick();
     expect(wrapper.find('[data-testid="notch"]').attributes("data-time-limit")).toBe("true");
+    expect(wrapper.find('[data-testid="notch"]').attributes("data-reason")).toBe("AI 逾時未整理");
     reactive(store).isSavingRecording = true;
     await wrapper.vm.$nextTick();
     expect(buttons.every(b => b.attributes("disabled") !== undefined)).toBe(true);

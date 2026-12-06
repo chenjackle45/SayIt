@@ -51,7 +51,7 @@ export function findProviderConfig(
 // ── Provider Timeout ──────────────────────────────────────
 
 const PROVIDER_TIMEOUT_MS: Record<LlmProviderId, number> = {
-  groq: 5_000,
+  groq: 15_000,
   openai: 30_000,
   anthropic: 30_000,
   gemini: 30_000,
@@ -153,7 +153,7 @@ function buildOpenAiCompatibleFetchParams(
       body.reasoning_effort = "low";
     } else if (request.model.startsWith("qwen/")) {
       // Qwen3.x 預設開啟 <think> 思考模式；"none" 完全關閉（省時間與 token，
-      // 對 5 秒 timeout 至關重要）。content 端仍保留 stripReasoningTags 兜底
+      // 對 15 秒 timeout 至關重要）。content 端仍保留 stripReasoningTags 兜底
       body.reasoning_effort = "none";
     }
   }

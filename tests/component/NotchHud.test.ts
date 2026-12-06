@@ -2,6 +2,7 @@ import { mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createI18n } from "vue-i18n";
 import NotchHud from "../../src/components/NotchHud.vue";
+import zhTW from "../../src/i18n/locales/zh-TW.json";
 
 const { mockListen } = vi.hoisted(() => ({
   mockListen: vi.fn().mockResolvedValue(vi.fn()),
@@ -26,6 +27,7 @@ const i18n = createI18n({
           enhancingWithMode: "整理中・{mode}",
           editing: "編輯中",
           pasted: "已貼上・{count} 字",
+          pastedWithReason: "已貼上・{count} 字・{reason}",
           failedGoRetry: "辨識失敗・到記錄重試",
         },
       },
@@ -295,6 +297,22 @@ describe("NotchHud", () => {
       const label = wrapper.get("[data-testid='hud-success-label']");
       expect(label.find(".hud-mark").text()).toBe("言");
       expect(label.text()).toContain("已貼上・11 字");
+    });
+
+    it("正式繁中譯文：429 說請求過多、不說忙碌（#94）", () => {
+      const wrapper = mount(NotchHud, {
+        props: { status: "success", recordingElapsedSeconds: 0, message: "", canRetry: false, promptModeLabel: "", modeSwitchLabel: "", isEditMode: false, isRetryInRecordsHintVisible: false, pastedCharacterCount: 11, pasteUnenhancedReason: zhTW.voiceFlow.hud.unenhanced.rateLimited },
+        global: { plugins: [createI18n({ legacy: false, locale: "zh-TW", messages: { "zh-TW": zhTW } })] },
+      });
+      expect(wrapper.get("[data-testid='hud-success-label']").text()).toBe("言 已貼上・11 字・AI 請求過多未整理");
+    });
+
+    it("success 有未整理原因時接在字數後面；沒有原因時維持原樣（#94）", async () => {
+      const wrapper = mountNotchHud({ status: "success", recordingElapsedSeconds: 0, message: "已貼上（未整理）", pastedCharacterCount: 11, pasteUnenhancedReason: "AI 逾時未整理" });
+      const label = wrapper.get("[data-testid='hud-success-label']");
+      expect(label.text()).toBe("言 已貼上・11 字・AI 逾時未整理");
+      await wrapper.setProps({ pasteUnenhancedReason: null });
+      expect(wrapper.get("[data-testid='hud-success-label']").text()).toBe("言 已貼上・11 字");
     });
 
     it("模式切換提示放瀏海下方第二行（右欄放不下），HUD 展開成兩行高", async () => {

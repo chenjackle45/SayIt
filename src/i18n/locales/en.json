@@ -439,7 +439,16 @@
       "enhancingWithMode": "Enhancing · {mode}",
       "editing": "Editing",
       "pasted": "Pasted · {count} chars",
-      "failedGoRetry": "Failed · retry in Records"
+      "pastedWithReason": "Pasted · {count} chars · {reason}",
+      "failedGoRetry": "Failed · retry in Records",
+      "unenhanced": {
+        "timeout": "AI timed out",
+        "rateLimited": "Too many AI requests",
+        "rejected": "AI change too large",
+        "emptyResponse": "AI returned nothing",
+        "failed": "Not enhanced",
+        "keychain": "Keychain unreadable"
+      }
     },
     "timeLimit": "10-minute limit reached. Automatically submitted.",
     "saveFailed": "Recording is only in memory. Could not save: {reason}",

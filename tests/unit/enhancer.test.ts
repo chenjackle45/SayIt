@@ -142,7 +142,7 @@ describe("enhancer.ts", () => {
       const body = JSON.parse(callArgs[1].body);
       expect(body.model).toBe("qwen/qwen3.8-27b");
       expect(body.temperature).toBe(0.1);
-      // Qwen3.x 預設開 <think> 思考模式，必須明確關閉（省時間、保 5 秒 timeout）
+      // Qwen3.x 預設開 <think> 思考模式，必須明確關閉（省時間、避免逾時）
       expect(body.reasoning_effort).toBe("none");
       expect(body.max_tokens).toBe(8192);
       expect(body.messages).toHaveLength(2);
@@ -535,22 +535,30 @@ describe("enhancer.ts", () => {
   });
 
   describe("Timeout 處理", () => {
-    it("[P0] 超過 5 秒應拋出逾時錯誤", async () => {
+    it("[P0] Groq 5 秒仍在等待、超過 15 秒才拋出逾時錯誤（#94）", async () => {
       vi.useFakeTimers();
 
       mockFetch.mockImplementation(
         () =>
           new Promise((resolve) => {
-            setTimeout(() => resolve(createSuccessResponse("晚了")), 6000);
+            setTimeout(() => resolve(createSuccessResponse("晚了")), 20000);
           }),
       );
 
       const { enhanceText } = await import("../../src/lib/enhancer");
-      const promise = enhanceText("測試文字測試文字測試", TEST_API_KEY);
+      let settledError: unknown = "pending";
+      const promise = enhanceText("測試文字測試文字測試", TEST_API_KEY).catch((err) => {
+        settledError = err;
+      });
 
-      vi.advanceTimersByTime(5000);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(settledError).toBe("pending");
 
-      await expect(promise).rejects.toThrow("Enhancement timeout");
+      await vi.advanceTimersByTimeAsync(10000);
+      await promise;
+      expect(settledError).toBeInstanceOf(Error);
+      expect((settledError as Error).message).toBe("Enhancement timeout");
+      expect((settledError as Error & { code?: string }).code).toBe("ENHANCEMENT_TIMEOUT");
 
       vi.useRealTimers();
     });

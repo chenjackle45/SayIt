@@ -36,6 +36,7 @@ const props = defineProps<{
   modeSwitchLabel: string;
   isEditMode: boolean;
   pastedCharacterCount: number;
+  pasteUnenhancedReason?: string | null;
   isRetryInRecordsHintVisible: boolean;
 }>();
 
@@ -498,7 +499,9 @@ onUnmounted(() => {
       <div v-else-if="visualMode === 'success'" class="status-row">
         <span class="status-label" data-testid="hud-success-label">
           <span class="hud-mark" aria-hidden="true">言</span>
-          {{ t('voiceFlow.hud.pasted', { count: props.pastedCharacterCount }) }}
+          {{ props.pasteUnenhancedReason
+            ? t('voiceFlow.hud.pastedWithReason', { count: props.pastedCharacterCount, reason: props.pasteUnenhancedReason })
+            : t('voiceFlow.hud.pasted', { count: props.pastedCharacterCount }) }}
         </span>
       </div>
 

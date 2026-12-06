@@ -439,7 +439,16 @@
       "enhancingWithMode": "整理中・{mode}",
       "editing": "編集中",
       "pasted": "貼り付け完了・{count} 文字",
-      "failedGoRetry": "認識失敗・記録から再試行"
+      "pastedWithReason": "貼り付け完了・{count} 文字・{reason}",
+      "failedGoRetry": "認識失敗・記録から再試行",
+      "unenhanced": {
+        "timeout": "AI タイムアウト",
+        "rateLimited": "AI リクエスト過多",
+        "rejected": "AI の変更が大きすぎ",
+        "emptyResponse": "AI 応答なし",
+        "failed": "未整理",
+        "keychain": "キーチェーン読取失敗"
+      }
     },
     "timeLimit": "10分に達したため、自動送信しました",
     "saveFailed": "録音はメモリ内のみです。保存できません：{reason}",
