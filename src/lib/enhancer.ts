@@ -53,6 +53,10 @@ export interface EnhanceOptions {
   promptLocale?: PromptLocale;
   /** 內建指示（精簡／積極）＝true：逐字稿包進 <transcript>；自訂指示與編輯模式不傳，訊息逐字不變 */
   isRevisedBuiltinPrompt?: boolean;
+  /** 前景視窗可見文字（v0.22）；只由即時整理在精簡模式、非編輯時傳 */
+  screenContext?: string;
+  /** 取得金鑰後、組請求前再問一次能不能帶畫面文字（等金鑰期間使用者可能關掉開關） */
+  canSendScreenContext?: () => boolean;
 }
 
 async function withTimeout<T>(
@@ -123,6 +127,8 @@ export async function enhanceText(
     messages: buildEnhanceMessages(rawText, {
       ...options,
       systemPrompt: options?.systemPrompt || getDefaultSystemPrompt(),
+      screenContext:
+        options?.canSendScreenContext?.() === false ? undefined : options?.screenContext,
     }),
     temperature: 0.1,
     maxTokens: options?.maxTokens ?? getDefaultMaxTokens(providerId),

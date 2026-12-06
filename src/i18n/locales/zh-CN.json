@@ -231,6 +231,11 @@
       "privacyNote": "启用后，系统会读取光标附近的文字用于 AI 分析，不存储原文",
       "analysisModelUpdated": "字典分析模型已更新"
     },
+    "screenContext": {
+      "title": "参考屏幕上的文字（实验功能）",
+      "description": "开启后，AI 整理会读取前台窗口中可见的文字，用来校正听错的专有名词。这些文字会和逐字稿一起发送到你设置的 AI 服务，不会保存到记录中。",
+      "minimalOnlyNote": "仅在“精简”整理模式生效；编辑模式不使用。"
+    },
     "stt": {
       "title": "语音转录"
     },

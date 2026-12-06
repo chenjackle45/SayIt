@@ -231,6 +231,11 @@
       "privacyNote": "啟用後，系統會讀取游標附近的文字用於 AI 分析，不儲存原文",
       "analysisModelUpdated": "字典分析模型已更新"
     },
+    "screenContext": {
+      "title": "參考螢幕上的文字（實驗功能）",
+      "description": "開啟後，AI 整理會讀取前景視窗中看得到的文字，用來校正聽錯的專有名詞。這些文字會和逐字稿一起送到你設定的 AI 服務，不會存進記錄。",
+      "minimalOnlyNote": "只在「精簡」整理模式生效；編輯模式不使用。"
+    },
     "stt": {
       "title": "語音轉錄"
     },

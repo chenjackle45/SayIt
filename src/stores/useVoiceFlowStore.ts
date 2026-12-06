@@ -165,6 +165,23 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
   let windowsSelectionProbeIssuedAt = 0;
   // 本世代的編輯模式已判定：之後才落地的探測結果不得再改寫（拒收晚到）
   let windowsSelectionDecidedEpoch = -1;
+  // 畫面情境（v0.22）：錄音開始時讀前景視窗可見文字，只存在記憶體、不寫日誌與歷史。
+  // 只接收本輪的結果；轉錄完成取用一次、取消或失敗時丟掉，之後才回來的結果一律不收
+  let screenContextSnapshot: string | null = null;
+  let screenContextAcceptEpoch = -1;
+
+  function discardScreenContext() {
+    screenContextSnapshot = null;
+    screenContextAcceptEpoch = -1;
+  }
+
+  /** 呼叫端已比對過錄音世代（轉錄與剪貼簿後備返回處） */
+  function takeScreenContext(): string | undefined {
+    const snapshot = screenContextSnapshot;
+    discardScreenContext();
+    // 錄音中關掉開關：已讀到的也不送
+    return snapshot && useSettingsStore().isScreenContextEnabled ? snapshot : undefined;
+  }
   const isRetryAttempt = ref<boolean>(false);
   // HUD「已貼上・N 字」：實際貼上文字的字數（record.charCount 是原文長度，不可沿用）
   const pastedCharacterCount = ref<number>(0);
@@ -514,6 +531,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
   ) {
     clearDelayedMuteTimer();
     restoreSystemAudio();
+    discardScreenContext();
     isRecording.value = false;
     transitionTo("error", errorMessage);
     playSoundIfEnabled("play_error_sound");
@@ -989,6 +1007,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     recordingEpoch += 1;
     pendingClipboardSelectionCheck = false;
     pendingSelectionCapture = null;
+    discardScreenContext();
 
     // Toggle prompt mode: minimal ↔ active
     const settingsStore = useSettingsStore();
@@ -1042,6 +1061,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
 
     writeInfoLog(`useVoiceFlowStore: ESC abort from ${currentStatus}`);
     isAborted.value = true;
+    discardScreenContext();
     if (isSavingRecording.value) {
       hasUnsavedRecording.value = false;
       pendingSave = null;
@@ -1139,6 +1159,19 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         }
       })
       .catch(() => {});
+
+    discardScreenContext();
+    if (useSettingsStore().isScreenContextEnabled && !isWindowsPlatform()) {
+      const contextEpoch = probeEpoch;
+      screenContextAcceptEpoch = contextEpoch;
+      void invoke<string | null>("read_window_context")
+        .then((text) => {
+          // 本輪已取用／取消／下一輪已開始：不收
+          if (contextEpoch !== screenContextAcceptEpoch) return;
+          screenContextSnapshot = text;
+        })
+        .catch(() => {});
+    }
 
     try {
       playSoundIfEnabled("play_start_sound");
@@ -1316,7 +1349,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         transitionTo("transcribing", t("voiceFlow.timeLimit"));
       }
       const result = await transcription;
-      if (isAborted.value) return;
+      // ESC 後已開始新一輪時 isAborted 會被重設，要另比世代
+      if (isAborted.value || stopEpoch !== recordingEpoch) return;
 
       // #39：轉譯語言為繁中時，把 Whisper 的簡體輸出轉成繁體（落地前一次到位）
       result.rawText = applyTranscriptTextTransforms(result.rawText);
@@ -1411,6 +1445,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       // 剪貼簿後備可能還在等按鍵放開（轉錄比後備快時）：判定模式前先等它完成
       if (pendingSelectionCapture) {
         await pendingSelectionCapture;
+        // 新一輪已開始：欄位已屬於新一輪，不得清掉它的後備
+        if (isAborted.value || stopEpoch !== recordingEpoch) return;
         pendingSelectionCapture = null;
       }
 
@@ -1432,6 +1468,10 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         }
         windowsSelectionDecidedEpoch = decisionEpoch;
       }
+
+      // 本輪畫面文字在決定模式前取用：之後的 await（詞庫）期間才回來的結果不收；
+      // 編輯模式與未達整理門檻也在這裡一併丟掉
+      const screenContext = takeScreenContext();
 
       // 編輯模式：語音是指令，選取文字是待處理內容
       if (isEditMode.value && editSourceText.value) {
@@ -1461,6 +1501,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
 
           const enhancementTermList =
             await vocabularyStore.getAiTermList(result.rawText);
+          // ESC 後已開始新一輪：本輪不得再送出（會用到新一輪的 signal）
+          if (isAborted.value || stopEpoch !== recordingEpoch) return;
           const enhanceOptions = {
             systemPrompt: settingsStore.getAiPrompt(),
             vocabularyTermList:
@@ -1470,6 +1512,13 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             transcriptLocale: getEffectiveTranscriptLocale(),
             promptLocale: settingsStore.getAiPromptLocale(),
             isRevisedBuiltinPrompt: settingsStore.promptMode === "minimal",
+            // 只在精簡模式帶（實驗只驗過精簡）；等詞庫期間收到關閉事件也不帶
+            screenContext:
+              settingsStore.promptMode === "minimal" &&
+              settingsStore.isScreenContextEnabled
+                ? screenContext
+                : undefined,
+            canSendScreenContext: () => settingsStore.isScreenContextEnabled,
           };
 
           let enhanceResult = await enhanceText(
@@ -1495,7 +1544,10 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             enhanceResult = await enhanceText(
               result.rawText,
               llmApiKey,
-              enhanceOptions,
+              // 首次請求期間關掉開關：重試不再帶畫面文字
+              settingsStore.isScreenContextEnabled
+                ? enhanceOptions
+                : { ...enhanceOptions, screenContext: undefined },
             );
             if (isAborted.value) return;
           }
@@ -1623,7 +1675,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         );
       }
     } catch (error) {
-      if (isAborted.value) return;
+      // ESC 後已開始新一輪時 isAborted 會被重設：舊輪的失敗不得打斷新一輪
+      if (isAborted.value || stopEpoch !== recordingEpoch) return;
       // AC2: API 錯誤時仍寫入 failed 記錄（如果有 audioFilePath）
       if (audioFilePath) {
         const failedRecord = buildTranscriptionRecord({

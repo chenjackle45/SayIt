@@ -14,6 +14,7 @@ import {
   VOCABULARY_CHANGED,
   waitForDatabaseReady,
 } from "./composables/useTauriEvents";
+import type { SettingsUpdatedPayload } from "./types/events";
 import { useI18n } from "vue-i18n";
 
 const { t } = useI18n();
@@ -41,7 +42,11 @@ onMounted(async () => {
   console.log("[App] Mounted, initializing voice flow...");
 
   // 設定變更監聽須在任何 await 前註冊，避免啟動期錯過 Dashboard 的主題/設定同步
-  unlistenSettingsUpdated = await listenToEvent(SETTINGS_UPDATED, () => {
+  unlistenSettingsUpdated = await listenToEvent<SettingsUpdatedPayload>(SETTINGS_UPDATED, (event) => {
+    // 畫面文字開關立即生效：整批重讀要等金鑰刷新，期間錄音結束仍會讀到舊值
+    if (event.payload?.key === "screenContextEnabled") {
+      settingsStore.isScreenContextEnabled = event.payload.value === true;
+    }
     void settingsStore.refreshCrossWindowSettings();
   });
 

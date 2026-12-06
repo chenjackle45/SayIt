@@ -838,6 +838,18 @@ async function handleToggleSmartDictionary(newValue: boolean) {
   }
 }
 
+// ── 參考螢幕上的文字（v0.22，Mac 限定）──────────────────────
+const screenContextFeedback = useFeedbackMessage();
+
+async function handleToggleScreenContext(newValue: boolean) {
+  try {
+    await settingsStore.saveScreenContextEnabled(newValue);
+    screenContextFeedback.show("success", t("common.save"));
+  } catch (err) {
+    screenContextFeedback.show("error", extractErrorMessage(err));
+  }
+}
+
 // ── 錄音儲存管理 ──────────────────────────────────────────
 const recordingCleanupFeedback = useFeedbackMessage();
 const recordingAutoCleanupEnabled = ref(false);
@@ -1073,6 +1085,7 @@ onBeforeUnmount(() => {
   transcriptionLocaleFeedback.clearTimer();
   autoStartFeedback.clearTimer();
   smartDictionaryFeedback.clearTimer();
+  screenContextFeedback.clearTimer();
   recordingCleanupFeedback.clearTimer();
   providerFeedback.clearTimer();
   clearTimeout(deleteConfirmTimeoutId);
@@ -1855,6 +1868,39 @@ onBeforeUnmount(() => {
             class="text-sm text-destructive"
           >
             {{ smartDictionaryFeedback.message.value }}
+          </p>
+        </transition>
+      </CardContent>
+    </Card>
+
+    <Card v-if="tab === 'ai' && isMac">
+      <CardHeader class="border-b border-border">
+        <CardTitle class="text-base">{{ $t("settings.screenContext.title") }}</CardTitle>
+      </CardHeader>
+      <CardContent class="space-y-4">
+        <p class="text-sm text-muted-foreground leading-relaxed">
+          {{ $t("settings.screenContext.description") }}
+        </p>
+
+        <div class="flex items-center justify-between">
+          <Label for="screen-context-toggle">{{ $t("settings.screenContext.title") }}</Label>
+          <Switch
+            id="screen-context-toggle"
+            :model-value="settingsStore.isScreenContextEnabled"
+            @update:model-value="handleToggleScreenContext"
+          />
+        </div>
+
+        <p class="text-xs text-muted-foreground">
+          {{ $t("settings.screenContext.minimalOnlyNote") }}
+        </p>
+
+        <transition name="feedback-fade">
+          <p
+            v-if="screenContextFeedback.message.value !== ''"
+            class="text-sm text-destructive"
+          >
+            {{ screenContextFeedback.message.value }}
           </p>
         </transition>
       </CardContent>

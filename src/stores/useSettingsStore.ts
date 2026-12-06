@@ -78,6 +78,7 @@ const STORE_NAME = "settings.json";
 export const DEFAULT_ENHANCEMENT_THRESHOLD_ENABLED = false;
 export const DEFAULT_ENHANCEMENT_THRESHOLD_CHAR_COUNT = 10;
 export const DEFAULT_MUTE_ON_RECORDING = true;
+const DEFAULT_SCREEN_CONTEXT_ENABLED = false; // v0.22：參考前景視窗文字，預設關（只在 Mac 提供）
 const DEFAULT_SMART_DICTIONARY_ENABLED = navigator.userAgent.includes("Mac"); // macOS only — Windows 尚未支援 text field 讀取
 const DEFAULT_SOUND_EFFECTS_ENABLED = true;
 const DEFAULT_PROMPT_MODE: PromptMode = "minimal";
@@ -216,6 +217,7 @@ export const useSettingsStore = defineStore("settings", () => {
   const isSmartDictionaryEnabled = ref<boolean>(
     DEFAULT_SMART_DICTIONARY_ENABLED,
   );
+  const isScreenContextEnabled = ref<boolean>(DEFAULT_SCREEN_CONTEXT_ENABLED);
   const customTriggerKeyDomCode = ref<string>("");
   const selectedLocale = ref<SupportedLocale>(FALLBACK_LOCALE);
   const selectedTranscriptionLocale = ref<TranscriptionLocale>(FALLBACK_LOCALE);
@@ -450,6 +452,10 @@ export const useSettingsStore = defineStore("settings", () => {
       );
       isSmartDictionaryEnabled.value =
         savedSmartDictionary ?? DEFAULT_SMART_DICTIONARY_ENABLED;
+
+      isScreenContextEnabled.value =
+        (await store.get<boolean>("screenContextEnabled")) ??
+        DEFAULT_SCREEN_CONTEXT_ENABLED;
 
       const savedRecordingAutoCleanup = await store.get<boolean>(
         "recordingAutoCleanupEnabled",
@@ -1374,6 +1380,23 @@ export const useSettingsStore = defineStore("settings", () => {
     }
   }
 
+  async function saveScreenContextEnabled(enabled: boolean) {
+    try {
+      const store = await load(STORE_NAME);
+      await store.set("screenContextEnabled", enabled);
+      await store.save();
+      isScreenContextEnabled.value = enabled;
+      const payload: SettingsUpdatedPayload = {
+        key: "screenContextEnabled",
+        value: enabled,
+      };
+      await emitEvent(SETTINGS_UPDATED, payload);
+    } catch (err) {
+      captureError(err, { source: "settings", step: "save-screen-context" });
+      throw err;
+    }
+  }
+
   async function saveSmartDictionaryEnabled(enabled: boolean) {
     try {
       const store = await load(STORE_NAME);
@@ -1627,6 +1650,9 @@ export const useSettingsStore = defineStore("settings", () => {
       isStartHiddenEnabled.value = savedStartHidden ?? DEFAULT_START_HIDDEN;
       isSmartDictionaryEnabled.value =
         savedSmartDictionary ?? DEFAULT_SMART_DICTIONARY_ENABLED;
+      isScreenContextEnabled.value =
+        (await store.get<boolean>("screenContextEnabled")) ??
+        DEFAULT_SCREEN_CONTEXT_ENABLED;
 
       const savedRecCleanup = await store.get<boolean>(
         "recordingAutoCleanupEnabled",
@@ -1766,6 +1792,8 @@ export const useSettingsStore = defineStore("settings", () => {
     saveStartHidden,
     isSmartDictionaryEnabled,
     saveSmartDictionaryEnabled,
+    isScreenContextEnabled,
+    saveScreenContextEnabled,
     isRecordingAutoCleanupEnabled,
     recordingAutoCleanupDays,
     saveRecordingAutoCleanup,

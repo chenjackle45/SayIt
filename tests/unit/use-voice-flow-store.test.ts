@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
+import screenContextFixture from "../fixtures/screen-context-expected-messages.json";
 // "errors.apiKeyMissing" removed — now uses i18n key
 import { HOTKEY_ERROR_CODES } from "@/types/events";
 
@@ -83,6 +84,7 @@ const {
     mockSettingsState: {
       apiKey: "test-api-key-123",
       aiPrompt: "自訂 prompt 內容",
+      aiPromptLocale: "ja" as string,
       triggerMode: "hold" as string,
       isEnhancementThresholdEnabled: true,
       enhancementThresholdCharCount: 10,
@@ -91,6 +93,8 @@ const {
       isMuteOnRecordingEnabled: false,
       isSoundEffectsEnabled: true,
       isSmartDictionaryEnabled: false,
+      isScreenContextEnabled: false,
+      promptMode: "minimal" as string,
       isCopyTranscriptionToClipboardEnabled: true,
       whisperLanguageCode: "zh" as string | null,
       selectedTranscriptionLocale: "auto" as string,
@@ -132,6 +136,20 @@ vi.mock("@tauri-apps/api/window", () => ({
     getByLabel: mockWebviewWindowGetByLabel,
   },
 }));
+
+// AC 2 入口測試讓 enhanceText 走正式實作時，在 HTTP 邊界攔截
+const { mockHttpFetch, mockPluginLog } = vi.hoisted(() => ({
+  mockHttpFetch: vi.fn(),
+  mockPluginLog: {
+    debug: vi.fn(async () => {}),
+    info: vi.fn(async () => {}),
+    warn: vi.fn(async () => {}),
+    error: vi.fn(async () => {}),
+  },
+}));
+vi.mock("@tauri-apps/plugin-http", () => ({ fetch: mockHttpFetch }));
+// AC 7：正式 console 轉送器（installConsoleForwarding）寫到 plugin-log 的最終字串在這裡攔
+vi.mock("@tauri-apps/plugin-log", () => mockPluginLog);
 
 vi.mock("../../src/lib/enhancer", () => {
   class EnhancerApiError extends Error {
@@ -189,13 +207,21 @@ vi.mock("../../src/stores/useSettingsStore", () => ({
     selectedLlmProviderId: "groq",
     getLlmApiKey: () => mockSettingsState.apiKey,
     getAiPrompt: () => mockSettingsState.aiPrompt,
-    getAiPromptLocale: () => "ja",
+    getAiPromptLocale: () => mockSettingsState.aiPromptLocale,
     refreshApiKey: vi.fn().mockResolvedValue(undefined),
     refreshLlmApiKey: vi.fn().mockResolvedValue(undefined),
     hasLlmApiKey: true,
     refreshEnhancementThreshold: vi.fn().mockResolvedValue(undefined),
     triggerMode: mockSettingsState.triggerMode,
-    promptMode: "minimal",
+    get promptMode() {
+      return mockSettingsState.promptMode;
+    },
+    set promptMode(mode: string) {
+      mockSettingsState.promptMode = mode;
+    },
+    get isScreenContextEnabled() {
+      return mockSettingsState.isScreenContextEnabled;
+    },
     savePromptMode: vi.fn().mockResolvedValue(undefined),
     get isEnhancementThresholdEnabled() {
       return mockSettingsState.isEnhancementThresholdEnabled;
@@ -337,6 +363,7 @@ describe("useVoiceFlowStore", () => {
       return performanceNowCounter;
     });
     setActivePinia(createPinia());
+    mockSettingsState.promptMode = "minimal";
     listenerCallbackMap.clear();
     unlistenFunctionList.length = 0;
     mockListen.mockClear();
@@ -357,6 +384,8 @@ describe("useVoiceFlowStore", () => {
     mockSettingsState.isSoundEffectsEnabled = true;
     mockSettingsState.isSmartDictionaryEnabled = false;
     mockSettingsState.whisperLanguageCode = "zh";
+    mockSettingsState.aiPromptLocale = "ja";
+    mockSettingsState.aiPrompt = "自訂 prompt 內容";
     mockSettingsState.selectedTranscriptionLocale = "auto";
     mockSettingsState.selectedLocale = "zh-TW";
     mockVocabularyState.termList = [];
@@ -1977,22 +2006,436 @@ describe("useVoiceFlowStore", () => {
   // 詞彙注入 Whisper (Story 3.2)
   // ==========================================================================
 
+  async function recordOnce(store: ReturnType<typeof useVoiceFlowStore>, pasteCount: number) {
+    triggerHotkeyEvent("hotkey:pressed");
+    await vi.waitFor(() => expect(store.status).toBe("recording"));
+    triggerHotkeyEvent("hotkey:released");
+    await vi.waitFor(() =>
+      expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "paste_text")).toHaveLength(pasteCount),
+    );
+    await vi.waitFor(() => expect(store.status).toBe("success"));
+  }
+
+  describe("畫面情境（v0.22）", () => {
+    const RAW = "這是一段超過十個字的測試轉錄文字內容";
+    const SCREEN = "SCREEN-MARK RabbitMQ Kafka";
+
+    function screenInvoke(options: {
+      screen?: Promise<string | null> | string | null;
+      selection?: { kind: string; text: string | null };
+    }) {
+      const base = createMockInvokeHandler({
+        transcribeResult: { rawText: RAW, transcriptionDurationMs: 400, noSpeechProbability: 0.01 },
+      });
+      return async (cmd: string, args?: unknown) => {
+        if (cmd === "read_window_context") return await (options.screen ?? null);
+        if (cmd === "read_selection_state") return options.selection ?? { kind: "noSelection", text: null };
+        return base(cmd, args);
+      };
+    }
+
+    function screenContextsSent(): unknown[] {
+      return mockEnhanceText.mock.calls.map((call) => (call[2] as { screenContext?: string })?.screenContext);
+    }
+
+    beforeEach(() => {
+      mockSettingsState.isScreenContextEnabled = true;
+      mockSettingsState.promptMode = "minimal";
+    });
+
+    afterEach(() => {
+      mockSettingsState.isScreenContextEnabled = false;
+      mockSettingsState.promptMode = "minimal";
+    });
+
+    // HUD 會把 console 全部轉存到日誌檔（main.ts 的 installConsoleForwarding）：
+    // 這組測試裝上正式轉送器，原始 console 先換成靜音，全部跑完再還原
+    const CONSOLE_LEVELS = ["log", "info", "warn", "error", "debug"] as const;
+    const originalConsole = CONSOLE_LEVELS.map((level) => console[level]);
+    beforeAll(async () => {
+      CONSOLE_LEVELS.forEach((level) => {
+        console[level] = () => {};
+      });
+      const { installConsoleForwarding } =
+        await vi.importActual<typeof import("../../src/lib/logger")>("../../src/lib/logger");
+      installConsoleForwarding();
+    });
+    afterAll(() => {
+      CONSOLE_LEVELS.forEach((level, index) => {
+        console[level] = originalConsole[index]!;
+      });
+    });
+
+    it("開關開、精簡模式：帶入讀到的畫面文字；長度異常重試用同一份", async () => {
+      mockInvoke.mockImplementation(screenInvoke({ screen: SCREEN }));
+      mockEnhanceText
+        .mockResolvedValueOnce({ text: RAW.repeat(4), usage: null })
+        .mockResolvedValueOnce({ text: "整理後", usage: null });
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await recordOnce(store, 1);
+      expect(screenContextsSent()).toEqual([SCREEN, SCREEN]);
+      store.cleanup();
+    });
+
+    it("開關關：不讀也不帶", async () => {
+      mockSettingsState.isScreenContextEnabled = false;
+      mockInvoke.mockImplementation(screenInvoke({ screen: SCREEN }));
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await recordOnce(store, 1);
+      expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "read_window_context")).toBe(false);
+      expect(screenContextsSent()).toEqual([undefined]);
+      store.cleanup();
+    });
+
+    it.each(["active", "custom"])("%s 模式：開關開也不帶", async (mode) => {
+      mockSettingsState.promptMode = mode;
+      mockInvoke.mockImplementation(screenInvoke({ screen: SCREEN }));
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await recordOnce(store, 1);
+      expect(screenContextsSent()).toEqual([undefined]);
+      store.cleanup();
+    });
+
+    it("編輯模式：開關開也不帶", async () => {
+      mockInvoke.mockImplementation(
+        screenInvoke({ screen: SCREEN, selection: { kind: "selection", text: "被選取的一段文字" } }),
+      );
+      mockEnhanceText.mockResolvedValue({ text: "改寫後", usage: null });
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await recordOnce(store, 1);
+      expect(mockEnhanceText).toHaveBeenCalled();
+      expect(screenContextsSent().every((v) => v === undefined)).toBe(true);
+      store.cleanup();
+    });
+
+    it("整理開始後才回來的結果不使用，也不留給下一輪", async () => {
+      let resolveScreen: (value: string) => void = () => {};
+      const late = new Promise<string>((resolve) => {
+        resolveScreen = resolve;
+      });
+      mockInvoke.mockImplementation(screenInvoke({ screen: late }));
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await recordOnce(store, 1);
+      resolveScreen(SCREEN);
+      await late;
+      mockInvoke.mockImplementation(screenInvoke({ screen: null }));
+      await recordOnce(store, 2);
+      expect(screenContextsSent()).toEqual([undefined, undefined]);
+      store.cleanup();
+    });
+
+    it("上一輪的讀取在下一輪錄音中才回來：不用在下一輪", async () => {
+      let resolveFirst: (value: string) => void = () => {};
+      const first = new Promise<string>((resolve) => {
+        resolveFirst = resolve;
+      });
+      mockInvoke.mockImplementation(screenInvoke({ screen: first }));
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await recordOnce(store, 1);
+      mockInvoke.mockImplementation(screenInvoke({ screen: new Promise<string | null>(() => {}) }));
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      resolveFirst("OLD-SCREEN-MARK");
+      await first;
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() =>
+        expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "paste_text")).toHaveLength(2),
+      );
+      expect(screenContextsSent()).toEqual([undefined, undefined]);
+      store.cleanup();
+    });
+
+    it("讀取結果在整理開始後（等詞庫期間）才回來：不使用", async () => {
+      let resolveScreen: (value: string) => void = () => {};
+      const late = new Promise<string>((resolve) => {
+        resolveScreen = resolve;
+      });
+      mockInvoke.mockImplementation(screenInvoke({ screen: late }));
+      mockVocabularyState.getAiTermList.mockImplementation(async () => {
+        resolveScreen(SCREEN);
+        await late;
+        await Promise.resolve();
+        return [];
+      });
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await recordOnce(store, 1);
+      expect(mockVocabularyState.getAiTermList).toHaveBeenCalled();
+      expect(screenContextsSent()).toEqual([undefined]);
+      store.cleanup();
+    });
+
+    it("ESC 後立刻錄下一輪、上一輪轉錄才回來：上一輪拿不到新一輪的畫面文字", async () => {
+      const firstTranscription = createDeferredPromise<unknown>();
+      let transcribeCount = 0;
+      let screen: string | null = "OLD-SCREEN-MARK";
+      const base = screenInvoke({});
+      mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+        if (cmd === "read_window_context") return screen;
+        if (cmd === "transcribe_audio" && transcribeCount++ === 0) return firstTranscription.promise;
+        return base(cmd, args);
+      });
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() => expect(transcribeCount).toBe(1));
+      triggerHotkeyEvent("escape:pressed");
+      screen = "NEW-SCREEN-MARK";
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      await vi.waitFor(() =>
+        expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "read_window_context")).toHaveLength(2),
+      );
+      firstTranscription.resolvePromise({ rawText: RAW, transcriptionDurationMs: 400, noSpeechProbability: 0.01 });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(screenContextsSent()).not.toContain("NEW-SCREEN-MARK");
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() => expect(screenContextsSent()).toContain("NEW-SCREEN-MARK"));
+      store.cleanup();
+    });
+
+    it("等詞庫期間按 ESC 並開始下一輪：上一輪不送出整理", async () => {
+      const vocab = createDeferredPromise<string[]>();
+      mockVocabularyState.getAiTermList.mockReturnValueOnce(vocab.promise);
+      mockInvoke.mockImplementation(screenInvoke({ screen: SCREEN }));
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() => expect(mockVocabularyState.getAiTermList).toHaveBeenCalledTimes(1));
+      triggerHotkeyEvent("escape:pressed");
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      vocab.resolvePromise([]);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(mockEnhanceText).not.toHaveBeenCalled();
+      store.cleanup();
+    });
+
+    it("ESC 後開始下一輪、上一輪轉錄才失敗：不打斷下一輪", async () => {
+      const firstTranscription = createDeferredPromise<unknown>();
+      let transcribeCount = 0;
+      const base = screenInvoke({ screen: SCREEN });
+      mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+        if (cmd === "transcribe_audio" && transcribeCount++ === 0) return firstTranscription.promise;
+        return base(cmd, args);
+      });
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() => expect(transcribeCount).toBe(1));
+      triggerHotkeyEvent("escape:pressed");
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      firstTranscription.rejectPromise(new Error("network"));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(store.status).toBe("recording");
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() => expect(store.status).toBe("success"));
+      expect(screenContextsSent()).toEqual([SCREEN]);
+      store.cleanup();
+    });
+
+    it("首次請求沒趕上、讀取在首次請求期間才回來：同輪重試也不帶，整輪只讀一次", async () => {
+      const screen = createDeferredPromise<string | null>();
+      mockInvoke.mockImplementation(screenInvoke({ screen: screen.promise }));
+      mockEnhanceText
+        .mockImplementationOnce(async () => {
+          screen.resolvePromise(SCREEN);
+          await screen.promise;
+          await Promise.resolve();
+          return { text: RAW.repeat(4), usage: null };
+        })
+        .mockResolvedValueOnce({ text: "整理後", usage: null });
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await recordOnce(store, 1);
+      expect(screenContextsSent()).toEqual([undefined, undefined]);
+      expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "read_window_context")).toHaveLength(1);
+      store.cleanup();
+    });
+
+    it("首次整理請求期間關掉開關：長度異常重試不再帶畫面文字", async () => {
+      mockInvoke.mockImplementation(screenInvoke({ screen: SCREEN }));
+      mockEnhanceText
+        .mockImplementationOnce(async () => {
+          mockSettingsState.isScreenContextEnabled = false;
+          return { text: RAW.repeat(4), usage: null };
+        })
+        .mockResolvedValueOnce({ text: "整理後", usage: null });
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await recordOnce(store, 1);
+      expect(screenContextsSent()).toEqual([SCREEN, undefined]);
+      // 傳給整理函式的「組請求前再查一次」反映開關當下狀態
+      const canSend = (mockEnhanceText.mock.calls[0][2] as { canSendScreenContext?: () => boolean }).canSendScreenContext;
+      expect(canSend?.()).toBe(false);
+      mockSettingsState.isScreenContextEnabled = true;
+      expect(canSend?.()).toBe(true);
+      store.cleanup();
+    });
+
+    it("等詞庫期間收到關閉事件：第一次請求就不帶", async () => {
+      mockInvoke.mockImplementation(screenInvoke({ screen: SCREEN }));
+      mockVocabularyState.getAiTermList.mockImplementationOnce(async () => {
+        mockSettingsState.isScreenContextEnabled = false;
+        return [];
+      });
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await recordOnce(store, 1);
+      expect(screenContextsSent()).toEqual([undefined]);
+      store.cleanup();
+    });
+
+    it("上一輪的剪貼簿後備晚回：不得清掉新一輪的後備，新一輪照常進編輯模式", async () => {
+      const firstRead = createDeferredPromise<string | null>();
+      const secondTranscription = createDeferredPromise<unknown>();
+      let readCount = 0;
+      let transcribeCount = 0;
+      const base = screenInvoke({ screen: SCREEN, selection: { kind: "unavailable", text: null } });
+      mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+        if (cmd === "read_selected_text") return readCount++ === 0 ? firstRead.promise : "新一輪選取的文字";
+        if (cmd === "transcribe_audio" && transcribeCount++ === 1) return secondTranscription.promise;
+        return base(cmd, args);
+      });
+      mockEnhanceText.mockResolvedValue({ text: "改寫後", usage: null });
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() => expect(readCount).toBe(1));
+      triggerHotkeyEvent("escape:pressed");
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() => expect(transcribeCount).toBe(2));
+      firstRead.resolvePromise(null);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      secondTranscription.resolvePromise({ rawText: RAW, transcriptionDurationMs: 400, noSpeechProbability: 0.01 });
+      await vi.waitFor(() => expect(store.status).toBe("success"));
+      expect(mockEnhanceText).toHaveBeenCalled();
+      // 新一輪保有自己的後備：帶選取文字進編輯模式（不是一般整理）
+      expect(JSON.stringify(mockEnhanceText.mock.calls)).toContain("新一輪選取的文字");
+      expect(screenContextsSent()).not.toContain(SCREEN);
+      store.cleanup();
+    });
+
+    it("錄音中關掉開關：已讀到的也不帶", async () => {
+      mockInvoke.mockImplementation(screenInvoke({ screen: SCREEN }));
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      await vi.waitFor(() =>
+        expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "read_window_context")).toBe(true),
+      );
+      mockSettingsState.isScreenContextEnabled = false;
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() =>
+        expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "paste_text")).toHaveLength(1),
+      );
+      expect(screenContextsSent()).toEqual([undefined]);
+      store.cleanup();
+    });
+
+    it.each(screenContextFixture.cases)(
+      "$id：從錄音入口走正式整理函式，送出的 HTTP messages 逐字等於凍結檔，畫面原文不進日誌與歷史（AC 2、AC 7）",
+      async (testCase) => {
+        const { getPromptForModeAndLocale } =
+          await vi.importActual<typeof import("../../src/i18n/prompts")>("../../src/i18n/prompts");
+        const actualEnhancer =
+          await vi.importActual<typeof import("../../src/lib/enhancer")>("../../src/lib/enhancer");
+        const { DEFAULT_LLM_MODEL_ID } =
+          await vi.importActual<typeof import("../../src/lib/modelRegistry")>("../../src/lib/modelRegistry");
+        const locale = testCase.promptLocale as import("../../src/i18n/prompts").PromptLocale;
+        mockSettingsState.aiPromptLocale = locale;
+        mockSettingsState.aiPrompt = getPromptForModeAndLocale("minimal", locale);
+        mockSettingsState.selectedLocale = locale;
+        // 凍結時用的是指定語言的精簡指示：辨識語言要對應設定（auto 會選另一份）
+        mockSettingsState.selectedTranscriptionLocale = locale;
+        const base = createMockInvokeHandler({
+          transcribeResult: { rawText: testCase.transcript, transcriptionDurationMs: 400, noSpeechProbability: 0.01 },
+        });
+        mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+          if (cmd === "read_window_context") return testCase.screenContext;
+          if (cmd === "read_selection_state") return { kind: "noSelection", text: null };
+          return base(cmd, args);
+        });
+        const previousModelId = mockSettingsState.selectedLlmModelId;
+        mockSettingsState.selectedLlmModelId = DEFAULT_LLM_MODEL_ID;
+        mockHttpFetch.mockReset().mockResolvedValue({
+          ok: true,
+          status: 200,
+          json: async () => ({ choices: [{ message: { content: testCase.transcript } }], usage: null }),
+        });
+        mockEnhanceText.mockImplementation(actualEnhancer.enhanceText);
+        Object.values(mockPluginLog).forEach((fn) => fn.mockClear());
+        // 轉送器確實有在工作（否則下面的斷言看不到任何東西）
+        console.info("FORWARDING-CANARY");
+        expect(mockPluginLog.info).toHaveBeenCalledWith("FORWARDING-CANARY");
+        mockPluginLog.info.mockClear();
+        try {
+          const store = useVoiceFlowStore();
+          await store.initialize();
+          await recordOnce(store, 1);
+          expect(mockHttpFetch).toHaveBeenCalledTimes(1);
+          const body = JSON.parse(mockHttpFetch.mock.calls[0][1].body as string);
+          expect(body.messages).toEqual(testCase.messages);
+          const leaked = [
+            ...Object.values(mockPluginLog).flatMap((fn) => fn.mock.calls),
+            ...vi.mocked(logInfoLine).mock.calls,
+            ...vi.mocked(logErrorLine).mock.calls,
+          ]
+            .flat()
+            .map(String)
+            .join("\n")
+            .concat(JSON.stringify(mockAddTranscription.mock.calls));
+          const firstLine = testCase.screenContext.split("\n").find((line) => line.trim().length >= 8)!;
+          expect(leaked).not.toContain(firstLine);
+          expect(leaked).not.toContain(JSON.stringify(firstLine).slice(1, -1));
+          store.cleanup();
+        } finally {
+          mockSettingsState.selectedLlmModelId = previousModelId;
+        }
+      },
+    );
+
+    it("畫面文字不進日誌與歷史", async () => {
+      mockInvoke.mockImplementation(screenInvoke({ screen: SCREEN }));
+      mockEnhanceText.mockResolvedValue({ text: "整理後的文字內容", usage: null });
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await recordOnce(store, 1);
+      expect(screenContextsSent()).toEqual([SCREEN]);
+      const logged = JSON.stringify([
+        vi.mocked(logInfoLine).mock.calls,
+        vi.mocked(logErrorLine).mock.calls,
+      ]);
+      expect(logged).not.toContain("SCREEN-MARK");
+      expect(JSON.stringify(mockAddTranscription.mock.calls)).not.toContain("SCREEN-MARK");
+      store.cleanup();
+    });
+  });
+
   describe("未整理原因（#94）", () => {
     const RAW = "這是一段超過十個字的測試轉錄文字內容";
     const USAGE = {
       promptTokens: 100, completionTokens: 0, totalTokens: 100,
       promptTimeMs: 200, completionTimeMs: 0, totalTimeMs: 200,
     };
-
-    async function recordOnce(store: ReturnType<typeof useVoiceFlowStore>, pasteCount: number) {
-      triggerHotkeyEvent("hotkey:pressed");
-      await vi.waitFor(() => expect(store.status).toBe("recording"));
-      triggerHotkeyEvent("hotkey:released");
-      await vi.waitFor(() =>
-        expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "paste_text")).toHaveLength(pasteCount),
-      );
-      await vi.waitFor(() => expect(store.status).toBe("success"));
-    }
 
     async function setupStore() {
       mockInvoke.mockImplementation(createMockInvokeHandler({
@@ -3246,6 +3689,31 @@ describe("useVoiceFlowStore", () => {
       expect(mockVocabularyState.getAiTermList).toHaveBeenCalledWith(longText);
       expect(mockInvoke).toHaveBeenCalledWith("retranscribe_from_file", expect.objectContaining({ vocabularyTermList: ["WhisperOnly"] }));
       expect(mockEnhanceText).toHaveBeenCalledWith(longText, expect.any(Function), expect.objectContaining({ vocabularyTermList: ["AiOnly"] }));
+    });
+
+    it("重送進 AI 整理：開關開也不讀畫面、不帶畫面文字（v0.22 AC 4）", async () => {
+      mockSettingsState.isScreenContextEnabled = true;
+      try {
+        const store = useVoiceFlowStore();
+        await store.initialize();
+        await setupFailedTranscription(store);
+        const longText = "這是一段超過十個字的重送轉錄文字內容";
+        const base = createMockInvokeHandler({
+          retranscribeResult: { rawText: longText, transcriptionDurationMs: 350, noSpeechProbability: 0.02 },
+        });
+        mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+          if (cmd === "read_window_context") return "SCREEN-MARK";
+          return base(cmd, args);
+        });
+        mockInvoke.mockClear();
+        await store.handleRetryTranscription();
+        await vi.waitFor(() => expect(mockEnhanceText).toHaveBeenCalled());
+        expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "read_window_context")).toBe(false);
+        const options = mockEnhanceText.mock.calls.at(-1)![2] as { screenContext?: string };
+        expect(options.screenContext).toBeUndefined();
+      } finally {
+        mockSettingsState.isScreenContextEnabled = false;
+      }
     });
 
     it("[P0] 重送失敗（空轉錄）不再提供重送按鈕", async () => {

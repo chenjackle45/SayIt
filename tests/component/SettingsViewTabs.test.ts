@@ -435,3 +435,23 @@ it("Mac設定頁的快照容量與兩項發布錯誤皆有五語系提示；Wind
     wrapper.unmount();
   } finally { userAgent.mockRestore(); }
 });
+
+it("參考螢幕文字的開關只在 Mac 顯示（v0.22）", async () => {
+  const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mac");
+  try {
+    i18n.global.locale.value = "zh-TW";
+    settingsState.isScreenContextEnabled = false;
+    const wrapper = mountTab("ai");
+    await flushPromises();
+    expect(wrapper.find("#screen-context-toggle").exists()).toBe(true);
+    expect(wrapper.text()).toContain(i18n.global.t("settings.screenContext.title"));
+    wrapper.unmount();
+
+    userAgent.mockReturnValue("Windows");
+    const windowsWrapper = mountTab("ai");
+    await flushPromises();
+    expect(windowsWrapper.find("#screen-context-toggle").exists()).toBe(false);
+    expect(windowsWrapper.text()).not.toContain(i18n.global.t("settings.screenContext.title"));
+    windowsWrapper.unmount();
+  } finally { userAgent.mockRestore(); }
+});

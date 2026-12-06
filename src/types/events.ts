@@ -28,6 +28,7 @@ export type SettingsKey =
   | "whisperModel"
   | "muteOnRecording"
   | "smartDictionaryEnabled"
+  | "screenContextEnabled"
   | "locale"
   | "transcriptionLocale"
   | "soundEffectsEnabled"

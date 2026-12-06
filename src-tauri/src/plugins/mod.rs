@@ -13,3 +13,4 @@ pub mod transcription;
 pub mod permission_health;
 
 pub mod vad;
+pub mod window_context;

@@ -42,6 +42,7 @@ paths:
 | `read_focused_text_field` | `plugins/text_field_reader.rs` | useVoiceFlowStore | — | `Result<Option<String>, String>` |
 | `read_selected_text` | `plugins/text_field_reader.rs` | useVoiceFlowStore | — | `Result<Option<String>, String>` |
 | `read_selection_state` | `plugins/text_field_reader.rs` | useVoiceFlowStore | — | `SelectionState { kind, text }` |
+| `read_window_context` | `plugins/window_context.rs` | useVoiceFlowStore（設定開啟、非 Windows、錄音開始，不 await） | — | `Option<String>`（前景視窗可見文字，最多 1,200 字；command(async)、獨立背景執行緒、忙就回 null；400 ms 發請求預算；密碼欄不讀；macOS 以外一律 null；v0.22） |
 | `mute_system_audio` | `plugins/audio_control.rs` | useVoiceFlowStore | `state: State<AudioControlState>` | `Result<(), String>` |
 | `restore_system_audio` | `plugins/audio_control.rs` | useVoiceFlowStore | `state: State<AudioControlState>` | `Result<(), String>` |
 | `get_default_input_device_name` | `plugins/audio_recorder.rs` | SettingsView | — | `Option<String>` |
