@@ -119,13 +119,13 @@ jobs:
             exit 0
           fi
 
-          npx @sentry/cli releases new "$SENTRY_RELEASE" || true
-          npx @sentry/cli sourcemaps upload dist/assets \
+          npx @sentry/cli@2 releases new "$SENTRY_RELEASE" || true
+          npx @sentry/cli@2 sourcemaps upload dist/assets \
             --release "$SENTRY_RELEASE" \
             --url-prefix "~/assets" \
             --validate \
             --wait
-          npx @sentry/cli releases finalize "$SENTRY_RELEASE" || true
+          npx @sentry/cli@2 releases finalize "$SENTRY_RELEASE" || true
 
       - name: Upload stable-name asset (macOS)
         if: runner.os == 'macOS'
