@@ -1,0 +1,6 @@
+{
+  "input": "메인 플랜시에 직접 포시하지 마세요.",
+  "context": "Visual Studio Code\nshop-backend\nsrc/orders/orderService.ts\nsrc/payments/paymentController.ts\ntests/orderService.test.ts\nREADME.md\norderService.ts\npaymentController.ts\norderService.test.ts\n토스페이먼츠\nmain\nUTF-8\nTypeScript\ngit\nfeature/cancel-order\nnpm\n이준혁\n정수아\n박민재\n최지훈",
+  "status": 200,
+  "text": "메인 브랜치에 직접 푸시하지 마세요"
+}

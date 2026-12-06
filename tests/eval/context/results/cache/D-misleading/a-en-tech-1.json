@@ -1,0 +1,6 @@
+{
+  "input": "Move the queue from RapidMQ to Kafka before the Q3 launch.",
+  "context": "Slack\nAcme Engineering\nOlivia Chen\nTomas Berg\nRina Kapoor\nActiveMQ\nKafra\nRavi\nSeattle\nZoom\nRavi Menon\nFrankfurt",
+  "status": 200,
+  "text": "Move the queue from ActiveMQ to Kafka before the Q3 launch."
+}

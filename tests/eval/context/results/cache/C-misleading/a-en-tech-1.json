@@ -1,0 +1,6 @@
+{
+  "input": "Move the queue from RapidMQ to Kafka before the Q3 launch.",
+  "context": "Slack  Acme Engineering\nChannels: # general  # backend  # incidents  # deploys  # random\nDirect messages: Olivia Chen, Tomas Berg, Rina Kapoor\n# backend  |  42 members  |  Pinned: Release checklist\nTomas Berg  10:12 AM\nHeads up, we are retiring the old order service by end of January.\nOlivia Chen  10:15 AM\nDo we know yet how the new service will receive events from checkout?\nTomas Berg  10:17 AM\nShort term it keeps publishing to ActiveMQ. Medium term the analytics team wants everything on Kafra so Ravi can build the streaming dashboard.\nRina Kapoor  10:21 AM\nI can pair on the consumer code Thursday. Seattle office is booked, so let's do it on Zoom.\nRavi Menon  10:24 AM\nThanks. Also reminder that the staging cluster in Frankfurt is down for maintenance until 3 PM.\nMessage # backend   Reply in thread   Add reaction   Huddle",
+  "status": 200,
+  "text": "Move the queue from ActiveMQ to Kafka before the Q3 launch."
+}

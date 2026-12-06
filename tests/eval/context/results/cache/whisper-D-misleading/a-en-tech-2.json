@@ -1,0 +1,7 @@
+{
+  "prompt": "Important Vocabulary: GitHub, acme-platform, infra-config, priya-nair, main, priya/vpc-module, Daniel, daniel-ortiz, S3, Terrafirm, sophie-lambert, Kenji, Datadog",
+  "dropped": [],
+  "status": 200,
+  "text": "Do not merge the PR until the Terraform plan is green.",
+  "raw": "Do not merge the PR until the Terraform plan is green."
+}

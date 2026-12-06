@@ -1,0 +1,6 @@
+{
+  "input": "The patient started metformin yesterday and her A1c dropped to 7.2.",
+  "context": "MyChart  Menu  Visits  Messages  Test Results  Medications  Billing\nTest Results\nCollected: Nov 24, 2026 at Lakeside Medical Center, Chicago\nOrdered by: Dr. Amanda Reyes, Internal Medicine\nComprehensive Metabolic Panel\nGlucose, fasting: 132 mg/dL (flag: high)\nCreatinine: 0.9 mg/dL (normal)\nSodium: 140 mmol/L (normal)\nHemoglobin A1C: 7.1 % (target below 7.0 %)\nProvider comment: Your numbers are close to goal. Please continue your current dose of metformin 500 mg twice daily with meals and schedule a follow-up with Nurse Patel in three months.\nNext appointment: Jan 14, 2027, 9:30 AM, Northwestern Clinic, Suite 210\nPharmacy: Walgreens on Halsted Street, refill ready for pickup\nMessages (2): Dr. Reyes' office, Billing from Lakeside Medical\nDownload PDF  Share with another provider  Print  Ask a question",
+  "status": 200,
+  "text": "The patient started metformin yesterday, and her A1C dropped to 7.2."
+}

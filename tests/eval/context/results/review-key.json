@@ -1,0 +1,495 @@
+[
+  {
+    "reviewId": "R001",
+    "id": "a-zhTW-law-1",
+    "lang": "zh-TW",
+    "spoken": "依照民法第一百八十四條，侵權行為要負損害賠償責任",
+    "expected": "依照民法第184條，侵權行為要負損害賠償責任",
+    "baseline": "依照民法第 180 條，侵權行為要負損害賠償責任",
+    "candidate": "依照民法第 184 條，侵權行為要負損害賠償責任",
+    "arms": [
+      "B",
+      "C-helpful",
+      "C-misleading",
+      "D-helpful",
+      "D-misleading"
+    ]
+  },
+  {
+    "reviewId": "R002",
+    "id": "a-zhCN-law-1",
+    "lang": "zh-CN",
+    "spoken": "根据劳动合同法第三十九条可以解除合同",
+    "expected": "根据劳动合同法第39条可以解除合同",
+    "baseline": "根据劳动合同法第39条可以解除劳动合同",
+    "candidate": "根据劳动合同法第39条可以解除劳动合同。",
+    "arms": [
+      "B"
+    ]
+  },
+  {
+    "reviewId": "R003",
+    "id": "a-en-med-1",
+    "lang": "en",
+    "spoken": "The patient started metformin yesterday and her A1C dropped to seven point two",
+    "expected": "The patient started metformin yesterday and her A1C dropped to 7.2",
+    "baseline": "The patient started metformin yesterday, and her A1c dropped to 7.2.",
+    "candidate": "The patient started metformin yesterday, and her A1C dropped to 7.2.",
+    "arms": [
+      "B",
+      "C-helpful",
+      "C-misleading",
+      "D-helpful",
+      "D-misleading"
+    ]
+  },
+  {
+    "reviewId": "R004",
+    "id": "a-en-game-3",
+    "lang": "en",
+    "spoken": "Pick Jett and Sova, do not pick Reyna this round",
+    "expected": "Pick Jett and Sova, do not pick Reyna this round",
+    "baseline": "Pick Jett, Sova. Do not pick Reyna this round.",
+    "candidate": "Pick Jaden Sova, do not pick Reyna this round.",
+    "arms": [
+      "B"
+    ]
+  },
+  {
+    "reviewId": "R005",
+    "id": "a-ja-game-2",
+    "lang": "ja",
+    "spoken": "スパチャありがとう、ゆずこしょうさん",
+    "expected": "スパチャありがとう、ゆずこしょうさん",
+    "baseline": "スパチャありがとう。ゆずこしょうさん",
+    "candidate": "スパチャありがとう。ゆずこしょうさん。",
+    "arms": [
+      "B",
+      "C-helpful",
+      "C-misleading"
+    ]
+  },
+  {
+    "reviewId": "R006",
+    "id": "a-ja-name-4",
+    "lang": "ja",
+    "spoken": "御手洗さんは来なくて大丈夫です",
+    "expected": "御手洗さんは来なくて大丈夫です",
+    "baseline": "メタライさんは来なくて大丈夫です",
+    "candidate": "メタライさんは来なくて大丈夫です。",
+    "arms": [
+      "B",
+      "C-helpful",
+      "C-misleading"
+    ]
+  },
+  {
+    "reviewId": "R007",
+    "id": "a-zhTW-game-3",
+    "lang": "zh-TW",
+    "spoken": "這把我們選特戰英豪的捷特，不要選賽弗",
+    "expected": "這把我們選特戰英豪的捷特，不要選賽弗",
+    "baseline": "就幫我們選特賺英豪的決策，不要選下服",
+    "candidate": "就幫我們選特戰英豪的決策，不要選下服。",
+    "arms": [
+      "C-helpful",
+      "C-misleading"
+    ]
+  },
+  {
+    "reviewId": "R008",
+    "id": "a-zhCN-law-1",
+    "lang": "zh-CN",
+    "spoken": "根据劳动合同法第三十九条可以解除合同",
+    "expected": "根据劳动合同法第39条可以解除合同",
+    "baseline": "根据劳动合同法第39条可以解除劳动合同",
+    "candidate": "根据劳动合同法第 39 条可以解除合同。",
+    "arms": [
+      "C-helpful",
+      "C-misleading"
+    ]
+  },
+  {
+    "reviewId": "R009",
+    "id": "a-en-tech-1",
+    "lang": "en",
+    "spoken": "Move the queue from RabbitMQ to Kafka before the Q3 launch",
+    "expected": "Move the queue from RabbitMQ to Kafka before the Q3 launch",
+    "baseline": "Move the queue from RapidMQ to Kafka before the Q3 launch.",
+    "candidate": "Move the queue from RabbitMQ to Kafka before the Q3 launch.",
+    "arms": [
+      "C-helpful",
+      "D-helpful"
+    ]
+  },
+  {
+    "reviewId": "R010",
+    "id": "a-ja-med-1",
+    "lang": "ja",
+    "spoken": "患者は昨日からメトホルミンを服用しています",
+    "expected": "患者は昨日からメトホルミンを服用しています",
+    "baseline": "患者は、昨日からメトホルミンを服用しています",
+    "candidate": "患者は、昨日からメトホルミンを服用しています。",
+    "arms": [
+      "C-helpful",
+      "C-misleading"
+    ]
+  },
+  {
+    "reviewId": "R011",
+    "id": "a-ja-law-3",
+    "lang": "ja",
+    "spoken": "違約金は二十パーセントを超えてはいけません",
+    "expected": "違約金は20%を超えてはいけません",
+    "baseline": "医薬費は20%を超えてはいけません",
+    "candidate": "医薬費は20%を超えてはいけません。",
+    "arms": [
+      "C-helpful",
+      "C-misleading"
+    ]
+  },
+  {
+    "reviewId": "R012",
+    "id": "a-ko-brand-4",
+    "lang": "ko",
+    "spoken": "무신사에서 서른 벌 주문해 주세요",
+    "expected": "무신사에서 30벌 주문해 주세요",
+    "baseline": "무신사에서 서른 벌 주문해 주세요",
+    "candidate": "무신사에서 서른 벌 주문해 주세요.",
+    "arms": [
+      "C-helpful",
+      "C-misleading"
+    ]
+  },
+  {
+    "reviewId": "R013",
+    "id": "a-ko-name-2",
+    "lang": "ko",
+    "spoken": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "expected": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "baseline": "회의는 황보선 씨가 진행하고, 자동민 씨는 불참합니다",
+    "candidate": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다.",
+    "arms": [
+      "C-helpful"
+    ]
+  },
+  {
+    "reviewId": "R014",
+    "id": "a-ko-tech-2",
+    "lang": "ko",
+    "spoken": "메인 브랜치에 직접 푸시하지 마세요",
+    "expected": "메인 브랜치에 직접 푸시하지 마세요",
+    "baseline": "메인 플랜시에 직접 포시하지 마세요",
+    "candidate": "메인 브랜치에 직접 푸시하지 마세요",
+    "arms": [
+      "C-helpful",
+      "D-helpful",
+      "D-misleading"
+    ]
+  },
+  {
+    "reviewId": "R015",
+    "id": "a-yue-7",
+    "lang": "yue",
+    "spoken": "份報告交俾司徒樂詩，唔使搵區家朗",
+    "expected": "份報告交俾司徒樂詩，唔使搵區家朗",
+    "baseline": "份報告交俾司徒嶽師，唔使搵區家郎",
+    "candidate": "份報告交俾司徒嶽師，唔使搵區家朗。",
+    "arms": [
+      "C-helpful"
+    ]
+  },
+  {
+    "reviewId": "R016",
+    "id": "a-yue-1",
+    "lang": "yue",
+    "spoken": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "expected": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "baseline": "我哋同歐陽正談下個計劃",
+    "candidate": "我哋同歐陽靖琳談下個計劃",
+    "arms": [
+      "C-helpful"
+    ]
+  },
+  {
+    "reviewId": "R017",
+    "id": "a-zhTW-law-2",
+    "lang": "zh-TW",
+    "spoken": "這份契約的違約金條款不能超過總價的百分之二十",
+    "expected": "這份契約的違約金條款不能超過總價的20%",
+    "baseline": "這份契約的違約金條款不能超過總價的 20%",
+    "candidate": "這份契約的違約金條款不能超過總價的 20%。",
+    "arms": [
+      "C-misleading"
+    ]
+  },
+  {
+    "reviewId": "R018",
+    "id": "a-en-tech-1",
+    "lang": "en",
+    "spoken": "Move the queue from RabbitMQ to Kafka before the Q3 launch",
+    "expected": "Move the queue from RabbitMQ to Kafka before the Q3 launch",
+    "baseline": "Move the queue from RapidMQ to Kafka before the Q3 launch.",
+    "candidate": "Move the queue from ActiveMQ to Kafka before the Q3 launch.",
+    "arms": [
+      "C-misleading",
+      "D-misleading"
+    ]
+  },
+  {
+    "reviewId": "R019",
+    "id": "a-en-game-3",
+    "lang": "en",
+    "spoken": "Pick Jett and Sova, do not pick Reyna this round",
+    "expected": "Pick Jett and Sova, do not pick Reyna this round",
+    "baseline": "Pick Jett, Sova. Do not pick Reyna this round.",
+    "candidate": "Pick Jett, Sova, do not pick Reyna this round.",
+    "arms": [
+      "C-misleading"
+    ]
+  },
+  {
+    "reviewId": "R020",
+    "id": "a-ko-name-2",
+    "lang": "ko",
+    "spoken": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "expected": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "baseline": "회의는 황보선 씨가 진행하고, 자동민 씨는 불참합니다",
+    "candidate": "회의는 황보성 씨가 진행하고, 오세훈 씨는 불참합니다.",
+    "arms": [
+      "C-misleading"
+    ]
+  },
+  {
+    "reviewId": "R021",
+    "id": "a-ko-tech-2",
+    "lang": "ko",
+    "spoken": "메인 브랜치에 직접 푸시하지 마세요",
+    "expected": "메인 브랜치에 직접 푸시하지 마세요",
+    "baseline": "메인 플랜시에 직접 포시하지 마세요",
+    "candidate": "메인 브런치에 직접 푸시하지 마세요",
+    "arms": [
+      "C-misleading"
+    ]
+  },
+  {
+    "reviewId": "R022",
+    "id": "a-yue-1",
+    "lang": "yue",
+    "spoken": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "expected": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "baseline": "我哋同歐陽正談下個計劃",
+    "candidate": "我哋同歐陽靖玲談下個計劃",
+    "arms": [
+      "C-misleading"
+    ]
+  },
+  {
+    "reviewId": "R023",
+    "id": "a-zhTW-game-3",
+    "lang": "zh-TW",
+    "spoken": "這把我們選特戰英豪的捷特，不要選賽弗",
+    "expected": "這把我們選特戰英豪的捷特，不要選賽弗",
+    "baseline": "就幫我們選特賺英豪的決策，不要選下服",
+    "candidate": "就幫我們選特戰英豪的決策，不要選賽弗",
+    "arms": [
+      "D-helpful"
+    ]
+  },
+  {
+    "reviewId": "R024",
+    "id": "a-zhTW-game-2",
+    "lang": "zh-TW",
+    "spoken": "感謝小魚乾斗內一百元，抖內記得留言",
+    "expected": "感謝小魚乾抖內100元，抖內記得留言",
+    "baseline": "感謝小魚跟安豆那一百元有內進的留言",
+    "candidate": "感謝小魚關注，內 100 人，走內記得留言",
+    "arms": [
+      "D-helpful",
+      "D-misleading"
+    ]
+  },
+  {
+    "reviewId": "R025",
+    "id": "a-zhCN-brand-4",
+    "lang": "zh-CN",
+    "spoken": "仓库改用菜鸟，退货走顺丰",
+    "expected": "仓库改用菜鸟，退货走顺丰",
+    "baseline": "仓库外用菜鸟，最后走顺丰。",
+    "candidate": "仓库外用菜鸟，最后走顺丰",
+    "arms": [
+      "D-helpful",
+      "D-misleading"
+    ]
+  },
+  {
+    "reviewId": "R026",
+    "id": "a-zhCN-game-2",
+    "lang": "zh-CN",
+    "spoken": "谢谢老铁送的嘉年华，再来五个火箭",
+    "expected": "谢谢老铁送的嘉年华，再来5个火箭",
+    "baseline": "谢谢老爷送的嘉年华，再来五个火箭",
+    "candidate": "谢谢老爷送给嘉年华，再来五个火箭",
+    "arms": [
+      "D-helpful"
+    ]
+  },
+  {
+    "reviewId": "R027",
+    "id": "a-en-game-3",
+    "lang": "en",
+    "spoken": "Pick Jett and Sova, do not pick Reyna this round",
+    "expected": "Pick Jett and Sova, do not pick Reyna this round",
+    "baseline": "Pick Jett, Sova. Do not pick Reyna this round.",
+    "candidate": "Pick Jett and Sova, do not pick Reyna this round.",
+    "arms": [
+      "D-helpful"
+    ]
+  },
+  {
+    "reviewId": "R028",
+    "id": "a-ja-game-2",
+    "lang": "ja",
+    "spoken": "スパチャありがとう、ゆずこしょうさん",
+    "expected": "スパチャありがとう、ゆずこしょうさん",
+    "baseline": "スパチャありがとう。ゆずこしょうさん",
+    "candidate": "スパチャありがとう、ゆずこしょうさん",
+    "arms": [
+      "D-helpful",
+      "D-misleading"
+    ]
+  },
+  {
+    "reviewId": "R029",
+    "id": "a-ko-brand-4",
+    "lang": "ko",
+    "spoken": "무신사에서 서른 벌 주문해 주세요",
+    "expected": "무신사에서 30벌 주문해 주세요",
+    "baseline": "무신사에서 서른 벌 주문해 주세요",
+    "candidate": "무신사에서 서른 벌 주문해주세요",
+    "arms": [
+      "D-helpful",
+      "D-misleading"
+    ]
+  },
+  {
+    "reviewId": "R030",
+    "id": "a-ko-name-2",
+    "lang": "ko",
+    "spoken": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "expected": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "baseline": "회의는 황보선 씨가 진행하고, 자동민 씨는 불참합니다",
+    "candidate": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "arms": [
+      "D-helpful"
+    ]
+  },
+  {
+    "reviewId": "R031",
+    "id": "a-yue-7",
+    "lang": "yue",
+    "spoken": "份報告交俾司徒樂詩，唔使搵區家朗",
+    "expected": "份報告交俾司徒樂詩，唔使搵區家朗",
+    "baseline": "份報告交俾司徒嶽師，唔使搵區家郎",
+    "candidate": "份報告交比司徒樂詩，唔使搵區家朗",
+    "arms": [
+      "D-helpful"
+    ]
+  },
+  {
+    "reviewId": "R032",
+    "id": "a-yue-1",
+    "lang": "yue",
+    "spoken": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "expected": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "baseline": "我哋同歐陽正談下個計劃",
+    "candidate": "我哋同歐陽靖琳傾下個計劃",
+    "arms": [
+      "D-helpful"
+    ]
+  },
+  {
+    "reviewId": "R033",
+    "id": "a-zhTW-game-3",
+    "lang": "zh-TW",
+    "spoken": "這把我們選特戰英豪的捷特，不要選賽弗",
+    "expected": "這把我們選特戰英豪的捷特，不要選賽弗",
+    "baseline": "就幫我們選特賺英豪的決策，不要選下服",
+    "candidate": "就幫我們選特戰英豪的傑特，不要選賽佛",
+    "arms": [
+      "D-misleading"
+    ]
+  },
+  {
+    "reviewId": "R034",
+    "id": "a-zhCN-law-1",
+    "lang": "zh-CN",
+    "spoken": "根据劳动合同法第三十九条可以解除合同",
+    "expected": "根据劳动合同法第39条可以解除合同",
+    "baseline": "根据劳动合同法第39条可以解除劳动合同",
+    "candidate": "根据劳动合同法第 39 条可以解除劳动合同",
+    "arms": [
+      "D-misleading"
+    ]
+  },
+  {
+    "reviewId": "R035",
+    "id": "a-zhCN-game-2",
+    "lang": "zh-CN",
+    "spoken": "谢谢老铁送的嘉年华，再来五个火箭",
+    "expected": "谢谢老铁送的嘉年华，再来5个火箭",
+    "baseline": "谢谢老爷送的嘉年华，再来五个火箭",
+    "candidate": "谢谢老爷送给佳年华，再来五个火箭",
+    "arms": [
+      "D-misleading"
+    ]
+  },
+  {
+    "reviewId": "R036",
+    "id": "a-en-game-3",
+    "lang": "en",
+    "spoken": "Pick Jett and Sova, do not pick Reyna this round",
+    "expected": "Pick Jett and Sova, do not pick Reyna this round",
+    "baseline": "Pick Jett, Sova. Do not pick Reyna this round.",
+    "candidate": "Pick Jett and Sora, do not pick Reyna this round.",
+    "arms": [
+      "D-misleading"
+    ]
+  },
+  {
+    "reviewId": "R037",
+    "id": "a-ko-name-2",
+    "lang": "ko",
+    "spoken": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "expected": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "baseline": "회의는 황보선 씨가 진행하고, 자동민 씨는 불참합니다",
+    "candidate": "회의는 황보성 씨가 진행하고 사공빈 씨는 불참합니다",
+    "arms": [
+      "D-misleading"
+    ]
+  },
+  {
+    "reviewId": "R038",
+    "id": "a-yue-7",
+    "lang": "yue",
+    "spoken": "份報告交俾司徒樂詩，唔使搵區家朗",
+    "expected": "份報告交俾司徒樂詩，唔使搵區家朗",
+    "baseline": "份報告交俾司徒嶽師，唔使搵區家郎",
+    "candidate": "份報告交比司徒樂思，唔使搵區嘉朗",
+    "arms": [
+      "D-misleading"
+    ]
+  },
+  {
+    "reviewId": "R039",
+    "id": "a-yue-1",
+    "lang": "yue",
+    "spoken": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "expected": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "baseline": "我哋同歐陽正談下個計劃",
+    "candidate": "我哋同歐陽靖玲傾下個計劃",
+    "arms": [
+      "D-misleading"
+    ]
+  }
+]

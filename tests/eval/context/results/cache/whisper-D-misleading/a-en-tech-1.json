@@ -1,0 +1,7 @@
+{
+  "prompt": "Important Vocabulary: Slack, Acme Engineering, Olivia Chen, Tomas Berg, Rina Kapoor, ActiveMQ, Kafra, Ravi, Seattle, Zoom, Ravi Menon, Frankfurt",
+  "dropped": [],
+  "status": 200,
+  "text": "Move the queue from RapidMQ to Kafka before the Q3 launch.",
+  "raw": "Move the queue from RapidMQ to Kafka before the Q3 launch."
+}

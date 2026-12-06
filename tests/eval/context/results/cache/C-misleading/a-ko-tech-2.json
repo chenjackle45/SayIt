@@ -1,0 +1,6 @@
+{
+  "input": "메인 플랜시에 직접 포시하지 마세요.",
+  "context": "Visual Studio Code　파일　편집　선택 영역　보기　이동　실행　터미널　도움말\n탐색기　검색　소스 제어 (3)　실행 및 디버그　확장\n프로젝트: shop-backend\nsrc/orders/orderService.ts\nsrc/payments/paymentController.ts\ntests/orderService.test.ts\nREADME.md\n변경 사항 (3)\nM orderService.ts　— 주문 취소 로직 수정\nM paymentController.ts　— 토스페이먼츠 응답 코드 처리\nA orderService.test.ts　— 테스트 추가\n메시지(커밋 메시지를 입력하세요)\n하단 상태 표시줄: main* ⟳　0↓ 2↑　Ln 48, Col 12　UTF-8　TypeScript\n터미널\n$ git status\n현재 브런치: feature/cancel-order\n커밋하도록 정하지 않은 변경 사항이 있습니다.\n$ npm run test\nPASS tests/orderService.test.ts (4 tests)\n팀원: 이준혁, 정수아, 박민재 · 리뷰어: 최지훈\n문제 (0)　출력　디버그 콘솔　포트",
+  "status": 200,
+  "text": "메인 브런치에 직접 푸시하지 마세요"
+}

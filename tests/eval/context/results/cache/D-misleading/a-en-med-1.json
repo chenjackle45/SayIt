@@ -1,0 +1,6 @@
+{
+  "input": "The patient started metformin yesterday and her A1c dropped to 7.2.",
+  "context": "MyChart\nLakeside Medical Center\nChicago\nDr. Amanda Reyes\nInternal Medicine\nComprehensive Metabolic Panel\nHemoglobin ALC\nmetoprolol\nNurse Patel\nNorthwestern Clinic\nWalgreens\nHalsted Street\nDr. Reyes\nLakeside Medical",
+  "status": 200,
+  "text": "The patient started metformin yesterday, and her A1C dropped to 7.2."
+}

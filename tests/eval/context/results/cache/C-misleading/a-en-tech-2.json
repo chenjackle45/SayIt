@@ -1,0 +1,6 @@
+{
+  "input": "Do not merge the PR until the Terraform plan is green.",
+  "context": "GitHub  Pull requests  Issues  Actions  Projects\nacme-platform / infra-config\nPull request #482: Move staging VPC settings into shared module\nOpen  priya-nair wants to merge 3 commits into main from priya/vpc-module\nConversation  Commits 3  Checks 5  Files changed 7\npriya-nair commented 2 hours ago\nThis PR pulls the subnet and routing definitions out of the staging folder so Daniel's production work can reuse them.daniel-ortiz commented 1 hour ago\nLooks good overall. Can we make sure the state backend in S3 is not touched?priya-nair commented 58 minutes ago\nConfirmed. The Terrafirm plan shows 4 resources to add, 0 to change, 0 to destroy.\nsophie-lambert reviewed 40 minutes ago\nApproved. Please tag Kenji for the Datadog dashboard follow-up.\nAll checks have passed  5 successful checks\nMerge pull request   Squash and merge   Rebase and merge\nReviewers: daniel-ortiz, sophie-lambert   Labels: infrastructure, staging",
+  "status": 200,
+  "text": "Do not merge the PR until the Terraform plan is green."
+}

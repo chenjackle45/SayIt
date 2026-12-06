@@ -1,0 +1,19 @@
+{
+  "status": 200,
+  "text": "Slack\nAcme Engineering\nOlivia Chen\nTomas Berg\nRina Kapoor\nRabbitMQ\nKafka\nRavi\nRina Kapoor\nSeattle\nZoom\nRavi Menon\nFrankfurt",
+  "terms": [
+    "Slack",
+    "Acme Engineering",
+    "Olivia Chen",
+    "Tomas Berg",
+    "Rina Kapoor",
+    "RabbitMQ",
+    "Kafka",
+    "Ravi",
+    "Seattle",
+    "Zoom",
+    "Ravi Menon",
+    "Frankfurt"
+  ],
+  "elapsedMs": 404
+}

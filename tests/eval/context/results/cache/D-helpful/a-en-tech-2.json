@@ -1,0 +1,6 @@
+{
+  "input": "Do not merge the PR until the Terraform plan is green.",
+  "context": "GitHub\nacme-platform\ninfra-config\npriya-nair\nmain\npriya/vpc-module\nDaniel\ndaniel-ortiz\nS3\nTerraform\nsophie-lambert\nKenji\nDatadog",
+  "status": 200,
+  "text": "Do not merge the PR until the Terraform plan is green."
+}

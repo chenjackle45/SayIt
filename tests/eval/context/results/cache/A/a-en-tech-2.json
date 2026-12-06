@@ -1,0 +1,6 @@
+{
+  "input": "Do not merge the PR until the Terraform plan is green.",
+  "context": null,
+  "status": 200,
+  "text": "Do not merge the PR until the Terraform plan is green."
+}

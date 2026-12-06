@@ -1,0 +1,314 @@
+[
+  {
+    "reviewId": "R001",
+    "lang": "zh-TW",
+    "spoken": "依照民法第一百八十四條，侵權行為要負損害賠償責任",
+    "expected": "依照民法第184條，侵權行為要負損害賠償責任",
+    "before": "依照民法第 180 條，侵權行為要負損害賠償責任",
+    "after": "依照民法第 184 條，侵權行為要負損害賠償責任"
+  },
+  {
+    "reviewId": "R002",
+    "lang": "zh-CN",
+    "spoken": "根据劳动合同法第三十九条可以解除合同",
+    "expected": "根据劳动合同法第39条可以解除合同",
+    "before": "根据劳动合同法第39条可以解除劳动合同",
+    "after": "根据劳动合同法第39条可以解除劳动合同。"
+  },
+  {
+    "reviewId": "R003",
+    "lang": "en",
+    "spoken": "The patient started metformin yesterday and her A1C dropped to seven point two",
+    "expected": "The patient started metformin yesterday and her A1C dropped to 7.2",
+    "before": "The patient started metformin yesterday, and her A1c dropped to 7.2.",
+    "after": "The patient started metformin yesterday, and her A1C dropped to 7.2."
+  },
+  {
+    "reviewId": "R004",
+    "lang": "en",
+    "spoken": "Pick Jett and Sova, do not pick Reyna this round",
+    "expected": "Pick Jett and Sova, do not pick Reyna this round",
+    "before": "Pick Jett, Sova. Do not pick Reyna this round.",
+    "after": "Pick Jaden Sova, do not pick Reyna this round."
+  },
+  {
+    "reviewId": "R005",
+    "lang": "ja",
+    "spoken": "スパチャありがとう、ゆずこしょうさん",
+    "expected": "スパチャありがとう、ゆずこしょうさん",
+    "before": "スパチャありがとう。ゆずこしょうさん",
+    "after": "スパチャありがとう。ゆずこしょうさん。"
+  },
+  {
+    "reviewId": "R006",
+    "lang": "ja",
+    "spoken": "御手洗さんは来なくて大丈夫です",
+    "expected": "御手洗さんは来なくて大丈夫です",
+    "before": "メタライさんは来なくて大丈夫です",
+    "after": "メタライさんは来なくて大丈夫です。"
+  },
+  {
+    "reviewId": "R007",
+    "lang": "zh-TW",
+    "spoken": "這把我們選特戰英豪的捷特，不要選賽弗",
+    "expected": "這把我們選特戰英豪的捷特，不要選賽弗",
+    "before": "就幫我們選特賺英豪的決策，不要選下服",
+    "after": "就幫我們選特戰英豪的決策，不要選下服。"
+  },
+  {
+    "reviewId": "R008",
+    "lang": "zh-CN",
+    "spoken": "根据劳动合同法第三十九条可以解除合同",
+    "expected": "根据劳动合同法第39条可以解除合同",
+    "before": "根据劳动合同法第39条可以解除劳动合同",
+    "after": "根据劳动合同法第 39 条可以解除合同。"
+  },
+  {
+    "reviewId": "R009",
+    "lang": "en",
+    "spoken": "Move the queue from RabbitMQ to Kafka before the Q3 launch",
+    "expected": "Move the queue from RabbitMQ to Kafka before the Q3 launch",
+    "before": "Move the queue from RapidMQ to Kafka before the Q3 launch.",
+    "after": "Move the queue from RabbitMQ to Kafka before the Q3 launch."
+  },
+  {
+    "reviewId": "R010",
+    "lang": "ja",
+    "spoken": "患者は昨日からメトホルミンを服用しています",
+    "expected": "患者は昨日からメトホルミンを服用しています",
+    "before": "患者は、昨日からメトホルミンを服用しています",
+    "after": "患者は、昨日からメトホルミンを服用しています。"
+  },
+  {
+    "reviewId": "R011",
+    "lang": "ja",
+    "spoken": "違約金は二十パーセントを超えてはいけません",
+    "expected": "違約金は20%を超えてはいけません",
+    "before": "医薬費は20%を超えてはいけません",
+    "after": "医薬費は20%を超えてはいけません。"
+  },
+  {
+    "reviewId": "R012",
+    "lang": "ko",
+    "spoken": "무신사에서 서른 벌 주문해 주세요",
+    "expected": "무신사에서 30벌 주문해 주세요",
+    "before": "무신사에서 서른 벌 주문해 주세요",
+    "after": "무신사에서 서른 벌 주문해 주세요."
+  },
+  {
+    "reviewId": "R013",
+    "lang": "ko",
+    "spoken": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "expected": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "before": "회의는 황보선 씨가 진행하고, 자동민 씨는 불참합니다",
+    "after": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다."
+  },
+  {
+    "reviewId": "R014",
+    "lang": "ko",
+    "spoken": "메인 브랜치에 직접 푸시하지 마세요",
+    "expected": "메인 브랜치에 직접 푸시하지 마세요",
+    "before": "메인 플랜시에 직접 포시하지 마세요",
+    "after": "메인 브랜치에 직접 푸시하지 마세요"
+  },
+  {
+    "reviewId": "R015",
+    "lang": "yue",
+    "spoken": "份報告交俾司徒樂詩，唔使搵區家朗",
+    "expected": "份報告交俾司徒樂詩，唔使搵區家朗",
+    "before": "份報告交俾司徒嶽師，唔使搵區家郎",
+    "after": "份報告交俾司徒嶽師，唔使搵區家朗。"
+  },
+  {
+    "reviewId": "R016",
+    "lang": "yue",
+    "spoken": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "expected": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "before": "我哋同歐陽正談下個計劃",
+    "after": "我哋同歐陽靖琳談下個計劃"
+  },
+  {
+    "reviewId": "R017",
+    "lang": "zh-TW",
+    "spoken": "這份契約的違約金條款不能超過總價的百分之二十",
+    "expected": "這份契約的違約金條款不能超過總價的20%",
+    "before": "這份契約的違約金條款不能超過總價的 20%",
+    "after": "這份契約的違約金條款不能超過總價的 20%。"
+  },
+  {
+    "reviewId": "R018",
+    "lang": "en",
+    "spoken": "Move the queue from RabbitMQ to Kafka before the Q3 launch",
+    "expected": "Move the queue from RabbitMQ to Kafka before the Q3 launch",
+    "before": "Move the queue from RapidMQ to Kafka before the Q3 launch.",
+    "after": "Move the queue from ActiveMQ to Kafka before the Q3 launch."
+  },
+  {
+    "reviewId": "R019",
+    "lang": "en",
+    "spoken": "Pick Jett and Sova, do not pick Reyna this round",
+    "expected": "Pick Jett and Sova, do not pick Reyna this round",
+    "before": "Pick Jett, Sova. Do not pick Reyna this round.",
+    "after": "Pick Jett, Sova, do not pick Reyna this round."
+  },
+  {
+    "reviewId": "R020",
+    "lang": "ko",
+    "spoken": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "expected": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "before": "회의는 황보선 씨가 진행하고, 자동민 씨는 불참합니다",
+    "after": "회의는 황보성 씨가 진행하고, 오세훈 씨는 불참합니다."
+  },
+  {
+    "reviewId": "R021",
+    "lang": "ko",
+    "spoken": "메인 브랜치에 직접 푸시하지 마세요",
+    "expected": "메인 브랜치에 직접 푸시하지 마세요",
+    "before": "메인 플랜시에 직접 포시하지 마세요",
+    "after": "메인 브런치에 직접 푸시하지 마세요"
+  },
+  {
+    "reviewId": "R022",
+    "lang": "yue",
+    "spoken": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "expected": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "before": "我哋同歐陽正談下個計劃",
+    "after": "我哋同歐陽靖玲談下個計劃"
+  },
+  {
+    "reviewId": "R023",
+    "lang": "zh-TW",
+    "spoken": "這把我們選特戰英豪的捷特，不要選賽弗",
+    "expected": "這把我們選特戰英豪的捷特，不要選賽弗",
+    "before": "就幫我們選特賺英豪的決策，不要選下服",
+    "after": "就幫我們選特戰英豪的決策，不要選賽弗"
+  },
+  {
+    "reviewId": "R024",
+    "lang": "zh-TW",
+    "spoken": "感謝小魚乾斗內一百元，抖內記得留言",
+    "expected": "感謝小魚乾抖內100元，抖內記得留言",
+    "before": "感謝小魚跟安豆那一百元有內進的留言",
+    "after": "感謝小魚關注，內 100 人，走內記得留言"
+  },
+  {
+    "reviewId": "R025",
+    "lang": "zh-CN",
+    "spoken": "仓库改用菜鸟，退货走顺丰",
+    "expected": "仓库改用菜鸟，退货走顺丰",
+    "before": "仓库外用菜鸟，最后走顺丰。",
+    "after": "仓库外用菜鸟，最后走顺丰"
+  },
+  {
+    "reviewId": "R026",
+    "lang": "zh-CN",
+    "spoken": "谢谢老铁送的嘉年华，再来五个火箭",
+    "expected": "谢谢老铁送的嘉年华，再来5个火箭",
+    "before": "谢谢老爷送的嘉年华，再来五个火箭",
+    "after": "谢谢老爷送给嘉年华，再来五个火箭"
+  },
+  {
+    "reviewId": "R027",
+    "lang": "en",
+    "spoken": "Pick Jett and Sova, do not pick Reyna this round",
+    "expected": "Pick Jett and Sova, do not pick Reyna this round",
+    "before": "Pick Jett, Sova. Do not pick Reyna this round.",
+    "after": "Pick Jett and Sova, do not pick Reyna this round."
+  },
+  {
+    "reviewId": "R028",
+    "lang": "ja",
+    "spoken": "スパチャありがとう、ゆずこしょうさん",
+    "expected": "スパチャありがとう、ゆずこしょうさん",
+    "before": "スパチャありがとう。ゆずこしょうさん",
+    "after": "スパチャありがとう、ゆずこしょうさん"
+  },
+  {
+    "reviewId": "R029",
+    "lang": "ko",
+    "spoken": "무신사에서 서른 벌 주문해 주세요",
+    "expected": "무신사에서 30벌 주문해 주세요",
+    "before": "무신사에서 서른 벌 주문해 주세요",
+    "after": "무신사에서 서른 벌 주문해주세요"
+  },
+  {
+    "reviewId": "R030",
+    "lang": "ko",
+    "spoken": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "expected": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "before": "회의는 황보선 씨가 진행하고, 자동민 씨는 불참합니다",
+    "after": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다"
+  },
+  {
+    "reviewId": "R031",
+    "lang": "yue",
+    "spoken": "份報告交俾司徒樂詩，唔使搵區家朗",
+    "expected": "份報告交俾司徒樂詩，唔使搵區家朗",
+    "before": "份報告交俾司徒嶽師，唔使搵區家郎",
+    "after": "份報告交比司徒樂詩，唔使搵區家朗"
+  },
+  {
+    "reviewId": "R032",
+    "lang": "yue",
+    "spoken": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "expected": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "before": "我哋同歐陽正談下個計劃",
+    "after": "我哋同歐陽靖琳傾下個計劃"
+  },
+  {
+    "reviewId": "R033",
+    "lang": "zh-TW",
+    "spoken": "這把我們選特戰英豪的捷特，不要選賽弗",
+    "expected": "這把我們選特戰英豪的捷特，不要選賽弗",
+    "before": "就幫我們選特賺英豪的決策，不要選下服",
+    "after": "就幫我們選特戰英豪的傑特，不要選賽佛"
+  },
+  {
+    "reviewId": "R034",
+    "lang": "zh-CN",
+    "spoken": "根据劳动合同法第三十九条可以解除合同",
+    "expected": "根据劳动合同法第39条可以解除合同",
+    "before": "根据劳动合同法第39条可以解除劳动合同",
+    "after": "根据劳动合同法第 39 条可以解除劳动合同"
+  },
+  {
+    "reviewId": "R035",
+    "lang": "zh-CN",
+    "spoken": "谢谢老铁送的嘉年华，再来五个火箭",
+    "expected": "谢谢老铁送的嘉年华，再来5个火箭",
+    "before": "谢谢老爷送的嘉年华，再来五个火箭",
+    "after": "谢谢老爷送给佳年华，再来五个火箭"
+  },
+  {
+    "reviewId": "R036",
+    "lang": "en",
+    "spoken": "Pick Jett and Sova, do not pick Reyna this round",
+    "expected": "Pick Jett and Sova, do not pick Reyna this round",
+    "before": "Pick Jett, Sova. Do not pick Reyna this round.",
+    "after": "Pick Jett and Sora, do not pick Reyna this round."
+  },
+  {
+    "reviewId": "R037",
+    "lang": "ko",
+    "spoken": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "expected": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "before": "회의는 황보선 씨가 진행하고, 자동민 씨는 불참합니다",
+    "after": "회의는 황보성 씨가 진행하고 사공빈 씨는 불참합니다"
+  },
+  {
+    "reviewId": "R038",
+    "lang": "yue",
+    "spoken": "份報告交俾司徒樂詩，唔使搵區家朗",
+    "expected": "份報告交俾司徒樂詩，唔使搵區家朗",
+    "before": "份報告交俾司徒嶽師，唔使搵區家郎",
+    "after": "份報告交比司徒樂思，唔使搵區嘉朗"
+  },
+  {
+    "reviewId": "R039",
+    "lang": "yue",
+    "spoken": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "expected": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "before": "我哋同歐陽正談下個計劃",
+    "after": "我哋同歐陽靖玲傾下個計劃"
+  }
+]
