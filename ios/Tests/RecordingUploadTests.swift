@@ -132,12 +132,16 @@ final class RecordingUploadTests: XCTestCase {
             var session = recorded(samples: reason == .timeLimit ? 9_600_000 : 32_000)
             let id = session.id!, file = session.audioURL!, done = expectation(description: "HTTP")
             var stages: [String] = []
-            XCTAssertNotNil(try session.upload(id: id, reason: reason, hasFullAccess: true, read: read,
-                network: network, onStage: { stages.append($0) }) { data, response, error in
+            XCTAssertNotNil(session.finish(id: id, reason: reason))
+            XCTAssertEqual(session.state, .transcribing)
+            let analysis = SpeechTrim.segments(windows: [.init(start: 0, end: Double(session.sampleCount) / 16_000, speech: 1)], sampleCount: session.sampleCount)
+            XCTAssertNotNil(try session.upload(id: id, hasFullAccess: true, read: read,
+                network: network, onStage: { stages.append($0) }, analysis: .success(analysis)) { data, response, error in
                     XCTAssertNil(error); XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
                     XCTAssertNotNil(data); done.fulfill()
                 })
-            XCTAssertNil(try session.upload(id: id, reason: .userStop, hasFullAccess: true, read: read, network: network) { _, _, _ in XCTFail("重複送出") })
+            XCTAssertNil(session.finish(id: id, reason: .userStop))
+            XCTAssertNil(try session.upload(id: id, hasFullAccess: true, read: read, network: network) { _, _, _ in XCTFail("重複送出") })
             wait(for: [done], timeout: 5)
             XCTAssertEqual(RecordingHTTP.requests, 1)
             XCTAssertEqual(stages, ["組包前", "組包後", "上傳開始"])
@@ -147,16 +151,15 @@ final class RecordingUploadTests: XCTestCase {
 
     func testActualTransportInterruptionCancelAndPrematureLimitSendZero() throws {
         for reason: RecordingEndReason in [.keyboardHidden, .heartbeatTimeout, .trackEnded, .pageHidden, .failure("寫檔失敗"), .cancelled, .timeLimit] {
-            let network = transport(); var session = recorded(); let file = session.audioURL!
-            XCTAssertNil(try session.upload(id: session.id!, reason: reason, hasFullAccess: true, read: read,
-                network: network) { _, _, _ in XCTFail("不應 HTTP") })
+            _ = transport(); var session = recorded(); let file = session.audioURL!
+            XCTAssertNil(session.finish(id: session.id!, reason: reason))
             XCTAssertEqual(RecordingHTTP.requests, 0)
             XCTAssertEqual(FileManager.default.fileExists(atPath: file.path), reason != .cancelled)
         }
     }
 
     func testActualTransportFinalWriteFailureSendsZeroAndNoAutoSendNoticeStage() throws {
-        let network = transport(); var failing = false
+        _ = transport(); var failing = false
         var session = recordingSession { data, file in
             if failing { throw CocoaError(.fileWriteOutOfSpace) }
             let handle = try FileHandle(forWritingTo: file); defer { try? handle.close() }
@@ -165,15 +168,13 @@ final class RecordingUploadTests: XCTestCase {
         let id = UUID(); session.begin(id: id); session.started(id: id)
         XCTAssertTrue(session.append(id: id, chunk: Data(repeating: 7, count: 19_199_998)))
         failing = true; XCTAssertFalse(session.append(id: id, chunk: Data([1, 0])))
-        var stages: [String] = []
-        XCTAssertNil(try session.upload(id: id, reason: .timeLimit, hasFullAccess: true, read: read,
-            network: network, onStage: { stages.append($0) }) { _, _, _ in XCTFail("不應 HTTP") })
-        XCTAssertEqual(RecordingHTTP.requests, 0); XCTAssertTrue(stages.isEmpty)
+        XCTAssertNil(session.finish(id: id, reason: .timeLimit))
+        XCTAssertEqual(RecordingHTTP.requests, 0)
         XCTAssertEqual(session.sampleCount, 9_599_999)
     }
 
     func testPartialFirstWriteThenThrowIsPendingAndNeverSendsOrStartsSecondClip() throws {
-        let network = transport()
+        _ = transport()
         var session = recordingSession { data, file in
             let handle = try FileHandle(forWritingTo: file); defer { try? handle.close() }
             try handle.seekToEnd(); try handle.write(contentsOf: data.prefix(2))
@@ -183,8 +184,7 @@ final class RecordingUploadTests: XCTestCase {
         XCTAssertFalse(session.append(id: id, chunk: Data([1, 0, 2, 0])))
         XCTAssertEqual(session.sampleCount, 0, "追加未成功，不能計入自動送出樣本")
         let file = try XCTUnwrap(session.audioURL)
-        XCTAssertNil(try session.upload(id: id, reason: .failure(session.lastError!), hasFullAccess: true,
-            read: read, network: network) { _, _, _ in XCTFail("部分寫入不得送出") })
+        XCTAssertNil(session.finish(id: id, reason: .failure(session.lastError!)))
         XCTAssertEqual(RecordingHTTP.requests, 0)
         XCTAssertEqual(session.pendingDuration, 0, "一個完整樣本也要顯示待重送列")
         XCTAssertFalse(session.canBegin)
@@ -259,6 +259,150 @@ final class RecordingUploadTests: XCTestCase {
         XCTAssertEqual(Array(GroqTranscription.makeWAVHeader(pcmBytes: 19_200_000)[24..<32]), [128, 62, 0, 0, 0, 125, 0, 0])
         try handleLargeFile(file: file)
         XCTAssertThrowsError(try GroqTranscription.makeUpload(pcmURL: file, key: "fixture")) { XCTAssertEqual($0.localizedDescription, "錄音超過 25 MB，未送出") }
+    }
+
+    func testHideDuringFirstAnalysisNeverStartsTransport() throws {
+        for result: Result<[Range<Int>]?, Error> in [.success([0..<100]), .failure(CocoaError(.fileReadUnknown))] {
+            let network = transport(); var session = recorded(); let id = session.id!, file = session.audioURL!
+            let bytes = try Data(contentsOf: file)
+            XCTAssertNotNil(session.finish(id: id, reason: .userStop))
+            session.preserve()
+            XCTAssertNil(try session.upload(id: id, hasFullAccess: true, read: read, network: network, analysis: result) { _, _, _ in XCTFail() })
+            XCTAssertEqual(session.pendingDuration, 2)
+            XCTAssertEqual(try Data(contentsOf: file), bytes)
+            session.cancel()
+            let next = UUID(); XCTAssertTrue(session.begin(id: next))
+            XCTAssertNil(try session.upload(id: id, hasFullAccess: true, read: read, network: network, analysis: result) { _, _, _ in XCTFail() })
+            XCTAssertEqual(session.id, next); XCTAssertEqual(session.state, .recording)
+            XCTAssertEqual(RecordingHTTP.requests, 0)
+        }
+    }
+
+    func testCompletedAnalysisWithoutWindowsSendsOriginalShortAnswer() throws {
+        let network = transport(); var session = recorded(samples: 4_800)
+        let id = session.id!, file = session.audioURL!, pcm = try Data(contentsOf: file)
+        _ = session.finish(id: id, reason: .userStop)
+        let done = expectation(description: "零窗送原音")
+        XCTAssertNotNil(try session.upload(id: id, hasFullAccess: true, read: read, network: network, analysis: .success(nil)) { _, _, _ in done.fulfill() })
+        wait(for: [done], timeout: 5)
+        XCTAssertEqual(RecordingHTTP.requests, 1)
+        let multipart = try FileManager.default.contentsOfDirectory(at: file.deletingLastPathComponent(), includingPropertiesForKeys: nil).first { $0.pathExtension == "multipart" }!
+        XCTAssertNotNil(try Data(contentsOf: multipart).range(of: GroqTranscription.makeWAV(pcm: pcm, sampleRate: 16_000)))
+        session.preserve()
+        let retryID = UUID(); _ = session.retry(id: retryID)
+        let low = SpeechTrim.segments(windows: [.init(start: 0, end: 1, speech: 0.1)], sampleCount: 4_800)
+        XCTAssertNil(try session.upload(id: retryID, hasFullAccess: true, read: read, network: network, analysis: .success(low)) { _, _, _ in XCTFail() })
+        XCTAssertEqual(session.state, .error(.noSpeech)); XCTAssertEqual(RecordingHTTP.requests, 1)
+        XCTAssertEqual(try Data(contentsOf: file), pcm)
+    }
+
+    func testManualRetryAfterAppDeletesPCMClearsPendingWithoutHTTP() throws {
+        let network = transport()
+        let container = FileManager.default.temporaryDirectory.appendingPathComponent("delete-retry-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: container) }
+        var session = recordingSession(directory: container.appendingPathComponent("recordings"))
+        let id = UUID()
+        XCTAssertTrue(session.begin(id: id)); session.started(id: id)
+        XCTAssertTrue(session.append(id: id, chunk: Data(repeating: 7, count: 64_000)))
+        session.preserve()
+        XCTAssertNotNil(session.audioURL)
+        XCTAssertNotNil(session.pendingDuration)
+        try LocalRecordStore(container: container).deleteAll()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: container.appendingPathComponent("recordings/\(id).pcm").path))
+        // 不先 recover，直接模擬鍵盤上仍顯示待重送時按下重送。
+        XCTAssertNil(try session.upload(id: UUID(), hasFullAccess: true, read: read, network: network) { _, _, _ in
+            XCTFail("原檔已刪除，不應 HTTP")
+        })
+        XCTAssertEqual(RecordingHTTP.requests, 0)
+        XCTAssertEqual(session.state, .idle)
+        XCTAssertNil(session.audioURL)
+        XCTAssertNil(session.pendingDuration)
+        XCTAssertNil(session.lastError)
+        XCTAssertTrue(session.canBegin)
+        XCTAssertTrue(session.begin(id: UUID()))
+    }
+
+    func testDeleteAllDuringAnalysisClearsPendingAndAllowsNextRecording() throws {
+        for result: Result<[Range<Int>]?, Error> in [.success([0..<100]), .failure(CocoaError(.fileReadUnknown))] {
+            let network = transport()
+            let container = FileManager.default.temporaryDirectory.appendingPathComponent("delete-vad-\(UUID())")
+            defer { try? FileManager.default.removeItem(at: container) }
+            var session = recordingSession(directory: container.appendingPathComponent("recordings"))
+            let id = UUID(); XCTAssertTrue(session.begin(id: id)); session.started(id: id)
+            XCTAssertTrue(session.append(id: id, chunk: Data(repeating: 7, count: 64_000)))
+            let file = session.audioURL!
+            _ = session.finish(id: id, reason: .userStop)
+            try LocalRecordStore(container: file.deletingLastPathComponent().deletingLastPathComponent()).deleteAll()
+            XCTAssertNil(try session.upload(id: id, hasFullAccess: true, read: read, network: network, analysis: result) { _, _, _ in XCTFail() })
+            XCTAssertEqual(RecordingHTTP.requests, 0); XCTAssertEqual(session.state, .idle)
+            XCTAssertNil(session.pendingDuration); XCTAssertTrue(session.begin(id: UUID()))
+        }
+    }
+
+    func testUnreadableDirectoryDuringAnalysisPreservesPendingAudio() throws {
+        let network = transport(); var session = recorded(); let id = session.id!
+        let file = try XCTUnwrap(session.audioURL)
+        let directory = file.deletingLastPathComponent()
+        let pcm = try Data(contentsOf: file)
+        _ = session.finish(id: id, reason: .userStop)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: directory.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path) }
+        do {
+            let handle = try FileHandle(forReadingFrom: file)
+            try handle.close()
+            throw XCTSkip("目前執行環境仍可讀取無權限目錄")
+        } catch is CocoaError { }
+        XCTAssertThrowsError(try session.upload(id: id, hasFullAccess: true, read: read, network: network,
+            analysis: .success([0..<100])) { _, _, _ in XCTFail("暫不可讀不應送出") })
+        XCTAssertEqual(session.audioURL, file)
+        XCTAssertEqual(session.sampleCount, pcm.count / 2)
+        XCTAssertEqual(session.pendingDuration, 2)
+        XCTAssertEqual(RecordingHTTP.requests, 0)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        XCTAssertEqual(try Data(contentsOf: file), pcm)
+    }
+
+    func testCompletedSpeechAnalysisSendsSelectedSamplesOnce() throws {
+        let network = transport(); var session = recorded(samples: 100)
+        let id = session.id!, file = session.audioURL!, pcm = try Data(contentsOf: file)
+        _ = session.finish(id: id, reason: .userStop)
+        let done = expectation(description: "剪後送出")
+        XCTAssertNotNil(try session.upload(id: id, hasFullAccess: true, read: read, network: network,
+            analysis: .success([0..<2, 90..<100])) { _, _, _ in done.fulfill() })
+        wait(for: [done], timeout: 5)
+        let multipart = try FileManager.default.contentsOfDirectory(at: file.deletingLastPathComponent(), includingPropertiesForKeys: nil).first { $0.pathExtension == "multipart" }!
+        var selected = Data(pcm.prefix(4)); selected.append(Data(repeating: 0, count: 9_600)); selected.append(pcm.suffix(20))
+        XCTAssertNotNil(try Data(contentsOf: multipart).range(of: GroqTranscription.makeWAV(pcm: selected, sampleRate: 16_000)))
+        XCTAssertEqual(RecordingHTTP.requests, 1)
+        XCTAssertEqual(try Data(contentsOf: file), pcm)
+    }
+
+    func testAnalysisErrorFailsOpenAndRechecksCredentialsAndCancellationDoesNotSend() throws {
+        for mode in 0..<5 {
+            let network = transport(); var session = recorded(); let id = session.id!
+            _ = session.finish(id: id, reason: .userStop)
+            if mode == 0 {
+                let done = expectation(description: "原音")
+                var stages: [String] = []
+                XCTAssertNotNil(try session.upload(id: id, hasFullAccess: true, read: read, network: network, onStage: { stages.append($0) }, analysis: .failure(CocoaError(.fileReadUnknown))) { _, _, _ in done.fulfill() })
+                wait(for: [done], timeout: 5); XCTAssertEqual(RecordingHTTP.requests, 1)
+                XCTAssertEqual(stages.first, "VAD 失敗，送原音：\(CocoaError(.fileReadUnknown).localizedDescription)")
+                let file = session.audioURL!
+                let body = try FileManager.default.contentsOfDirectory(at: file.deletingLastPathComponent(), includingPropertiesForKeys: nil).first { $0.pathExtension == "multipart" }!
+                XCTAssertNotNil(try Data(contentsOf: body).range(of: GroqTranscription.makeWAV(pcm: Data(contentsOf: file), sampleRate: 16_000)))
+            } else {
+                if mode == 4 {
+                    XCTAssertNil(try session.upload(id: id, hasFullAccess: true, read: read, network: network, analysis: .failure(CancellationError())) { _, _, _ in XCTFail() })
+                } else {
+                    XCTAssertThrowsError(try session.upload(id: id, hasFullAccess: mode != 1, read: { account in
+                        if mode == 2 && account == .consent { return nil }
+                        if mode == 3 && account == .apiKey { return nil }
+                        return self.read(account)
+                    }, network: network, analysis: .success(nil)) { _, _, _ in XCTFail() })
+                }
+                XCTAssertEqual(RecordingHTTP.requests, 0); XCTAssertNotNil(session.pendingDuration)
+            }
+        }
     }
 
     private func handleLargeFile(file: URL) throws {

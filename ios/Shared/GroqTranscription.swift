@@ -66,9 +66,16 @@ enum GroqTranscription {
     }
 
     static func makeUpload(pcmURL: URL, key: String, boundary: String = UUID().uuidString,
-                           snapshot: IosSnapshot? = nil) throws -> (request: URLRequest, file: URL) {
+                           snapshot: IosSnapshot? = nil, sampleRanges: [Range<Int>]? = nil,
+                           readChunk: (FileHandle, Int) throws -> Data = { try $0.read(upToCount: $1) ?? Data() }) throws -> (request: URLRequest, file: URL) {
         let attributes = try FileManager.default.attributesOfItem(atPath: pcmURL.path)
-        let pcmBytes = (attributes[.size] as! NSNumber).intValue / 2 * 2
+        let sampleCount = (attributes[.size] as! NSNumber).intValue / 2
+        let ranges = (sampleRanges ?? [0..<sampleCount]).compactMap { range -> Range<Int>? in
+            let lower = min(sampleCount, max(0, range.lowerBound))
+            let upper = min(sampleCount, max(0, range.upperBound))
+            return lower < upper ? lower..<upper : nil
+        }
+        let pcmBytes = ranges.reduce(0) { $0 + $1.count * 2 } + max(0, ranges.count - 1) * 9_600
         guard pcmBytes + 44 <= 25_000_000 else { throw Failure(message: "錄音超過 25 MB，未送出") }
         let file = pcmURL.deletingPathExtension().appendingPathExtension("\(boundary).multipart")
         let files = try FileManager.default.contentsOfDirectory(at: pcmURL.deletingLastPathComponent(), includingPropertiesForKeys: nil)
@@ -83,11 +90,18 @@ enum GroqTranscription {
         defer { try? output.close() }
         try output.write(contentsOf: multipartPrefix(boundary: boundary, snapshot: snapshot))
         try output.write(contentsOf: makeWAVHeader(pcmBytes: pcmBytes))
-        var remaining = pcmBytes
-        while remaining > 0 {
-            let chunk = try input.read(upToCount: min(65_536, remaining)) ?? Data()
-            try output.write(contentsOf: chunk)
-            remaining -= chunk.count
+        for (index, range) in ranges.enumerated() {
+            if index > 0 { try output.write(contentsOf: Data(repeating: 0, count: 9_600)) }
+            try input.seek(toOffset: UInt64(range.lowerBound * 2))
+            var remaining = range.count * 2
+            while remaining > 0 {
+                try autoreleasepool {
+                    let chunk = try readChunk(input, min(65_536, remaining))
+                    guard !chunk.isEmpty else { throw Failure(message: "錄音檔提前結束，未送出") }
+                    try output.write(contentsOf: chunk)
+                    remaining -= chunk.count
+                }
+            }
         }
         try output.write(contentsOf: Data("\r\n--\(boundary)--\r\n".utf8))
         return (makeRequest(key: key, boundary: boundary), file)

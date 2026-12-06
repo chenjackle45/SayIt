@@ -322,7 +322,8 @@ test('原生接線使用 fromFile 並保留撤權/失敗檔；所有開始入口
   const controller = readFileSync(path.join(__dirname, '../Keyboard/KeyboardViewController.swift'), 'utf8');
   const upload = controller.split('private func upload(id:')[1].split('private func enhance(')[0];
   const session = readFileSync(path.join(__dirname, '../Shared/RecordingSession.swift'), 'utf8');
-  assert.match(controller, /try recording\.upload\(id: id, reason: reason/);
+  assert.match(upload, /onStage: recordMemory, analysis: analysis\)/);
+  assert.match(controller, /try recording\.upload\(id: id, hasFullAccess:/);
   assert.match(session, /network\.uploadTask\(with: upload\.request, fromFile: upload\.file/);
   assert.doesNotMatch(upload, /recording\.cancel|invalidate\(reason: \.cancelled\)/);
   assert.ok(upload.indexOf('recording.upload(') < upload.indexOf('已錄滿 10 分鐘，已自動送出'));

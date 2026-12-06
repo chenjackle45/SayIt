@@ -166,20 +166,47 @@ struct RecordingSession {
         return audioURL
     }
 
-    /// 正式 controller 與 transport 測試共用的結束／重送入口；沒有自動重試。
-    mutating func upload(id: UUID, reason: RecordingEndReason? = nil, hasFullAccess: Bool,
+    /// 首次送出接收 finish 後的分析結果；未帶分析結果時只供手動重送，沒有自動重試。
+    mutating func upload(id: UUID, hasFullAccess: Bool,
                          read: (SharedKeychain.Account) throws -> String?, network: URLSession,
                          snapshot: IosSnapshot? = nil, onStage: (String) -> Void = { _ in },
+                         analysis: Result<[Range<Int>]?, Error>? = nil,
                          completion: @escaping (Data?, URLResponse?, Error?) -> Void) throws -> URLSessionUploadTask? {
         let file: URL?
-        if let reason { file = finish(id: id, reason: reason) } else { file = retry(id: id) }
+        if analysis != nil {
+            guard self.id == id, state == .transcribing else { return nil }
+            file = audioURL
+        } else { file = retry(id: id) }
         guard let file else { return nil }
         do {
+            // deleteAll 是現實的跨程序生產者；只在確定已刪除時清掉待重送。
+            do {
+                let handle = try FileHandle(forReadingFrom: file)
+                try handle.close()
+            } catch let error as CocoaError where error.code == .fileNoSuchFile {
+                preserve()
+                audioURL = nil
+                sampleCount = 0
+                isRecoveryBlocked = false
+                lastError = nil
+                return nil
+            }
+            var ranges: [Range<Int>]?
+            if let analysis {
+                switch analysis {
+                case .success(let selected):
+                    if let selected, selected.isEmpty { fail(id: id, reason: .noSpeech); return nil }
+                    ranges = selected
+                case .failure(let error):
+                    if error is CancellationError { preserve(); return nil }
+                    onStage("VAD 失敗，送原音：\(error.localizedDescription)")
+                }
+            }
             guard hasFullAccess else { throw GroqTranscription.Failure(message: "請開啟完整取用後重送") }
             guard try read(.consent) == "agreed" else { throw GroqTranscription.Failure(message: "傳送同意已撤回，未送出") }
             guard let key = try read(.apiKey) else { throw GroqTranscription.Failure(message: "尚未設定 Groq 金鑰，請在 SayIt App 設定後重送") }
             onStage("組包前")
-            let upload = try GroqTranscription.makeUpload(pcmURL: file, key: key, snapshot: snapshot)
+            let upload = try GroqTranscription.makeUpload(pcmURL: file, key: key, snapshot: snapshot, sampleRanges: ranges)
             onStage("組包後")
             let task = network.uploadTask(with: upload.request, fromFile: upload.file, completionHandler: completion)
             onStage("上傳開始")

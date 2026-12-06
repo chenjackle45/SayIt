@@ -293,15 +293,36 @@ final class KeyboardViewController: UIInputViewController {
         guard recording.id == id else { return }
         recordDurationMs = recording.sampleCount * 1000 / RecordingSession.sampleRate
         recordingBegan = nil
-        upload(id: id, reason: reason)
+        guard let file = recording.finish(id: id, reason: reason) else {
+            if case .failure(let message) = reason {
+                microphoneDenied = KeyboardPresentation.isMicrophoneDenied(message)
+                notice = message
+            } else { notice = "\(reason.message)，未送出" }
+            refreshEnvironment(); render()
+            return
+        }
+        refreshEnvironment(); render()
+        recordMemory("VAD 前")
+        Task { [weak self] in
+            let result: Result<[Range<Int>]?, Error>
+            do {
+                result = .success(try await SpeechTrim.analyze(file, onFirstWindow: { [weak self] in
+                    Task { @MainActor in self?.recordMemory("VAD 第一窗") }
+                }))
+            } catch { result = .failure(error) }
+            guard let self else { return }
+            self.recordMemory("VAD 後")
+            self.upload(id: id, reason: reason, analysis: result)
+        }
     }
 
-    private func upload(id: UUID, reason: RecordingEndReason? = nil) {
+    private func upload(id: UUID, reason: RecordingEndReason? = nil, analysis: Result<[Range<Int>]?, Error>? = nil) {
+        if analysis != nil { guard recording.id == id, recording.state == .transcribing else { return } }
         do {
             transcribeBegan = Date()
-            uploadTask = try recording.upload(id: id, reason: reason, hasFullAccess: hasFullAccess,
+            uploadTask = try recording.upload(id: id, hasFullAccess: hasFullAccess,
                 read: keychain.read, network: network, snapshot: try? recordingSnapshot.get(),
-                onStage: recordMemory) { [weak self] data, response, error in
+                onStage: recordMemory, analysis: analysis) { [weak self] data, response, error in
                 Task { @MainActor [weak self] in
                     guard let self, self.recording.id == id else { return }
                     self.uploadTask = nil
@@ -331,12 +352,6 @@ final class KeyboardViewController: UIInputViewController {
                 }
             }
             if uploadTask != nil && reason == .timeLimit { notice = "已錄滿 10 分鐘，已自動送出" }
-            else if uploadTask == nil, let reason {
-                if case .failure(let message) = reason {
-                    microphoneDenied = KeyboardPresentation.isMicrophoneDenied(message)
-                    notice = message
-                } else { notice = "\(reason.message)，未送出" }
-            }
             refreshEnvironment()
             render()
         } catch {
