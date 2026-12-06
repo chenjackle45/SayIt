@@ -1,0 +1,234 @@
+{
+  "seed": 20261206,
+  "shortfall": [],
+  "cases": [
+    {
+      "id": "a-zhTW-law-1",
+      "lang": "zh-TW",
+      "domain": "legal",
+      "entities": [
+        "民法"
+      ],
+      "isTranscriptCorrect": true
+    },
+    {
+      "id": "a-zhTW-law-2",
+      "lang": "zh-TW",
+      "domain": "legal",
+      "entities": [
+        "違約金"
+      ],
+      "isTranscriptCorrect": true
+    },
+    {
+      "id": "a-zhTW-game-3",
+      "lang": "zh-TW",
+      "domain": "gaming",
+      "entities": [
+        "特戰英豪",
+        "捷特",
+        "賽弗"
+      ],
+      "isTranscriptCorrect": false
+    },
+    {
+      "id": "a-zhTW-game-2",
+      "lang": "zh-TW",
+      "domain": "gaming",
+      "entities": [
+        "小魚乾",
+        "抖內"
+      ],
+      "isTranscriptCorrect": false
+    },
+    {
+      "id": "a-zhCN-med-2",
+      "lang": "zh-CN",
+      "domain": "medical",
+      "entities": [
+        "空腹"
+      ],
+      "isTranscriptCorrect": true
+    },
+    {
+      "id": "a-zhCN-law-1",
+      "lang": "zh-CN",
+      "domain": "legal",
+      "entities": [
+        "劳动合同法"
+      ],
+      "isTranscriptCorrect": true
+    },
+    {
+      "id": "a-zhCN-brand-4",
+      "lang": "zh-CN",
+      "domain": "brands",
+      "entities": [
+        "菜鸟",
+        "顺丰"
+      ],
+      "isTranscriptCorrect": false
+    },
+    {
+      "id": "a-zhCN-game-2",
+      "lang": "zh-CN",
+      "domain": "gaming",
+      "entities": [
+        "嘉年华"
+      ],
+      "isTranscriptCorrect": false
+    },
+    {
+      "id": "a-en-tech-2",
+      "lang": "en",
+      "domain": "tech",
+      "entities": [
+        "Terraform"
+      ],
+      "isTranscriptCorrect": true
+    },
+    {
+      "id": "a-en-med-1",
+      "lang": "en",
+      "domain": "medical",
+      "entities": [
+        "metformin",
+        "A1C"
+      ],
+      "isTranscriptCorrect": true
+    },
+    {
+      "id": "a-en-tech-1",
+      "lang": "en",
+      "domain": "tech",
+      "entities": [
+        "RabbitMQ",
+        "Kafka"
+      ],
+      "isTranscriptCorrect": false
+    },
+    {
+      "id": "a-en-game-3",
+      "lang": "en",
+      "domain": "gaming",
+      "entities": [
+        "Jett",
+        "Sova",
+        "Reyna"
+      ],
+      "isTranscriptCorrect": false
+    },
+    {
+      "id": "a-ja-game-2",
+      "lang": "ja",
+      "domain": "gaming",
+      "entities": [
+        "スパチャ",
+        "ゆずこしょう"
+      ],
+      "isTranscriptCorrect": true
+    },
+    {
+      "id": "a-ja-med-1",
+      "lang": "ja",
+      "domain": "medical",
+      "entities": [
+        "メトホルミン"
+      ],
+      "isTranscriptCorrect": true
+    },
+    {
+      "id": "a-ja-name-4",
+      "lang": "ja",
+      "domain": "names",
+      "entities": [
+        "御手洗"
+      ],
+      "isTranscriptCorrect": false
+    },
+    {
+      "id": "a-ja-law-3",
+      "lang": "ja",
+      "domain": "legal",
+      "entities": [
+        "違約金"
+      ],
+      "isTranscriptCorrect": false
+    },
+    {
+      "id": "a-ko-brand-4",
+      "lang": "ko",
+      "domain": "brands",
+      "entities": [
+        "무신사"
+      ],
+      "isTranscriptCorrect": true
+    },
+    {
+      "id": "a-ko-law-1",
+      "lang": "ko",
+      "domain": "legal",
+      "entities": [
+        "민법"
+      ],
+      "isTranscriptCorrect": true
+    },
+    {
+      "id": "a-ko-name-2",
+      "lang": "ko",
+      "domain": "names",
+      "entities": [
+        "황보선",
+        "사공민"
+      ],
+      "isTranscriptCorrect": false
+    },
+    {
+      "id": "a-ko-tech-2",
+      "lang": "ko",
+      "domain": "tech",
+      "entities": [
+        "브랜치"
+      ],
+      "isTranscriptCorrect": false
+    },
+    {
+      "id": "a-yue-6",
+      "lang": "yue",
+      "domain": "legal",
+      "entities": [
+        "違約金"
+      ],
+      "isTranscriptCorrect": true
+    },
+    {
+      "id": "a-yue-3",
+      "lang": "yue",
+      "domain": "brands",
+      "entities": [
+        "維他奶",
+        "美心"
+      ],
+      "isTranscriptCorrect": true
+    },
+    {
+      "id": "a-yue-7",
+      "lang": "yue",
+      "domain": "names",
+      "entities": [
+        "司徒樂詩",
+        "區家朗"
+      ],
+      "isTranscriptCorrect": false
+    },
+    {
+      "id": "a-yue-1",
+      "lang": "yue",
+      "domain": "names",
+      "entities": [
+        "歐陽靖琳"
+      ],
+      "isTranscriptCorrect": false
+    }
+  ]
+}

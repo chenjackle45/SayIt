@@ -55,3 +55,6 @@ tests/eval/vocab/results/cache/whisper/current/*
 # 使用者本人錄音不進庫
 tests/eval/vocab/real-voice/*.wav
 tests/eval/vocab/real-voice/*.m4a
+
+# 畫面情境實驗的呼叫快取（彙總進 docs/plan-screen-context-experiment.md）
+tests/eval/context/results/
