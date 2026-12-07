@@ -103,7 +103,12 @@ function main() {
       ...r,
       screens: Object.fromEntries(r.arms.map((arm) => [arm, screenById.get(r.id)[arm.endsWith("misleading") ? "misleading" : "helpful"]])),
     }));
-    fs.writeFileSync(path.join(RESULT_DIR, "review-active.json"), `${JSON.stringify(review, null, 2)}\n`);
+    fs.writeFileSync(path.join(RESULT_DIR, "review-active-key.json"), `${JSON.stringify(review, null, 2)}\n`);
+    // 盲審版：拿掉組名，畫面改中性編號（S1、S2），評完再用 key 還原
+    fs.writeFileSync(
+      path.join(RESULT_DIR, "review-active-blind.json"),
+      `${JSON.stringify(review.map(({ reviewId, lang, spoken, expected, baseline, candidate, screens }) => ({ reviewId, lang, spoken, expected, before: baseline, after: candidate, screens: Object.values(screens).map((text, i) => ({ screenId: `S${i + 1}`, text })) })), null, 2)}\n`,
+    );
     const missing = summary.flatMap((s) => s.missing.map((id) => `${s.arm}:${id}`));
     console.log("| 組 | 改對（個／字） | 改錯（個／字） | 被帶偏（題／字） | 受益題 | 受害題 | 缺題 |");
     console.log("|---|---|---|---|---|---|---|");

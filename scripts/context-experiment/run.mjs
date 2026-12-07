@@ -119,7 +119,7 @@ async function main() {
   } finally {
     // 中途失敗也要記下已花的呼叫，避免像舊用量帳一樣遺失
     const used = readVocabUsageTotal() - usageAtStart;
-    const log = { total: previousLog.total + used, runs: [...previousLog.runs, { at: new Date().toISOString(), calls: used, filter: filter?.source ?? null, mode: isActiveMode ? "active" : "minimal" }] };
+    const log = { total: previousLog.total + used, runs: [...previousLog.runs, { at: new Date().toISOString(), calls: used, filter: filter?.source ?? null }] };
     fs.writeFileSync(USAGE_LOG, `${JSON.stringify(log, null, 2)}\n`);
     process.stdout.write(`本次 ${used} 次；本實驗累計 ${log.total} / ${EXPERIMENT_CAP}\n`);
   }
