@@ -1,5 +1,6 @@
 // 畫面情境實驗（不隨 App 出貨）。計畫：docs/plan-screen-context-experiment.md
-// 用法：GROQ_API_KEY=… node --import ./scripts/vocab-benchmark/ts-resolve.mjs scripts/context-experiment/run.mjs [--filter <regex>]
+// 用法：GROQ_API_KEY=… node --import ./scripts/vocab-benchmark/ts-resolve.mjs scripts/context-experiment/run.mjs [--filter <regex>] [--mode active]
+// --mode active（12/07 追加）：改用積極模式指示，只跑 act-A（不給）、act-C-helpful、act-C-misleading 三組，沿用 A 組的轉錄
 // 金鑰只從環境變數讀，不印出、不寫檔。每次送出前檢查本實驗用量，超過 300 次就停。
 import fs from "node:fs";
 import path from "node:path";
@@ -12,7 +13,7 @@ const ROOT = path.resolve(HERE, "../..");
 const VOCAB_USAGE = path.join(ROOT, "tests/eval/vocab/results/usage.json");
 const RESULT_DIR = path.join(ROOT, "tests/eval/context/results");
 const USAGE_LOG = path.join(ROOT, "tests/eval/context/usage.json");
-const EXPERIMENT_CAP = 300;
+const EXPERIMENT_CAP = 320; // 12/07 為積極模式追加 72 次，由 300 調高
 const MAX_WHISPER_PROMPT_BYTES = 896;
 const WHISPER_PROMPT_PREFIX = "Important Vocabulary: ";
 
@@ -77,6 +78,7 @@ export function parseTermList(text) {
 async function main() {
   const filterIndex = process.argv.indexOf("--filter");
   const filter = filterIndex > 0 ? new RegExp(process.argv[filterIndex + 1]) : null;
+  const isActiveMode = process.argv.includes("--mode") && process.argv[process.argv.indexOf("--mode") + 1] === "active";
   const { items } = loadExperiment();
   const problems = checkScreens(items);
   if (problems.length > 0) throw new Error(`畫面檢查沒過，先修畫面：\n${problems.join("\n")}`);
@@ -86,27 +88,38 @@ async function main() {
   const prompts = await import(path.join(ROOT, "src/i18n/prompts.ts"));
 
   async function enhance(item, arm, transcript, contextContent) {
-    if (readCache(arm, item.c.id)?.input === transcript) return;
+    const cached = readCache(arm, item.c.id);
+    // 積極模式：200 但空輸出不算有效，重送（計分會把空輸出當缺題）
+    if (cached?.input === transcript && (!isActiveMode || cached.text)) return;
     const locale = LANG_META[item.c.lang].promptLocale;
     const [system, user] = buildEnhanceMessages(transcript, {
-      systemPrompt: prompts.getPromptForModeAndLocale("minimal", locale),
+      systemPrompt: prompts.getPromptForModeAndLocale(isActiveMode ? "active" : "minimal", locale),
       promptLocale: locale,
-      isRevisedBuiltinPrompt: true,
+      isRevisedBuiltinPrompt: !isActiveMode, // 與 App 相同：只有精簡模式包 <transcript>
     });
     const systemContent = contextContent === null ? system.content : system.content + buildContextBlock(contextContent);
     assertBudget();
     const result = await chat(systemContent, user.content);
-    if (result.text) result.text = transform(stripTranscriptTags(result.text), LANG_META[item.c.lang].transform);
+    if (result.text) result.text = transform(isActiveMode ? result.text.trim() : stripTranscriptTags(result.text), LANG_META[item.c.lang].transform);
     writeCache(arm, item.c.id, { input: transcript, context: contextContent, ...result });
     process.stdout.write(`llm ${arm} ${item.c.id} ${result.status}\n`);
   }
 
   try {
-    await runAll(items, filter, enhance, transform);
+    if (isActiveMode) {
+      for (const item of items) {
+        if (filter && !filter.test(item.c.id)) continue;
+        await enhance(item, "act-A", item.transcript, null);
+        await enhance(item, "act-C-helpful", item.transcript, item.screen.helpful);
+        await enhance(item, "act-C-misleading", item.transcript, item.screen.misleading);
+      }
+    } else {
+      await runAll(items, filter, enhance, transform);
+    }
   } finally {
     // 中途失敗也要記下已花的呼叫，避免像舊用量帳一樣遺失
     const used = readVocabUsageTotal() - usageAtStart;
-    const log = { total: previousLog.total + used, runs: [...previousLog.runs, { at: new Date().toISOString(), calls: used, filter: filter?.source ?? null }] };
+    const log = { total: previousLog.total + used, runs: [...previousLog.runs, { at: new Date().toISOString(), calls: used, filter: filter?.source ?? null, mode: isActiveMode ? "active" : "minimal" }] };
     fs.writeFileSync(USAGE_LOG, `${JSON.stringify(log, null, 2)}\n`);
     process.stdout.write(`本次 ${used} 次；本實驗累計 ${log.total} / ${EXPERIMENT_CAP}\n`);
   }

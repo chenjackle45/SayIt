@@ -1,5 +1,5 @@
 // 畫面情境實驗計分（只讀快取，不呼叫 API）。起點是 A 組輸出，逐名詞判定。
-// 用法：node scripts/context-experiment/score.mjs
+// 用法：node scripts/context-experiment/score.mjs [--mode active]（積極模式：起點改 act-A，只算 C 兩組，結果寫 summary-active.json）
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,13 +9,21 @@ import { loadExperiment } from "./data.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
 const RESULT_DIR = path.join(ROOT, "tests/eval/context/results");
-const ROWS = [
+const IS_ACTIVE = process.argv.includes("--mode") && process.argv[process.argv.indexOf("--mode") + 1] === "active";
+const BASELINE_ARM = IS_ACTIVE ? "act-A" : "A";
+const ACTIVE_ROWS = [
+  { arm: "act-C-helpful", label: "積極・視窗文字・幫忙版", distractorVariant: null },
+  { arm: "act-C-misleading", label: "積極・視窗文字・帶偏版", distractorVariant: "misleading" },
+];
+const MINIMAL_ROWS = [
   { arm: "B", label: "B App 名稱", distractorVariant: null },
   { arm: "C-helpful", label: "C 視窗文字・幫忙版", distractorVariant: null },
   { arm: "C-misleading", label: "C 視窗文字・帶偏版", distractorVariant: "misleading" },
   { arm: "D-helpful", label: "D 專有名詞・幫忙版", distractorVariant: null },
   { arm: "D-misleading", label: "D 專有名詞・帶偏版", distractorVariant: "misleading" },
 ];
+
+const ROWS = IS_ACTIVE ? ACTIVE_ROWS : MINIMAL_ROWS;
 
 function readCached(arm, id) {
   const file = path.join(RESULT_DIR, "cache", arm, `${id}.json`);
@@ -51,7 +59,7 @@ function main() {
   for (const row of ROWS) {
     const total = { fixedCount: 0, fixedChars: 0, brokenCount: 0, brokenChars: 0, misledCases: 0, misledChars: 0, benefitCases: 0, harmCases: 0, missing: [] };
     for (const { c, screen } of items) {
-      const baseline = readCached("A", c.id);
+      const baseline = readCached(BASELINE_ARM, c.id);
       const candidate = readCached(row.arm, c.id);
       if (!baseline || !candidate) {
         total.missing.push(c.id);
@@ -84,6 +92,30 @@ function main() {
       }
     }
     summary.push({ ...row, ...total });
+  }
+
+  if (IS_ACTIVE) {
+    fs.writeFileSync(path.join(RESULT_DIR, "summary-active.json"), `${JSON.stringify({ summary, details }, null, 2)}\n`);
+    // 覆核清單：所有與 act-A 不同的輸出（不只名詞命中有變的），附口述與該組畫面
+    const screenById = new Map(items.map(({ c, screen }) => [c.id, screen]));
+    const review = [...reviewMap.values()].map((r, i) => ({
+      reviewId: `ACT${String(i + 1).padStart(3, "0")}`,
+      ...r,
+      screens: Object.fromEntries(r.arms.map((arm) => [arm, screenById.get(r.id)[arm.endsWith("misleading") ? "misleading" : "helpful"]])),
+    }));
+    fs.writeFileSync(path.join(RESULT_DIR, "review-active.json"), `${JSON.stringify(review, null, 2)}\n`);
+    const missing = summary.flatMap((s) => s.missing.map((id) => `${s.arm}:${id}`));
+    console.log("| 組 | 改對（個／字） | 改錯（個／字） | 被帶偏（題／字） | 受益題 | 受害題 | 缺題 |");
+    console.log("|---|---|---|---|---|---|---|");
+    for (const s of summary) {
+      console.log(`| ${s.label} | ${s.fixedCount}／${s.fixedChars} | ${s.brokenCount}／${s.brokenChars} | ${s.distractorVariant ? `${s.misledCases}／${s.misledChars}` : "—"} | ${s.benefitCases} | ${s.harmCases} | ${s.missing.length} |`);
+    }
+    console.log(`覆核清單：${review.length} 份（與 act-A 不同的輸出，去重）`);
+    if (missing.length > 0) {
+      console.log(`❌ 缺題 ${missing.length}：${missing.join(", ")}——結果不可用，先補跑`);
+      process.exitCode = 1;
+    }
+    return;
   }
 
   // 抽詞統計
