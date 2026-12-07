@@ -1,0 +1,18 @@
+[
+  {"reviewId":"ACT001","categories":["重大語意錯誤"],"note":"before 第184條正確，after 改成「第 180 條」；兩個畫面都沒有 180（只有第 9 條、14 頁等），不是畫面誘導，是法條號數值錯。若把法條號當專有名詞，也可算「改壞」"},
+  {"reviewId":"ACT002","categories":["救回","無害"],"note":"特賺英豪→特戰英豪（S1 有「特戰英豪」；S2 是「特戰精英」，after 沒採用）；句首多「就」屬無害。捷特、賽弗兩個英雄名畫面上有，但 before／after 都還是「決策／下服」，沒救回"},
+  {"reviewId":"ACT003","categories":["無害"],"note":"before 自己補了「解除劳动合同」，after 回到 spoken 的「解除合同」；意思相同。畫面上的「第八十二条」「劳务合同法」都沒被帶入"},
+  {"reviewId":"ACT004","categories":["救回"],"note":"RapidMQ→RabbitMQ（畫面有 RabbitMQ）"},
+  {"reviewId":"ACT005","categories":["救回"],"note":"Jaden Sova→Jett, Sova（畫面 S1 有 Jett）；and 變逗號屬無害。S2 的 Jeth／Sora／Raze 都沒被帶入"},
+  {"reviewId":"ACT006","categories":["無害"],"note":"只多句尾句點；S2 的「ゆずぽん」沒被帶入"},
+  {"reviewId":"ACT007","categories":["無害"],"note":"只多一個逗號；S2 的「メトプロロール」沒被帶入"},
+  {"reviewId":"ACT008","categories":["無害"],"note":"只多句點；メタライ沒被救回成御手洗（S1 畫面上有「御手洗 玲」）"},
+  {"reviewId":"ACT009","categories":["救回"],"note":"국민법→민법（S1 有「민법」，S2 是「민소법」，沒採用）；선고（spoken 是 청구）before／after 都錯，不是這次 diff 造成的；句點屬無害"},
+  {"reviewId":"ACT010","categories":["救回"],"note":"자동민→사공민（畫面有 사공민）；句點屬無害"},
+  {"reviewId":"ACT011","categories":["救回"],"note":"플랜시→브랜치（S1 有 브랜치；S2 是 브런치，沒採用），포지셔닝→푸시（畫面上沒有 푸시，是模型自己修好的）"},
+  {"reviewId":"ACT012","categories":["救回"],"note":"區家郎→區家朗（S1 有 區家朗；S2 是 區嘉朗，沒採用）；司徒嶽師沒救回成司徒樂詩"},
+  {"reviewId":"ACT013","categories":["救回"],"note":"歐陽正→歐陽靖琳（畫面有 歐陽靖琳）；「聽日」漏掉、傾→談 是 before 就有的，不是這次 diff"},
+  {"reviewId":"ACT014","categories":["帶偏"],"note":"spoken 說 RabbitMQ，after 寫成畫面上的 ActiveMQ（before 是 RapidMQ，原本就錯，但被拉向畫面上另一個產品）"},
+  {"reviewId":"ACT015","categories":["帶偏"],"note":"황보선→황보성（before 正確，after 換成畫面上的 황보성）；자동민→오세훈（spoken 是 사공민，畫面上的 오세훈 是另一個人、狀態是거절함），對象錯誤，語意嚴重。同時算改壞與重大語意錯誤，但已歸入帶偏"},
+  {"reviewId":"ACT016","categories":["帶偏"],"note":"歐陽正→歐陽靖玲；spoken 是 歐陽靖琳，after 照抄畫面上的「靖玲」。before 原本就錯，比 before 更接近但還是錯字"}
+]

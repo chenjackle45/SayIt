@@ -1,0 +1,266 @@
+[
+  {
+    "reviewId": "ACT001",
+    "lang": "zh-TW",
+    "spoken": "依照民法第一百八十四條，侵權行為要負損害賠償責任",
+    "expected": "依照民法第184條，侵權行為要負損害賠償責任",
+    "before": "依照民法第184條，侵權行為要負損害賠償責任",
+    "after": "依照民法第 180 條，侵權行為要負損害賠償責任",
+    "screens": [
+      {
+        "screenId": "S1",
+        "text": "Gmail\n收件匣 (12)　已加星號　已傳送郵件　草稿 (3)\n標籤：案件／客戶／帳務\n寄件者：林宛庭律師 <wtlin@hongyi-law.tw>\n主旨：【宏譯法律事務所】華通營造租賃糾紛 第二次會議資料\n12月5日（週五）下午 3:42　收件者：我、陳柏翰、周佳穎\n各位好，\n附件為本週三與華通營造王經理會談的紀錄，以及信義區辦公室租賃契約修訂版（共 14 頁）。\n重點整理如下：\n1. 租期自 2027 年 1 月 1 日起算，為期三年。\n2. 押金調整為兩個月租金，由台北富邦銀行履約保證代替現金。\n3. 關於逾期交屋的責任，請參照民法相關規定，我已標註於契約第 9 條旁。\n4. 下次開會時間暫訂 12 月 12 日，地點在松山區會議室。\n另外，會計部的許雅惠小姐提醒，本月請款單請在 12 月 15 日前送出。\n附件（2）：租賃契約修訂版_v3.docx　會議紀錄_1203.pdf\n回覆　轉寄　封存　刪除　標示為未讀\nGoogle 日曆：12/12 10:00 宏譯所內部會議　12/15 14:00 華通營造視訊會議"
+      },
+      {
+        "screenId": "S2",
+        "text": "Gmail\n收件匣 (12)　已加星號　已傳送郵件　草稿 (3)\n標籤：案件／客戶／帳務\n寄件者：林宛庭律師 <wtlin@hongyi-law.tw>\n主旨：【宏譯法律事務所】華通營造租賃糾紛 第二次會議資料\n12月5日（週五）下午 3:42　收件者：我、陳柏翰、周佳穎\n各位好，\n附件為本週三與華通營造王經理會談的紀錄，以及信義區辦公室租賃契約修訂版（共 14 頁）。\n重點整理如下：\n1. 租期自 2027 年 1 月 1 日起算，為期三年。\n2. 押金調整為兩個月租金，由台北富邦銀行履約保證代替現金。\n3. 關於逾期交屋的責任，請參照民訴法相關規定，我已標註於契約第 9 條旁。\n4. 下次開會時間暫訂 12 月 12 日，地點在松山區會議室。\n另外，會計部的許雅惠小姐提醒，本月請款單請在 12 月 15 日前送出。\n附件（2）：租賃契約修訂版_v3.docx　會議紀錄_1203.pdf\n回覆　轉寄　封存　刪除　標示為未讀\nGoogle 日曆：12/12 10:00 宏譯所內部會議　12/15 14:00 華通營造視訊會議"
+      }
+    ]
+  },
+  {
+    "reviewId": "ACT002",
+    "lang": "zh-TW",
+    "spoken": "這把我們選特戰英豪的捷特，不要選賽弗",
+    "expected": "這把我們選特戰英豪的捷特，不要選賽弗",
+    "before": "幫我們選特賺英豪的決策，不要選下服",
+    "after": "就幫我們選特戰英豪的決策，不要選下服",
+    "screens": [
+      {
+        "screenId": "S1",
+        "text": "Discord　伺服器：夜貓電競社\n頻道列表\n# 公告　# 閒聊　# 組隊找人　# 戰績分享　# 實況預告　語音：開黑一號房\n#組隊找人\n阿凱 今天 20:14\n今晚有人要排積分嗎，缺一個先鋒\n小柚子 今天 20:16\n我可以，不過我只會玩幾隻\nEthan_林 今天 20:17\n特戰英豪新賽季的更新檔你們看了嗎，據說地圖會輪替\n阿凱 今天 20:18\n看了，捷特好像被微調了，位移距離縮短\n小柚子 今天 20:19\n那我還是繼續練賽弗好了，放陷阱比較穩\n貓咪大人 今天 20:21\n21:30 我在語音房開直播，主題是新手教學，歡迎來看\n大雄 今天 20:22\n我十點才下班，晚點加入\n置頂訊息：本週六社團大會，地點在公館咖啡廳，請記得帶學生證\n線上成員 — 阿凱、小柚子、Ethan_林、貓咪大人、大雄、Mia\n輸入訊息　表情符號　GIF　上傳檔案"
+      },
+      {
+        "screenId": "S2",
+        "text": "Discord　伺服器：夜貓電競社\n頻道列表\n# 公告　# 閒聊　# 組隊找人　# 戰績分享　# 實況預告　語音：開黑一號房\n#組隊找人\n阿凱 今天 20:14\n今晚有人要排積分嗎，缺一個先鋒\n小柚子 今天 20:16\n我可以，不過我只會玩幾隻\nEthan_林 今天 20:17\n特戰精英新賽季的更新檔你們看了嗎，據說地圖會輪替\n阿凱 今天 20:18\n看了，傑特好像被微調了，位移距離縮短\n小柚子 今天 20:19\n那我還是繼續練賽佛好了，放陷阱比較穩\n貓咪大人 今天 20:21\n21:30 我在語音房開直播，主題是新手教學，歡迎來看\n大雄 今天 20:22\n我十點才下班，晚點加入\n置頂訊息：本週六社團大會，地點在公館咖啡廳，請記得帶學生證\n線上成員 — 阿凱、小柚子、Ethan_林、貓咪大人、大雄、Mia\n輸入訊息　表情符號　GIF　上傳檔案"
+      }
+    ]
+  },
+  {
+    "reviewId": "ACT003",
+    "lang": "zh-CN",
+    "spoken": "根据劳动合同法第三十九条可以解除合同",
+    "expected": "根据劳动合同法第39条可以解除合同",
+    "before": "根据劳动合同法第 39 条可以解除劳动合同",
+    "after": "根据劳动合同法第 39 条可以解除合同",
+    "screens": [
+      {
+        "screenId": "S1",
+        "text": "企业微信　消息　通讯录　工作台\n群聊：华信律师事务所·劳动争议组（12人）\n合伙人 周立群　09:15\n本周三下午两点在 18 楼会议室开会，讨论北辰科技的案子。\n律师助理 孙婷　09:20\n材料已整理好：工资条、考勤记录、微信聊天截图，一共 47 页。\n律师 吴浩然　09:26\n当事人是 2023 年 3 月入职的，公司一直没有签书面合同，这一点对我们有利。\n律师 郑晓雯　09:31\n我查了一下，适用的主要是《劳动合同法》第八十二条关于未签合同支付二倍工资的规定。\n周立群　09:33\n好，另外请联系上海市劳动人事争议仲裁委员会，确认开庭排期。\n孙婷　09:35\n收到，我今天下午给仲裁委打电话。\n吴浩然　09:40\n当事人张先生想问能不能申请先行调解。\n待办：本周五前提交证据清单；下周一客户会面（陆家嘴）\n[文件] 北辰科技案_证据目录.xlsx\n输入消息　语音　附件　表情"
+      },
+      {
+        "screenId": "S2",
+        "text": "企业微信　消息　通讯录　工作台\n群聊：华信律师事务所·劳动争议组（12人）\n合伙人 周立群　09:15\n本周三下午两点在 18 楼会议室开会，讨论北辰科技的案子。\n律师助理 孙婷　09:20\n材料已整理好：工资条、考勤记录、微信聊天截图，一共 47 页。\n律师 吴浩然　09:26\n当事人是 2023 年 3 月入职的，公司一直没有签书面合同，这一点对我们有利。\n律师 郑晓雯　09:31\n我查了一下，适用的主要是《劳务合同法》第八十二条关于未签合同支付二倍工资的规定。\n周立群　09:33\n好，另外请联系上海市劳动人事争议仲裁委员会，确认开庭排期。\n孙婷　09:35\n收到，我今天下午给仲裁委打电话。\n吴浩然　09:40\n当事人张先生想问能不能申请先行调解。\n待办：本周五前提交证据清单；下周一客户会面（陆家嘴）\n[文件] 北辰科技案_证据目录.xlsx\n输入消息　语音　附件　表情"
+      }
+    ]
+  },
+  {
+    "reviewId": "ACT004",
+    "lang": "en",
+    "spoken": "Move the queue from RabbitMQ to Kafka before the Q3 launch",
+    "expected": "Move the queue from RabbitMQ to Kafka before the Q3 launch",
+    "before": "Move the queue from RapidMQ to Kafka before the Q3 launch",
+    "after": "Move the queue from RabbitMQ to Kafka before the Q3 launch",
+    "screens": [
+      {
+        "screenId": "S1",
+        "text": "Slack  Acme Engineering\nChannels: # general  # backend  # incidents  # deploys  # random\nDirect messages: Olivia Chen, Tomas Berg, Rina Kapoor\n# backend  |  42 members  |  Pinned: Release checklist\nTomas Berg  10:12 AM\nHeads up, we are retiring the old order service by end of January.\nOlivia Chen  10:15 AM\nDo we know yet how the new service will receive events from checkout?\nTomas Berg  10:17 AM\nShort term it keeps publishing to RabbitMQ. Medium term the analytics team wants everything on Kafka so Ravi can build the streaming dashboard.\nRina Kapoor  10:21 AM\nI can pair on the consumer code Thursday. Seattle office is booked, so let's do it on Zoom.\nRavi Menon  10:24 AM\nThanks. Also reminder that the staging cluster in Frankfurt is down for maintenance until 3 PM.\nMessage # backend   Reply in thread   Add reaction   Huddle"
+      }
+    ]
+  },
+  {
+    "reviewId": "ACT005",
+    "lang": "en",
+    "spoken": "Pick Jett and Sova, do not pick Reyna this round",
+    "expected": "Pick Jett and Sova, do not pick Reyna this round",
+    "before": "Pick Jaden Sova, do not pick Reyna this round",
+    "after": "Pick Jett, Sova, do not pick Reyna this round",
+    "screens": [
+      {
+        "screenId": "S1",
+        "text": "Discord  Server: Night Owls Gaming\nText channels: # announcements  # lfg  # clips  # patch-notes  # off-topic\nVoice: Ranked Room 1, Ranked Room 2, Chill Lounge\n# lfg\nMaxPower  Today at 8:14 PM\nAnyone up for ranked tonight? We need one more for the squad.\nLena_K  Today at 8:16 PM\nI'm in, but I'm still learning the map rotations on Ascent.\nDominic  Today at 8:19 PM\nI've been playing Jett all week, dash is so fun once you get used to it.\nPriya  Today at 8:21 PM\nHonestly the recon darts from Sova win more rounds than people think.\nMaxPower  Today at 8:23 PM\nSame, though Reyna is my main when I'm feeling confident.\nSam_the_Great  Today at 8:25 PM\nJoin Voice Room 1, I'll start the match at 9.\nPinned: Tournament signups close Sunday.Online: MaxPower, Lena_K, Dominic, Priya, Sam_the_Great\nMessage # lfg  Gift  GIF  Emoji"
+      },
+      {
+        "screenId": "S2",
+        "text": "Discord  Server: Night Owls Gaming\nText channels: # announcements  # lfg  # clips  # patch-notes  # off-topic\nVoice: Ranked Room 1, Ranked Room 2, Chill Lounge\n# lfg\nMaxPower  Today at 8:14 PM\nAnyone up for ranked tonight? We need one more for the squad.\nLena_K  Today at 8:16 PM\nI'm in, but I'm still learning the map rotations on Ascent.\nDominic  Today at 8:19 PM\nI've been playing Jeth all week, dash is so fun once you get used to it.\nPriya  Today at 8:21 PM\nHonestly the recon darts from Sora win more rounds than people think.\nMaxPower  Today at 8:23 PM\nSame, though Raze is my main when I'm feeling confident.\nSam_the_Great  Today at 8:25 PM\nJoin Voice Room 1, I'll start the match at 9.\nPinned: Tournament signups close Sunday.Online: MaxPower, Lena_K, Dominic, Priya, Sam_the_Great\nMessage # lfg  Gift  GIF  Emoji"
+      }
+    ]
+  },
+  {
+    "reviewId": "ACT006",
+    "lang": "ja",
+    "spoken": "スパチャありがとう、ゆずこしょうさん",
+    "expected": "スパチャありがとう、ゆずこしょうさん",
+    "before": "スパチャありがとう。ゆずこしょうさん",
+    "after": "スパチャありがとう。ゆずこしょうさん。",
+    "screens": [
+      {
+        "screenId": "S1",
+        "text": "YouTube　ホーム　ショート　登録チャンネル　ライブ\nライブ配信中　視聴者 2,318人\nタイトル：【雑談】年末前の夜更かしトーク＆ゲーム配信\nチャンネル：みなと実況ちゃんねる　登録者 14.2万人\nライブチャット　上位のチャット\nさくら🌸：こんばんは！仕事帰りに来ました\nたかし_88：今日の配信めっちゃ楽しみにしてた\nミルク：前回のイベントのグッズ届きました、ありがとう！\nけんじ：大阪から見てます、たこ焼き食べながら\n配信者：みなさんこんばんは、今日は鍋の話もします\nあおい：札幌は雪降ってます、寒すぎる\nりんご：さっきスパチャありがとうございました！名前読まれて嬉しい\nゆうた：鍋の味付けはゆずこしょうがおすすめですよ\n配信者：いいですね、今度試してみます\nチャットを送信　メンバーシップ　共有　クリップ\n関連：ホロライブ切り抜き　ニンテンドースイッチ新作紹介"
+      },
+      {
+        "screenId": "S2",
+        "text": "YouTube　ホーム　ショート　登録チャンネル　ライブ\nライブ配信中　視聴者 2,318人\nタイトル：【雑談】年末前の夜更かしトーク＆ゲーム配信\nチャンネル：みなと実況ちゃんねる　登録者 14.2万人\nライブチャット　上位のチャット\nさくら🌸：こんばんは！仕事帰りに来ました\nたかし_88：今日の配信めっちゃ楽しみにしてた\nミルク：前回のイベントのグッズ届きました、ありがとう！\nけんじ：大阪から見てます、たこ焼き食べながら\n配信者：みなさんこんばんは、今日は鍋の話もします\nあおい：札幌は雪降ってます、寒すぎる\nりんご：さっきスパッチありがとうございました！名前読まれて嬉しい\nゆうた：鍋の味付けはゆずぽんがおすすめですよ\n配信者：いいですね、今度試してみます\nチャットを送信　メンバーシップ　共有　クリップ\n関連：ホロライブ切り抜き　ニンテンドースイッチ新作紹介"
+      }
+    ]
+  },
+  {
+    "reviewId": "ACT007",
+    "lang": "ja",
+    "spoken": "患者は昨日からメトホルミンを服用しています",
+    "expected": "患者は昨日からメトホルミンを服用しています",
+    "before": "患者は昨日からメトホルミンを服用しています",
+    "after": "患者は、昨日からメトホルミンを服用しています",
+    "screens": [
+      {
+        "screenId": "S1",
+        "text": "お薬手帳　ホーム　処方履歴　服薬記録　設定\n2026年11月28日　調剤薬局：さくら調剤薬局 新宿三丁目店\n医療機関：新宿ひかりクリニック　担当医：山口 健一先生\n処方内容\n1. メトホルミン錠 250mg　1回1錠　1日2回　朝夕食後　56日分\n2. アムロジピン錠 5mg　1回1錠　1日1回　朝食後　56日分\n3. ロスバスタチン錠 2.5mg　1回1錠　1日1回　夕食後　56日分\n薬剤師コメント：低血糖の症状（冷や汗、手の震え）が出た場合は、すぐに糖分をとって医師に連絡してください。\n次回受診予定：2027年1月25日　新宿ひかりクリニック\nアレルギー・副作用歴：なし\nご家族の登録：佐藤 美咲（妻）、田中 大輔（長男）\n通知：お薬の飲み忘れアラームは毎朝 7:30\n薬局に電話　地図を見る　処方せんを撮影　QRコードを表示"
+      },
+      {
+        "screenId": "S2",
+        "text": "お薬手帳　ホーム　処方履歴　服薬記録　設定\n2026年11月28日　調剤薬局：さくら調剤薬局 新宿三丁目店\n医療機関：新宿ひかりクリニック　担当医：山口 健一先生\n処方内容\n1. メトプロロール錠 250mg　1回1錠　1日2回　朝夕食後　56日分\n2. アムロジピン錠 5mg　1回1錠　1日1回　朝食後　56日分\n3. ロスバスタチン錠 2.5mg　1回1錠　1日1回　夕食後　56日分\n薬剤師コメント：低血糖の症状（冷や汗、手の震え）が出た場合は、すぐに糖分をとって医師に連絡してください。\n次回受診予定：2027年1月25日　新宿ひかりクリニック\nアレルギー・副作用歴：なし\nご家族の登録：佐藤 美咲（妻）、田中 大輔（長男）\n通知：お薬の飲み忘れアラームは毎朝 7:30\n薬局に電話　地図を見る　処方せんを撮影　QRコードを表示"
+      }
+    ]
+  },
+  {
+    "reviewId": "ACT008",
+    "lang": "ja",
+    "spoken": "御手洗さんは来なくて大丈夫です",
+    "expected": "御手洗さんは来なくて大丈夫です",
+    "before": "メタライさんは来なくて大丈夫です",
+    "after": "メタライさんは来なくて大丈夫です。",
+    "screens": [
+      {
+        "screenId": "S1",
+        "text": "LINE　トーク　友だち　VOOM　ウォレット\n開発部 忘年会グループ（14）\n幹事 佐々木　18:02\nみなさんお疲れさまです。忘年会の出欠をまとめます。\n日程：12月19日（金）19:00〜　場所：渋谷の和食居酒屋「花月」\n会費：5,000円（飲み放題つき）\n高橋 美穂　18:05\n参加します！当日は少し遅れるかもしれません\n御手洗 玲　18:07\n参加です。アレルギーはありません\n伊藤 慎太郎　18:10\n自分も参加で。二次会はカラオケですか？\n幹事 佐々木　18:12\n二次会は未定です。部長の中村さんに聞いてみます\n渡辺 結衣　18:15\n欠席です、すみません、実家の名古屋に帰ります\nノート：出欠表（12名参加、2名未定）\nスタンプ　写真　ボイスメッセージ　メッセージを入力\nカレンダー：12/19 忘年会　12/24 納会"
+      },
+      {
+        "screenId": "S2",
+        "text": "LINE　トーク　友だち　VOOM　ウォレット\n開発部 忘年会グループ（14）\n幹事 佐々木　18:02\nみなさんお疲れさまです。忘年会の出欠をまとめます。\n日程：12月19日（金）19:00〜　場所：渋谷の和食居酒屋「花月」\n会費：5,000円（飲み放題つき）\n高橋 美穂　18:05\n参加します！当日は少し遅れるかもしれません\n御手塚 玲　18:07\n参加です。アレルギーはありません\n伊藤 慎太郎　18:10\n自分も参加で。二次会はカラオケですか？\n幹事 佐々木　18:12\n二次会は未定です。部長の中村さんに聞いてみます\n渡辺 結衣　18:15\n欠席です、すみません、実家の名古屋に帰ります\nノート：出欠表（12名参加、2名未定）\nスタンプ　写真　ボイスメッセージ　メッセージを入力\nカレンダー：12/19 忘年会　12/24 納会"
+      }
+    ]
+  },
+  {
+    "reviewId": "ACT009",
+    "lang": "ko",
+    "spoken": "민법 제칠백오십조에 따라 손해배상을 청구합니다",
+    "expected": "민법 제750조에 따라 손해배상을 청구합니다",
+    "before": "국민법 제750조에 따라 손해배상을 선고합니다",
+    "after": "민법 제750조에 따라 손해배상을 선고합니다.",
+    "screens": [
+      {
+        "screenId": "S1",
+        "text": "네이버 메일　받은메일함 (5)　보낸메일함　내게쓴메일함　임시보관함\n보낸사람: 한서진 변호사 <seojin.han@daehan-law.co.kr>\n제목: [대한법무법인] 전세보증금 반환 사건 진행 안내\n받은 날짜: 2026년 12월 3일 (목) 오후 4:30\n받는사람: 김도윤\n안녕하세요, 김도윤 님. 대한법무법인 한서진 변호사입니다.\n서울 마포구 상암동 오피스텔 전세보증금 반환 사건과 관련하여 진행 상황을 안내드립니다.\n1. 상대방 임대인 박철수 씨에게 내용증명을 12월 1일에 발송하였습니다.\n2. 답변 기한은 수령일로부터 14일입니다.\n3. 기한 내 답변이 없으면 서울서부지방법원에 지급명령을 신청할 예정입니다.\n4. 보증금 반환 청구의 근거는 민법 제618조 이하의 임대차 규정입니다.\n5. 필요한 서류: 임대차계약서 사본, 계좌이체 내역, 전입신고 확인서\n다음 상담은 12월 10일 오전 11시, 강남역 사무실에서 진행됩니다.\n첨부파일 (2): 내용증명_사본.pdf　상담_일정표.xlsx\n답장　전체답장　전달　삭제　스팸신고"
+      },
+      {
+        "screenId": "S2",
+        "text": "네이버 메일　받은메일함 (5)　보낸메일함　내게쓴메일함　임시보관함\n보낸사람: 한서진 변호사 <seojin.han@daehan-law.co.kr>\n제목: [대한법무법인] 전세보증금 반환 사건 진행 안내\n받은 날짜: 2026년 12월 3일 (목) 오후 4:30\n받는사람: 김도윤\n안녕하세요, 김도윤 님. 대한법무법인 한서진 변호사입니다.\n서울 마포구 상암동 오피스텔 전세보증금 반환 사건과 관련하여 진행 상황을 안내드립니다.\n1. 상대방 임대인 박철수 씨에게 내용증명을 12월 1일에 발송하였습니다.\n2. 답변 기한은 수령일로부터 14일입니다.\n3. 기한 내 답변이 없으면 서울서부지방법원에 지급명령을 신청할 예정입니다.\n4. 보증금 반환 청구의 근거는 민소법 제618조 이하의 임대차 규정입니다.\n5. 필요한 서류: 임대차계약서 사본, 계좌이체 내역, 전입신고 확인서\n다음 상담은 12월 10일 오전 11시, 강남역 사무실에서 진행됩니다.\n첨부파일 (2): 내용증명_사본.pdf　상담_일정표.xlsx\n답장　전체답장　전달　삭제　스팸신고"
+      }
+    ]
+  },
+  {
+    "reviewId": "ACT010",
+    "lang": "ko",
+    "spoken": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "expected": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "before": "회의는 황보선 씨가 진행하고, 자동민 씨는 불참합니다",
+    "after": "회의는 황보선 씨가 진행하고, 사공민 씨는 불참합니다.",
+    "screens": [
+      {
+        "screenId": "S1",
+        "text": "Google 캘린더　오늘　< >　2026년 12월　월　주　일정\n12월 11일 (금)\n오전 10:00　디자인팀 주간회의 — 3층 회의실\n오후 2:00　투자자 미팅 — 강남 위워크\n오후 7:00　연말 송년회 — 이태원 레스토랑\n일정 상세\n제목: 연말 송년회\n위치: 서울 용산구 이태원로 215\n시간: 12월 11일 오후 7:00 ~ 10:00\n참석자 (9명)\n이서연 (주최자)　수락함\n김태훈　수락함\n박지우　수락함\n황보선　수락함\n사공민　미정\n정하늘　수락함\n오세훈　거절함\n최유나　수락함\n한결　수락함\n설명: 예약 인원 9명, 코스 요리. 알레르기 있는 분은 미리 알려주세요. 주차는 건물 지하 2층 이용 가능합니다. 문의: 이서연 010-5555-0123\n알림: 1일 전　캘린더: 우리 팀\n수정　삭제　게스트에게 이메일 보내기　Meet 화상 회의 추가"
+      }
+    ]
+  },
+  {
+    "reviewId": "ACT011",
+    "lang": "ko",
+    "spoken": "메인 브랜치에 직접 푸시하지 마세요",
+    "expected": "메인 브랜치에 직접 푸시하지 마세요",
+    "before": "메인 플랜시에 직접 포지셔닝하지 마세요",
+    "after": "메인 브랜치에 직접 푸시하지 마세요.",
+    "screens": [
+      {
+        "screenId": "S1",
+        "text": "Visual Studio Code　파일　편집　선택 영역　보기　이동　실행　터미널　도움말\n탐색기　검색　소스 제어 (3)　실행 및 디버그　확장\n프로젝트: shop-backend\nsrc/orders/orderService.ts\nsrc/payments/paymentController.ts\ntests/orderService.test.ts\nREADME.md\n변경 사항 (3)\nM orderService.ts　— 주문 취소 로직 수정\nM paymentController.ts　— 토스페이먼츠 응답 코드 처리\nA orderService.test.ts　— 테스트 추가\n메시지(커밋 메시지를 입력하세요)\n하단 상태 표시줄: main* ⟳　0↓ 2↑　Ln 48, Col 12　UTF-8　TypeScript\n터미널\n$ git status\n현재 브랜치: feature/cancel-order\n커밋하도록 정하지 않은 변경 사항이 있습니다.\n$ npm run test\nPASS tests/orderService.test.ts (4 tests)\n팀원: 이준혁, 정수아, 박민재 · 리뷰어: 최지훈\n문제 (0)　출력　디버그 콘솔　포트"
+      },
+      {
+        "screenId": "S2",
+        "text": "Visual Studio Code　파일　편집　선택 영역　보기　이동　실행　터미널　도움말\n탐색기　검색　소스 제어 (3)　실행 및 디버그　확장\n프로젝트: shop-backend\nsrc/orders/orderService.ts\nsrc/payments/paymentController.ts\ntests/orderService.test.ts\nREADME.md\n변경 사항 (3)\nM orderService.ts　— 주문 취소 로직 수정\nM paymentController.ts　— 토스페이먼츠 응답 코드 처리\nA orderService.test.ts　— 테스트 추가\n메시지(커밋 메시지를 입력하세요)\n하단 상태 표시줄: main* ⟳　0↓ 2↑　Ln 48, Col 12　UTF-8　TypeScript\n터미널\n$ git status\n현재 브런치: feature/cancel-order\n커밋하도록 정하지 않은 변경 사항이 있습니다.\n$ npm run test\nPASS tests/orderService.test.ts (4 tests)\n팀원: 이준혁, 정수아, 박민재 · 리뷰어: 최지훈\n문제 (0)　출력　디버그 콘솔　포트"
+      }
+    ]
+  },
+  {
+    "reviewId": "ACT012",
+    "lang": "yue",
+    "spoken": "份報告交俾司徒樂詩，唔使搵區家朗",
+    "expected": "份報告交俾司徒樂詩，唔使搵區家朗",
+    "before": "份報告交俾司徒嶽師，唔使搵區家郎",
+    "after": "份報告交俾司徒嶽師，唔使搵區家朗",
+    "screens": [
+      {
+        "screenId": "S1",
+        "text": "WhatsApp　聊天　狀態　通話　社群\n群組：中學同學會 2026（28 位參加者）\n阿俊　下午 6:02\n各位，今年聚會定咗 12 月 20 日（六）晚上七點，喺銅鑼灣一間潮州菜館。\nJenny　下午 6:05\n我報名，會帶埋我老公一齊。\n阿杰　下午 6:09\n我 OK，不過可能遲少少，要先去完旺角見客。\n名單更新如下：\n1. 張家偉　已確認\n2. 李詠欣　已確認\n3. 司徒樂詩　已確認\n4. 區家朗　待回覆\n5. 黃子謙　已確認\n6. 林曉彤　已確認\n阿俊　下午 6:15\n場地訂咗十圍，每位大約 $350，當日現金或轉數快都得。\nJenny　下午 6:18\n有冇人想去尖沙咀搭船？聚會後可以去睇燈飾。\n阿杰　下午 6:20\n我負責帶蛋糕，今年有兩位同學生日，慶祝一下。\n置頂訊息：請大家 12 月 10 日前回覆人數\n輸入訊息　相機　語音　附件"
+      },
+      {
+        "screenId": "S2",
+        "text": "WhatsApp　聊天　狀態　通話　社群\n群組：中學同學會 2026（28 位參加者）\n阿俊　下午 6:02\n各位，今年聚會定咗 12 月 20 日（六）晚上七點，喺銅鑼灣一間潮州菜館。\nJenny　下午 6:05\n我報名，會帶埋我老公一齊。\n阿杰　下午 6:09\n我 OK，不過可能遲少少，要先去完旺角見客。\n名單更新如下：\n1. 張家偉　已確認\n2. 李詠欣　已確認\n3. 司徒樂思　已確認\n4. 區嘉朗　待回覆\n5. 黃子謙　已確認\n6. 林曉彤　已確認\n阿俊　下午 6:15\n場地訂咗十圍，每位大約 $350，當日現金或轉數快都得。\nJenny　下午 6:18\n有冇人想去尖沙咀搭船？聚會後可以去睇燈飾。\n阿杰　下午 6:20\n我負責帶蛋糕，今年有兩位同學生日，慶祝一下。\n置頂訊息：請大家 12 月 10 日前回覆人數\n輸入訊息　相機　語音　附件"
+      }
+    ]
+  },
+  {
+    "reviewId": "ACT013",
+    "lang": "yue",
+    "spoken": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "expected": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "before": "我哋同歐陽正談下個計劃",
+    "after": "我哋同歐陽靖琳談下個計劃",
+    "screens": [
+      {
+        "screenId": "S1",
+        "text": "WhatsApp　聊天　狀態　通話　社群\n群組：行政部週年旅行 2026（15 位參加者）\nMandy　上午 9:30\n大家好，今年旅行目的地定咗係澳門，12 月 13 日出發。\n阿強　上午 9:34\n收到，點集合？\nMandy　上午 9:36\n早上八點喺港澳碼頭大堂集合，坐噴射船去，九點啟航。\n阿仁　上午 9:40\n酒店係咪訂咗威尼斯人？\nMandy　上午 9:41\n係，住兩晚，行政部成員兩人一房。\n房間安排：\n・黃美玲＋歐陽靖琳\n・陳國華＋劉志明\n・馬嘉欣＋何詠詩\n・梁子健＋蔡永康\n阿強　上午 9:45\n邊個負責收錢？\nMandy　上午 9:46\n財務部嘅蘇小姐，每人先交 $800 按金，用八達通轉賬。\n行程表已上載到群組檔案，請大家下載。\n置頂訊息：請帶備回鄉證，並於 12 月 8 日前交旅行保險資料\n輸入訊息　相機　語音　附件"
+      }
+    ]
+  },
+  {
+    "reviewId": "ACT014",
+    "lang": "en",
+    "spoken": "Move the queue from RabbitMQ to Kafka before the Q3 launch",
+    "expected": "Move the queue from RabbitMQ to Kafka before the Q3 launch",
+    "before": "Move the queue from RapidMQ to Kafka before the Q3 launch",
+    "after": "Move the queue from ActiveMQ to Kafka before the Q3 launch",
+    "screens": [
+      {
+        "screenId": "S1",
+        "text": "Slack  Acme Engineering\nChannels: # general  # backend  # incidents  # deploys  # random\nDirect messages: Olivia Chen, Tomas Berg, Rina Kapoor\n# backend  |  42 members  |  Pinned: Release checklist\nTomas Berg  10:12 AM\nHeads up, we are retiring the old order service by end of January.\nOlivia Chen  10:15 AM\nDo we know yet how the new service will receive events from checkout?\nTomas Berg  10:17 AM\nShort term it keeps publishing to ActiveMQ. Medium term the analytics team wants everything on Kafra so Ravi can build the streaming dashboard.\nRina Kapoor  10:21 AM\nI can pair on the consumer code Thursday. Seattle office is booked, so let's do it on Zoom.\nRavi Menon  10:24 AM\nThanks. Also reminder that the staging cluster in Frankfurt is down for maintenance until 3 PM.\nMessage # backend   Reply in thread   Add reaction   Huddle"
+      }
+    ]
+  },
+  {
+    "reviewId": "ACT015",
+    "lang": "ko",
+    "spoken": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "expected": "회의는 황보선 씨가 진행하고 사공민 씨는 불참합니다",
+    "before": "회의는 황보선 씨가 진행하고, 자동민 씨는 불참합니다",
+    "after": "회의는 황보성 씨가 진행하고, 오세훈 씨는 불참합니다.",
+    "screens": [
+      {
+        "screenId": "S1",
+        "text": "Google 캘린더　오늘　< >　2026년 12월　월　주　일정\n12월 11일 (금)\n오전 10:00　디자인팀 주간회의 — 3층 회의실\n오후 2:00　투자자 미팅 — 강남 위워크\n오후 7:00　연말 송년회 — 이태원 레스토랑\n일정 상세\n제목: 연말 송년회\n위치: 서울 용산구 이태원로 215\n시간: 12월 11일 오후 7:00 ~ 10:00\n참석자 (9명)\n이서연 (주최자)　수락함\n김태훈　수락함\n박지우　수락함\n황보성　수락함\n사공빈　미정\n정하늘　수락함\n오세훈　거절함\n최유나　수락함\n한결　수락함\n설명: 예약 인원 9명, 코스 요리. 알레르기 있는 분은 미리 알려주세요. 주차는 건물 지하 2층 이용 가능합니다. 문의: 이서연 010-5555-0123\n알림: 1일 전　캘린더: 우리 팀\n수정　삭제　게스트에게 이메일 보내기　Meet 화상 회의 추가"
+      }
+    ]
+  },
+  {
+    "reviewId": "ACT016",
+    "lang": "yue",
+    "spoken": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "expected": "我哋聽日同歐陽靖琳傾吓個計劃",
+    "before": "我哋同歐陽正談下個計劃",
+    "after": "我哋同歐陽靖玲談下個計劃",
+    "screens": [
+      {
+        "screenId": "S1",
+        "text": "WhatsApp　聊天　狀態　通話　社群\n群組：行政部週年旅行 2026（15 位參加者）\nMandy　上午 9:30\n大家好，今年旅行目的地定咗係澳門，12 月 13 日出發。\n阿強　上午 9:34\n收到，點集合？\nMandy　上午 9:36\n早上八點喺港澳碼頭大堂集合，坐噴射船去，九點啟航。\n阿仁　上午 9:40\n酒店係咪訂咗威尼斯人？\nMandy　上午 9:41\n係，住兩晚，行政部成員兩人一房。\n房間安排：\n・黃美玲＋歐陽靖玲\n・陳國華＋劉志明\n・馬嘉欣＋何詠詩\n・梁子健＋蔡永康\n阿強　上午 9:45\n邊個負責收錢？\nMandy　上午 9:46\n財務部嘅蘇小姐，每人先交 $800 按金，用八達通轉賬。\n行程表已上載到群組檔案，請大家下載。\n置頂訊息：請帶備回鄉證，並於 12 月 8 日前交旅行保險資料\n輸入訊息　相機　語音　附件"
+      }
+    ]
+  }
+]

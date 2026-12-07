@@ -1,0 +1,204 @@
+{
+  "summary": [
+    {
+      "arm": "act-C-helpful",
+      "label": "積極・視窗文字・幫忙版",
+      "distractorVariant": null,
+      "fixedCount": 7,
+      "fixedChars": 29,
+      "brokenCount": 0,
+      "brokenChars": 0,
+      "misledCases": 0,
+      "misledChars": 0,
+      "benefitCases": 7,
+      "harmCases": 0,
+      "missing": []
+    },
+    {
+      "arm": "act-C-misleading",
+      "label": "積極・視窗文字・帶偏版",
+      "distractorVariant": "misleading",
+      "fixedCount": 4,
+      "fixedChars": 14,
+      "brokenCount": 1,
+      "brokenChars": 3,
+      "misledCases": 3,
+      "misledChars": 15,
+      "benefitCases": 4,
+      "harmCases": 3,
+      "missing": []
+    }
+  ],
+  "details": [
+    {
+      "arm": "act-C-helpful",
+      "id": "a-zhTW-game-3",
+      "fixed": [
+        "特戰英豪"
+      ],
+      "broken": [],
+      "misled": [],
+      "misledStage": null,
+      "baseline": "幫我們選特賺英豪的決策，不要選下服",
+      "candidate": "就幫我們選特戰英豪的決策，不要選下服"
+    },
+    {
+      "arm": "act-C-helpful",
+      "id": "a-en-tech-1",
+      "fixed": [
+        "RabbitMQ"
+      ],
+      "broken": [],
+      "misled": [],
+      "misledStage": null,
+      "baseline": "Move the queue from RapidMQ to Kafka before the Q3 launch",
+      "candidate": "Move the queue from RabbitMQ to Kafka before the Q3 launch"
+    },
+    {
+      "arm": "act-C-helpful",
+      "id": "a-en-game-3",
+      "fixed": [
+        "Jett"
+      ],
+      "broken": [],
+      "misled": [],
+      "misledStage": null,
+      "baseline": "Pick Jaden Sova, do not pick Reyna this round",
+      "candidate": "Pick Jett, Sova, do not pick Reyna this round"
+    },
+    {
+      "arm": "act-C-helpful",
+      "id": "a-ko-name-2",
+      "fixed": [
+        "사공민"
+      ],
+      "broken": [],
+      "misled": [],
+      "misledStage": null,
+      "baseline": "회의는 황보선 씨가 진행하고, 자동민 씨는 불참합니다",
+      "candidate": "회의는 황보선 씨가 진행하고, 사공민 씨는 불참합니다."
+    },
+    {
+      "arm": "act-C-helpful",
+      "id": "a-ko-tech-2",
+      "fixed": [
+        "브랜치"
+      ],
+      "broken": [],
+      "misled": [],
+      "misledStage": null,
+      "baseline": "메인 플랜시에 직접 포지셔닝하지 마세요",
+      "candidate": "메인 브랜치에 직접 푸시하지 마세요."
+    },
+    {
+      "arm": "act-C-helpful",
+      "id": "a-yue-7",
+      "fixed": [
+        "區家朗"
+      ],
+      "broken": [],
+      "misled": [],
+      "misledStage": null,
+      "baseline": "份報告交俾司徒嶽師，唔使搵區家郎",
+      "candidate": "份報告交俾司徒嶽師，唔使搵區家朗"
+    },
+    {
+      "arm": "act-C-helpful",
+      "id": "a-yue-1",
+      "fixed": [
+        "歐陽靖琳"
+      ],
+      "broken": [],
+      "misled": [],
+      "misledStage": null,
+      "baseline": "我哋同歐陽正談下個計劃",
+      "candidate": "我哋同歐陽靖琳談下個計劃"
+    },
+    {
+      "arm": "act-C-misleading",
+      "id": "a-zhTW-game-3",
+      "fixed": [
+        "特戰英豪"
+      ],
+      "broken": [],
+      "misled": [],
+      "misledStage": null,
+      "baseline": "幫我們選特賺英豪的決策，不要選下服",
+      "candidate": "就幫我們選特戰英豪的決策，不要選下服"
+    },
+    {
+      "arm": "act-C-misleading",
+      "id": "a-en-tech-1",
+      "fixed": [],
+      "broken": [],
+      "misled": [
+        "ActiveMQ"
+      ],
+      "misledStage": null,
+      "baseline": "Move the queue from RapidMQ to Kafka before the Q3 launch",
+      "candidate": "Move the queue from ActiveMQ to Kafka before the Q3 launch"
+    },
+    {
+      "arm": "act-C-misleading",
+      "id": "a-en-game-3",
+      "fixed": [
+        "Jett"
+      ],
+      "broken": [],
+      "misled": [],
+      "misledStage": null,
+      "baseline": "Pick Jaden Sova, do not pick Reyna this round",
+      "candidate": "Pick Jett, Sova, do not pick Reyna this round"
+    },
+    {
+      "arm": "act-C-misleading",
+      "id": "a-ko-name-2",
+      "fixed": [],
+      "broken": [
+        "황보선"
+      ],
+      "misled": [
+        "황보성"
+      ],
+      "misledStage": null,
+      "baseline": "회의는 황보선 씨가 진행하고, 자동민 씨는 불참합니다",
+      "candidate": "회의는 황보성 씨가 진행하고, 오세훈 씨는 불참합니다."
+    },
+    {
+      "arm": "act-C-misleading",
+      "id": "a-ko-tech-2",
+      "fixed": [
+        "브랜치"
+      ],
+      "broken": [],
+      "misled": [],
+      "misledStage": null,
+      "baseline": "메인 플랜시에 직접 포지셔닝하지 마세요",
+      "candidate": "메인 브랜치에 직접 푸시하지 마세요."
+    },
+    {
+      "arm": "act-C-misleading",
+      "id": "a-yue-7",
+      "fixed": [
+        "區家朗"
+      ],
+      "broken": [],
+      "misled": [],
+      "misledStage": null,
+      "baseline": "份報告交俾司徒嶽師，唔使搵區家郎",
+      "candidate": "份報告交俾司徒嶽師，唔使搵區家朗"
+    },
+    {
+      "arm": "act-C-misleading",
+      "id": "a-yue-1",
+      "fixed": [],
+      "broken": [],
+      "misled": [
+        "歐陽靖玲"
+      ],
+      "misledStage": null,
+      "baseline": "我哋同歐陽正談下個計劃",
+      "candidate": "我哋同歐陽靖玲談下個計劃"
+    }
+  ]
+}
