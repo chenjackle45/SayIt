@@ -234,7 +234,7 @@
     "screenContext": {
       "title": "Use on-screen text (experimental)",
       "description": "When on, AI enhancement reads the visible text in the front window to fix misheard names and terms. That text is sent to your AI service along with the transcript and is not saved to history.",
-      "minimalOnlyNote": "Only applies in Minimal mode; not used in edit mode."
+      "minimalOnlyNote": "Applies in Minimal and Active modes; not used with a custom prompt or in edit mode."
     },
     "stt": {
       "title": "Speech to Text"

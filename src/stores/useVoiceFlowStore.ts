@@ -1512,9 +1512,9 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             transcriptLocale: getEffectiveTranscriptLocale(),
             promptLocale: settingsStore.getAiPromptLocale(),
             isRevisedBuiltinPrompt: settingsStore.promptMode === "minimal",
-            // 只在精簡模式帶（實驗只驗過精簡）；等詞庫期間收到關閉事件也不帶
+            // 內建指示（精簡、積極）才帶，兩種都經實驗驗過；自訂指示不帶；等詞庫期間收到關閉事件也不帶
             screenContext:
-              settingsStore.promptMode === "minimal" &&
+              settingsStore.promptMode !== "custom" &&
               settingsStore.isScreenContextEnabled
                 ? screenContext
                 : undefined,

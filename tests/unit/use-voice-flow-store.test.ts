@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import screenContextFixture from "../fixtures/screen-context-expected-messages.json";
+import screenContextActiveFixture from "../fixtures/screen-context-expected-messages-active.json";
 // "errors.apiKeyMissing" removed — now uses i18n key
 import { HOTKEY_ERROR_CODES } from "@/types/events";
 
@@ -2089,8 +2090,8 @@ describe("useVoiceFlowStore", () => {
       store.cleanup();
     });
 
-    it.each(["active", "custom"])("%s 模式：開關開也不帶", async (mode) => {
-      mockSettingsState.promptMode = mode;
+    it("自訂指示：開關開也不帶", async () => {
+      mockSettingsState.promptMode = "custom";
       mockInvoke.mockImplementation(screenInvoke({ screen: SCREEN }));
       const store = useVoiceFlowStore();
       await store.initialize();
@@ -2351,8 +2352,11 @@ describe("useVoiceFlowStore", () => {
       store.cleanup();
     });
 
-    it.each(screenContextFixture.cases)(
-      "$id：從錄音入口走正式整理函式，送出的 HTTP messages 逐字等於凍結檔，畫面原文不進日誌與歷史（AC 2、AC 7）",
+    it.each([
+      ...screenContextFixture.cases.map((c) => ({ ...c, mode: "minimal" as const })),
+      ...screenContextActiveFixture.cases.map((c) => ({ ...c, mode: "active" as const })),
+    ])(
+      "$mode $id：從錄音入口走正式整理函式，送出的 HTTP messages 逐字等於凍結檔，畫面原文不進日誌與歷史（AC 2、AC 7）",
       async (testCase) => {
         const { getPromptForModeAndLocale } =
           await vi.importActual<typeof import("../../src/i18n/prompts")>("../../src/i18n/prompts");
@@ -2362,9 +2366,10 @@ describe("useVoiceFlowStore", () => {
           await vi.importActual<typeof import("../../src/lib/modelRegistry")>("../../src/lib/modelRegistry");
         const locale = testCase.promptLocale as import("../../src/i18n/prompts").PromptLocale;
         mockSettingsState.aiPromptLocale = locale;
-        mockSettingsState.aiPrompt = getPromptForModeAndLocale("minimal", locale);
+        mockSettingsState.promptMode = testCase.mode;
+        mockSettingsState.aiPrompt = getPromptForModeAndLocale(testCase.mode, locale);
         mockSettingsState.selectedLocale = locale;
-        // 凍結時用的是指定語言的精簡指示：辨識語言要對應設定（auto 會選另一份）
+        // 凍結時用的是指定語言的指示：辨識語言要對應設定（auto 會選另一份）
         mockSettingsState.selectedTranscriptionLocale = locale;
         const base = createMockInvokeHandler({
           transcribeResult: { rawText: testCase.transcript, transcriptionDurationMs: 400, noSpeechProbability: 0.01 },
