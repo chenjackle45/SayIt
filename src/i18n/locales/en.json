@@ -547,7 +547,8 @@
     },
     "upgradeNotice": {
       "title": "What's New in SayIt",
-      "item1": "No more made-up text — silent stretches in a recording used to come back as phrases like \"Thanks for watching\" or \"Please like and subscribe\". SayIt now trims the silence before sending, and skips sending entirely when nobody spoke",
+      "item1": "Use on-screen text (Mac, experimental) — names and jargon are often misheard, so AI cleanup can now use the window you are looking at to correct them. Off by default; turn it on in Settings → Transcription & AI",
+      "item2": "AI cleanup now says why it was skipped — it used to paste the raw text silently. The notice now tells you whether it timed out or hit a rate limit, and Groq gets up to 15 seconds",
       "dismiss": "Got it"
     },
     "status": {
