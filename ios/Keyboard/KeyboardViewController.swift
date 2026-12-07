@@ -369,6 +369,7 @@ final class KeyboardViewController: UIInputViewController {
         enhancementTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let result = await TextEnhancement.process(raw: text, snapshot: snapshot,
+                forceTraditional: UserDefaults(suiteName: RecordPreferences.group).map { RecordPreferences(defaults: $0).forcesTraditionalChinese } ?? false,
                 read: self.keychain.read,
                 isCurrent: { self.recording.id == id }, hasFullAccess: { self.hasFullAccess })
             guard self.recording.id == id else { return }

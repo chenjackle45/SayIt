@@ -40,6 +40,7 @@ enum RecordRetention: String, CaseIterable {
 
 struct RecordPreferences {
     static let group = "group.tw.jackle.sayit"
+    static let forceTraditionalChineseKey = "forceTraditionalChinese"
     let defaults: UserDefaults
 
     init(defaults: UserDefaults = UserDefaults(suiteName: group)!) { self.defaults = defaults }
@@ -48,6 +49,8 @@ struct RecordPreferences {
         get { defaults.object(forKey: "savesRecords") as? Bool ?? true }
         nonmutating set { defaults.set(newValue, forKey: "savesRecords") }
     }
+    /// #97：iPhone 自己的設定，不跟 Mac 同步；開啟後中文結果一律轉成繁體（台灣用字）。
+    var forcesTraditionalChinese: Bool { defaults.bool(forKey: Self.forceTraditionalChineseKey) }
     var retention: RecordRetention {
         get { RecordRetention(rawValue: defaults.string(forKey: "recordRetention") ?? "") ?? .forever }
         nonmutating set { defaults.set(newValue.rawValue, forKey: "recordRetention") }

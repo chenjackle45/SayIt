@@ -44,6 +44,7 @@ struct TranscriptionSettingsView: View {
     @State private var apiKey = ""
     @State private var provider = EnhancementProvider.groq
     @State private var confirmsDelete = false
+    @AppStorage(RecordPreferences.forceTraditionalChineseKey, store: UserDefaults(suiteName: RecordPreferences.group)) private var forcesTraditionalChinese = false
     var body: some View {
         AppPage(title: "轉錄與整理", back: back) {
             Label("金鑰", systemImage: "key").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(AppStyle.secondary)
@@ -66,6 +67,12 @@ struct TranscriptionSettingsView: View {
                 Label("Mac 選了 \(settings.provider.displayName)，但沒有它的金鑰——AI 整理會先跳過", systemImage: "exclamationmark.circle")
                     .font(.system(size: 14)).padding(14).foregroundStyle(AppStyle.warning).background(AppStyle.warningBackground, in: RoundedRectangle(cornerRadius: 16))
             }
+            Label("這支 iPhone", systemImage: "iphone").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(AppStyle.secondary)
+            AppPanel {
+                Toggle(isOn: $forcesTraditionalChinese) {
+                    AppRow(title: "固定輸出繁體中文", subtitle: "轉出的中文一律用繁體（台灣用字），沒有 Mac 也能用。說日文時，部分漢字也會被轉成繁體。")
+                }.padding(.trailing, 16).tint(AppStyle.ink)
+            }
             Label("從 Mac 帶入", systemImage: "laptopcomputer").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(AppStyle.secondary)
             AppPanel {
                 if let settings = model.snapshot {
@@ -77,7 +84,7 @@ struct TranscriptionSettingsView: View {
                             Text(settings.systemPrompt).textSelection(.enabled).font(.system(size: 16)).padding(16).background(AppStyle.card, in: RoundedRectangle(cornerRadius: 18))
                         }
                     } label: { AppRow(title: "整理指示", subtitle: "點開看全文（\(settings.systemPrompt.count) 字）", chevron: true) }
-                    AppRow(title: "輸出語言", subtitle: settings.transcriptLocale)
+                    AppRow(title: "輸出語言", subtitle: settings.transcriptLocale + (forcesTraditionalChinese ? "（漢字字形採用 iPhone 設定：繁體）" : ""))
                     AppRow(title: "短文字門檻", subtitle: "未滿 \(settings.threshold) 字不整理")
                     AppRow(title: "更新", subtitle: KeyboardOnboarding.localTime(settings.updatedAt))
                     if !model.syncError.isEmpty { AppRow(title: "讀取問題", subtitle: model.syncError) }

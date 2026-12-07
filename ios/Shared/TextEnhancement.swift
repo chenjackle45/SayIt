@@ -122,22 +122,29 @@ enum TextEnhancement {
 
     @MainActor
     static func process(raw: String, snapshot: Swift.Result<IosSnapshot?, Error>,
+                        forceTraditional: Bool = false,
                         read: (SharedKeychain.Account) throws -> String?,
                         isCurrent: () -> Bool, hasFullAccess: () -> Bool,
                         convert: @MainActor (String) async throws -> String = { text in
                             try await Task.detached { try TraditionalChineseConverter.shared.convert(text) }.value
                         },
                         send: (URLRequest) async throws -> (Data, Int) = TextEnhancement.send) async -> Result {
+        let locale = try? snapshot.get()?.transcriptLocale
+        // #97：iPhone 的「固定輸出繁體中文」不需要 Mac 設定，所以轉換放在設定早退之前。
+        let traditional = forceTraditional || locale == "zh-TW" || locale == "yue"
+        var original = raw
+        if traditional {
+            do { original = try await convert(raw) } catch {
+                return Result(text: raw, reason: (error as? GroqTranscription.Failure)?.message ?? "繁中轉換失敗")
+            }
+        }
         let settings: IosSnapshot
         switch snapshot {
         case .success(let value?): settings = value
-        case .success(nil): return Result(text: raw, reason: "尚未收到 Mac 設定")
-        case .failure: return Result(text: raw, reason: "無法讀取 Mac 設定")
+        case .success(nil): return Result(text: original, reason: "尚未收到 Mac 設定")
+        case .failure: return Result(text: original, reason: "無法讀取 Mac 設定")
         }
-        var original = raw
         do {
-            let traditional = settings.transcriptLocale == "zh-TW" || settings.transcriptLocale == "yue"
-            if traditional { original = try await convert(raw) }
             guard original.utf16.count >= settings.threshold else { return Result(text: original, reason: "字數未達門檻") }
             // 以下同步檢查緊接 send；不沿用錄音開始時的同意或金鑰。
             let consent = try read(.enhanceConsent)
