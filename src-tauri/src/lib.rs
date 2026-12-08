@@ -848,10 +848,9 @@ pub fn run() {
             let menu = Menu::with_items(app, &[&open_dashboard_item, &quit_item])?;
 
             TrayIconBuilder::with_id(TRAY_ID)
-                .icon(tauri::image::Image::from_bytes(include_bytes!(
+                .icon_templated(tauri::image::Image::from_bytes(include_bytes!(
                     "../icons/tray-icon.png"
                 ))?)
-                .icon_as_template(true)
                 .menu(&menu)
                 .show_menu_on_left_click(true)
                 .tooltip("SayIt")
