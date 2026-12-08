@@ -98,6 +98,10 @@ jobs:
           SENTRY_RELEASE: ${{ env.SENTRY_RELEASE }}
           VITE_SENTRY_RELEASE: ${{ env.VITE_SENTRY_RELEASE }}
           VITE_SENTRY_SOURCEMAPS_ENABLED: ${{ matrix.upload_sourcemaps }}
+          # Windows 保留符號、只帶行號除錯資訊，讓 MSVC 連結器產出 sayit.pdb 供 Sentry 解析閃退堆疊；
+          # PDB 是獨立檔案、不打包進安裝檔。macOS 維持 Cargo.toml 的 strip = true。
+          CARGO_PROFILE_RELEASE_STRIP: ${{ runner.os == 'Windows' && 'none' || 'symbols' }}
+          CARGO_PROFILE_RELEASE_DEBUG: ${{ runner.os == 'Windows' && 'line-tables-only' || 'none' }}
         with:
           tagName: ${{ env.RELEASE_TAG }}
           releaseName: "SayIt v${{ env.RELEASE_VERSION }}"
@@ -126,6 +130,26 @@ jobs:
             --validate \
             --wait
           npx @sentry/cli@2 releases finalize "$SENTRY_RELEASE" || true
+
+      - name: Upload Windows debug symbols to Sentry
+        if: runner.os == 'Windows'
+        # 符號只影響閃退堆疊能不能解析，上傳失敗不擋發版。
+        continue-on-error: true
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+        shell: bash
+        run: |
+          if [ -z "${SENTRY_AUTH_TOKEN}" ] || [ -z "${SENTRY_ORG}" ] || [ -z "${SENTRY_PROJECT}" ]; then
+            echo "::warning::Sentry debug symbol upload skipped: missing Sentry release secrets."
+            exit 0
+          fi
+
+          ls -l src-tauri/target/release/sayit.exe src-tauri/target/release/sayit.pdb
+          npx @sentry/cli@2 debug-files upload --wait \
+            src-tauri/target/release/sayit.pdb \
+            src-tauri/target/release/sayit.exe
 
       - name: Upload stable-name asset (macOS)
         if: runner.os == 'macOS'
