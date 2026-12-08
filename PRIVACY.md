@@ -27,7 +27,7 @@ SayIt（Mac、Windows、iOS 鍵盤）是把你說的話轉成文字的工具。S
 
 ### iOS 鍵盤
 - 鍵盤需要「完整取用」才能連網送出錄音。鍵盤不記錄你打的其他字。
-- 第一次錄音前會請你同意「錄音會送到 Groq」。文字整理另行詢問是否同意將文字送往 Mac 選定的服務（Groq、OpenAI、Anthropic 或 Google Gemini）；即使兩者都是 Groq，也分別取得同意，換整理服務時會重新詢問。你可只轉文字、不整理，也可在 SayIt App 分別撤回或重新同意；已送出的錄音與文字無法收回。
+- 第一次錄音前會請你同意「錄音會送到 Groq」。文字整理另行詢問是否同意將文字送往 Mac 選定的服務（Groq、OpenAI、Anthropic 或 Google Gemini）；即使兩者都是 Groq，也分別取得同意；每個整理服務第一次用到時詢問，同意過的服務之後不再重問，撤回會清除所有整理服務的同意。你可只轉文字、不整理，也可在 SayIt App 分別撤回或重新同意；已送出的錄音與文字無法收回。
 
 ### 不做的事
 - 不放廣告、不用追蹤或分析工具、不賣資料、不建立使用者帳號。
@@ -62,7 +62,7 @@ SayIt (Mac, Windows, and iOS keyboard) turns your speech into text. SayIt **has 
 
 ### iOS keyboard
 - The keyboard needs "Full Access" to send audio over the network. It does not record anything else you type.
-- Before your first recording, SayIt asks you to agree that audio will be sent to Groq. Text cleanup requires separate consent to send text to the service selected on your Mac (Groq, OpenAI, Anthropic, or Google Gemini), even when Groq performs both tasks. Switching cleanup services prompts again. You can choose transcription only and can withdraw or grant each consent separately in the SayIt app. Audio and text already sent cannot be recalled.
+- Before your first recording, SayIt asks you to agree that audio will be sent to Groq. Text cleanup requires separate consent to send text to the service selected on your Mac (Groq, OpenAI, Anthropic, or Google Gemini), even when Groq performs both tasks. Each cleanup service is asked the first time it is used, and your answer for that service is remembered, so switching back to a service you already answered does not prompt again. You can choose transcription only and can withdraw or grant audio and text consent separately in the SayIt app; withdrawing text consent clears it for all cleanup services. Audio and text already sent cannot be recalled.
 
 ### What SayIt does not do
 - No ads, no tracking or analytics SDKs, no selling data, no user accounts.

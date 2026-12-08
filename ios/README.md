@@ -5,7 +5,7 @@
 ## 目前能做什麼
 - 鍵盤按「🎙 錄音」→ 說話 → 按「停止」→ 音訊包成 WAV 送 Groq（採 Mac 快照的 Whisper 模型／提示／語言；無快照用 `whisper-large-v3`）→ 依 Mac 服務與模型整理文字 → 沿原有自動／待插入判定，每筆結果只能插一次。
 - 按「停止」或確實錄滿 **10 分鐘**時上傳，錄滿提示「已錄滿 10 分鐘，已自動送出」；9:30 起顯示倒數。收起鍵盤、切 App、心跳／啟動逾時、收音或寫檔失敗只保存，不自動上傳；明確取消／放棄才丟棄。已送出的請求無法撤回。
-- 首次錄音前先詢問 Groq 音訊傳送同意，再獨立詢問所選服務的文字整理同意；可選「只轉文字、不整理」。換服務重新詢問，主 App 可分別撤回或改同意。整理送出前重讀同意、金鑰與錄音資格；缺設定／金鑰、拒絕、未達門檻、錯誤與逾時會用原文並在頂列顯示原因 4 秒。
+- 首次錄音前先詢問 Groq 音訊傳送同意，再獨立詢問所選服務的文字整理同意；可選「只轉文字、不整理」。每家服務各記一筆（Mac 切走再切回不重問，只有第一次用到的服務才問），主 App 可分別撤回或改同意；撤回整理同意會清除所有服務。整理送出前重讀同意、金鑰與錄音資格；缺設定／金鑰、拒絕、未達門檻、錯誤與逾時會用原文並在頂列顯示原因 4 秒。
 - 主 App 正式 ID 為 `tw.jackle.sayit`（只支援 iPhone），鍵盤為 `tw.jackle.sayit.keyboard`（保留 iPhone／iPad）。
 - Groq 金鑰可在主 App 手動輸入，存在共用群組 `$(AppIdentifierPrefix)tw.jackle.sayit.shared`；service `tw.jackle.sayit.apikey`、account `groq`、`Synchronizable=true`、`UseDataProtectionKeychain=true`、`AfterFirstUnlock`，與 Mac 共用 iCloud 鑰匙圈契約。讀取分有值／確定沒有／OSStatus 失敗；不把失敗當未設定。
 - 傳送同意、哨兵與「上次確認完整取用已開」時間使用同群組的 `tw.jackle.sayit.local` service（不同步、`WhenUnlockedThisDeviceOnly`）；確認時間只在完整取用開啟時更新，寫入失敗不影響本機按鍵。正式主 App 不再提供「寫入哨兵」。

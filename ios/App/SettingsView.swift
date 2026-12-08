@@ -143,7 +143,11 @@ struct PrivacySettingsView: View {
                         AppRow(title: "文字 → AI 整理", subtitle: "目前不會傳送文字給 AI 整理。點此查看 Mac 設定同步狀態，取得整理服務設定後就能同意傳送文字。", chevron: true)
                     }
                 }
-                Text("Mac 換了整理服務時，iPhone 會在下次錄音前重新詢問。已送出的錄音與文字無法收回。未完成的錄音會保存在手機，成功交付文字或按「放棄」後才刪除。")
+                if !model.enhancementConsent && model.hasAnyEnhancementConsent {
+                    Button("撤回所有整理同意") { withdrawEnhancement = true; confirmsWithdrawal = true }
+                        .font(.system(size: 14, weight: .semibold)).frame(minHeight: 44).padding(.horizontal, 16)
+                }
+                Text("第一次用到某個整理服務時會先詢問，同意過的服務之後不再重問。撤回會清除所有整理服務的同意。已送出的錄音與文字無法收回。未完成的錄音會保存在手機，成功交付文字或按「放棄」後才刪除。")
                     .font(.system(size: 13.5)).foregroundStyle(AppStyle.secondary).padding(16)
             }
             Label("本機保存", systemImage: "lock").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(AppStyle.secondary)
@@ -161,6 +165,7 @@ struct PrivacySettingsView: View {
             Text("已標記不納入 iCloud 備份。沒打開時不保證準時刪除；使用鍵盤或開啟 App 時清理。關閉保存不會刪除既有記錄。").font(.system(size: 13.5)).foregroundStyle(AppStyle.secondary)
             AppPanel { Link(destination: AppStyle.privacyURL) { AppRow(title: "隱私政策", icon: "arrow.up.right", chevron: true) } }
         }
+        .onAppear { model.refresh() } // 鍵盤剛在主 App 內寫入同意時，進頁就重讀
         .confirmationDialog("刪除全部記錄？只刪本次列舉到的記錄，無法復原。", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("刪除全部記錄", role: .destructive, action: model.deleteAll)
         }

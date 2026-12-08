@@ -63,7 +63,25 @@ enum IosSyncedSettings {
         return value
     }
 
+    /// 整理同意每家服務各記一筆，以逗號分隔（例：`openai,declined:groq`）；舊版單筆格式照讀。
+    /// 回傳 true／false＝同意／拒絕過，nil＝還沒問過。
+    static func hasAgreed(provider: EnhancementProvider, value: String?) -> Bool? {
+        let entries = (value ?? "").components(separatedBy: ",")
+        // 同一家同時有兩種答案時拒絕優先，不送出文字。
+        if entries.contains("declined:\(provider.rawValue)") { return false }
+        if entries.contains(provider.rawValue) { return true }
+        return nil
+    }
+
     static func needsEnhancementConsent(provider: EnhancementProvider, value: String?) -> Bool {
-        value != provider.rawValue && value != "declined:\(provider.rawValue)"
+        hasAgreed(provider: provider, value: value) == nil
+    }
+
+    /// 更新一家服務的答案，保留其他家。
+    static func recordingConsent(_ value: String?, provider: EnhancementProvider, agreed: Bool) -> String {
+        let others = (value ?? "").components(separatedBy: ",").filter {
+            !$0.isEmpty && $0 != provider.rawValue && $0 != "declined:\(provider.rawValue)"
+        }
+        return (others + [agreed ? provider.rawValue : "declined:\(provider.rawValue)"]).joined(separator: ",")
     }
 }

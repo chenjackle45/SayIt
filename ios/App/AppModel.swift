@@ -14,6 +14,7 @@ final class AppModel: ObservableObject {
     @Published var hasFullAccessConfirmation = false
     @Published var consent = false
     @Published var enhancementConsent = false
+    @Published var hasAnyEnhancementConsent = false
     @Published var microphonePermission = AVAudioApplication.shared.recordPermission
     @Published var message = ""
     /// 讀 Mac 設定／詞庫失敗的原因：顯示在頁面上，不跳視窗（鍵盤出現就會 refresh，跳視窗會把鍵盤收掉）。
@@ -44,7 +45,9 @@ final class AppModel: ObservableObject {
         syncError = syncProblems.joined(separator: "\n")
         do {
             consent = try keychain.read(.consent) == "agreed"
-            enhancementConsent = try keychain.read(.enhanceConsent) == snapshot?.provider.rawValue && snapshot != nil
+            let enhanceConsent = try keychain.read(.enhanceConsent)
+            enhancementConsent = snapshot.map { IosSyncedSettings.hasAgreed(provider: $0.provider, value: enhanceConsent) == true } ?? false
+            hasAnyEnhancementConsent = EnhancementProvider.allCases.contains { IosSyncedSettings.hasAgreed(provider: $0, value: enhanceConsent) == true }
         } catch { syncError = [syncError, "無法讀取傳送同意：\(error.localizedDescription)"].filter { !$0.isEmpty }.joined(separator: "\n") }
         let preferences = RecordPreferences()
         savesRecords = preferences.savesRecords
@@ -115,7 +118,7 @@ final class AppModel: ObservableObject {
         do {
             let account: SharedKeychain.Account = enhancement ? .enhanceConsent : .consent
             if agreed {
-                if enhancement { if let provider = snapshot?.provider { try keychain.write(provider.rawValue, for: account) } }
+                if enhancement { if let provider = snapshot?.provider { try keychain.write(IosSyncedSettings.recordingConsent(try keychain.read(account), provider: provider, agreed: true), for: account) } }
                 else { try keychain.write("agreed", for: account) }
             } else { try keychain.delete(account); message = "已撤回；已送出的錄音與文字無法收回" }
             refresh()

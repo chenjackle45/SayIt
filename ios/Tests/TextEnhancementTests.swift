@@ -77,6 +77,45 @@ final class TextEnhancementTests: XCTestCase {
         }
     }
 
+    // 每家服務各記一筆：Mac 切到別家再切回來，不用重新同意。
+    func testConsentRemembersEachProviderAcrossSwitches() async {
+        var value: String? = IosSyncedSettings.recordingConsent(nil, provider: .openai, agreed: true)
+        value = IosSyncedSettings.recordingConsent(value, provider: .groq, agreed: true)
+        XCTAssertFalse(IosSyncedSettings.needsEnhancementConsent(provider: .openai, value: value))
+        XCTAssertFalse(IosSyncedSettings.needsEnhancementConsent(provider: .groq, value: value))
+        XCTAssertTrue(IosSyncedSettings.needsEnhancementConsent(provider: .gemini, value: value))
+        value = IosSyncedSettings.recordingConsent(value, provider: .gemini, agreed: false)
+        XCTAssertFalse(IosSyncedSettings.needsEnhancementConsent(provider: .gemini, value: value))
+        XCTAssertEqual(IosSyncedSettings.hasAgreed(provider: .openai, value: value), true)
+        XCTAssertEqual(IosSyncedSettings.hasAgreed(provider: .gemini, value: value), false)
+        // 同一家改答案只留最新一筆；舊版單筆格式照讀。
+        value = IosSyncedSettings.recordingConsent(value, provider: .openai, agreed: false)
+        XCTAssertEqual(IosSyncedSettings.hasAgreed(provider: .openai, value: value), false)
+        XCTAssertEqual(value?.components(separatedBy: ",").filter { $0.hasSuffix("openai") }.count, 1)
+        XCTAssertEqual(IosSyncedSettings.hasAgreed(provider: .anthropic, value: "anthropic"), true)
+        XCTAssertNil(IosSyncedSettings.hasAgreed(provider: .anthropic, value: "agreed"))
+        let reagreed = IosSyncedSettings.recordingConsent("declined:openai,groq", provider: .openai, agreed: true)
+        XCTAssertEqual(IosSyncedSettings.hasAgreed(provider: .openai, value: reagreed), true)
+        XCTAssertEqual(IosSyncedSettings.hasAgreed(provider: .groq, value: reagreed), true)
+        XCTAssertFalse(reagreed.contains("declined:openai"))
+        for odd in ["", ",", ",,", "openai_x", "declined:", "xopenai"] { XCTAssertNil(IosSyncedSettings.hasAgreed(provider: .openai, value: odd), odd) }
+        XCTAssertEqual(IosSyncedSettings.hasAgreed(provider: .openai, value: ",groq,,openai,"), true)
+        for conflict in ["openai,declined:openai", "declined:openai,openai"] {
+            XCTAssertEqual(IosSyncedSettings.hasAgreed(provider: .openai, value: conflict), false, conflict)
+            let blocked = await TextEnhancement.process(raw: "原文", snapshot: .success(snapshot(.openai)), read: { $0 == .enhanceConsent ? conflict : "k" }, isCurrent: { true }, hasFullAccess: { true }, send: { _ in XCTFail("拒絕優先，不得送出"); return (Data(), 200) })
+            XCTAssertEqual(blocked.reason, "已選擇只轉文字")
+        }
+
+        let both = IosSyncedSettings.recordingConsent(IosSyncedSettings.recordingConsent(nil, provider: .openai, agreed: true), provider: .groq, agreed: false)
+        var sent = 0
+        let agreed = await TextEnhancement.process(raw: "原文", snapshot: .success(snapshot(.openai)), read: { $0 == .enhanceConsent ? both : "k" }, isCurrent: { true }, hasFullAccess: { true }, send: { _ in sent += 1; return (try! JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": "整理"]]]]), 200) })
+        XCTAssertNil(agreed.reason); XCTAssertEqual(sent, 1)
+        let declined = await TextEnhancement.process(raw: "原文", snapshot: .success(snapshot(.groq)), read: { $0 == .enhanceConsent ? both : "k" }, isCurrent: { true }, hasFullAccess: { true }, send: { _ in sent += 1; return (Data(), 200) })
+        XCTAssertEqual(declined.reason, "已選擇只轉文字"); XCTAssertEqual(sent, 1)
+        let missing = await TextEnhancement.process(raw: "原文", snapshot: .success(snapshot(.gemini)), read: { $0 == .enhanceConsent ? both : "k" }, isCurrent: { true }, hasFullAccess: { true }, send: { _ in sent += 1; return (Data(), 200) })
+        XCTAssertEqual(missing.reason, "整理同意未提供或已撤回"); XCTAssertEqual(sent, 1)
+    }
+
     func testInitialAndRetryMultipartUseFrozenOptionsAndDefaults() async throws {
         var recording = recordingSession(); let id = UUID()
         recording.begin(id: id); recording.started(id: id)

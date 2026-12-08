@@ -230,7 +230,7 @@ final class KeyboardViewController: UIInputViewController {
         case .hideKeyboard: dismissKeyboard()
         case .acceptConsent:
             do {
-                if let provider = consentProvider { try keychain.write(provider.rawValue, for: .enhanceConsent) }
+                if let provider = consentProvider { try keychain.write(IosSyncedSettings.recordingConsent(try keychain.read(.enhanceConsent), provider: provider, agreed: true), for: .enhanceConsent) }
                 else { try keychain.write("agreed", for: .consent) }
                 consent = false
                 requestRecording(replacesSelection: consentReplacesSelection)
@@ -238,7 +238,7 @@ final class KeyboardViewController: UIInputViewController {
         case .dismissConsent:
             if let provider = consentProvider {
                 do {
-                    try keychain.write("declined:\(provider.rawValue)", for: .enhanceConsent)
+                    try keychain.write(IosSyncedSettings.recordingConsent(try keychain.read(.enhanceConsent), provider: provider, agreed: false), for: .enhanceConsent)
                     requestRecording(replacesSelection: consentReplacesSelection)
                 } catch { notice = error.localizedDescription; consent = false; consentProvider = nil; render() }
             } else { consent = false; render() }

@@ -148,8 +148,9 @@ enum TextEnhancement {
             guard original.utf16.count >= settings.threshold else { return Result(text: original, reason: "字數未達門檻") }
             // 以下同步檢查緊接 send；不沿用錄音開始時的同意或金鑰。
             let consent = try read(.enhanceConsent)
-            guard consent == settings.provider.rawValue else {
-                return Result(text: original, reason: consent == "declined:\(settings.provider.rawValue)" ? "已選擇只轉文字" : "整理同意未提供或已撤回")
+            let agreed = IosSyncedSettings.hasAgreed(provider: settings.provider, value: consent)
+            guard agreed == true else {
+                return Result(text: original, reason: agreed == false ? "已選擇只轉文字" : "整理同意未提供或已撤回")
             }
             guard let key = try read(settings.provider.keyAccount), !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 return Result(text: original, reason: "未設定 \(settings.provider.displayName) 金鑰")
