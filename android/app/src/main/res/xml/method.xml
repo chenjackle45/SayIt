@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="tw.jackle.sayit.MainActivity"
+    android:supportsSwitchingToNextInputMethod="true">
+    <subtype
+        android:imeSubtypeLocale="zh_TW"
+        android:imeSubtypeMode="voice"
+        android:label="@string/ime_subtype_zh_tw" />
+</input-method>

@@ -1,0 +1,586 @@
+package tw.jackle.sayit.ui
+
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import tw.jackle.sayit.BuildConfig
+import tw.jackle.sayit.core.api.KeyValidationResult
+import tw.jackle.sayit.core.storage.AppearanceMode
+import tw.jackle.sayit.core.storage.ImeEnvironmentHelper
+import tw.jackle.sayit.core.storage.RecordRetention
+import tw.jackle.sayit.core.text.EnhancementProvider
+import tw.jackle.sayit.core.text.ModelCatalog
+import tw.jackle.sayit.core.text.PromptPreset
+import tw.jackle.sayit.core.text.TranscriptLanguage
+import tw.jackle.sayit.core.text.WhisperModel
+import tw.jackle.sayit.ui.theme.AppPanel
+import tw.jackle.sayit.ui.theme.AppPrimaryButton
+import tw.jackle.sayit.ui.theme.AppRow
+import tw.jackle.sayit.ui.theme.AppSegments
+import tw.jackle.sayit.ui.theme.AppTitle
+import tw.jackle.sayit.ui.theme.LocalSayItColors
+import tw.jackle.sayit.ui.theme.SayItUrls
+import kotlin.math.roundToInt
+
+@Composable
+private fun SettingsPageShell(
+    title: String,
+    backLabel: String = "設定",
+    onBack: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = LocalSayItColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(c.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clickable(onClick = onBack)
+                .padding(vertical = 8.dp),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = c.ink)
+            Spacer(Modifier.width(6.dp))
+            Text(backLabel, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
+        AppTitle(title, sizeSp = 28f)
+        Spacer(Modifier.height(14.dp))
+        content()
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        color = LocalSayItColors.current.secondary,
+        fontSize = 13.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 14.dp, bottom = 6.dp, start = 4.dp),
+    )
+}
+
+@Composable
+fun SettingsOverviewScreen(
+    state: AppUiState,
+    onBack: () -> Unit,
+    onOpenTranscription: () -> Unit,
+    onOpenKeyboard: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onOpenGeneral: () -> Unit,
+    onOpenAbout: () -> Unit,
+) {
+    val c = LocalSayItColors.current
+    val keyWarn = state.keyStatuses[EnhancementProvider.GROQ] != "已設定" ||
+        (state.enhancementEnabled && state.keyStatuses[state.enhancementProvider] != "已設定")
+    val kbWarn = !state.keyboardEnabled || !state.hasMicPermission
+
+    SettingsPageShell(title = "設定", backLabel = "返回", onBack = onBack) {
+        AppPanel {
+            AppRow(
+                title = "轉錄與整理",
+                subtitle = if (state.enhancementEnabled) {
+                    "Groq · ${state.whisperModel.id} → ${state.enhancementProvider.displayName}"
+                } else {
+                    "Groq · ${state.whisperModel.id}（只轉文字）"
+                },
+                icon = Icons.Default.AutoAwesome,
+                chevron = true,
+                warning = keyWarn,
+                onClick = onOpenTranscription,
+            )
+            HorizontalDivider(color = c.line)
+            AppRow(
+                title = "鍵盤",
+                subtitle = if (kbWarn) "有項目需要處理" else "啟用狀態、麥克風、觸覺回饋、測試框",
+                icon = Icons.Default.Keyboard,
+                chevron = true,
+                warning = kbWarn,
+                onClick = onOpenKeyboard,
+            )
+            HorizontalDivider(color = c.line)
+            AppRow(
+                title = "隱私",
+                subtitle = "傳送同意、本機保存、刪除記錄",
+                icon = Icons.Default.Security,
+                chevron = true,
+                onClick = onOpenPrivacy,
+            )
+            HorizontalDivider(color = c.line)
+            AppRow(
+                title = "一般",
+                subtitle = "外觀：${state.appearance.title}",
+                icon = Icons.Default.Tune,
+                chevron = true,
+                onClick = onOpenGeneral,
+            )
+            HorizontalDivider(color = c.line)
+            AppRow(
+                title = "關於",
+                subtitle = "版本 ${BuildConfig.VERSION_NAME}",
+                icon = Icons.Default.Info,
+                chevron = true,
+                onClick = onOpenAbout,
+            )
+        }
+    }
+}
+
+@Composable
+fun TranscriptionSettingsScreen(
+    state: AppUiState,
+    controller: AppController,
+    onBack: () -> Unit,
+) {
+    val c = LocalSayItColors.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var selectedKeyProvider by remember { mutableStateOf(EnhancementProvider.GROQ) }
+    var keyInput by remember { mutableStateOf("") }
+    var validating by remember { mutableStateOf(false) }
+    var confirmDeleteKey by remember { mutableStateOf(false) }
+    var customPromptDraft by remember(state.customPrompt) { mutableStateOf(state.customPrompt) }
+
+    SettingsPageShell(title = "轉錄與整理", onBack = onBack) {
+        SectionHeader("API 金鑰（AndroidKeyStore 加密儲存）")
+        AppPanel {
+            EnhancementProvider.entries.forEachIndexed { idx, p ->
+                if (idx > 0) HorizontalDivider(color = c.line)
+                val status = state.keyStatuses[p] ?: "未設定"
+                AppRow(
+                    title = p.displayName,
+                    subtitle = status,
+                    warning = p == EnhancementProvider.GROQ && status != "已設定",
+                    onClick = { selectedKeyProvider = p },
+                    trailing = {
+                        RadioButton(selected = selectedKeyProvider == p, onClick = { selectedKeyProvider = p })
+                    },
+                )
+            }
+            HorizontalDivider(color = c.line)
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = keyInput,
+                    onValueChange = { keyInput = it },
+                    label = { Text("貼上 ${selectedKeyProvider.displayName} 金鑰") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (selectedKeyProvider == EnhancementProvider.GROQ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { openUrl(context, SayItUrls.GROQ_KEYS) }, modifier = Modifier.weight(1f)) {
+                            Text("申請 Groq ↗")
+                        }
+                        OutlinedButton(onClick = { openUrl(context, SayItUrls.GROQ_TUTORIAL) }, modifier = Modifier.weight(1f)) {
+                            Text("圖文教學")
+                        }
+                    }
+                }
+                AppPrimaryButton(
+                    title = if (validating) "驗證中…" else if (selectedKeyProvider == EnhancementProvider.GROQ) "驗證並儲存 Groq 金鑰" else "儲存 ${selectedKeyProvider.displayName} 金鑰",
+                    enabled = !validating && keyInput.trim().isNotEmpty(),
+                ) {
+                    if (selectedKeyProvider == EnhancementProvider.GROQ) {
+                        validating = true
+                        scope.launch {
+                            val res = controller.validateAndSaveGroqKey(keyInput)
+                            validating = false
+                            when (res) {
+                                KeyValidationResult.Verified -> {
+                                    keyInput = ""
+                                    controller.showMessage("Groq 金鑰驗證通過並已儲存")
+                                }
+                                is KeyValidationResult.SavedUnverified -> {
+                                    keyInput = ""
+                                    controller.showMessage(res.message)
+                                }
+                                is KeyValidationResult.Failed -> controller.showMessage(res.reason)
+                            }
+                        }
+                    } else {
+                        controller.saveApiKey(selectedKeyProvider, keyInput)
+                        keyInput = ""
+                    }
+                }
+                if (state.keyStatuses[selectedKeyProvider] == "已設定") {
+                    TextButton(onClick = { confirmDeleteKey = true }) {
+                        Text("刪除 ${selectedKeyProvider.displayName} 金鑰", color = c.danger)
+                    }
+                }
+            }
+        }
+
+        SectionHeader("語音轉文字（Groq Whisper）")
+        AppPanel {
+            WhisperModel.entries.forEachIndexed { idx, model ->
+                if (idx > 0) HorizontalDivider(color = c.line)
+                AppRow(
+                    title = model.displayName,
+                    subtitle = model.subtitle,
+                    onClick = { controller.setWhisperModel(model) },
+                    trailing = {
+                        RadioButton(selected = state.whisperModel == model, onClick = { controller.setWhisperModel(model) })
+                    },
+                )
+            }
+            HorizontalDivider(color = c.line)
+            AppRow(
+                title = "固定輸出繁體中文（台灣用字）",
+                subtitle = "使用本機 OpenCC 轉換；說日文時部分漢字也會轉成繁體",
+                trailing = {
+                    Switch(checked = state.forceTraditionalChinese, onCheckedChange = controller::setForceTraditionalChinese)
+                },
+            )
+        }
+
+        SectionHeader("轉錄語言")
+        AppPanel {
+            TranscriptLanguage.entries.forEachIndexed { idx, lang ->
+                if (idx > 0) HorizontalDivider(color = c.line)
+                AppRow(
+                    title = lang.displayName,
+                    onClick = { controller.setTranscriptLanguage(lang) },
+                    trailing = {
+                        RadioButton(selected = state.transcriptLanguage == lang, onClick = { controller.setTranscriptLanguage(lang) })
+                    },
+                )
+            }
+        }
+
+        SectionHeader("AI 文字整理")
+        AppPanel {
+            AppRow(
+                title = "啟用 AI 文字整理",
+                subtitle = "自動去贅字、修錯字與補全形標點（關閉則只輸出轉錄原文）",
+                trailing = {
+                    Switch(checked = state.enhancementEnabled, onCheckedChange = controller::setEnhancementEnabled)
+                },
+            )
+            if (state.enhancementEnabled) {
+                HorizontalDivider(color = c.line)
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("整理服務商", color = c.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    AppSegments(
+                        titles = listOf("Groq", "OpenAI", "Claude", "Gemini"),
+                        selectedIndex = EnhancementProvider.entries.indexOf(state.enhancementProvider),
+                        onSelect = { controller.setEnhancementProvider(EnhancementProvider.entries[it]) },
+                    )
+                }
+                ModelCatalog.modelsFor(state.enhancementProvider).forEach { spec ->
+                    HorizontalDivider(color = c.line)
+                    AppRow(
+                        title = spec.displayName,
+                        subtitle = "${spec.id} · ${spec.note}",
+                        onClick = { controller.setEnhancementModel(spec.id) },
+                        trailing = {
+                            RadioButton(selected = state.enhancementModel == spec.id, onClick = { controller.setEnhancementModel(spec.id) })
+                        },
+                    )
+                }
+                HorizontalDivider(color = c.line)
+                PromptPreset.entries.forEachIndexed { idx, preset ->
+                    if (idx > 0) HorizontalDivider(color = c.line)
+                    AppRow(
+                        title = preset.displayName,
+                        subtitle = preset.subtitle,
+                        onClick = { controller.setPromptPreset(preset) },
+                        trailing = {
+                            RadioButton(selected = state.promptPreset == preset, onClick = { controller.setPromptPreset(preset) })
+                        },
+                    )
+                }
+                if (state.promptPreset == PromptPreset.CUSTOM) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        OutlinedTextField(
+                            value = customPromptDraft,
+                            onValueChange = { customPromptDraft = it },
+                            label = { Text("自訂整理指示（System Prompt）") },
+                            minLines = 4,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = {
+                            controller.setCustomPrompt(customPromptDraft)
+                            controller.showMessage("已儲存自訂整理指示")
+                        }) { Text("儲存自訂指示") }
+                    }
+                }
+                HorizontalDivider(color = c.line)
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text("短文字門檻：未滿 ${state.shortTextThreshold} 字不送 AI 整理", color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                    Slider(
+                        value = state.shortTextThreshold.toFloat(),
+                        onValueChange = { controller.setShortTextThreshold(it.roundToInt()) },
+                        valueRange = 0f..30f,
+                        steps = 29,
+                    )
+                }
+            }
+        }
+    }
+
+    if (confirmDeleteKey) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteKey = false },
+            title = { Text("刪除 ${selectedKeyProvider.displayName} 金鑰？") },
+            text = { Text("刪除後將無法使用該服務，直到重新填入。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteKey = false
+                    controller.deleteApiKey(selectedKeyProvider)
+                }) { Text("刪除", color = c.danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteKey = false }) { Text("取消") }
+            },
+        )
+    }
+}
+
+@Composable
+fun KeyboardSettingsScreen(
+    state: AppUiState,
+    controller: AppController,
+    onBack: () -> Unit,
+) {
+    val c = LocalSayItColors.current
+    val context = LocalContext.current
+    var testText by remember { mutableStateOf("") }
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        controller.refresh()
+    }
+
+    SettingsPageShell(title = "鍵盤", onBack = onBack) {
+        AppPanel {
+            AppRow(
+                title = "系統鍵盤啟用狀態",
+                subtitle = if (state.keyboardEnabled) "已在系統設定啟用 SayIt 語音鍵盤" else "尚未啟用——點此前往系統設定",
+                chevron = true,
+                warning = !state.keyboardEnabled,
+                onClick = { ImeEnvironmentHelper.openImeSettings(context) },
+            )
+            HorizontalDivider(color = c.line)
+            AppRow(
+                title = "切換目前輸入法",
+                subtitle = if (state.keyboardSelected) "目前作用中鍵盤為 SayIt" else "點此開啟輸入法切換器並選擇 SayIt",
+                chevron = true,
+                onClick = { ImeEnvironmentHelper.showInputMethodPicker(context) },
+            )
+            HorizontalDivider(color = c.line)
+            AppRow(
+                title = "麥克風權限",
+                subtitle = if (state.hasMicPermission) "已允許" else "未允許——點此請求權限",
+                chevron = !state.hasMicPermission,
+                warning = !state.hasMicPermission,
+                onClick = { if (!state.hasMicPermission) micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+            )
+            HorizontalDivider(color = c.line)
+            AppRow(
+                title = "觸覺回饋",
+                subtitle = "按鍵與開始／停止錄音時輕輕震動",
+                trailing = { Switch(checked = state.hapticFeedback, onCheckedChange = controller::setHapticFeedback) },
+            )
+        }
+
+        SectionHeader("鍵盤測試區")
+        OutlinedTextField(
+            value = testText,
+            onValueChange = { testText = it },
+            placeholder = { Text("點這裡叫出 SayIt 鍵盤試試說話或打字…") },
+            minLines = 5,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+fun PrivacySettingsScreen(
+    state: AppUiState,
+    controller: AppController,
+    onBack: () -> Unit,
+) {
+    val c = LocalSayItColors.current
+    val context = LocalContext.current
+    var confirmDeleteAll by remember { mutableStateOf(false) }
+
+    SettingsPageShell(title = "隱私", onBack = onBack) {
+        SectionHeader("傳送同意")
+        AppPanel {
+            AppRow(
+                title = "錄音 → Groq 轉文字",
+                subtitle = if (state.groqAudioConsent) "已同意（按停止或錄滿 10 分鐘才傳送）" else "未同意／已撤回",
+                warning = !state.groqAudioConsent,
+                trailing = {
+                    TextButton(onClick = { controller.setGroqAudioConsent(!state.groqAudioConsent) }) {
+                        Text(if (state.groqAudioConsent) "撤回" else "同意")
+                    }
+                },
+            )
+            HorizontalDivider(color = c.line)
+            val enhAgreed = state.enhancementConsent == true
+            AppRow(
+                title = "文字 → AI 整理（${state.enhancementProvider.displayName}）",
+                subtitle = if (enhAgreed) "已同意傳送轉錄文字進行整理" else "未同意：目前只轉文字不整理",
+                trailing = {
+                    TextButton(onClick = { controller.setEnhancementConsent(!enhAgreed) }) {
+                        Text(if (enhAgreed) "撤回全部" else "同意")
+                    }
+                },
+            )
+            if (!enhAgreed && state.hasAnyEnhancementConsent) {
+                HorizontalDivider(color = c.line)
+                AppRow(
+                    title = "撤回所有整理服務的同意",
+                    destructive = true,
+                    onClick = { controller.revokeAllEnhancementConsents() },
+                )
+            }
+        }
+
+        SectionHeader("本機保存（已排除系統雲端備份）")
+        AppPanel {
+            AppRow(
+                title = "保存口述記錄",
+                subtitle = "僅存在這支手機內部空間，SayIt 不上傳、不同步",
+                trailing = { Switch(checked = state.savesRecords, onCheckedChange = controller::setSavesRecords) },
+            )
+            RecordRetention.entries.forEach { option ->
+                HorizontalDivider(color = c.line)
+                AppRow(
+                    title = "保留期間：${option.title}",
+                    onClick = { controller.setRetention(option) },
+                    trailing = { RadioButton(selected = state.retention == option, onClick = { controller.setRetention(option) }) },
+                )
+            }
+            HorizontalDivider(color = c.line)
+            AppRow(
+                title = "刪除全部記錄與待重送錄音",
+                subtitle = "無法復原",
+                destructive = true,
+                chevron = true,
+                onClick = { confirmDeleteAll = true },
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+        AppPanel {
+            AppRow(
+                title = "隱私權政策 ↗",
+                chevron = true,
+                onClick = { openUrl(context, SayItUrls.PRIVACY) },
+            )
+        }
+    }
+
+    if (confirmDeleteAll) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAll = false },
+            title = { Text("刪除全部記錄？") },
+            text = { Text("將清除這支手機上的所有口述記錄與未送出錄音檔，無法復原。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteAll = false
+                    controller.deleteAllRecords()
+                }) { Text("刪除全部", color = c.danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteAll = false }) { Text("取消") }
+            },
+        )
+    }
+}
+
+@Composable
+fun GeneralSettingsScreen(
+    state: AppUiState,
+    controller: AppController,
+    onBack: () -> Unit,
+) {
+    val c = LocalSayItColors.current
+    SettingsPageShell(title = "一般", onBack = onBack) {
+        SectionHeader("外觀")
+        AppPanel {
+            AppearanceMode.entries.forEachIndexed { idx, mode ->
+                if (idx > 0) HorizontalDivider(color = c.line)
+                AppRow(
+                    title = mode.title,
+                    onClick = { controller.setAppearance(mode) },
+                    trailing = { RadioButton(selected = state.appearance == mode, onClick = { controller.setAppearance(mode) }) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AboutSettingsScreen(onBack: () -> Unit) {
+    val c = LocalSayItColors.current
+    val context = LocalContext.current
+    SettingsPageShell(title = "關於", onBack = onBack) {
+        AppPanel {
+            AppRow(title = "版本", subtitle = "${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）")
+            HorizontalDivider(color = c.line)
+            AppRow(title = "開源專案（GitHub） ↗", chevron = true, onClick = { openUrl(context, SayItUrls.GITHUB) })
+            HorizontalDivider(color = c.line)
+            AppRow(title = "回報問題 ↗", chevron = true, onClick = { openUrl(context, SayItUrls.ISSUES) })
+        }
+    }
+}

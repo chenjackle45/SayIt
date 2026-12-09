@@ -1,0 +1,161 @@
+package tw.jackle.sayit.core.api
+
+import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import tw.jackle.sayit.core.session.SessionFailure
+import tw.jackle.sayit.core.text.EnhancementProvider
+
+class ApiClientsTest {
+    @Test
+    fun groqTranscriptionParsesSuccessAndErrors() {
+        assertEquals("你好世界", GroqTranscriptionClient.parseResponse("""{"text":"你好世界"}""", 200))
+
+        val err401 = runCatching { GroqTranscriptionClient.parseResponse("", 401) }.exceptionOrNull() as GroqHttpException
+        assertEquals(SessionFailure.UNAUTHORIZED, err401.failure)
+
+        val err429 = runCatching { GroqTranscriptionClient.parseResponse("", 429) }.exceptionOrNull() as GroqHttpException
+        assertEquals(SessionFailure.RATE_LIMITED, err429.failure)
+
+        val errBlank = runCatching { GroqTranscriptionClient.parseResponse("""{"text":"   "}""", 200) }.exceptionOrNull() as GroqHttpException
+        assertEquals(SessionFailure.NO_SPEECH, errBlank.failure)
+    }
+
+    @Test
+    fun groqKeyValidatorClassifiesStatusCodes() {
+        assertEquals(KeyValidationResult.Verified, GroqKeyValidator.classifyStatus(200))
+        assertTrue(GroqKeyValidator.classifyStatus(401) is KeyValidationResult.Failed)
+        assertTrue(GroqKeyValidator.classifyStatus(429) is KeyValidationResult.SavedUnverified)
+        assertTrue(GroqKeyValidator.classifyStatus(503) is KeyValidationResult.Failed)
+    }
+
+    @Test
+    fun buildsRequestsAndParsesResponsesForAllFourProviders() {
+        // Groq
+        val groqReq = TextEnhancementClient.buildRequest(
+            raw = "測試一下",
+            config = EnhancementRequestConfig(EnhancementProvider.GROQ, "qwen/qwen3.8-27b", "SYS"),
+            apiKey = "gsk_test",
+        )
+        assertEquals("https://api.groq.com/openai/v1/chat/completions", groqReq.url)
+        assertEquals("Bearer gsk_test", groqReq.headers["Authorization"])
+        assertEquals("none", JSONObject(groqReq.bodyJson).getString("reasoning_effort"))
+        assertEquals(
+            "整理後",
+            TextEnhancementClient.parseResponse(
+                """{"choices":[{"message":{"content":"<think>abc</think>整理後"}}]}""",
+                200,
+                EnhancementProvider.GROQ,
+            ).let { TextEnhancementClient.cleanOutput(it, true) }
+        )
+
+        // OpenAI
+        val openaiReq = TextEnhancementClient.buildRequest(
+            raw = "測試",
+            config = EnhancementRequestConfig(EnhancementProvider.OPENAI, "gpt-6-luna", "SYS"),
+            apiKey = "sk-test",
+        )
+        assertEquals("https://api.openai.com/v1/chat/completions", openaiReq.url)
+        assertEquals(16384, JSONObject(openaiReq.bodyJson).getInt("max_completion_tokens"))
+
+        // Anthropic
+        val claudeReq = TextEnhancementClient.buildRequest(
+            raw = "測試",
+            config = EnhancementRequestConfig(EnhancementProvider.ANTHROPIC, "claude-haiku-5-5", "SYS"),
+            apiKey = "sk-ant",
+        )
+        assertEquals("https://api.anthropic.com/v1/messages", claudeReq.url)
+        assertEquals("sk-ant", claudeReq.headers["x-api-key"])
+        assertEquals(
+            "Claude結果",
+            TextEnhancementClient.parseResponse(
+                """{"content":[{"type":"text","text":"Claude結果"}]}""",
+                200,
+                EnhancementProvider.ANTHROPIC,
+            )
+        )
+
+        // Gemini
+        val geminiReq = TextEnhancementClient.buildRequest(
+            raw = "測試",
+            config = EnhancementRequestConfig(EnhancementProvider.GEMINI, "gemini-3.6-flash", "SYS"),
+            apiKey = "AIza",
+        )
+        assertTrue(geminiReq.url.contains("gemini-3.6-flash:generateContent"))
+        assertEquals("AIza", geminiReq.headers["x-goog-api-key"])
+        assertEquals(
+            "Gemini結果",
+            TextEnhancementClient.parseResponse(
+                """{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"Gemini結果"}]}}]}""",
+                200,
+                EnhancementProvider.GEMINI,
+            )
+        )
+    }
+
+    @Test
+    fun fallsBackGracefullyOnThresholdConsentAndLengthExplosion() = runTest {
+        val client = TextEnhancementClient()
+        val config = EnhancementRequestConfig(
+            provider = EnhancementProvider.GROQ,
+            model = "qwen/qwen3.8-27b",
+            systemPrompt = "SYS",
+            threshold = 8,
+            forceTraditionalChinese = true,
+        )
+
+        // Short text still gets Traditional Chinese conversion before early exit
+        val shortRes = client.process(
+            rawTranscript = "软件测试",
+            config = config,
+            enhancementEnabled = true,
+            hasConsent = true,
+            apiKey = "gsk_123",
+            convertToTraditional = { it.replace("软件", "軟體") },
+        )
+        assertEquals("軟體测试", shortRes.text)
+        assertFalse(shortRes.wasEnhanced)
+        assertEquals("字數未達門檻", shortRes.fallbackReason)
+
+        // Declined consent
+        val declinedRes = client.process(
+            rawTranscript = "這是一段超過八個字的語音轉錄內容",
+            config = config,
+            enhancementEnabled = true,
+            hasConsent = false,
+            apiKey = "gsk_123",
+        )
+        assertFalse(declinedRes.wasEnhanced)
+        assertEquals("已選擇只轉文字", declinedRes.fallbackReason)
+
+        // Length explosion guard
+        val exploded = client.process(
+            rawTranscript = "這是一段十個字的測試",
+            config = config,
+            enhancementEnabled = true,
+            hasConsent = true,
+            apiKey = "gsk_123",
+            executor = { 200 to """{"choices":[{"message":{"content":"這是一段被模型莫名其妙膨脹成超級長超過原本兩倍以上字數的輸出內容喔喔喔"}}]}""" },
+        )
+        assertFalse(exploded.wasEnhanced)
+        assertEquals("整理結果過長", exploded.fallbackReason)
+        assertEquals("這是一段十個字的測試", exploded.text)
+
+        // Happy path
+        val ok = client.process(
+            rawTranscript = "嗯那個這是一段超過八個字的語音",
+            config = config,
+            enhancementEnabled = true,
+            hasConsent = true,
+            apiKey = "gsk_123",
+            executor = { 200 to """{"choices":[{"message":{"content":"<transcript>這是一段超過八個字的語音</transcript>"}}]}""" },
+        )
+        assertTrue(ok.wasEnhanced)
+        assertNull(ok.fallbackReason)
+        assertEquals("這是一段超過八個字的語音", ok.text)
+    }
+}

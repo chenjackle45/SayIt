@@ -1,0 +1,109 @@
+package tw.jackle.sayit.core.api
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
+import org.json.JSONObject
+import tw.jackle.sayit.core.audio.TranscriptionException
+import tw.jackle.sayit.core.audio.WavMultipartBuilder
+import tw.jackle.sayit.core.session.SessionFailure
+import java.io.File
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
+
+data class TranscriptionResult(
+    val text: String,
+    val transcribeMs: Long,
+)
+
+class GroqHttpException(
+    val statusCode: Int,
+    val failure: SessionFailure,
+    val userMessage: String,
+) : Exception(userMessage)
+
+class GroqTranscriptionClient(
+    private val client: OkHttpClient = defaultClient(),
+) {
+    suspend fun transcribe(
+        pcmFile: File,
+        apiKey: String,
+        whisperModel: String = "whisper-large-v3",
+        whisperPrompt: String? = null,
+        languageCode: String? = null,
+    ): TranscriptionResult = withContext(Dispatchers.IO) {
+        val spec = WavMultipartBuilder.buildUploadFile(
+            pcmFile = pcmFile,
+            whisperModel = whisperModel,
+            whisperPrompt = whisperPrompt,
+            languageCode = languageCode,
+        )
+        val startedAt = System.currentTimeMillis()
+        try {
+            val contentType = "multipart/form-data; boundary=${spec.boundary}".toMediaType()
+            val request = Request.Builder()
+                .url(ENDPOINT)
+                .header("Authorization", "Bearer ${apiKey.trim()}")
+                .post(spec.file.asRequestBody(contentType))
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                val text = parseResponse(body, response.code)
+                TranscriptionResult(
+                    text = text,
+                    transcribeMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L),
+                )
+            }
+        } catch (e: GroqHttpException) {
+            throw e
+        } catch (e: TranscriptionException) {
+            throw GroqHttpException(0, SessionFailure.UNKNOWN, e.userMessage)
+        } catch (e: SocketTimeoutException) {
+            throw GroqHttpException(0, SessionFailure.TIMEOUT, "Groq 轉文字逾時（120 秒），可重送同一段錄音")
+        } catch (e: UnknownHostException) {
+            throw GroqHttpException(0, SessionFailure.OFFLINE, "目前離線，請連上網路後重送")
+        } catch (e: IOException) {
+            throw GroqHttpException(0, SessionFailure.OFFLINE, "網路連線失敗，請檢查連線後重送")
+        } finally {
+            spec.file.delete()
+        }
+    }
+
+    companion object {
+        const val ENDPOINT = "https://api.groq.com/openai/v1/audio/transcriptions"
+
+        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(120, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
+            .callTimeout(120, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+
+        fun parseResponse(body: String, statusCode: Int): String {
+            when (statusCode) {
+                in 200..299 -> Unit
+                401 -> throw GroqHttpException(401, SessionFailure.UNAUTHORIZED, "金鑰無效（401），請在主 App 重新設定")
+                429 -> throw GroqHttpException(429, SessionFailure.RATE_LIMITED, "Groq 請求過多或額度已用完（429），請稍後再試")
+                in 500..599 -> throw GroqHttpException(statusCode, SessionFailure.SERVER_ERROR, "Groq 服務暫時異常（$statusCode），請稍後再試")
+                else -> throw GroqHttpException(statusCode, SessionFailure.UNKNOWN, "Groq 請求失敗（HTTP $statusCode）")
+            }
+            val parsed = try {
+                JSONObject(body)
+            } catch (_: Exception) {
+                throw GroqHttpException(statusCode, SessionFailure.UNKNOWN, "Groq 回應格式錯誤，未取得文字")
+            }
+            val text = parsed.optString("text", "")
+            if (text.trim().isEmpty()) {
+                throw GroqHttpException(statusCode, SessionFailure.NO_SPEECH, "未辨識到文字，請重新錄音")
+            }
+            return text
+        }
+    }
+}
