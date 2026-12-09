@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SayIt</string>
+    <string name="ime_name">SayIt 語音鍵盤</string>
+    <string name="ime_subtype_zh_tw">SayIt 語音（繁體中文）</string>
+</resources>

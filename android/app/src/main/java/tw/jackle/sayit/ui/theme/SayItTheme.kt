@@ -1,0 +1,355 @@
+package tw.jackle.sayit.ui.theme
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import tw.jackle.sayit.R
+import tw.jackle.sayit.core.storage.AppearanceMode
+
+/**
+ * 色票直接對齊 ios/App/AppStyle.swift（暖羊皮紙＋墨色）。
+ */
+@Immutable
+data class SayItColors(
+    val background: Color,
+    val secondaryBackground: Color,
+    val card: Color,
+    val ink: Color,
+    val secondary: Color,
+    val inverse: Color,
+    val line: Color,
+    val good: Color,
+    val goodBackground: Color,
+    val warning: Color,
+    val warningBackground: Color,
+    val danger: Color,
+    val field: Color,
+    val fieldLine: Color,
+    val isDark: Boolean,
+)
+
+private val LightSayItColors = SayItColors(
+    background = Color(0xFFF3F0E8),
+    secondaryBackground = Color(0xFFEBE6DA),
+    card = Color(0xFFFBFAF6),
+    ink = Color(0xFF1B1A18),
+    secondary = Color(0xFF55524B),
+    inverse = Color(0xFFFBFAF6),
+    line = Color(0x241B1A18),
+    good = Color(0xFF355A29),
+    goodBackground = Color(0xFFE7ECDF),
+    warning = Color(0xFF6F1D0F),
+    warningBackground = Color(0xFFF4E3DC),
+    danger = Color(0xFFA8321F),
+    field = Color(0xFFFFFFFF),
+    fieldLine = Color(0xFFC9C3B3),
+    isDark = false,
+)
+
+private val DarkSayItColors = SayItColors(
+    background = Color(0xFF121110),
+    secondaryBackground = Color(0xFF1C1B19),
+    card = Color(0xFF1F1E1C),
+    ink = Color(0xFFF2F0EA),
+    secondary = Color(0xFFBDBAB1),
+    inverse = Color(0xFF1B1A18),
+    line = Color(0x24FFFFFF),
+    good = Color(0xFFB9DCA6),
+    goodBackground = Color(0xFF243020),
+    warning = Color(0xFFFFB4A3),
+    warningBackground = Color(0xFF3A1F19),
+    danger = Color(0xFFFF9B88),
+    field = Color(0xFF171615),
+    fieldLine = Color(0xFF46433E),
+    isDark = true,
+)
+
+val LocalSayItColors = staticCompositionLocalOf { LightSayItColors }
+
+object SayItUrls {
+    const val GROQ_KEYS = "https://console.groq.com/keys"
+    const val GROQ_TUTORIAL = "https://jackle.pro/tools/sayIt-groq"
+    const val PRIVACY = "https://github.com/chenjackle45/SayIt/blob/main/PRIVACY.md"
+    const val GITHUB = "https://github.com/chenjackle45/SayIt"
+    const val ISSUES = "https://github.com/chenjackle45/SayIt/issues"
+}
+
+@Composable
+fun SayItTheme(
+    appearance: AppearanceMode,
+    content: @Composable () -> Unit,
+) {
+    val dark = when (appearance) {
+        AppearanceMode.DARK -> true
+        AppearanceMode.LIGHT -> false
+        AppearanceMode.SYSTEM -> isSystemInDarkTheme()
+    }
+    val colors = if (dark) DarkSayItColors else LightSayItColors
+    val m3Scheme = if (dark) {
+        darkColorScheme(
+            primary = colors.ink,
+            onPrimary = colors.inverse,
+            background = colors.background,
+            onBackground = colors.ink,
+            surface = colors.card,
+            onSurface = colors.ink,
+            surfaceVariant = colors.secondaryBackground,
+            onSurfaceVariant = colors.secondary,
+            error = colors.danger,
+        )
+    } else {
+        lightColorScheme(
+            primary = colors.ink,
+            onPrimary = colors.inverse,
+            background = colors.background,
+            onBackground = colors.ink,
+            surface = colors.card,
+            onSurface = colors.ink,
+            surfaceVariant = colors.secondaryBackground,
+            onSurfaceVariant = colors.secondary,
+            error = colors.danger,
+        )
+    }
+    CompositionLocalProvider(LocalSayItColors provides colors) {
+        MaterialTheme(colorScheme = m3Scheme, content = content)
+    }
+}
+
+@Composable
+fun AppSeal(size: Dp = 40.dp) {
+    Image(
+        painter = painterResource(id = R.drawable.app_seal),
+        contentDescription = "言字印章",
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(size * 0.23f)),
+    )
+}
+
+@Composable
+fun AppTitle(text: String, sizeSp: Float = 30f, align: TextAlign = TextAlign.Start) {
+    Text(
+        text = text,
+        color = LocalSayItColors.current.ink,
+        fontSize = sizeSp.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontFamily = FontFamily.Serif,
+        textAlign = align,
+    )
+}
+
+@Composable
+fun AppPanel(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = LocalSayItColors.current
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = c.card,
+        border = BorderStroke(1.dp, c.line),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth(), content = content)
+    }
+}
+
+@Composable
+fun AppRow(
+    title: String,
+    subtitle: String = "",
+    icon: ImageVector? = null,
+    chevron: Boolean = false,
+    destructive: Boolean = false,
+    warning: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val c = LocalSayItColors.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .heightIn(min = 58.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (warning) c.warning else c.secondary,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = if (destructive) c.danger else c.ink,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (subtitle.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    color = if (warning) c.warning else c.secondary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            trailing()
+        }
+        if (chevron) {
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = c.secondary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun AppPrimaryButton(
+    title: String,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val c = LocalSayItColors.current
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = c.ink,
+            contentColor = c.inverse,
+            disabledContainerColor = c.ink.copy(alpha = 0.4f),
+            disabledContentColor = c.inverse.copy(alpha = 0.7f),
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(52.dp),
+    ) {
+        Text(text = title, fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun AppSegments(
+    titles: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = LocalSayItColors.current
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(c.secondaryBackground)
+            .border(1.dp, c.line, RoundedCornerShape(14.dp))
+            .padding(3.dp),
+    ) {
+        titles.forEachIndexed { idx, title ->
+            val selected = idx == selectedIndex
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(if (selected) c.ink else Color.Transparent)
+                    .clickable { onSelect(idx) },
+            ) {
+                Text(
+                    text = title,
+                    color = if (selected) c.inverse else c.secondary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AppEmpty(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+) {
+    val c = LocalSayItColors.current
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 28.dp, horizontal = 16.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = c.secondary, modifier = Modifier.size(36.dp))
+        Spacer(Modifier.height(10.dp))
+        Text(title, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        Text(subtitle, color = c.secondary, fontSize = 14.sp, textAlign = TextAlign.Center)
+    }
+}
+
+fun formatDurationMs(ms: Long): String {
+    return when {
+        ms >= 3_600_000L -> "%.1f 小時".format(ms / 3_600_000.0)
+        ms >= 60_000L -> "%.1f 分鐘".format(ms / 60_000.0)
+        else -> "%.1f 秒".format(ms / 1000.0)
+    }
+}

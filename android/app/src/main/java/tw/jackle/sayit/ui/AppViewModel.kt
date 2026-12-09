@@ -1,0 +1,296 @@
+package tw.jackle.sayit.ui
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import tw.jackle.sayit.SayItApplication
+import tw.jackle.sayit.core.api.KeyValidationResult
+import tw.jackle.sayit.core.storage.AppearanceMode
+import tw.jackle.sayit.core.storage.ImeEnvironmentHelper
+import tw.jackle.sayit.core.storage.LocalRecord
+import tw.jackle.sayit.core.storage.RecordRetention
+import tw.jackle.sayit.core.storage.RecordStatistics
+import tw.jackle.sayit.core.storage.VocabularyEntry
+import tw.jackle.sayit.core.text.EnhancementProvider
+import tw.jackle.sayit.core.text.ModelCatalog
+import tw.jackle.sayit.core.text.PromptPreset
+import tw.jackle.sayit.core.text.TranscriptLanguage
+import tw.jackle.sayit.core.text.WhisperModel
+
+data class AppUiState(
+    val onboardingCompleted: Boolean = false,
+    val appearance: AppearanceMode = AppearanceMode.SYSTEM,
+    val hapticFeedback: Boolean = true,
+    val keyboardEnabled: Boolean = false,
+    val keyboardSelected: Boolean = false,
+    val hasMicPermission: Boolean = false,
+    val keyStatuses: Map<EnhancementProvider, String> = emptyMap(),
+    val whisperModel: WhisperModel = WhisperModel.LARGE_V3,
+    val transcriptLanguage: TranscriptLanguage = TranscriptLanguage.AUTO,
+    val forceTraditionalChinese: Boolean = true,
+    val enhancementEnabled: Boolean = true,
+    val enhancementProvider: EnhancementProvider = EnhancementProvider.GROQ,
+    val enhancementModel: String = ModelCatalog.defaultModelFor(EnhancementProvider.GROQ).id,
+    val promptPreset: PromptPreset = PromptPreset.MINIMAL,
+    val customPrompt: String = "",
+    val shortTextThreshold: Int = 8,
+    val groqAudioConsent: Boolean = false,
+    val enhancementConsent: Boolean? = null,
+    val hasAnyEnhancementConsent: Boolean = false,
+    val savesRecords: Boolean = true,
+    val retention: RecordRetention = RecordRetention.FOREVER,
+    val records: List<LocalRecord> = emptyList(),
+    val statistics: RecordStatistics = RecordStatistics(),
+    val vocabulary: List<VocabularyEntry> = emptyList(),
+    val lastVoiceInsertionId: String? = null,
+    val message: String? = null,
+)
+
+class AppController(private val app: SayItApplication) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val _state = MutableStateFlow(AppUiState())
+    val state: StateFlow<AppUiState> = _state.asStateFlow()
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        val prefs = app.preferences
+        val keyStatuses = EnhancementProvider.entries.associateWith { app.vault.statusLabel(it) }
+        val provider = prefs.enhancementProvider
+        _state.update {
+            it.copy(
+                onboardingCompleted = prefs.onboardingCompleted,
+                appearance = prefs.appearance,
+                hapticFeedback = prefs.hapticFeedback,
+                keyboardEnabled = ImeEnvironmentHelper.isKeyboardEnabled(app),
+                keyboardSelected = ImeEnvironmentHelper.isKeyboardSelected(app),
+                hasMicPermission = ImeEnvironmentHelper.hasMicrophonePermission(app),
+                keyStatuses = keyStatuses,
+                whisperModel = prefs.whisperModel,
+                transcriptLanguage = prefs.transcriptLanguage,
+                forceTraditionalChinese = prefs.forceTraditionalChinese,
+                enhancementEnabled = prefs.enhancementEnabled,
+                enhancementProvider = provider,
+                enhancementModel = prefs.enhancementModel,
+                promptPreset = prefs.promptPreset,
+                customPrompt = prefs.customPrompt,
+                shortTextThreshold = prefs.shortTextThreshold,
+                groqAudioConsent = prefs.groqAudioConsent,
+                enhancementConsent = prefs.enhancementConsentFor(provider),
+                hasAnyEnhancementConsent = prefs.hasAnyEnhancementConsent(),
+                savesRecords = prefs.savesRecords,
+                retention = prefs.recordRetention,
+                lastVoiceInsertionId = prefs.lastVoiceInsertionId,
+            )
+        }
+        reloadDataAsync()
+    }
+
+    fun reloadDataAsync() {
+        scope.launch {
+            val retention = app.preferences.recordRetention
+            val (records, stats, vocab) = withContext(Dispatchers.IO) {
+                app.recordStore.removeExpired(retention)
+                Triple(
+                    app.recordStore.list(retention),
+                    app.recordStore.statistics(retention),
+                    app.vocabularyStore.list(),
+                )
+            }
+            _state.update { it.copy(records = records, statistics = stats, vocabulary = vocab) }
+        }
+    }
+
+    fun completeOnboarding() {
+        app.preferences.onboardingCompleted = true
+        refresh()
+    }
+
+    fun clearMessage() {
+        _state.update { it.copy(message = null) }
+    }
+
+    fun showMessage(msg: String) {
+        _state.update { it.copy(message = msg) }
+    }
+
+    // ── Keys ───────────────────────────────────────────────
+
+    suspend fun validateAndSaveGroqKey(rawKey: String): KeyValidationResult {
+        val result = app.keyValidator.validate(rawKey)
+        if (result is KeyValidationResult.Verified || result is KeyValidationResult.SavedUnverified) {
+            try {
+                app.vault.saveKey(EnhancementProvider.GROQ, rawKey)
+                refresh()
+            } catch (e: Exception) {
+                return KeyValidationResult.Failed("加密儲存失敗：${e.message}")
+            }
+        }
+        return result
+    }
+
+    fun saveApiKey(provider: EnhancementProvider, rawKey: String) {
+        try {
+            app.vault.saveKey(provider, rawKey)
+            refresh()
+            showMessage("已加密儲存 ${provider.displayName} 金鑰")
+        } catch (e: Exception) {
+            showMessage("儲存失敗：${e.message}")
+        }
+    }
+
+    fun deleteApiKey(provider: EnhancementProvider) {
+        app.vault.deleteKey(provider)
+        refresh()
+        showMessage("已刪除 ${provider.displayName} 金鑰")
+    }
+
+    // ── Transcription & Enhancement Settings ───────────────
+
+    fun setWhisperModel(model: WhisperModel) {
+        app.preferences.whisperModel = model
+        refresh()
+    }
+
+    fun setTranscriptLanguage(lang: TranscriptLanguage) {
+        app.preferences.transcriptLanguage = lang
+        refresh()
+    }
+
+    fun setForceTraditionalChinese(enabled: Boolean) {
+        app.preferences.forceTraditionalChinese = enabled
+        refresh()
+    }
+
+    fun setEnhancementEnabled(enabled: Boolean) {
+        app.preferences.enhancementEnabled = enabled
+        refresh()
+    }
+
+    fun setEnhancementProvider(provider: EnhancementProvider) {
+        app.preferences.enhancementProvider = provider
+        app.preferences.enhancementModel = ModelCatalog.defaultModelFor(provider).id
+        refresh()
+    }
+
+    fun setEnhancementModel(modelId: String) {
+        app.preferences.enhancementModel = modelId
+        refresh()
+    }
+
+    fun setPromptPreset(preset: PromptPreset) {
+        app.preferences.promptPreset = preset
+        refresh()
+    }
+
+    fun setCustomPrompt(text: String) {
+        app.preferences.customPrompt = text
+        refresh()
+    }
+
+    fun setShortTextThreshold(value: Int) {
+        app.preferences.shortTextThreshold = value
+        refresh()
+    }
+
+    // ── Privacy & Records ──────────────────────────────────
+
+    fun setGroqAudioConsent(agreed: Boolean) {
+        app.preferences.groqAudioConsent = agreed
+        refresh()
+    }
+
+    fun setEnhancementConsent(agreed: Boolean) {
+        val provider = app.preferences.enhancementProvider
+        if (agreed) {
+            app.preferences.setEnhancementConsent(provider, true)
+        } else {
+            app.preferences.clearAllEnhancementConsents()
+        }
+        refresh()
+    }
+
+    fun revokeAllEnhancementConsents() {
+        app.preferences.clearAllEnhancementConsents()
+        refresh()
+    }
+
+    fun setSavesRecords(enabled: Boolean) {
+        app.preferences.savesRecords = enabled
+        refresh()
+    }
+
+    fun setRetention(retention: RecordRetention) {
+        app.preferences.recordRetention = retention
+        refresh()
+    }
+
+    fun deleteRecord(id: String) {
+        scope.launch {
+            withContext(Dispatchers.IO) { app.recordStore.delete(id) }
+            reloadDataAsync()
+        }
+    }
+
+    fun deleteAllRecords() {
+        scope.launch {
+            withContext(Dispatchers.IO) { app.recordStore.deleteAll() }
+            reloadDataAsync()
+            showMessage("已刪除全部本機記錄")
+        }
+    }
+
+    // ── Vocabulary ─────────────────────────────────────────
+
+    fun addVocabularyTerm(term: String) {
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { app.vocabularyStore.add(term) }
+            reloadDataAsync()
+            if (!ok) showMessage("詞條為空或已存在於詞庫中")
+        }
+    }
+
+    fun removeVocabularyTerm(term: String) {
+        scope.launch {
+            withContext(Dispatchers.IO) { app.vocabularyStore.remove(term) }
+            reloadDataAsync()
+        }
+    }
+
+    fun exportVocabularyJson(): String = app.vocabularyStore.exportDesktopJson()
+
+    fun importVocabularyJson(json: String) {
+        scope.launch {
+            val msg = withContext(Dispatchers.IO) {
+                try {
+                    val res = app.vocabularyStore.importDesktopJson(json)
+                    "已匯入 ${res.added} 個詞條（略過 ${res.skippedDuplicates} 個重複）"
+                } catch (e: Exception) {
+                    "匯入失敗：${e.message}"
+                }
+            }
+            reloadDataAsync()
+            showMessage(msg)
+        }
+    }
+
+    // ── General ────────────────────────────────────────────
+
+    fun setAppearance(mode: AppearanceMode) {
+        app.preferences.appearance = mode
+        refresh()
+    }
+
+    fun setHapticFeedback(enabled: Boolean) {
+        app.preferences.hapticFeedback = enabled
+        refresh()
+    }
+}
