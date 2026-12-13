@@ -266,7 +266,6 @@ class RecordingSession(
         state = SessionState.Error(failure, detail)
     }
 
-    @Synchronized
     fun consume(sessionId: UUID): String? {
         val text = ledger.consume(sessionId) ?: return null
         id = null
@@ -291,7 +290,6 @@ class RecordingSession(
         return true
     }
 
-    @Synchronized
     fun resetInsertedToIdle() {
         if (state == SessionState.Inserted) {
             state = SessionState.Idle

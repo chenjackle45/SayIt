@@ -573,7 +573,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             val ready = session.state as? SessionState.ReadyToInsert
             if (ready != null && ready.automatically) {
                 if (!session.insertResult { text -> commitVoiceResult(text) }) {
-                    showBanner("不確定有沒有插進去：沒看到文字的話，點上方的「點此插入」")
+                    showBanner("沒有插入成功，可以點上方的「點此插入」")
                 }
             }
 
@@ -593,15 +593,13 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
     }
 
     /**
-     * 回傳是否確認寫進輸入框；沒確認時呼叫端保留結果與錄音。
-     * commitText 的回傳值只代表「已送出」（輸入框失效或拒收時仍可能是 true），
-     * 所以寫入後再讀回游標前的文字比對；輸入框不支援讀回（null）時才信任回傳值。
+     * 回傳是否送出到輸入框；確定沒送出（沒有連線或 commitText 回 false）時，呼叫端保留結果與錄音。
+     * commitText 回 true 只代表已送出，輸入框仍可能悄悄丟掉文字（與 iOS 相同、系統不提供確認），
+     * 這種情況靠本機歷史紀錄找回（預設開啟、可複製）；不用讀回比對，因為輸入框改寫文字時會誤判並引導重複插入。
      */
     private fun commitVoiceResult(text: String): Boolean {
         val ic = currentInputConnection ?: return false
         if (!ic.commitText(text, 1)) return false
-        val readBack = ic.getTextBeforeCursor(text.length, 0)?.toString()
-        if (readBack != null && readBack != text) return false
         app.preferences.lastVoiceInsertionId = UUID.randomUUID().toString()
         return true
     }
@@ -635,7 +633,8 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             is KeyReadResult.Present -> KeyReadResult.Present("") // 只記有金鑰，不留明文
             else -> result
         }
-        cachedGroqKeyStatus = revision to status
+        // 讀取失敗可能是暫時的，不快取，下次再讀
+        cachedGroqKeyStatus = if (status is KeyReadResult.Failure) null else revision to status
         return status
     }
 
