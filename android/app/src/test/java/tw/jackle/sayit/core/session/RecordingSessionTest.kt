@@ -168,7 +168,7 @@ class RecordingSessionTest {
         session.begin(id, documentToken = "doc", startSelection = 2..2)
         session.markStarted(id)
         session.appendPcm(id, ByteArray(3200))
-        session.observeInputChange(InputChangeKind.SELECTION_CHANGED) // 錄音中就點了別處
+        // 錄音中就點了別處（選取通知不再轉送，靠前後位置比對）
         session.finish(id, RecordingEndReason.USER_STOP)
         session.receive(id, "丙", currentDocumentToken = "doc", currentSelection = 1..1)
         assertEquals(SessionState.ReadyToInsert(false, "丙"), session.state)
@@ -178,7 +178,6 @@ class RecordingSessionTest {
     fun lateCallbackFromPreviousInsertStillAutoCommits() {
         // 游標一直在文件位置 2；上一段插入的 1→2 通知到轉錄階段才送達
         val (session, id) = recordedSession("late", RecordingSession.absoluteSelection(0, 2, 2))
-        session.observeInputChange(InputChangeKind.SELECTION_CHANGED)
         session.receive(id, "乙", currentDocumentToken = "doc", currentSelection = RecordingSession.absoluteSelection(1, 1, 1))
         assertEquals(SessionState.ReadyToInsert(true, "乙"), session.state)
     }
@@ -219,6 +218,51 @@ class RecordingSessionTest {
         assertEquals(listOf("結果"), inserted)
         assertFalse(file.exists())
         assertEquals(SessionState.Inserted, session.state)
+    }
+
+    @Test
+    fun ordinaryDictationOverSelectionNeverAutoCommits() {
+        // 選取第 4–7 字後按普通麥克風；插入前查選取文字逾時回 null（hasSelection=false），範圍仍是 4..7
+        val (session, id) = recordedSession("over-selection", 4..7)
+        session.receive(id, "丙", currentDocumentToken = "doc", hasSelection = false, currentSelection = 4..7)
+        assertEquals(SessionState.ReadyToInsert(false, "丙"), session.state)
+    }
+
+    @Test
+    fun lateChunkFromCancelledRunNeverLandsInNextRun() {
+        val session = RecordingSession(tempFolder.newFolder("race"))
+        val idA = UUID.randomUUID()
+        session.begin(idA, documentToken = "doc", startSelection = 0..0)
+        session.markStarted(idA)
+        val fileA = session.audioFile!!
+
+        // 舊一輪 A 的最後一塊：已確認是 A、還沒寫檔時暫停
+        val paused = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        session.beforePcmWriteForTest = { paused.countDown(); release.await() }
+        val writer = Thread { session.appendPcm(idA, ByteArray(320) { 1 }) }
+        writer.start()
+        assertTrue(paused.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        session.beforePcmWriteForTest = {}
+
+        // 主執行緒此時取消 A、開始 B（有鎖時會等 A 寫完）
+        val idB = UUID.randomUUID()
+        val switcher = Thread {
+            session.cancel()
+            session.begin(idB, documentToken = "doc", startSelection = 0..0)
+            session.markStarted(idB)
+        }
+        switcher.start()
+        switcher.join(300)
+        release.countDown()
+        writer.join(2_000)
+        switcher.join(2_000)
+
+        val fileB = session.audioFile!!
+        assertTrue(session.appendPcm(idB, ByteArray(320) { 2 }))
+        assertTrue("B 只能有 B 的聲音", fileB.readBytes().all { it == 2.toByte() })
+        assertEquals(320L, fileB.length())
+        assertFalse("取消的 A 檔不能復活", fileA.exists())
     }
 
     @Test

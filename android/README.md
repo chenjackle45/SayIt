@@ -13,7 +13,7 @@ SayIt 原生 Android 語音鍵盤（`InputMethodService`）＋主 App（Jetpack 
 
 ## 建置與測試
 
-需要 JDK 17、Android SDK（API 35）、Gradle 8.10+、Node.js（用於產出 OpenCC `cn2tw.bin`）。
+需要 JDK 17、Android SDK（API 36）、Node.js（用於產出 OpenCC `cn2tw.bin`）。
 
 從 repo 根目錄執行：
 
@@ -23,10 +23,10 @@ node scripts/prepare-android-opencc.mjs
 
 # 2. 跑全部 JVM 單元測試（含 240 筆 OpenCC golden 測試）與建置 Debug APK
 cd android
-gradle testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest assembleDebug
 
 # 3. 建置 Release APK（含 R8 壓縮）
-gradle assembleRelease
+./gradlew assembleRelease
 ```
 
 ## 安裝至模擬器或實機

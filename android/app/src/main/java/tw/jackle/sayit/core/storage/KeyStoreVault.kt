@@ -24,6 +24,11 @@ sealed class KeyReadResult {
 class KeyStoreVault(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    /** 每次儲存或刪除金鑰就加一；鍵盤用它判斷「有沒有金鑰」的快取是否過期。 */
+    @Volatile
+    var revision: Int = 0
+        private set
+
     fun readKey(provider: EnhancementProvider): KeyReadResult {
         val encoded = prefs.getString(prefKey(provider), null) ?: return KeyReadResult.NotFound
         return try {
@@ -56,10 +61,12 @@ class KeyStoreVault(context: Context) {
         check(prefs.edit().putString(prefKey(provider), encoded).commit()) {
             "無法寫入加密金鑰"
         }
+        revision++
     }
 
     fun deleteKey(provider: EnhancementProvider) {
         prefs.edit().remove(prefKey(provider)).commit()
+        revision++
     }
 
     fun statusLabel(provider: EnhancementProvider): String {

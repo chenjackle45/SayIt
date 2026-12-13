@@ -64,8 +64,11 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
     private var activeUploadJob: Job? = null
     private var pendingAfterConsentAction: (() -> Unit)? = null
     private var recordingStartMs: Long = 0L
-    /** Groq 金鑰讀取結果快取；鍵盤每次出現時重讀，避免錄音中每 250 ms 在主執行緒解密一次。 */
-    private var cachedGroqKeyResult: KeyReadResult? = null
+    /**
+     * Groq 金鑰「有沒有」的快取（不含明文），避免錄音中每 250 ms 在主執行緒解密一次。
+     * 金鑰儲存或刪除時 vault.revision 會變，快取跟著失效。
+     */
+    private var cachedGroqKeyStatus: Pair<Int, KeyReadResult>? = null
 
     private val timerTick = object : Runnable {
         override fun run() {
@@ -98,7 +101,6 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             session.observeInputChange(InputChangeKind.DOCUMENT_CHANGED, newToken)
         }
         currentDocToken = newToken
-        cachedGroqKeyResult = null
         session.recover()
         keyboardView?.updatePalette(KeyboardPalette.resolve(this, app.preferences.appearance))
         val actionLabel = SayItKeyboardView.resolveActionLabel(info?.imeOptions ?: 0)
@@ -127,9 +129,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         candidatesEnd: Int,
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
-            session.observeInputChange(InputChangeKind.SELECTION_CHANGED)
-        }
+        // 游標有沒有動由 RecordingSession.receive() 比對開始與當下的選取範圍判斷（通知可能晚到）
         refreshUi()
     }
 
@@ -428,15 +428,14 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
                 }
             },
             onStopped = { error ->
-                if (error != null) {
-                    mainHandler.post {
-                        // 舊一輪錄音的晚到錯誤不能停掉或改動新的一輪
-                        if (session.id != sessionId) return@post
-                        mainHandler.removeCallbacks(timerTick)
-                        session.preserve()
-                        showBanner(error)
-                        refreshUi()
-                    }
+                mainHandler.post {
+                    // 舊一輪錄音的晚到回呼不能停掉或改動新的一輪
+                    if (session.id != sessionId || session.state != SessionState.Recording) return@post
+                    // 錄音器自己停了（出錯或寫檔失敗），但沒經過 stopRecording：保留已錄的部分，離開錄音狀態
+                    mainHandler.removeCallbacks(timerTick)
+                    session.preserve()
+                    showBanner(error ?: session.lastError ?: "錄音中斷，已保留錄到的部分")
+                    refreshUi()
                 }
             },
         )
@@ -574,7 +573,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             val ready = session.state as? SessionState.ReadyToInsert
             if (ready != null && ready.automatically) {
                 if (!session.insertResult { text -> commitVoiceResult(text) }) {
-                    showBanner("沒有插入成功，可以點上方的「點此插入」")
+                    showBanner("不確定有沒有插進去：沒看到文字的話，點上方的「點此插入」")
                 }
             }
 
@@ -593,10 +592,16 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         }
     }
 
-    /** 回傳是否真的寫進輸入框；失敗時呼叫端保留結果與錄音。 */
+    /**
+     * 回傳是否確認寫進輸入框；沒確認時呼叫端保留結果與錄音。
+     * commitText 的回傳值只代表「已送出」（輸入框失效或拒收時仍可能是 true），
+     * 所以寫入後再讀回游標前的文字比對；輸入框不支援讀回（null）時才信任回傳值。
+     */
     private fun commitVoiceResult(text: String): Boolean {
         val ic = currentInputConnection ?: return false
         if (!ic.commitText(text, 1)) return false
+        val readBack = ic.getTextBeforeCursor(text.length, 0)?.toString()
+        if (readBack != null && readBack != text) return false
         app.preferences.lastVoiceInsertionId = UUID.randomUUID().toString()
         return true
     }
@@ -618,9 +623,20 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
     private fun currentEnvironmentIssue(): EnvironmentIssue? {
         return ImeEnvironmentHelper.firstIssue(
             hasMic = ImeEnvironmentHelper.hasMicrophonePermission(this),
-            keyResult = cachedGroqKeyResult ?: app.vault.readKey(EnhancementProvider.GROQ).also { cachedGroqKeyResult = it },
+            keyResult = groqKeyStatus(),
             isOnline = ImeEnvironmentHelper.isOnline(this),
         )
+    }
+
+    private fun groqKeyStatus(): KeyReadResult {
+        val revision = app.vault.revision
+        cachedGroqKeyStatus?.let { (cachedRevision, status) -> if (cachedRevision == revision) return status }
+        val status = when (val result = app.vault.readKey(EnhancementProvider.GROQ)) {
+            is KeyReadResult.Present -> KeyReadResult.Present("") // 只記有金鑰，不留明文
+            else -> result
+        }
+        cachedGroqKeyStatus = revision to status
+        return status
     }
 
     /**

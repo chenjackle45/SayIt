@@ -35,7 +35,6 @@ sealed class SessionState {
 enum class InputChangeKind {
     DOCUMENT_CHANGED,
     TEXT_CHANGED,
-    SELECTION_CHANGED,
     KEY_PRESSED,
 }
 
@@ -66,7 +65,11 @@ class RecordingSession(
     private var isInsertionContextUnchanged: Boolean = false
     /** 開始錄音時輸入框的選取範圍（文件絕對位置）；查不到時為 null，結果一律轉手動插入。 */
     private var startSelection: IntRange? = null
+    // 錄音執行緒寫 PCM、主執行緒取消／換輪都經過 @Synchronized 方法，舊一輪的最後一塊不會寫進新一輪或讓刪掉的檔復活
     private val ledger = InsertionLedger()
+
+    /** 測試用：在確認是本輪、還沒寫檔之間暫停，用來重現跨輪寫檔的競態。 */
+    internal var beforePcmWriteForTest: () -> Unit = {}
 
     val hasReachedLimit: Boolean
         get() = sampleCount >= MAXIMUM_SAMPLES
@@ -91,6 +94,7 @@ class RecordingSession(
         recover()
     }
 
+    @Synchronized
     fun recover() {
         isRecoveryBlocked = false
         try {
@@ -127,6 +131,7 @@ class RecordingSession(
         }
     }
 
+    @Synchronized
     fun begin(
         sessionId: UUID = UUID.randomUUID(),
         documentToken: String? = null,
@@ -160,15 +165,18 @@ class RecordingSession(
         return true
     }
 
+    @Synchronized
     fun markStarted(sessionId: UUID) {
         if (id != sessionId || state != SessionState.Recording) return
         hasStarted = true
     }
 
+    @Synchronized
     fun appendPcm(sessionId: UUID, bytes: ByteArray, length: Int = bytes.size): Boolean {
         if (id != sessionId || state != SessionState.Recording || !hasStarted) return false
         val target = audioFile ?: return false
         if (hasReachedLimit) return false
+        beforePcmWriteForTest()
         val availableSamples = (length / 2).coerceAtMost(MAXIMUM_SAMPLES - sampleCount)
         if (availableSamples <= 0) return false
         return try {
@@ -183,6 +191,7 @@ class RecordingSession(
         }
     }
 
+    @Synchronized
     fun finish(sessionId: UUID, reason: RecordingEndReason): File? {
         if (id != sessionId || state != SessionState.Recording) return null
         if (reason == RecordingEndReason.CANCELLED) {
@@ -200,6 +209,7 @@ class RecordingSession(
         return audioFile
     }
 
+    @Synchronized
     fun retry(sessionId: UUID = UUID.randomUUID()): File? {
         val file = audioFile ?: return null
         if (pendingDurationSeconds == null || !file.exists()) return null
@@ -211,6 +221,7 @@ class RecordingSession(
         return file
     }
 
+    @Synchronized
     fun observeInputChange(change: InputChangeKind, currentDocumentToken: String? = null) {
         if (state != SessionState.Recording && state != SessionState.Transcribing) return
         when (change) {
@@ -223,12 +234,10 @@ class RecordingSession(
             InputChangeKind.KEY_PRESSED -> {
                 isInsertionContextUnchanged = false
             }
-            // 選取通知可能晚於轉錄結果，也可能是上一段插入的遲到通知；
-            // 游標有沒有動改由 receive() 比對開始與當下的選取範圍判斷。
-            InputChangeKind.SELECTION_CHANGED -> Unit
         }
     }
 
+    @Synchronized
     fun receive(
         sessionId: UUID,
         text: String,
@@ -238,22 +247,26 @@ class RecordingSession(
     ): Boolean {
         if (id != sessionId || state != SessionState.Transcribing) return false
         ledger.receive(sessionId, text)
+        val start = startSelection
         val autoInsert = documentToken != null &&
             documentToken == currentDocumentToken &&
             isInsertionContextUnchanged &&
             !hasSelection &&
-            startSelection != null &&
-            startSelection == currentSelection
+            start != null &&
+            start.first == start.last && // 只有單一游標才自動插入，避免蓋掉選取的字
+            start == currentSelection
         state = SessionState.ReadyToInsert(automatically = autoInsert, previewText = text)
         return true
     }
 
+    @Synchronized
     fun fail(sessionId: UUID, failure: SessionFailure, detail: String = failure.message) {
         if (id != sessionId || state != SessionState.Transcribing) return
         preserve()
         state = SessionState.Error(failure, detail)
     }
 
+    @Synchronized
     fun consume(sessionId: UUID): String? {
         val text = ledger.consume(sessionId) ?: return null
         id = null
@@ -265,6 +278,7 @@ class RecordingSession(
      * 把結果寫進輸入框。[insertText] 回傳是否真的寫進去；
      * 寫入失敗時保留結果與錄音，並改成手動待插入，讓使用者從「點此插入」重試。
      */
+    @Synchronized
     fun insertResult(insertText: (String) -> Boolean): Boolean {
         val currentId = id ?: return false
         val text = ledger.peek(currentId) ?: return false
@@ -277,6 +291,7 @@ class RecordingSession(
         return true
     }
 
+    @Synchronized
     fun resetInsertedToIdle() {
         if (state == SessionState.Inserted) {
             state = SessionState.Idle
@@ -284,6 +299,7 @@ class RecordingSession(
     }
 
     /** 中斷或失敗：作廢當次世代，但保留 PCM 音檔供使用者手動重送。 */
+    @Synchronized
     fun preserve() {
         id = null
         hasStarted = false
@@ -308,6 +324,7 @@ class RecordingSession(
     }
 
     /** 使用者明確取消或放棄：作廢世代並刪除音檔。 */
+    @Synchronized
     fun cancel() {
         preserve()
         removeAudio()
