@@ -44,7 +44,6 @@ data class KeyboardUiState(
     val consentPrompt: ConsentPrompt? = null,
     val transientBanner: String? = null,
     val actionLabel: String = "換行",
-    val canUndoLast: Boolean = false,
     val hasSelection: Boolean = false,
     val isEnhancingPhase: Boolean = false,
 )
@@ -66,7 +65,6 @@ interface KeyboardCallbacks {
     fun onBackspace()
     fun onDeletePreviousWord()
     fun onMoveCursor(delta: Int)
-    fun onUndoLastInsertion()
     fun onRespeakTap()
     fun onImeAction()
     fun onSwitchIme()
@@ -750,21 +748,16 @@ class SayItKeyboardView(
         r2.addView(delChar)
         typingKeysContainer.addView(r2)
 
-        // Row 3: Undo last insertion & Respeak
+        // Row 3: Respeak selection（與 iOS 一致：只重講選取的字，錄完要點一下才取代）
         val r3 = keyRow()
-        val undoBtn = makeKey("撤銷剛才那段", 1f, isFunction = true) { callbacks.onUndoLastInsertion() }.apply {
-            isEnabled = state.canUndoLast
-            alpha = if (state.canUndoLast) 1f else 0.4f
-        }
-        val canRespeak = (state.hasSelection || state.canUndoLast) && state.pendingDurationSeconds == null
-        val respeakLabel = if (state.hasSelection) "🎙 重講選取文字" else "🎙 重講剛才那段"
+        val canRespeak = state.hasSelection && state.pendingDurationSeconds == null
+        val respeakLabel = if (canRespeak) "🎙 重講選取文字" else "🎙 先選取要改的字"
         val respeakBtn = makeKey(respeakLabel, 1f, isPrimary = canRespeak, isFunction = !canRespeak) {
             callbacks.onRespeakTap()
         }.apply {
             isEnabled = canRespeak
             alpha = if (canRespeak) 1f else 0.4f
         }
-        r3.addView(undoBtn)
         r3.addView(respeakBtn)
         typingKeysContainer.addView(r3)
 

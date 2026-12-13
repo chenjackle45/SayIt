@@ -77,3 +77,18 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("org.json:json:20240303")
 }
+
+// 繁簡字表不進 git（.gitignore 排除），漏跑生成腳本會組出缺檔的安裝檔、繁中轉換整段失效，所以建置前先擋下
+val checkOpenCcAssets by tasks.registering {
+    val assetDir = layout.projectDirectory.dir("src/main/assets/opencc")
+    doLast {
+        val missing = listOf("cn2tw.bin", "LICENSE.opencc-js", "THIRD_PARTY_LICENSES.md")
+            .filterNot { assetDir.file(it).asFile.isFile }
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "缺少繁簡字表資源 ${missing.joinToString()}。請先在 repo 根目錄執行：node scripts/prepare-android-opencc.mjs",
+            )
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(checkOpenCcAssets) }

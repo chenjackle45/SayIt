@@ -1,5 +1,6 @@
 package tw.jackle.sayit.core.storage
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -112,6 +113,58 @@ class StorageAndTextTest {
         assertEquals(1, imported.skippedDuplicates)
         assertEquals(2, store2.list().size)
         assertTrue(store2.buildWhisperPrompt().contains("Tauri v2"))
+    }
+
+    private fun vocabFixture(name: String): String {
+        var dir: File? = File(System.getProperty("user.dir") ?: ".").canonicalFile
+        while (dir != null) {
+            val candidate = File(dir, "tests/fixtures/vocab/$name")
+            if (candidate.exists()) return candidate.readText(Charsets.UTF_8)
+            dir = dir.parentFile
+        }
+        throw AssertionError("找不到共用素材 tests/fixtures/vocab/$name")
+    }
+
+    @Test
+    fun exportMatchesSharedAndroidFixture() {
+        val store = VocabularyStore(File(tempFolder.newFolder("vocab-fx"), "vocabulary.json"))
+        store.add("SayIt")
+        store.add("Tauri v2")
+        val exported = JSONObject(store.exportDesktopJson(java.time.Instant.parse("2026-12-14T00:00:00Z")))
+        val fixture = JSONObject(vocabFixture("android-export.json"))
+        for (key in listOf("format", "version", "exportedAt")) {
+            assertEquals(key, fixture.get(key).toString(), exported.get(key).toString())
+        }
+        assertFalse("匯出不可再用舊鍵 entries", exported.has("entries"))
+        val a = exported.getJSONArray("terms")
+        val b = fixture.getJSONArray("terms")
+        assertEquals(b.length(), a.length())
+        for (i in 0 until b.length()) {
+            for (key in listOf("term", "source", "weight")) {
+                assertEquals("terms[$i].$key", b.getJSONObject(i).get(key).toString(), a.getJSONObject(i).get(key).toString())
+            }
+        }
+    }
+
+    @Test
+    fun importsDesktopProducedTerms() {
+        val store = VocabularyStore(File(tempFolder.newFolder("vocab-desktop"), "vocabulary.json"))
+        val result = store.importDesktopJson(vocabFixture("desktop-export.json"))
+        assertEquals(2, result.added)
+        val byTerm = store.list().associateBy { it.term }
+        assertEquals(VocabularySource.MANUAL, byTerm.getValue("Groq").source)
+        assertEquals(30, byTerm.getValue("Groq").weight)
+        assertEquals(VocabularySource.AI, byTerm.getValue("Tauri").source)
+        assertEquals(12, byTerm.getValue("Tauri").weight)
+    }
+
+    @Test
+    fun importsLegacyEntriesFileFromEarlyAndroidBuild() {
+        val store = VocabularyStore(File(tempFolder.newFolder("vocab-legacy"), "vocabulary.json"))
+        val legacy = """{"format":"sayit-dictionary","version":1,"exportedAt":"2026-12-09T00:00:00Z",
+            "entries":[{"term":"Jetpack","source":"manual","weight":3}]}"""
+        assertEquals(1, store.importDesktopJson(legacy).added)
+        assertEquals(3, store.list().single().weight)
     }
 
     @Test

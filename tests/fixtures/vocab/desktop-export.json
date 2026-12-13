@@ -1,0 +1,17 @@
+{
+  "format": "sayit-dictionary",
+  "version": 1,
+  "exportedAt": "2026-12-14T00:00:00.000Z",
+  "terms": [
+    {
+      "term": "Groq",
+      "weight": 30,
+      "source": "manual"
+    },
+    {
+      "term": "Tauri",
+      "weight": 12,
+      "source": "ai"
+    }
+  ]
+}

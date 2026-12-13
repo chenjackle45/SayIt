@@ -72,7 +72,7 @@ class VocabularyStore(
         save(updated)
     }
 
-    fun exportDesktopJson(): String {
+    fun exportDesktopJson(exportedAt: Instant = Instant.now()): String {
         val entries = list()
         val arr = JSONArray()
         for (entry in entries) {
@@ -86,8 +86,8 @@ class VocabularyStore(
         return JSONObject()
             .put("format", EXPORT_FORMAT)
             .put("version", EXPORT_VERSION)
-            .put("exportedAt", Instant.now().toString())
-            .put("entries", arr)
+            .put("exportedAt", exportedAt.toString())
+            .put("terms", arr)
             .toString(2)
     }
 
@@ -100,7 +100,10 @@ class VocabularyStore(
         require(format == EXPORT_FORMAT) { "這不是 SayIt 詞庫檔（format 不符）" }
         val version = root.optInt("version", 0)
         require(version == EXPORT_VERSION) { "不支援的詞庫版本（v$version）" }
-        val arr = root.optJSONArray("entries") ?: throw IllegalArgumentException("詞庫檔缺少 entries")
+        // 桌機格式用 terms；早期 Android 測試版匯出的是 entries，仍可讀
+        val arr = root.optJSONArray("terms")
+            ?: root.optJSONArray("entries")
+            ?: throw IllegalArgumentException("詞庫檔缺少 terms")
         require(arr.length() <= MAX_IMPORT_ENTRIES) { "單次匯入不可超過 $MAX_IMPORT_ENTRIES 筆" }
 
         val current = list().toMutableList()

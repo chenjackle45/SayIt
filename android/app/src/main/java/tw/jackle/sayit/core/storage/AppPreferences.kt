@@ -82,7 +82,7 @@ class AppPreferences(context: Context) {
         set(value) { prefs.edit().putString("transcript_language", value.code).apply() }
 
     var forceTraditionalChinese: Boolean
-        get() = prefs.getBoolean("force_traditional_chinese", true)
+        get() = prefs.getBoolean("force_traditional_chinese", false)
         set(value) { prefs.edit().putBoolean("force_traditional_chinese", value).apply() }
 
     var enhancementEnabled: Boolean

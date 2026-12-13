@@ -21,24 +21,24 @@ class RecordingSessionTest {
         val session = RecordingSession(dir)
         val id = UUID.randomUUID()
 
-        assertTrue(session.begin(id, documentToken = "doc-1"))
+        assertTrue(session.begin(id, documentToken = "doc-1", startSelection = 5..5))
         session.markStarted(id)
         assertTrue(session.appendPcm(id, ByteArray(3200))) // 0.1s
         val file = session.finish(id, RecordingEndReason.USER_STOP)
         assertNotNull(file)
         assertEquals(SessionState.Transcribing, session.state)
 
-        assertTrue(session.receive(id, "你好世界", currentDocumentToken = "doc-1", hasSelection = false))
+        assertTrue(session.receive(id, "你好世界", currentDocumentToken = "doc-1", hasSelection = false, currentSelection = 5..5))
         assertEquals(SessionState.ReadyToInsert(true, "你好世界"), session.state)
         assertTrue(file!!.exists())
 
         var inserted: String? = null
-        assertTrue(session.insertResult { inserted = it })
+        assertTrue(session.insertResult { inserted = it; true })
         assertEquals("你好世界", inserted)
         assertEquals(SessionState.Inserted, session.state)
         assertFalse("Audio should be deleted after successful insert", file.exists())
         // Single consumption guarantee
-        assertFalse(session.insertResult { inserted = "duplicate" })
+        assertFalse(session.insertResult { inserted = "duplicate"; true })
         assertEquals("你好世界", inserted)
     }
 
@@ -47,14 +47,13 @@ class RecordingSessionTest {
         val changes = listOf(
             InputChangeKind.DOCUMENT_CHANGED,
             InputChangeKind.TEXT_CHANGED,
-            InputChangeKind.SELECTION_CHANGED,
             InputChangeKind.KEY_PRESSED,
         )
         for (change in changes) {
             val dir = tempFolder.newFolder("rec-${change.name}")
             val session = RecordingSession(dir)
             val id = UUID.randomUUID()
-            session.begin(id, documentToken = "doc-A")
+            session.begin(id, documentToken = "doc-A", startSelection = 3..3)
             session.markStarted(id)
             session.appendPcm(id, ByteArray(3200))
             session.finish(id, RecordingEndReason.USER_STOP)
@@ -63,7 +62,7 @@ class RecordingSessionTest {
                 change,
                 currentDocumentToken = if (change == InputChangeKind.DOCUMENT_CHANGED) "doc-B" else "doc-A",
             )
-            session.receive(id, "結果", currentDocumentToken = "doc-A", hasSelection = false)
+            session.receive(id, "結果", currentDocumentToken = "doc-A", hasSelection = false, currentSelection = 3..3)
             assertEquals(
                 "Change $change should disable auto-insert",
                 SessionState.ReadyToInsert(false, "結果"),
@@ -134,6 +133,92 @@ class RecordingSessionTest {
         RecordingSession(dir, nowMs = { 90_001_000L })
         assertFalse(stale.exists())
         assertTrue(fresh.exists())
+    }
+
+    /** 開始錄音、錄下一點音訊、停止，回到 Transcribing。 */
+    private fun recordedSession(name: String, startSelection: IntRange?, replacesSelection: Boolean = false): Pair<RecordingSession, UUID> {
+        val session = RecordingSession(tempFolder.newFolder(name))
+        val id = UUID.randomUUID()
+        assertTrue(session.begin(id, documentToken = "doc", replacesSelection = replacesSelection, startSelection = startSelection))
+        session.markStarted(id)
+        assertTrue(session.appendPcm(id, ByteArray(3200)))
+        assertNotNull(session.finish(id, RecordingEndReason.USER_STOP))
+        return session to id
+    }
+
+    @Test
+    fun absoluteSelectionAddsExtractOffset() {
+        assertEquals(12..12, RecordingSession.absoluteSelection(10, 2, 2))
+        assertEquals(32..35, RecordingSession.absoluteSelection(30, 5, 2))
+        assertNull(RecordingSession.absoluteSelection(0, -1, -1))
+    }
+
+    @Test
+    fun cursorMovedBeforeSelectionCallbackDoesNotAutoCommit() {
+        // 游標從文件位置 12 移到 32；兩次摘錄起點不同、摘錄內位置都是 2；選取通知還沒到
+        val (session, id) = recordedSession("moved", RecordingSession.absoluteSelection(10, 2, 2))
+        session.receive(id, "丙", currentDocumentToken = "doc", currentSelection = RecordingSession.absoluteSelection(30, 2, 2))
+        assertEquals(SessionState.ReadyToInsert(false, "丙"), session.state)
+    }
+
+    @Test
+    fun cursorMoveDuringOrdinaryRecordingRequiresManualInsert() {
+        val session = RecordingSession(tempFolder.newFolder("moved-recording"))
+        val id = UUID.randomUUID()
+        session.begin(id, documentToken = "doc", startSelection = 2..2)
+        session.markStarted(id)
+        session.appendPcm(id, ByteArray(3200))
+        session.observeInputChange(InputChangeKind.SELECTION_CHANGED) // 錄音中就點了別處
+        session.finish(id, RecordingEndReason.USER_STOP)
+        session.receive(id, "丙", currentDocumentToken = "doc", currentSelection = 1..1)
+        assertEquals(SessionState.ReadyToInsert(false, "丙"), session.state)
+    }
+
+    @Test
+    fun lateCallbackFromPreviousInsertStillAutoCommits() {
+        // 游標一直在文件位置 2；上一段插入的 1→2 通知到轉錄階段才送達
+        val (session, id) = recordedSession("late", RecordingSession.absoluteSelection(0, 2, 2))
+        session.observeInputChange(InputChangeKind.SELECTION_CHANGED)
+        session.receive(id, "乙", currentDocumentToken = "doc", currentSelection = RecordingSession.absoluteSelection(1, 1, 1))
+        assertEquals(SessionState.ReadyToInsert(true, "乙"), session.state)
+    }
+
+    @Test
+    fun unavailableSelectionAlwaysRequiresManualInsert() {
+        val cases = listOf<Pair<IntRange?, IntRange?>>(null to 2..2, 2..2 to null, null to null)
+        cases.forEachIndexed { i, (start, current) ->
+            val (session, id) = recordedSession("unavailable-$i", start)
+            session.receive(id, "丙", currentDocumentToken = "doc", currentSelection = current)
+            assertEquals("case $i", SessionState.ReadyToInsert(false, "丙"), session.state)
+        }
+    }
+
+    @Test
+    fun respeakSelectionAlwaysWaitsForConfirmation() {
+        val (session, id) = recordedSession("respeak", 4..7, replacesSelection = true)
+        session.receive(id, "新字", currentDocumentToken = "doc", hasSelection = true, currentSelection = 4..7)
+        assertEquals(SessionState.ReadyToInsert(false, "新字"), session.state)
+    }
+
+    @Test
+    fun rejectedCommitKeepsResultAndAudio() {
+        val (session, id) = recordedSession("rejected", 2..2)
+        val file = session.audioFile!!
+        session.receive(id, "結果", currentDocumentToken = "doc", currentSelection = 2..2)
+        assertEquals(SessionState.ReadyToInsert(true, "結果"), session.state)
+
+        // 輸入框拒收（或連線不在）：結果與錄音都留著，改成手動待插入讓「點此插入」出現
+        assertFalse(session.insertResult { false })
+        assertEquals(SessionState.ReadyToInsert(false, "結果"), session.state)
+        assertTrue(file.exists())
+
+        // 從按鈕重試成功：只插入一次，成功後才刪錄音
+        val inserted = mutableListOf<String>()
+        assertTrue(session.insertResult { inserted.add(it); true })
+        assertFalse(session.insertResult { inserted.add(it); true })
+        assertEquals(listOf("結果"), inserted)
+        assertFalse(file.exists())
+        assertEquals(SessionState.Inserted, session.state)
     }
 
     @Test

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   EXPORT_FORMAT,
@@ -183,5 +185,23 @@ describe("parseImportContent — 詞條數上限", () => {
     expect(() => parseImportContent("a.json", json)).toThrow(
       "TOO_MANY_ENTRIES",
     );
+  });
+});
+
+describe("與 Android 版互通（共用素材 tests/fixtures/vocab）", () => {
+  const fixture = (name: string) =>
+    readFileSync(resolve(__dirname, "../fixtures/vocab", name), "utf8");
+
+  it("桌機匯出結果與 desktop-export.json 完全一致（Android 測試拿它當匯入素材）", () => {
+    const exported = serializeExport(sampleEntries, "2026-12-14T00:00:00.000Z");
+    expect(exported).toBe(fixture("desktop-export.json").trimEnd());
+  });
+
+  it("readsAndroidProducedDictionary：讀得進 Android 實際匯出的檔", () => {
+    const entries = parseImportContent("sayit.json", fixture("android-export.json"));
+    expect(entries).toEqual([
+      { term: "Tauri v2", weight: 1, source: "manual" },
+      { term: "SayIt", weight: 1, source: "manual" },
+    ]);
   });
 });

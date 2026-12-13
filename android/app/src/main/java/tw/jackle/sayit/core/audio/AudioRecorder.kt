@@ -17,11 +17,12 @@ import kotlin.math.sqrt
 class AudioRecorder(
     private val sampleRate: Int = 16_000,
 ) {
-    private val running = AtomicBoolean(false)
+    /** 目前這一輪的停止旗標；每輪各自一個，舊一輪收尾時不會改到新一輪。 */
+    private var currentRun: AtomicBoolean? = null
     private var workerThread: Thread? = null
 
     val isRecording: Boolean
-        get() = running.get()
+        get() = currentRun?.get() == true
 
     @SuppressLint("MissingPermission")
     fun start(
@@ -29,7 +30,9 @@ class AudioRecorder(
         onChunk: (pcmBytes: ByteArray, length: Int, rms: Double) -> Boolean,
         onStopped: (error: String?) -> Unit,
     ) {
-        if (!running.compareAndSet(false, true)) return
+        if (currentRun?.get() == true) return
+        val running = AtomicBoolean(true)
+        currentRun = running
 
         val minBuf = AudioRecord.getMinBufferSize(
             sampleRate,
@@ -128,7 +131,8 @@ class AudioRecorder(
     }
 
     fun stop() {
-        running.set(false)
+        currentRun?.set(false)
+        currentRun = null
         workerThread = null
     }
 

@@ -59,13 +59,13 @@ class RecordingSession(
         private set
     var lastError: String? = null
         private set
-    var replacesSelection: Boolean = false
-        private set
 
     private var hasStarted: Boolean = false
     private var isRecoveryBlocked: Boolean = false
     private var documentToken: String? = null
     private var isInsertionContextUnchanged: Boolean = false
+    /** 開始錄音時輸入框的選取範圍（文件絕對位置）；查不到時為 null，結果一律轉手動插入。 */
+    private var startSelection: IntRange? = null
     private val ledger = InsertionLedger()
 
     val hasReachedLimit: Boolean
@@ -131,6 +131,7 @@ class RecordingSession(
         sessionId: UUID = UUID.randomUUID(),
         documentToken: String? = null,
         replacesSelection: Boolean = false,
+        startSelection: IntRange? = null,
     ): Boolean {
         if (!canBegin) return false
         removeAudio()
@@ -149,7 +150,7 @@ class RecordingSession(
         }
         this.id = sessionId
         this.documentToken = documentToken
-        this.replacesSelection = replacesSelection
+        this.startSelection = startSelection
         this.sampleCount = 0
         this.hasStarted = false
         this.isRecoveryBlocked = false
@@ -203,7 +204,7 @@ class RecordingSession(
         val file = audioFile ?: return null
         if (pendingDurationSeconds == null || !file.exists()) return null
         this.id = sessionId
-        this.replacesSelection = false
+        this.startSelection = null
         this.isInsertionContextUnchanged = false
         this.state = SessionState.Transcribing
         ledger.begin(sessionId)
@@ -211,7 +212,7 @@ class RecordingSession(
     }
 
     fun observeInputChange(change: InputChangeKind, currentDocumentToken: String? = null) {
-        if (state != SessionState.Transcribing) return
+        if (state != SessionState.Recording && state != SessionState.Transcribing) return
         when (change) {
             InputChangeKind.DOCUMENT_CHANGED -> {
                 if (currentDocumentToken != documentToken) {
@@ -219,10 +220,12 @@ class RecordingSession(
                 }
             }
             InputChangeKind.TEXT_CHANGED,
-            InputChangeKind.SELECTION_CHANGED,
             InputChangeKind.KEY_PRESSED -> {
                 isInsertionContextUnchanged = false
             }
+            // 選取通知可能晚於轉錄結果，也可能是上一段插入的遲到通知；
+            // 游標有沒有動改由 receive() 比對開始與當下的選取範圍判斷。
+            InputChangeKind.SELECTION_CHANGED -> Unit
         }
     }
 
@@ -231,13 +234,16 @@ class RecordingSession(
         text: String,
         currentDocumentToken: String? = null,
         hasSelection: Boolean = false,
+        currentSelection: IntRange? = null,
     ): Boolean {
         if (id != sessionId || state != SessionState.Transcribing) return false
         ledger.receive(sessionId, text)
         val autoInsert = documentToken != null &&
             documentToken == currentDocumentToken &&
             isInsertionContextUnchanged &&
-            !hasSelection
+            !hasSelection &&
+            startSelection != null &&
+            startSelection == currentSelection
         state = SessionState.ReadyToInsert(automatically = autoInsert, previewText = text)
         return true
     }
@@ -255,10 +261,18 @@ class RecordingSession(
         return text
     }
 
-    fun insertResult(insertText: (String) -> Unit): Boolean {
+    /**
+     * 把結果寫進輸入框。[insertText] 回傳是否真的寫進去；
+     * 寫入失敗時保留結果與錄音，並改成手動待插入，讓使用者從「點此插入」重試。
+     */
+    fun insertResult(insertText: (String) -> Boolean): Boolean {
         val currentId = id ?: return false
-        val text = consume(currentId) ?: return false
-        insertText(text)
+        val text = ledger.peek(currentId) ?: return false
+        if (!insertText(text)) {
+            state = SessionState.ReadyToInsert(automatically = false, previewText = text)
+            return false
+        }
+        consume(currentId)
         removeAudio()
         return true
     }
@@ -273,7 +287,7 @@ class RecordingSession(
     fun preserve() {
         id = null
         hasStarted = false
-        replacesSelection = false
+        startSelection = null
         ledger.cancel()
         if (state != SessionState.Inserted) {
             state = SessionState.Idle
@@ -317,6 +331,14 @@ class RecordingSession(
     }
 
     companion object {
+        /** 輸入框回報的選取是相對於摘錄的位置，加上摘錄起點才是文件位置；回報無效時為 null。 */
+        fun absoluteSelection(startOffset: Int, selectionStart: Int, selectionEnd: Int): IntRange? {
+            if (startOffset < 0 || selectionStart < 0 || selectionEnd < 0) return null
+            val start = startOffset + minOf(selectionStart, selectionEnd)
+            val end = startOffset + maxOf(selectionStart, selectionEnd)
+            return start..end
+        }
+
         const val SAMPLE_RATE = 16_000
         const val MAXIMUM_SECONDS = 600
         const val COUNTDOWN_START_SECONDS = 570

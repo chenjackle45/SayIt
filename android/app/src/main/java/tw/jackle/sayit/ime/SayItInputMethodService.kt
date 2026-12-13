@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -56,15 +57,15 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
 
     private lateinit var session: RecordingSession
     private val recorder = AudioRecorder()
-    private val undoTracker = UndoTracker()
 
     private var keyboardView: SayItKeyboardView? = null
     private var uiState = KeyboardUiState()
     private var currentDocToken: String? = null
     private var activeUploadJob: Job? = null
-    private var pendingRespeakAction: Boolean = false
     private var pendingAfterConsentAction: (() -> Unit)? = null
     private var recordingStartMs: Long = 0L
+    /** Groq 金鑰讀取結果快取；鍵盤每次出現時重讀，避免錄音中每 250 ms 在主執行緒解密一次。 */
+    private var cachedGroqKeyResult: KeyReadResult? = null
 
     private val timerTick = object : Runnable {
         override fun run() {
@@ -95,9 +96,9 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         val newToken = buildDocumentToken(info)
         if (currentDocToken != null && currentDocToken != newToken) {
             session.observeInputChange(InputChangeKind.DOCUMENT_CHANGED, newToken)
-            undoTracker.invalidate()
         }
         currentDocToken = newToken
+        cachedGroqKeyResult = null
         session.recover()
         keyboardView?.updatePalette(KeyboardPalette.resolve(this, app.preferences.appearance))
         val actionLabel = SayItKeyboardView.resolveActionLabel(info?.imeOptions ?: 0)
@@ -176,7 +177,6 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         }
         activeUploadJob?.cancel()
         activeUploadJob = null
-        pendingRespeakAction = false
         session.cancel()
         uiState = uiState.copy(isEnhancingPhase = false)
         refreshUi()
@@ -204,12 +204,10 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
 
     override fun onInsertPendingTap() {
         haptic()
-        val ok = session.insertResult { text ->
-            commitVoiceResult(text, replaceLastInserted = false)
+        if (!session.insertResult { text -> commitVoiceResult(text) }) {
+            showBanner("沒有插入成功，回到輸入框後再點一次")
         }
-        if (ok) {
-            refreshUi()
-        }
+        refreshUi()
     }
 
     override fun onDiscardReadyTextTap() {
@@ -274,7 +272,6 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         haptic()
         currentInputConnection?.commitText(text, 1)
         session.observeInputChange(InputChangeKind.KEY_PRESSED)
-        undoTracker.invalidate()
         if (uiState.shifted && text.length == 1 && text[0].isUpperCase()) {
             uiState = uiState.copy(shifted = false)
         }
@@ -291,7 +288,6 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             ic.deleteSurroundingText(1, 0)
         }
         session.observeInputChange(InputChangeKind.KEY_PRESSED)
-        undoTracker.invalidate()
         refreshUi()
     }
 
@@ -309,7 +305,6 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             }
         }
         session.observeInputChange(InputChangeKind.KEY_PRESSED)
-        undoTracker.invalidate()
         refreshUi()
     }
 
@@ -318,32 +313,14 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         val keyCode = if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
         sendDownUpKeyEvents(keyCode)
         session.observeInputChange(InputChangeKind.KEY_PRESSED)
-        undoTracker.invalidate()
-        refreshUi()
-    }
-
-    override fun onUndoLastInsertion() {
-        haptic()
-        val ic = currentInputConnection ?: return
-        val expectedLen = undoTracker.lastInsertedText?.length ?: return
-        val before = ic.getTextBeforeCursor(expectedLen + 4, 0)?.toString()
-        val hasSel = hasActiveSelection()
-        val deleteLen = undoTracker.consumeUndoLength(currentDocToken, before, hasSel)
-        if (deleteLen > 0) {
-            ic.deleteSurroundingText(deleteLen, 0)
-            showBanner("已撤銷剛才的語音內容")
-        }
         refreshUi()
     }
 
     override fun onRespeakTap() {
         haptic()
-        val hasSel = hasActiveSelection()
-        val canUndo = canUndoCurrent()
-        if (!hasSel && !canUndo) return
-        pendingRespeakAction = !hasSel && canUndo
+        if (!hasActiveSelection()) return
         uiState = uiState.copy(mode = KeyboardMode.VOICE)
-        startRecordingFlow(replacesSelection = hasSel)
+        startRecordingFlow(replacesSelection = true)
     }
 
     override fun onImeAction() {
@@ -360,7 +337,6 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             ic.commitText("\n", 1)
         }
         session.observeInputChange(InputChangeKind.KEY_PRESSED)
-        undoTracker.invalidate()
         refreshUi()
     }
 
@@ -421,7 +397,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
 
     private fun beginAudioCapture(replacesSelection: Boolean) {
         val sessionId = UUID.randomUUID()
-        if (!session.begin(sessionId, currentDocToken, replacesSelection)) {
+        if (!session.begin(sessionId, currentDocToken, replacesSelection, currentAbsoluteSelection())) {
             showBanner(session.lastError ?: "目前無法開始錄音")
             refreshUi()
             return
@@ -432,10 +408,9 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
 
         recorder.start(
             onStarted = {
-                mainHandler.post {
-                    session.markStarted(sessionId)
-                    refreshUi()
-                }
+                // 在錄音執行緒同步標記：第一塊音訊緊接著就會送來，不能等主執行緒排到
+                session.markStarted(sessionId)
+                mainHandler.post { refreshUi() }
             },
             onChunk = { bytes, len, rms ->
                 val level = AudioRecorder.waveLevel(rms)
@@ -443,6 +418,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
                 val ok = session.appendPcm(sessionId, bytes, len)
                 if (ok && session.hasReachedLimit) {
                     mainHandler.post {
+                        if (session.id != sessionId) return@post
                         showBanner("已錄滿 10 分鐘，已自動送出")
                         stopRecording(RecordingEndReason.TIME_LIMIT)
                     }
@@ -454,6 +430,8 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             onStopped = { error ->
                 if (error != null) {
                     mainHandler.post {
+                        // 舊一輪錄音的晚到錯誤不能停掉或改動新的一輪
+                        if (session.id != sessionId) return@post
                         mainHandler.removeCallbacks(timerTick)
                         session.preserve()
                         showBanner(error)
@@ -568,12 +546,12 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
 
             uiState = uiState.copy(isEnhancingPhase = false)
 
-            val hasSel = hasActiveSelection()
             val accepted = session.receive(
                 sessionId = sessionId,
                 text = outcome.text,
                 currentDocumentToken = currentDocToken,
-                hasSelection = hasSel && !session.replacesSelection,
+                hasSelection = hasActiveSelection(),
+                currentSelection = currentAbsoluteSelection(),
             )
             if (!accepted) {
                 refreshUi()
@@ -594,14 +572,10 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             )
 
             val ready = session.state as? SessionState.ReadyToInsert
-            if (ready != null && (ready.automatically || session.replacesSelection)) {
-                val replaceLast = pendingRespeakAction
-                pendingRespeakAction = false
-                session.insertResult { text ->
-                    commitVoiceResult(text, replaceLastInserted = replaceLast)
+            if (ready != null && ready.automatically) {
+                if (!session.insertResult { text -> commitVoiceResult(text) }) {
+                    showBanner("沒有插入成功，可以點上方的「點此插入」")
                 }
-            } else {
-                pendingRespeakAction = false
             }
 
             // Persist local record off main thread without blocking insertion
@@ -619,19 +593,12 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         }
     }
 
-    private fun commitVoiceResult(text: String, replaceLastInserted: Boolean) {
-        val ic = currentInputConnection ?: return
-        if (replaceLastInserted && canUndoCurrent()) {
-            val expectedLen = undoTracker.lastInsertedText?.length ?: 0
-            val before = ic.getTextBeforeCursor(expectedLen + 4, 0)?.toString()
-            val deleteLen = undoTracker.consumeUndoLength(currentDocToken, before, hasActiveSelection())
-            if (deleteLen > 0) {
-                ic.deleteSurroundingText(deleteLen, 0)
-            }
-        }
-        ic.commitText(text, 1)
-        undoTracker.recordInsertion(text, currentDocToken)
+    /** 回傳是否真的寫進輸入框；失敗時呼叫端保留結果與錄音。 */
+    private fun commitVoiceResult(text: String): Boolean {
+        val ic = currentInputConnection ?: return false
+        if (!ic.commitText(text, 1)) return false
         app.preferences.lastVoiceInsertionId = UUID.randomUUID().toString()
+        return true
     }
 
     // ── Helpers ────────────────────────────────────────────
@@ -643,7 +610,6 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             elapsedSeconds = session.elapsedSeconds,
             pendingDurationSeconds = session.pendingDurationSeconds,
             environmentIssue = issue,
-            canUndoLast = canUndoCurrent(),
             hasSelection = hasActiveSelection(),
         )
         keyboardView?.render(uiState)
@@ -652,16 +618,18 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
     private fun currentEnvironmentIssue(): EnvironmentIssue? {
         return ImeEnvironmentHelper.firstIssue(
             hasMic = ImeEnvironmentHelper.hasMicrophonePermission(this),
-            keyResult = app.vault.readKey(EnhancementProvider.GROQ),
+            keyResult = cachedGroqKeyResult ?: app.vault.readKey(EnhancementProvider.GROQ).also { cachedGroqKeyResult = it },
             isOnline = ImeEnvironmentHelper.isOnline(this),
         )
     }
 
-    private fun canUndoCurrent(): Boolean {
-        val ic = currentInputConnection ?: return false
-        val expected = undoTracker.lastInsertedText ?: return false
-        val before = ic.getTextBeforeCursor(expected.length + 4, 0)?.toString()
-        return undoTracker.canUndo(currentDocToken, before, hasActiveSelection())
+    /**
+     * 直接向輸入框查目前選取範圍，換成文件內的絕對位置（摘錄起點＋摘錄內位置）。
+     * 輸入框不提供摘錄時回傳 null，該段結果改成手動插入。
+     */
+    private fun currentAbsoluteSelection(): IntRange? {
+        val extracted = currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0) ?: return null
+        return RecordingSession.absoluteSelection(extracted.startOffset, extracted.selectionStart, extracted.selectionEnd)
     }
 
     private fun hasActiveSelection(): Boolean {
