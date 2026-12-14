@@ -30,6 +30,7 @@
       "pressKey": "Press a key...",
       "record": "Change key",
       "systemKeyHint": "For Fn, media keys, etc., use Preset mode",
+      "systemKeyHintWindows": "SayIt cannot use Fn alone on Windows. Choose right Ctrl or another key. To use an F key, some keyboards require toggling Fn Lock so they send F keys.",
       "triggerMode": "Trigger Mode",
       "modeHold": "Hold",
       "modeToggle": "Toggle",
@@ -505,7 +506,7 @@
       "conflictWarning": "This key ({displayName}) may conflict with system shortcuts. Consider choosing a different key",
       "capslockWarning": "CapsLock may be unstable in Hold mode on macOS. Consider using Toggle mode or choosing a different key",
       "presetHint": "This key is available in Preset mode. Consider switching to Preset mode",
-      "recordingTimeout": "No key detected. Some system keys (Fn, media keys) cannot be recorded. Please use Preset mode.",
+      "recordingTimeout": "No key detected. Some system keys cannot be recorded. Try another key, or choose a supported key in Preset mode.",
       "unsupportedKey": "This key is not supported",
       "keycodeCollision": "This key shares the same keycode as {target} on macOS. Both will trigger simultaneously",
       "escReserved": "ESC is reserved as the global abort key and cannot be used as a trigger key"
