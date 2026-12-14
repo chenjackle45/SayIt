@@ -27,6 +27,7 @@ import tw.jackle.sayit.SayItApplication
 import tw.jackle.sayit.core.api.EnhancementRequestConfig
 import tw.jackle.sayit.core.api.GroqHttpException
 import tw.jackle.sayit.core.audio.AudioRecorder
+import tw.jackle.sayit.core.audio.PcmRecorder
 import tw.jackle.sayit.core.session.InputChangeKind
 import tw.jackle.sayit.core.session.RecordingEndReason
 import tw.jackle.sayit.core.session.RecordingSession
@@ -56,7 +57,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private lateinit var session: RecordingSession
-    private val recorder = AudioRecorder()
+    private lateinit var recorder: PcmRecorder
 
     private var keyboardView: SayItKeyboardView? = null
     private var uiState = KeyboardUiState()
@@ -84,6 +85,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
     override fun onCreate() {
         super.onCreate()
         session = RecordingSession(app.recordingsDir)
+        recorder = app.recorderFactory()
     }
 
     override fun onCreateInputView(): View {

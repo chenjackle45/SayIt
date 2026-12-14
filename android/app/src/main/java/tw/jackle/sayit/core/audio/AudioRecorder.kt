@@ -10,13 +10,24 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.log10
 import kotlin.math.sqrt
 
+/** 錄音器的最小契約；自動化測試用假的錄音器替換。 */
+interface PcmRecorder {
+    fun start(
+        onStarted: () -> Unit,
+        onChunk: (pcmBytes: ByteArray, length: Int, rms: Double) -> Boolean,
+        onStopped: (error: String?) -> Unit,
+    )
+
+    fun stop()
+}
+
 /**
  * 原生 AudioRecord 16 kHz / Mono / Int16 PCM 串流錄音器。
  * 計算即時 RMS 供聲波顯示，並將每個小端 PCM 區塊交給呼叫端追加寫入磁碟。
  */
 class AudioRecorder(
     private val sampleRate: Int = 16_000,
-) {
+) : PcmRecorder {
     /** 目前這一輪的停止旗標；每輪各自一個，舊一輪收尾時不會改到新一輪。 */
     private var currentRun: AtomicBoolean? = null
     private var workerThread: Thread? = null
@@ -25,7 +36,7 @@ class AudioRecorder(
         get() = currentRun?.get() == true
 
     @SuppressLint("MissingPermission")
-    fun start(
+    override fun start(
         onStarted: () -> Unit,
         onChunk: (pcmBytes: ByteArray, length: Int, rms: Double) -> Boolean,
         onStopped: (error: String?) -> Unit,
@@ -130,7 +141,7 @@ class AudioRecorder(
         thread.start()
     }
 
-    fun stop() {
+    override fun stop() {
         currentRun?.set(false)
         currentRun = null
         workerThread = null

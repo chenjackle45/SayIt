@@ -4,6 +4,8 @@ import android.app.Application
 import tw.jackle.sayit.core.api.GroqKeyValidator
 import tw.jackle.sayit.core.api.GroqTranscriptionClient
 import tw.jackle.sayit.core.api.TextEnhancementClient
+import tw.jackle.sayit.core.audio.AudioRecorder
+import tw.jackle.sayit.core.audio.PcmRecorder
 import tw.jackle.sayit.core.opencc.TraditionalChineseConverter
 import tw.jackle.sayit.core.storage.AppPreferences
 import tw.jackle.sayit.core.storage.KeyStoreVault
@@ -23,11 +25,14 @@ class SayItApplication : Application() {
     lateinit var openCc: TraditionalChineseConverter
         private set
     lateinit var groqClient: GroqTranscriptionClient
-        private set
+        internal set
     lateinit var keyValidator: GroqKeyValidator
         private set
     lateinit var enhancementClient: TextEnhancementClient
         private set
+
+    /** 鍵盤服務建立時取一個錄音器；自動化測試換成假的。 */
+    internal var recorderFactory: () -> PcmRecorder = { AudioRecorder() }
 
     val recordingsDir: File
         get() = File(filesDir, "recordings")
