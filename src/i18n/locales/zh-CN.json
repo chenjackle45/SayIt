@@ -5,6 +5,21 @@
     "cancel": "取消"
   },
   "settings": {
+    "androidKeyQr": {
+      "button": "带到 Android 手机",
+      "title": "把密钥带到 Android 手机",
+      "description": "在手机 SayIt 首次设置的密钥页点“從電腦掃碼帶入”，扫这个二维码。",
+      "loading": "正在读取密钥…",
+      "includes": "包含：{providers}",
+      "unreadableOthers": "{providers} 读不到或格式不对，没有放进去，可到手机设置页手动粘贴。",
+      "warning": "这个二维码等于你的密钥，不要截图或分享。",
+      "countdown": "{seconds} 秒后自动收起",
+      "close": "关闭",
+      "noGroq": "还没有 Groq 密钥。先在上方保存 Groq 密钥，才能带到手机。",
+      "groqUnreadable": "读不到 Groq 密钥，请重新打开 SayIt 后再试。",
+      "groqInvalid": "Groq 密钥格式不对（太长或含特殊字符），请在上方重新粘贴后保存。",
+      "failed": "二维码生成失败，请再试一次。"
+    },
     "iosSync": {
       "promptTooLong": "自定义提示词太长，iPhone 不会更新。请缩短提示词。",
       "snapshotFailed": "iPhone 设置发布失败；保留上次成功的设置，下次更改时重试。",

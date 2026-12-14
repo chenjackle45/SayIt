@@ -5,6 +5,21 @@
     "cancel": "Cancel"
   },
   "settings": {
+    "androidKeyQr": {
+      "button": "Send to Android phone",
+      "title": "Send your keys to an Android phone",
+      "description": "In SayIt on your phone, tap “從電腦掃碼帶入” (scan from computer) on the key step of first-time setup, then scan this QR code.",
+      "loading": "Reading keys…",
+      "includes": "Includes: {providers}",
+      "unreadableOthers": "Couldn't read {providers}, or the format isn't valid, so it wasn't included — paste it manually in the phone's settings.",
+      "warning": "This QR code is your API key. Don't screenshot or share it.",
+      "countdown": "Closes automatically in {seconds}s",
+      "close": "Close",
+      "noGroq": "No Groq key yet. Save a Groq key above first.",
+      "groqUnreadable": "Couldn't read the Groq key. Restart SayIt and try again.",
+      "groqInvalid": "The Groq key format isn't valid (too long or has special characters). Paste it again above and save.",
+      "failed": "Couldn't create the QR code. Please try again."
+    },
     "iosSync": {
       "promptTooLong": "Your custom prompt is too long. Shorten it to update iPhone settings.",
       "snapshotFailed": "Could not publish iPhone settings. The previous settings remain; changes will trigger another attempt.",

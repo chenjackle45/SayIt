@@ -5,6 +5,21 @@
     "cancel": "キャンセル"
   },
   "settings": {
+    "androidKeyQr": {
+      "button": "Android に送る",
+      "title": "キーを Android に送る",
+      "description": "スマホの SayIt の初期設定のキー画面で「從電腦掃碼帶入」（パソコンから読み取る）をタップし、この QR コードを読み取ってください。",
+      "loading": "キーを読み込み中…",
+      "includes": "含まれるキー：{providers}",
+      "unreadableOthers": "{providers} を読み込めないか形式が正しくないため含めていません。スマホの設定画面で手動で貼り付けてください。",
+      "warning": "この QR コードは API キーそのものです。スクリーンショットや共有はしないでください。",
+      "countdown": "{seconds} 秒後に自動で閉じます",
+      "close": "閉じる",
+      "noGroq": "Groq キーがまだありません。先に上で Groq キーを保存してください。",
+      "groqUnreadable": "Groq キーを読み込めません。SayIt を再起動してからお試しください。",
+      "groqInvalid": "Groq キーの形式が正しくありません（長すぎるか特殊文字を含んでいます）。上で貼り付け直して保存してください。",
+      "failed": "QR コードを作成できませんでした。もう一度お試しください。"
+    },
     "iosSync": {
       "promptTooLong": "カスタム指示が長すぎるため、iPhone は更新されません。指示を短くしてください。",
       "snapshotFailed": "iPhone の設定を送信できませんでした。前回の設定を保持し、次の変更時に再試行します。",

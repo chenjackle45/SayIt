@@ -5,6 +5,21 @@
     "cancel": "취소"
   },
   "settings": {
+    "androidKeyQr": {
+      "button": "Android로 보내기",
+      "title": "키를 Android 휴대폰으로 보내기",
+      "description": "휴대폰 SayIt 첫 설정의 키 화면에서 \"從電腦掃碼帶入\"(컴퓨터에서 스캔)을 누르고 이 QR 코드를 스캔하세요.",
+      "loading": "키를 읽는 중…",
+      "includes": "포함: {providers}",
+      "unreadableOthers": "{providers} 키를 읽지 못했거나 형식이 올바르지 않아 포함하지 않았습니다. 휴대폰 설정에서 직접 붙여 넣으세요.",
+      "warning": "이 QR 코드는 API 키 그 자체입니다. 스크린샷을 찍거나 공유하지 마세요.",
+      "countdown": "{seconds}초 후 자동으로 닫힙니다",
+      "close": "닫기",
+      "noGroq": "아직 Groq 키가 없습니다. 먼저 위에서 Groq 키를 저장하세요.",
+      "groqUnreadable": "Groq 키를 읽을 수 없습니다. SayIt을 다시 시작한 후 시도하세요.",
+      "groqInvalid": "Groq 키 형식이 올바르지 않습니다(너무 길거나 특수 문자 포함). 위에서 다시 붙여 넣고 저장하세요.",
+      "failed": "QR 코드를 만들지 못했습니다. 다시 시도하세요."
+    },
     "iosSync": {
       "promptTooLong": "사용자 지정 프롬프트가 너무 길어 iPhone이 업데이트되지 않습니다. 프롬프트를 줄여 주세요.",
       "snapshotFailed": "iPhone 설정을 게시하지 못했습니다. 이전 설정을 유지하며 다음 변경 시 다시 시도합니다.",

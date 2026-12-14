@@ -5,6 +5,21 @@
     "cancel": "取消"
   },
   "settings": {
+    "androidKeyQr": {
+      "button": "帶到 Android 手機",
+      "title": "把金鑰帶到 Android 手機",
+      "description": "在手機 SayIt 首次設定的金鑰頁按「從電腦掃碼帶入」，掃這個 QR 碼。",
+      "loading": "正在讀取金鑰…",
+      "includes": "包含：{providers}",
+      "unreadableOthers": "{providers} 讀不到或格式不對，沒有放進去，可到手機設定頁手動貼上。",
+      "warning": "這個 QR 碼等於你的金鑰，不要截圖或分享。",
+      "countdown": "{seconds} 秒後自動收起",
+      "close": "關閉",
+      "noGroq": "還沒有 Groq 金鑰。先在上方儲存 Groq 金鑰，才能帶到手機。",
+      "groqUnreadable": "讀不到 Groq 金鑰，請重新開啟 SayIt 後再試。",
+      "groqInvalid": "Groq 金鑰格式不對（太長或含特殊字元），請在上方重新貼上後儲存。",
+      "failed": "QR 碼產生失敗，請再試一次。"
+    },
     "iosSync": {
       "promptTooLong": "自訂提示詞太長，iPhone 不會更新。請縮短提示詞。",
       "snapshotFailed": "iPhone 設定發布失敗；保留上次成功的設定，下一次變更時重試。",

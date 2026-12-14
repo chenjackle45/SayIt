@@ -10,6 +10,7 @@ mod plugins;
 #[cfg(any(target_os = "macos", test))]
 mod api_key;
 mod ios_snapshot;
+mod qr_code;
 
 #[cfg(all(target_os = "macos", any(sayit_keychain_exp, test)))]
 mod keychain_probe;
@@ -643,6 +644,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             request_app_restart,
             ios_snapshot::build_ios_snapshot,
+            qr_code::encode_qr_matrix,
             #[cfg(target_os = "macos")]
             api_key::get_api_key,
             #[cfg(target_os = "macos")]

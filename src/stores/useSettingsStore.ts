@@ -58,6 +58,7 @@ import {
 import { emitEvent, SETTINGS_UPDATED } from "../composables/useTauriEvents";
 import type { SettingsKey, SettingsUpdatedPayload } from "../types/events";
 import { applyTheme, DEFAULT_THEME_MODE, isThemeMode } from "../lib/theme";
+import { ANDROID_KEY_QR_PROVIDERS, buildAndroidKeyQrText, isTransferableKey } from "../lib/androidKeyQr";
 import {
   DEFAULT_LLM_MODEL_ID,
   DEFAULT_LLM_PROVIDER_ID,
@@ -194,6 +195,41 @@ export const useSettingsStore = defineStore("settings", () => {
       throw new ApiKeyReadError(keychainReadErrors.value[provider]);
     }
     return providerKeyRefs[provider].value;
+  }
+
+  /**
+   * 「帶到 Android 手機」：當下讀四家金鑰、組成 QR 文字並編成黑白方格。
+   * Groq 讀不到、沒有或格式手機收不了就不出 QR；其他服務有這些情況只略過並列出。
+   */
+  async function prepareAndroidKeyQr(): Promise<
+    | { status: "ok"; qr: { size: number; dark: boolean[] }; providers: LlmProviderId[]; unreadable: LlmProviderId[] }
+    | { status: "noGroq" | "groqUnreadable" | "groqInvalid" | "failed" }
+  > {
+    const keys: Partial<Record<LlmProviderId, string>> = {};
+    const unreadable: LlmProviderId[] = [];
+    for (const provider of ANDROID_KEY_QR_PROVIDERS) {
+      let value: string;
+      try {
+        value = (await readApiKeyForRequest(provider)).trim();
+      } catch {
+        unreadable.push(provider);
+        continue;
+      }
+      if (!value) continue;
+      if (isTransferableKey(value)) keys[provider] = value;
+      else if (provider === "groq") return { status: "groqInvalid" };
+      else unreadable.push(provider);
+    }
+    if (unreadable.includes("groq")) return { status: "groqUnreadable" };
+    const text = buildAndroidKeyQrText(keys);
+    if (!text) return { status: "noGroq" };
+    try {
+      const qr = await invoke<{ size: number; dark: boolean[] }>("encode_qr_matrix", { text });
+      const providers = ANDROID_KEY_QR_PROVIDERS.filter((provider) => keys[provider]);
+      return { status: "ok", qr, providers, unreadable };
+    } catch {
+      return { status: "failed" };
+    }
   }
 
   const hasLlmApiKey = computed(() => {
@@ -1718,6 +1754,7 @@ export const useSettingsStore = defineStore("settings", () => {
     consumeKeychainConflictNotice,
     refreshAllApiKeys,
     readApiKeyForRequest,
+    prepareAndroidKeyQr,
     hotkeyConfig,
     triggerMode,
     hasApiKey,

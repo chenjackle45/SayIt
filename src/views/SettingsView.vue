@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AndroidKeyQrDialog from "@/components/AndroidKeyQrDialog.vue";
 import PermissionHealthCard from "@/components/PermissionHealthCard.vue";
 import { GROQ_KEYS_URL, GROQ_KEY_TUTORIAL_URL } from "../composables/groqKeyOnboarding";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
@@ -392,6 +393,7 @@ async function handleTriggerModeChange(newMode: TriggerMode) {
 // ── API Key ─────────────────────────────────────────────────
 const apiKeyInput = ref("");
 const isApiKeyVisible = ref(false);
+const isAndroidKeyQrOpen = ref(false);
 const isSubmittingApiKey = ref(false);
 const apiKeyFeedback = useFeedbackMessage();
 
@@ -1398,6 +1400,17 @@ onBeforeUnmount(() => {
             >
               {{ $t("common.save") }}
             </Button>
+          </div>
+
+          <div>
+            <Button
+              variant="outline"
+              size="sm"
+              @click="isAndroidKeyQrOpen = true"
+            >
+              {{ $t("settings.androidKeyQr.button") }}
+            </Button>
+            <AndroidKeyQrDialog v-model:open="isAndroidKeyQrOpen" />
           </div>
 
           <div class="flex items-center justify-between">
