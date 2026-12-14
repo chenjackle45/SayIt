@@ -72,22 +72,27 @@ class ImeE2eTest {
         if (::scenario.isInitialized) scenario.close()
         // 先讓鍵盤服務結束，再清錄音、還原注入值，避免服務帶著上一案的狀態
         shell("ime disable $IME_ID")
-        awaitImeServiceGone()
-        app.recordingsDir.deleteRecursively()
-        app.recorderFactory = { AudioRecorder() }
-        app.groqClient = GroqTranscriptionClient()
-        if (originalIme.isNotEmpty() && originalIme != "null" && originalIme != IME_ID) {
-            shell("ime set $originalIme")
+        try {
+            awaitImeServiceGone()
+            app.recordingsDir.deleteRecursively()
+        } finally {
+            app.recorderFactory = { AudioRecorder() }
+            app.groqClient = GroqTranscriptionClient()
+            if (originalIme == IME_ID) shell("ime enable $IME_ID")
+            if (originalIme.isNotEmpty() && originalIme != "null") shell("ime set $originalIme")
         }
     }
 
     private fun awaitImeServiceGone() {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT_MS
         var last = ""
-        waitUntil("鍵盤服務要結束（dumpsys：$last）") {
+        while (SystemClock.uptimeMillis() < deadline) {
             last = shell("dumpsys activity services $IME_ID")
             // 輸出要真的是服務清單，空字串或錯誤訊息不算「已結束」
-            last.contains("ACTIVITY MANAGER SERVICES") && !last.contains("ServiceRecord")
+            if (last.contains("ACTIVITY MANAGER SERVICES") && !last.contains("ServiceRecord")) return
+            SystemClock.sleep(100)
         }
+        fail("鍵盤服務沒有結束，dumpsys：\n${last.take(2000)}")
     }
 
     // 1. 普通口述：自動插入一次、錄音檔清掉
@@ -184,7 +189,7 @@ class ImeE2eTest {
         val runA = awaitRun(1)
         runA.emit(bytes(FakeGroq.A_BYTE))
         key(CANCEL).click()
-        assertTrue("取消要停止 A 的錄音器（真的錄音器沒停會拒絕開始 B）", runA.stopRequested)
+        waitUntil("取消要停止 A 的錄音器（真的錄音器沒停會拒絕開始 B）") { runA.stopRequested }
         key(MIC).click()
         val runB = awaitRun(2)
 
