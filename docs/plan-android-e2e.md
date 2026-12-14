@@ -63,6 +63,10 @@ androidTest（只在測試 APK）＋ src/debug（測試宿主 Activity，只在 
 
 先單跑第 1 案證明「切輸入法 → 點真按鍵 → 輸入框收到一次寫入」整條路通，再跑全套。`./gradlew :app:connectedDebugAndroidTest` 在 `sayit-api36` 上 8 案全綠。負向對照：拿掉「單一游標才自動插入」限制 → 第 3 案紅；加回 H5 的 `|| replacesSelection` → 第 4 案紅。
 
+## 注意
+
+警告：只在專用的 `sayit-api36` 模擬器上跑。測試會覆寫 App 的 Groq 金鑰（假字串）、傳送同意、整理開關，並刪除待重送錄音；接實機跑會蓋掉真實設定。
+
 ## 不做
 
 - iOS（本計畫跑順後另開）

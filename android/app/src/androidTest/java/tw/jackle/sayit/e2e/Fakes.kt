@@ -17,7 +17,6 @@ import kotlin.concurrent.thread
 /** 假錄音器：每一輪記下回呼，由測試決定什麼時候送聲音、什麼時候回報停止。 */
 object FakeRecorder : PcmRecorder {
     class Run(
-        val onStarted: () -> Unit,
         val onChunk: (ByteArray, Int, Double) -> Boolean,
         val onStopped: (String?) -> Unit,
     ) {
@@ -40,7 +39,7 @@ object FakeRecorder : PcmRecorder {
         onChunk: (pcmBytes: ByteArray, length: Int, rms: Double) -> Boolean,
         onStopped: (error: String?) -> Unit,
     ) {
-        val run = Run(onStarted, onChunk, onStopped)
+        val run = Run(onChunk, onStopped)
         runs += run
         onStarted()
     }
@@ -74,7 +73,7 @@ object FakeGroq : Interceptor {
         val body = Buffer().also { request.body!!.writeTo(it) }.readByteArray()
         val pcm = extractWavData(body)
         uploadedPcm += pcm
-        holdResponse?.await(15, TimeUnit.SECONDS)
+        holdResponse?.let { check(it.await(15, TimeUnit.SECONDS)) { "測試沒在 15 秒內放行轉錄回應" } }
         val status = statusQueue.poll() ?: 200
         val json = if (status == 200) """{"text":"${textFor(pcm)}"}""" else """{"error":{"message":"fake"}}"""
         return Response.Builder()

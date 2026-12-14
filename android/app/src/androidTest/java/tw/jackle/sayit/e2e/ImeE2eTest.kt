@@ -13,7 +13,6 @@ import androidx.test.uiautomator.Until
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -22,6 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import tw.jackle.sayit.SayItApplication
 import tw.jackle.sayit.core.api.GroqTranscriptionClient
+import tw.jackle.sayit.core.audio.AudioRecorder
 import tw.jackle.sayit.core.text.EnhancementProvider
 import tw.jackle.sayit.testhost.ImeTestHostActivity
 import java.io.FileInputStream
@@ -46,7 +46,7 @@ class ImeE2eTest {
 
         // 先停用 SayIt，讓鍵盤服務重建，才會拿到假的錄音器、也不帶上一案的狀態
         shell("ime disable $IME_ID")
-        waitUntil("舊的鍵盤服務要先結束", 10_000) { !shell("dumpsys activity services $IME_ID").contains("ServiceRecord") }
+        awaitImeServiceGone()
 
         FakeRecorder.reset()
         FakeGroq.reset()
@@ -70,10 +70,24 @@ class ImeE2eTest {
     @After
     fun tearDown() {
         if (::scenario.isInitialized) scenario.close()
+        // 先讓鍵盤服務結束，再清錄音、還原注入值，避免服務帶著上一案的狀態
+        shell("ime disable $IME_ID")
+        awaitImeServiceGone()
+        app.recordingsDir.deleteRecursively()
+        app.recorderFactory = { AudioRecorder() }
+        app.groqClient = GroqTranscriptionClient()
         if (originalIme.isNotEmpty() && originalIme != "null" && originalIme != IME_ID) {
             shell("ime set $originalIme")
         }
-        app.recordingsDir.deleteRecursively()
+    }
+
+    private fun awaitImeServiceGone() {
+        var last = ""
+        waitUntil("鍵盤服務要結束（dumpsys：$last）") {
+            last = shell("dumpsys activity services $IME_ID")
+            // 輸出要真的是服務清單，空字串或錯誤訊息不算「已結束」
+            last.contains("ACTIVITY MANAGER SERVICES") && !last.contains("ServiceRecord")
+        }
     }
 
     // 1. 普通口述：自動插入一次、錄音檔清掉
@@ -150,6 +164,7 @@ class ImeE2eTest {
         assertEquals(emptyList<String>(), commits())
         insert.click()
         waitUntil("取代的是點擊當下選的 world") { text() == "hello bravo" }
+        assertEquals(listOf("bravo"), commits())
     }
 
     // 5. 修正頁：確定在修正頁，舊的兩個按鈕不存在
@@ -169,6 +184,7 @@ class ImeE2eTest {
         val runA = awaitRun(1)
         runA.emit(bytes(FakeGroq.A_BYTE))
         key(CANCEL).click()
+        assertTrue("取消要停止 A 的錄音器（真的錄音器沒停會拒絕開始 B）", runA.stopRequested)
         key(MIC).click()
         val runB = awaitRun(2)
 
@@ -176,7 +192,7 @@ class ImeE2eTest {
         runA.emit(bytes(FakeGroq.A_BYTE))
         runA.reportStopped()
         instrumentation.waitForIdleSync()
-        assertNotNull("B 要還在錄音", key(STOP))
+        key(STOP) // B 要還在錄音
 
         val bBytes = bytes(FakeGroq.B_BYTE)
         runB.emit(bBytes)
