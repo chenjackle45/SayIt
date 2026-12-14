@@ -30,6 +30,7 @@
       "pressKey": "키를 눌러주세요...",
       "record": "키 변경",
       "systemKeyHint": "Fn, 미디어 키 등 시스템 키는 간편 모드를 사용하세요",
+      "systemKeyHintWindows": "Windows용 SayIt에서는 Fn 키를 단독으로 사용할 수 없습니다. 오른쪽 Ctrl이나 다른 키를 선택하세요. F 키를 사용하려면 일부 키보드에서 Fn Lock을 전환해야 합니다.",
       "triggerMode": "트리거 모드",
       "modeHold": "길게 누르기",
       "modeToggle": "토글",
@@ -505,7 +506,7 @@
       "conflictWarning": "이 키({displayName})는 시스템 단축키와 충돌할 수 있습니다. 다른 키를 선택하는 것을 권장합니다",
       "capslockWarning": "CapsLock은 macOS의 Hold 모드에서 불안정할 수 있습니다. Toggle 모드를 사용하거나 다른 키를 선택하세요",
       "presetHint": "이 키는 간편 모드에서 이미 사용 가능합니다. 간편 모드로 전환하는 것을 권장합니다",
-      "recordingTimeout": "키가 감지되지 않았습니다. 일부 시스템 키(Fn, 미디어 키)는 녹화할 수 없으므로 간편 모드를 사용하세요.",
+      "recordingTimeout": "키가 감지되지 않았습니다. 일부 시스템 키는 기록할 수 없습니다. 다른 키를 사용하거나 간편 모드에서 지원되는 키를 선택하세요.",
       "unsupportedKey": "지원되지 않는 키입니다",
       "keycodeCollision": "이 키는 macOS에서 {target}과(와) 동일한 코드를 공유하므로 둘 다 동시에 트리거됩니다",
       "escReserved": "ESC 키는 전역 중단 키로 예약되어 있어 트리거 키로 사용할 수 없습니다"

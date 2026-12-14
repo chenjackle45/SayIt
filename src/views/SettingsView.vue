@@ -120,6 +120,7 @@ const { t } = useI18n();
 
 // ── 快捷鍵設定 ──────────────────────────────────────────────
 const isMac = navigator.userAgent.includes("Mac");
+const isWindows = navigator.userAgent.includes("Windows");
 const showKeychainConflictNotice = ref(false);
 const isRefreshingApiKeys = ref(false);
 
@@ -1224,7 +1225,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <p class="text-xs text-muted-foreground">
-            {{ $t("settings.hotkey.systemKeyHint") }}
+            {{ $t(isWindows ? "settings.hotkey.systemKeyHintWindows" : "settings.hotkey.systemKeyHint") }}
           </p>
           <!-- gh-30：錄製從空集合起算，錄製前就按住的鍵不算 -->
           <p v-if="isRecording" class="text-xs text-muted-foreground">

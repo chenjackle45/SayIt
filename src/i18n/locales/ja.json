@@ -30,6 +30,7 @@
       "pressKey": "キーを押してください...",
       "record": "キーを変更",
       "systemKeyHint": "Fn、メディアキーなどのシステムキーはシンプルモードをご利用ください",
+      "systemKeyHintWindows": "Windows 版 SayIt では Fn キー単独では使用できません。右 Ctrl など別のキーを選んでください。F キーを使うには、キーボードによって Fn Lock の切り替えが必要です。",
       "triggerMode": "トリガーモード",
       "modeHold": "長押し",
       "modeToggle": "切り替え",
@@ -505,7 +506,7 @@
       "conflictWarning": "このキー（{displayName}）はシステムショートカットキーと競合する可能性があります。他のキーを選択することをお勧めします",
       "capslockWarning": "CapsLock は macOS の Hold モードで不安定になることがあります。Toggle モードを使用するか、他のキーを選択することをお勧めします",
       "presetHint": "このキーはシンプルモードで利用可能です。シンプルモードへの切り替えをお勧めします",
-      "recordingTimeout": "キーが検出されませんでした。一部のシステムキー（Fn、メディアキー）は録音できません。シンプルモードをご利用ください。",
+      "recordingTimeout": "キーが検出されませんでした。一部のシステムキーは記録できません。別のキーを試すか、シンプルモードで対応するキーを選んでください。",
       "unsupportedKey": "このキーはサポートされていません",
       "keycodeCollision": "このキーは macOS 上で {target} と同じキーコードを共有しており、両方が同時にトリガーされます",
       "escReserved": "ESC キーはグローバル中断キーとして予約されており、トリガーキーとして使用できません"

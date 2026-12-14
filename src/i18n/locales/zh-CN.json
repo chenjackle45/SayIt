@@ -30,6 +30,7 @@
       "pressKey": "请按下按键...",
       "record": "更换按键",
       "systemKeyHint": "Fn、媒体键等系统键请使用简易模式",
+      "systemKeyHintWindows": "SayIt 在 Windows 上无法单独使用 Fn。请选择右 Ctrl 或其他按键。若要使用 F 功能键，部分键盘需先切换 Fn Lock 才会发送 F 键。",
       "triggerMode": "触发模式",
       "modeHold": "按住",
       "modeToggle": "切换",
@@ -505,7 +506,7 @@
       "conflictWarning": "此按键（{displayName}）可能与系统快捷键冲突，建议选择其他按键",
       "capslockWarning": "CapsLock 在 macOS 的 Hold 模式下可能不稳定，建议使用 Toggle 模式或选择其他按键",
       "presetHint": "此按键已在简易模式中可用，建议切换至简易模式",
-      "recordingTimeout": "未检测到按键。部分系统键（Fn、媒体键）无法录制，请使用简易模式。",
+      "recordingTimeout": "未检测到按键。部分系统键无法录制，请尝试其他按键，或在简易模式选择支持的按键。",
       "unsupportedKey": "不支持此按键",
       "keycodeCollision": "此按键在 macOS 上与 {target} 共用相同代码，两者会同时触发",
       "escReserved": "ESC 键已保留为全局中断键，无法作为触发键使用"
