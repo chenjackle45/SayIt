@@ -17,6 +17,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.SayIt">
 
+        <!-- 安裝時先下載 Google 掃碼模組（電腦掃碼帶入金鑰用） -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

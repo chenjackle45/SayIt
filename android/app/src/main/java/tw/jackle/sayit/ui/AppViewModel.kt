@@ -137,6 +137,20 @@ class AppController(private val app: SayItApplication) {
         return result
     }
 
+    fun createKeyQrScanner(context: android.content.Context): tw.jackle.sayit.core.sync.KeyQrScanner =
+        app.keyQrScannerFactory(context)
+
+    /** 首次設定「從電腦掃碼帶入」：Groq 驗證通過或 429 時，其他服務一起存。 */
+    suspend fun importDesktopKeys(keys: Map<EnhancementProvider, String>): tw.jackle.sayit.core.sync.DesktopKeyImportOutcome {
+        val outcome = tw.jackle.sayit.core.sync.importDesktopKeys(
+            keys = keys,
+            validateAndSaveGroq = { validateAndSaveGroqKey(it) },
+            saveKey = { provider, key -> app.vault.saveKey(provider, key) },
+        )
+        refresh()
+        return outcome
+    }
+
     fun saveApiKey(provider: EnhancementProvider, rawKey: String) {
         try {
             app.vault.saveKey(provider, rawKey)

@@ -58,6 +58,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tw.jackle.sayit.core.api.KeyValidationResult
 import tw.jackle.sayit.core.storage.ImeEnvironmentHelper
+import tw.jackle.sayit.core.sync.DesktopKeyQr
+import tw.jackle.sayit.core.sync.ScanOutcome
 import tw.jackle.sayit.core.text.EnhancementProvider
 import tw.jackle.sayit.ui.theme.AppPanel
 import tw.jackle.sayit.ui.theme.AppPrimaryButton
@@ -84,6 +86,74 @@ fun OnboardingScreen(
     var testText by remember { mutableStateOf("") }
     var baselineInsertionId by remember { mutableStateOf(state.lastVoiceInsertionId) }
     var trialSucceeded by remember { mutableStateOf(false) }
+    val keyScanner = remember { controller.createKeyQrScanner(context) }
+    val canScanKeys = remember { keyScanner.isSupported() }
+    // 掃碼結果放在掃碼按鈕正下方：放在貼上欄下面會在畫面外，使用者看不到
+    var scanNote by remember { mutableStateOf("") }
+    var scanNoteIsError by remember { mutableStateOf(false) }
+    var othersNote by remember { mutableStateOf("") }
+    var importedFromDesktop by remember { mutableStateOf(false) }
+
+    LaunchedEffect(step) {
+        if (step == 3) keyScanner.prepare()
+    }
+
+    // 手動輸入與「從剪貼簿貼上」共用：換了金鑰，上一輪驗證與掃碼結果都不再適用
+    fun setManualKey(value: String) {
+        apiKey = value
+        keyError = ""
+        keyResult = null
+        importedFromDesktop = false
+        scanNote = ""
+        othersNote = ""
+    }
+
+    fun scanDesktopKeys() {
+        keyError = ""
+        scanNote = ""
+        // othersNote 不在這裡清：取消或掃錯時保留上一輪已存成功的清單，新一輪匯入完成才替換
+        fun fail(reason: String) {
+            scanNote = reason
+            scanNoteIsError = true
+        }
+        keyScanner.scan { outcome ->
+            when (outcome) {
+                is ScanOutcome.Scanned -> when (val parsed = DesktopKeyQr.parse(outcome.raw)) {
+                    is DesktopKeyQr.Parsed.Invalid -> fail(parsed.reason)
+                    is DesktopKeyQr.Parsed.Keys -> {
+                        keyResult = null
+                        savingKey = true
+                        scope.launch {
+                            val result = controller.importDesktopKeys(parsed.keys)
+                            keyResult = result.groq
+                            savingKey = false
+                            importedFromDesktop = result.groq !is KeyValidationResult.Failed
+                            othersNote = buildList {
+                                if (result.savedOthers.isNotEmpty()) add("另外帶入：" + result.savedOthers.joinToString("、") { it.displayName })
+                                if (result.failedOthers.isNotEmpty()) add("沒存成功：" + result.failedOthers.joinToString("、") { it.displayName } + "，可到設定頁手動貼上")
+                            }.joinToString("\n")
+                            when (val groq = result.groq) {
+                                KeyValidationResult.Verified -> {
+                                    baselineInsertionId = state.lastVoiceInsertionId
+                                    step = 4
+                                }
+                                is KeyValidationResult.Failed -> fail(groq.reason)
+                                is KeyValidationResult.SavedUnverified -> {
+                                    scanNote = groq.message
+                                    scanNoteIsError = false
+                                }
+                            }
+                        }
+                    }
+                }
+                ScanOutcome.Canceled -> {
+                    scanNote = "已取消掃碼。可以再掃一次，或在下方手動貼上。"
+                    scanNoteIsError = false
+                }
+                is ScanOutcome.Unavailable -> fail(outcome.reason)
+            }
+        }
+    }
 
     val micLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -238,6 +308,27 @@ fun OnboardingScreen(
                         lineHeight = 22.sp,
                     )
                     Spacer(Modifier.height(10.dp))
+                    if (canScanKeys) {
+                        OutlinedButton(
+                            onClick = { scanDesktopKeys() },
+                            enabled = !savingKey,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("從電腦掃碼帶入") }
+                        Text(
+                            "已在電腦用 SayIt：在電腦的設定頁按「帶到 Android 手機」，再掃畫面上的 QR 碼。沒有電腦版就照下面申請、貼上。",
+                            color = c.secondary,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        if (scanNote.isNotEmpty()) {
+                            Text(scanNote, color = if (scanNoteIsError) c.warning else c.secondary, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+                        }
+                        if (othersNote.isNotEmpty()) {
+                            Text(othersNote, color = c.secondary, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+                        }
+                        Spacer(Modifier.height(14.dp))
+                    }
                     Text("① 到 Groq 用 Google 登入\n② 按 Create API Key\n③ 複製 gsk_ 開頭那串金鑰", color = c.ink, fontSize = 14.5.sp, lineHeight = 22.sp)
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -253,11 +344,7 @@ fun OnboardingScreen(
                     Spacer(Modifier.height(14.dp))
                     OutlinedTextField(
                         value = apiKey,
-                        onValueChange = {
-                            apiKey = it
-                            keyError = ""
-                            keyResult = null
-                        },
+                        onValueChange = { setManualKey(it) },
                         label = { Text("Groq 金鑰（gsk_…）") },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
@@ -272,14 +359,14 @@ fun OnboardingScreen(
                             onClick = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                                if (clip.isNotBlank()) apiKey = clip.trim()
+                                if (clip.isNotBlank()) setManualKey(clip.trim())
                             },
                         ) { Text("從剪貼簿貼上") }
                     }
                     if (keyError.isNotEmpty()) {
                         Text(keyError, color = c.warning, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
                     }
-                    if (keyResult is KeyValidationResult.SavedUnverified) {
+                    if (keyResult is KeyValidationResult.SavedUnverified && !importedFromDesktop) {
                         Text((keyResult as KeyValidationResult.SavedUnverified).message, color = c.warning, fontSize = 14.sp)
                     }
                     if (state.keyStatuses[EnhancementProvider.GROQ] == "已設定") {
@@ -310,6 +397,19 @@ fun OnboardingScreen(
                     if (trialSucceeded) {
                         Spacer(Modifier.height(10.dp))
                         Text("✓ 成功收到 SayIt 語音文字！", color = c.good, fontWeight = FontWeight.SemiBold)
+                    }
+                    if (importedFromDesktop && othersNote.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(othersNote, color = c.secondary, fontSize = 13.sp, lineHeight = 19.sp)
+                    }
+                    if (importedFromDesktop) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "要把電腦上的詞庫也帶過來：在電腦 SayIt 的字典頁按「匯出」，把檔案傳到手機，再到這裡的詞庫頁按「匯入桌面版 JSON」。",
+                            color = c.secondary,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                        )
                     }
                 }
             }
@@ -348,7 +448,8 @@ fun OnboardingScreen(
                 }
                 3 -> {
                     if (state.keyStatuses[EnhancementProvider.GROQ] == "已設定" && apiKey.isBlank()) {
-                        AppPrimaryButton("下一步") {
+                        // 重掃驗證中不能跳頁：驗證結果要留在這一頁顯示
+                        AppPrimaryButton("下一步", enabled = !savingKey) {
                             baselineInsertionId = state.lastVoiceInsertionId
                             step = 4
                         }

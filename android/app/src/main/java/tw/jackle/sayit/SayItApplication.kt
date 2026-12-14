@@ -27,12 +27,16 @@ class SayItApplication : Application() {
     lateinit var groqClient: GroqTranscriptionClient
         internal set
     lateinit var keyValidator: GroqKeyValidator
-        private set
+        internal set
     lateinit var enhancementClient: TextEnhancementClient
         private set
 
     /** 鍵盤服務建立時取一個錄音器；自動化測試換成假的。 */
     internal var recorderFactory: () -> PcmRecorder = { AudioRecorder() }
+
+    /** 掃電腦版金鑰 QR 的元件；E2E 測試換成假的。 */
+    internal var keyQrScannerFactory: (android.content.Context) -> tw.jackle.sayit.core.sync.KeyQrScanner =
+        { tw.jackle.sayit.core.sync.GmsKeyQrScanner(it) }
 
     val recordingsDir: File
         get() = File(filesDir, "recordings")
