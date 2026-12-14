@@ -21,6 +21,7 @@ paths:
 | `delete_api_key` | `api_key.rs` | useSettingsStore | `provider` | `Result<(), String>`；macOS 先移除 JSON 匯入來源、再刪鑰匙圈；僅 macOS 註冊；Windows 前端分流沿用 JSON |
 | `build_ios_snapshot` | `ios_snapshot.rs` | 主視窗 useIosSnapshotStore | `input`（詞候選與整理設定）、`terms`（含新增時間）、`updatedAt`、兩項上次成功 identity | `{ snapshot, dictionary }` 各為 `{identity, error}`；Rust 格式化 Whisper 後去除 updatedAt 去重、64/48 KB、各自寫同步鑰匙圈；非 macOS 同簽名不寫入 |
 | `encode_qr_matrix` | `qr_code.rs` | useSettingsStore（prepareAndroidKeyQr → AndroidKeyQrDialog） | `text: String`（1–2048 bytes；內容是 `SAYITKEYS1:` 金鑰 QR 文字） | `Result<QrMatrix, String>`；`{ size, dark: boolean[] }` 逐列黑白格，前端畫成 SVG；不記日誌、不落檔；全平台註冊 |
+| `create_sync_session` | `sync_bundle.rs` | useSyncStore（prepareSyncSession） | `json: String`（v2 同步包） | `Result<SyncSession, SyncError>`，成功回 `{header, slices, len, n, compressedBytes, estimatedSeconds}`，失敗回 `{code, len?}`（無 LAN 超過 60 片附密文長度）。全平台，不記日誌、不落檔 |
 | `request_app_restart` | `lib.rs` | main-window.ts | — | `()` |
 | `update_hotkey_config` | `lib.rs` | useSettingsStore | `trigger_key: TriggerKey, trigger_mode: TriggerMode` | `Result<(), String>` |
 | `get_hud_target_position` | `lib.rs` | — | `app: AppHandle` | `Result<HudTargetPosition, String>` |

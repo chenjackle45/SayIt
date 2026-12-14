@@ -1,4 +1,19 @@
 {
+  "sync": {
+    "errors": {
+      "NO_GROQ": "先に Groq キーを保存してください。",
+      "GROQ_UNREADABLE": "Groq キーを読み取れません。SayIt を再起動して再度お試しください。",
+      "GROQ_INVALID": "Groq キーの形式が正しくありません。貼り付け直して保存してください。",
+      "SETTINGS_UNREADABLE": "設定を読み取れないため、同期できません。",
+      "VOCAB_UNREADABLE": "辞書または文字起こし履歴を読み取れないため、同期できません。",
+      "TOO_MANY_TERMS": "辞書の登録数が上限の 20,000 件を超えています。",
+      "PROMPT_TOO_LONG": "カスタムプロンプトを 20,000 文字以内にしてください。",
+      "TOO_LARGE_PLAINTEXT": "圧縮前の同期データが 8 MiB を超えています。",
+      "TOO_LARGE_CIPHERTEXT": "暗号化後の同期データが 1 MiB を超えています。",
+      "TOO_MANY_SLICES_NO_LAN": "同期データ（{len} バイト）は QR コード 60 枚に収まらず、Wi-Fi 転送も利用できません。",
+      "SESSION_FAILED": "同期コードを作成できません。再度お試しください。"
+    }
+  },
   "common": {
     "save": "保存",
     "delete": "削除",

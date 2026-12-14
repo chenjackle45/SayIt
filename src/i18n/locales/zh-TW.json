@@ -1,4 +1,19 @@
 {
+  "sync": {
+    "errors": {
+      "NO_GROQ": "請先儲存 Groq 金鑰。",
+      "GROQ_UNREADABLE": "讀不到 Groq 金鑰，請重新開啟 SayIt 再試。",
+      "GROQ_INVALID": "Groq 金鑰格式不符，請重新貼上並儲存。",
+      "SETTINGS_UNREADABLE": "讀不到設定，無法同步。",
+      "VOCAB_UNREADABLE": "讀不到詞庫或辨識紀錄，無法同步。",
+      "TOO_MANY_TERMS": "詞庫超過 20,000 筆，無法同步。",
+      "PROMPT_TOO_LONG": "自訂提示詞超過 20,000 字元，請縮短後再試。",
+      "TOO_LARGE_PLAINTEXT": "壓縮前的同步資料超過 8 MiB。",
+      "TOO_LARGE_CIPHERTEXT": "加密後的同步資料超過 1 MiB。",
+      "TOO_MANY_SLICES_NO_LAN": "同步資料有 {len} 位元組，超過 60 張 QR 碼，且目前無法透過 Wi-Fi 傳送。",
+      "SESSION_FAILED": "無法建立同步碼，請再試一次。"
+    }
+  },
   "common": {
     "save": "儲存",
     "delete": "刪除",

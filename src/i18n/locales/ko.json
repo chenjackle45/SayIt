@@ -1,4 +1,19 @@
 {
+  "sync": {
+    "errors": {
+      "NO_GROQ": "먼저 Groq 키를 저장하세요.",
+      "GROQ_UNREADABLE": "Groq 키를 읽을 수 없습니다. SayIt을 다시 시작하고 재시도하세요.",
+      "GROQ_INVALID": "Groq 키 형식이 올바르지 않습니다. 다시 붙여넣고 저장하세요.",
+      "SETTINGS_UNREADABLE": "설정을 읽을 수 없어 동기화할 수 없습니다.",
+      "VOCAB_UNREADABLE": "사전 또는 음성 인식 기록을 읽을 수 없어 동기화할 수 없습니다.",
+      "TOO_MANY_TERMS": "사전 항목이 20,000개를 초과합니다.",
+      "PROMPT_TOO_LONG": "사용자 지정 프롬프트를 20,000자 이하로 줄이세요.",
+      "TOO_LARGE_PLAINTEXT": "압축 전 동기화 데이터가 8 MiB를 초과합니다.",
+      "TOO_LARGE_CIPHERTEXT": "암호화된 동기화 데이터가 1 MiB를 초과합니다.",
+      "TOO_MANY_SLICES_NO_LAN": "동기화 데이터({len}바이트)에 QR 코드가 60개 넘게 필요하며 현재 Wi-Fi 전송을 사용할 수 없습니다.",
+      "SESSION_FAILED": "동기화 코드를 만들 수 없습니다. 다시 시도하세요."
+    }
+  },
   "common": {
     "save": "저장",
     "delete": "삭제",

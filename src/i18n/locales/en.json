@@ -1,4 +1,19 @@
 {
+  "sync": {
+    "errors": {
+      "NO_GROQ": "Save a Groq key first.",
+      "GROQ_UNREADABLE": "Could not read the Groq key. Restart SayIt and try again.",
+      "GROQ_INVALID": "Invalid Groq key format. Paste the key again and save it.",
+      "SETTINGS_UNREADABLE": "Could not read settings. Sync stopped.",
+      "VOCAB_UNREADABLE": "Could not read the dictionary or transcription history. Sync stopped.",
+      "TOO_MANY_TERMS": "The dictionary exceeds the limit of 20,000 entries.",
+      "PROMPT_TOO_LONG": "Shorten the custom prompt to 20,000 characters or fewer.",
+      "TOO_LARGE_PLAINTEXT": "Sync data exceeds 8 MiB before compression.",
+      "TOO_LARGE_CIPHERTEXT": "Encrypted sync data exceeds 1 MiB.",
+      "TOO_MANY_SLICES_NO_LAN": "Sync data ({len} bytes) needs more than 60 QR codes, and Wi-Fi transfer is unavailable.",
+      "SESSION_FAILED": "Could not create the sync code. Try again."
+    }
+  },
   "common": {
     "save": "Save",
     "delete": "Delete",

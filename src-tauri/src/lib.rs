@@ -11,6 +11,7 @@ mod plugins;
 mod api_key;
 mod ios_snapshot;
 mod qr_code;
+mod sync_bundle;
 
 #[cfg(all(target_os = "macos", any(sayit_keychain_exp, test)))]
 mod keychain_probe;
@@ -645,6 +646,7 @@ pub fn run() {
             request_app_restart,
             ios_snapshot::build_ios_snapshot,
             qr_code::encode_qr_matrix,
+            sync_bundle::create_sync_session,
             #[cfg(target_os = "macos")]
             api_key::get_api_key,
             #[cfg(target_os = "macos")]
