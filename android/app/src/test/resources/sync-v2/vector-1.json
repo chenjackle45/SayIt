@@ -1,0 +1,14 @@
+{
+  "compressedBytes": 407,
+  "estimatedSeconds": 1,
+  "header": "SAYIT2H:eyJrIjoiQVFJREJBVUdCd2dKQ2dzTURRNFBFQkVTRXhRVkZoY1lHUm9iSEIwZUh5QSIsImxlbiI6NDIzLCJuIjoxLCJub25jZSI6IkFRRUJBUUVCQVFFQkFRRUIiLCJzaWQiOiIwYWJjMDAwMSJ9",
+  "json": "{\"keys\":{\"anthropic\":\"gsk_TEST3\",\"gemini\":\"gsk_TEST4\",\"groq\":\"gsk_TEST1\",\"openai\":\"gsk_TEST2\"},\"settings\":{\"customPrompt\":\"請保留專有名詞。\",\"llmModel\":\"openai/gpt-oss-20b\",\"llmProvider\":\"groq\",\"promptMode\":\"minimal\",\"shortText\":{\"chars\":10,\"enabled\":false},\"theme\":\"system\",\"transcriptionLocale\":\"auto\",\"uiLocale\":\"zh-TW\",\"whisperModel\":\"whisper-large-v3-turbo\"},\"v\":2,\"vocab\":[{\"c\":0,\"r\":[],\"s\":\"manual\",\"t\":\"臺北\",\"w\":5,\"wr\":2},{\"c\":0,\"r\":[],\"s\":\"ai\",\"t\":\"語音\",\"w\":4,\"wr\":null},{\"c\":2,\"r\":[\"陶瑞\",\"陶芮\"],\"s\":\"ai\",\"t\":\"Tauri\",\"w\":3,\"wr\":3},{\"c\":0,\"r\":[],\"s\":\"manual\",\"t\":\"SayIt\",\"w\":2,\"wr\":1},{\"c\":1,\"r\":[\"同部\"],\"s\":\"ai\",\"t\":\"同步\",\"w\":1,\"wr\":4}]}",
+  "k": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+  "len": 423,
+  "n": 1,
+  "nonce": "AQEBAQEBAQEBAQEB",
+  "sid": "0abc0001",
+  "slices": [
+    "SAYIT2D:0abc0001:0/1:XyWz0V1-fVAaWa6vFZcvCSgiVHXYc14_m4oj98PCTIKPoWA_6HYZZrEBuk2m5uNAopEsqNYE8Qle7Ru7tf_vYdWJsUry8zhrx8O66NE-Qi-jAxoi-jVx2y_AWf6_CvzPow3BFsi5AamF07Hcp31H8WLml2YjztGY3YwFBKsGDLQgfqsP3ddYEc3s9UI-M9YwsleU9xSwL1fDLp0dmA8STfSEnpZwXxdNZf7H7gYUTbX3U_mlOVe3DmI1pKTC30GV3hiYmrO2x_AuKFNvXSEYXrFveUoTE8yF0Sc7pJJdu3jHAT1ByU9Rl4cXgPftIGQdR89nU6T9h9cpBSNYIvYeQ_t9sKJ3DdL53yI2GarfOv3Zn8yIkrbiPgauClFvn2-nrUWotjpAwBuBIJgUrilaB4dRM1XFvaYCMvAIApQoUvdy0akv-ePnGKjF0sFgUJW2e6RyDeW4uVobsnjQcZ8KE3mrhwSitfrhvD02nDh70hq3uTmgkfABsi-sUos_LrNJM_QQ7jeclcOD0BvMYK_arOGy1XeE32DKwzbI95zYPkf5fo2oK5fm"
+  ]
+}
