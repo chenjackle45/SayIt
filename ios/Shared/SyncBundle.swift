@@ -3,8 +3,12 @@ import Foundation
 import Network
 import zlib
 
-enum SyncError: Error {
+enum SyncError: LocalizedError {
     case invalidHeader, invalidData, unsupportedVersion, sourceChanged
+
+    var errorDescription: String? {
+        self == .sourceChanged ? "資料來源或匯入版本已變更，請重試。" : "無法讀取同步資料，請重新掃碼。"
+    }
 }
 
 private func decodeURL64(_ text: String) -> Data? {

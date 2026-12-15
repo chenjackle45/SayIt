@@ -87,6 +87,7 @@ final class TextEnhancementTests: XCTestCase {
     // 每家服務各記一筆：Mac 切到別家再切回來，不用重新同意。
     func testConsentRemembersEachProviderAcrossSwitches() async {
         var value: String? = IosSyncedSettings.recordingConsent(nil, provider: .openai, agreed: true)
+        XCTAssertEqual(value, "v2:openai")
         value = IosSyncedSettings.recordingConsent(value, provider: .groq, agreed: true)
         XCTAssertFalse(IosSyncedSettings.needsEnhancementConsent(provider: .openai, value: value))
         XCTAssertFalse(IosSyncedSettings.needsEnhancementConsent(provider: .groq, value: value))
@@ -254,7 +255,7 @@ final class TextEnhancementTests: XCTestCase {
         let raw = "原文"; var sends = 0
         let neverSend: (URLRequest) async throws -> (Data, Int) = { _ in sends += 1; return (self.response("新文"), 200) }
         let cases: [(Result<IosSnapshot?, Error>, String?, String?, Bool, Bool, String)] = [
-            (.success(nil), "groq", "k", true, true, "尚未收到 Mac 設定"),
+            (.success(nil), "groq", "k", true, true, "尚未收到 iCloud（Mac）設定"),
             (.failure(SharedKeychain.Failure(status: -1)), "groq", "k", true, true, "無法讀取 Mac 設定"),
             (.success(snapshot(threshold: 3)), "groq", "k", true, true, "字數未達門檻"),
             (.success(snapshot()), "declined:groq", "k", true, true, "已選擇只轉文字"),
@@ -300,7 +301,7 @@ final class TextEnhancementTests: XCTestCase {
         let convert: @MainActor (String) async throws -> String = { $0 == "原简体" ? "原繁體" : "結果繁體" }
         let neverRead: (SharedKeychain.Account) throws -> String? = { _ in XCTFail("早退不可讀金鑰"); return nil }
         let missing = await TextEnhancement.process(raw: "原简体", snapshot: .success(nil), forceTraditional: true, read: neverRead, isCurrent: { true }, hasFullAccess: { true }, convert: convert)
-        XCTAssertEqual(missing, .init(text: "原繁體", reason: "尚未收到 Mac 設定"))
+        XCTAssertEqual(missing, .init(text: "原繁體", reason: "尚未收到 iCloud（Mac）設定"))
         let unreadable = await TextEnhancement.process(raw: "原简体", snapshot: .failure(SharedKeychain.Failure(status: -1)), forceTraditional: true, read: neverRead, isCurrent: { true }, hasFullAccess: { true }, convert: convert)
         XCTAssertEqual(unreadable, .init(text: "原繁體", reason: "無法讀取 Mac 設定"))
         let failing = await TextEnhancement.process(raw: "原简体", snapshot: .success(nil), forceTraditional: true, read: neverRead, isCurrent: { true }, hasFullAccess: { true }, convert: { _ in throw GroqTranscription.Failure(message: "繁中轉換失敗") })
@@ -321,10 +322,10 @@ final class TextEnhancementTests: XCTestCase {
         let converter = TraditionalChineseConverter(resourceURL: resource)
         let convert: @MainActor (String) async throws -> String = { try converter.convert($0) }
         let off = await TextEnhancement.process(raw: "里面的头发", snapshot: .success(nil), read: read, isCurrent: { true }, hasFullAccess: { true }, convert: convert)
-        XCTAssertEqual(off, .init(text: "里面的头发", reason: "尚未收到 Mac 設定"))
+        XCTAssertEqual(off, .init(text: "里面的头发", reason: "尚未收到 iCloud（Mac）設定"))
         XCTAssertEqual(converter.statistics.loads, 0)
         let on = await TextEnhancement.process(raw: "里面的头发", snapshot: .success(nil), forceTraditional: true, read: read, isCurrent: { true }, hasFullAccess: { true }, convert: convert)
-        XCTAssertEqual(on, .init(text: "裡面的頭髮", reason: "尚未收到 Mac 設定"))
+        XCTAssertEqual(on, .init(text: "裡面的頭髮", reason: "尚未收到 iCloud（Mac）設定"))
         XCTAssertEqual(converter.statistics.loads, 1)
     }
 

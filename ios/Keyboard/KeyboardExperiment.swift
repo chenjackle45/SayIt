@@ -114,7 +114,7 @@ final class KeyboardExperiment {
     }
 
     private func read() {
-        let key = ExperimentDiagnostics.keySummary(Result { try SharedKeychain().read(.apiKey) })
+        let key = ExperimentDiagnostics.keySummary(Result { try SyncStore(keychain: SharedKeychain()).read(.apiKey) })
         let proxy = controller.textDocumentProxy
         snapshot = """
         讀取時間：\(Self.timestamp(Date()))；完整取用=\(controller.hasFullAccess)

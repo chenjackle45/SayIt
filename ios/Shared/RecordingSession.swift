@@ -208,6 +208,8 @@ struct RecordingSession {
             onStage("組包前")
             let upload = try GroqTranscription.makeUpload(pcmURL: file, key: key, snapshot: snapshot, sampleRanges: ranges)
             onStage("組包後")
+            // 組包期間主 App 仍能切來源或撤回同意，送出前再讀一次。
+            guard try read(.consent) == "agreed" else { throw GroqTranscription.Failure(message: "傳送同意已撤回，未送出") }
             let task = network.uploadTask(with: upload.request, fromFile: upload.file, completionHandler: completion)
             onStage("上傳開始")
             task.resume()

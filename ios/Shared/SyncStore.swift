@@ -86,6 +86,8 @@ extension SharedKeychain: SyncKeychain {}
         return .scan(item.version)
     }
 
+    func hasScan() throws -> Bool { try local() != nil }
+
     func selectScan(_ enabled: Bool) throws {
         guard var item = try local() else { throw SyncError.invalidData }
         item.usesScan = enabled
@@ -104,9 +106,30 @@ extension SharedKeychain: SyncKeychain {}
         }
     }
 
+    func agreeToAudio() throws {
+        try keychain.write("v2:agreed", for: .consent)
+    }
+
+    func setEnhancementConsent(_ agreed: Bool, provider: EnhancementProvider) throws {
+        let previous = try keychain.read(.enhanceConsent)
+        try keychain.write(IosSyncedSettings.recordingConsent(previous, provider: provider, agreed: agreed), for: .enhanceConsent)
+    }
+
     /// 錄音與重送確認後帶入固定來源，在上傳和整理前分別重讀。
     func read(_ account: SharedKeychain.Account, expecting expected: SyncSource? = nil) throws -> String? {
-        guard account.synchronizes else { return try keychain.read(account) }
+        if !account.synchronizes {
+            let value = try keychain.read(account)
+            guard let expected else { return value }
+            guard try source() == expected else { throw SyncError.sourceChanged }
+            // 舊同意僅適用 iCloud。掃碼需新版揭露，同一服務的拒絕仍有效。
+            if account == .consent {
+                return value == "v2:agreed" || (expected == .iCloud && value == "agreed") ? "agreed" : nil
+            }
+            if account == .enhanceConsent, expected != .iCloud {
+                return value?.split(separator: ",").filter { $0.hasPrefix("declined:") || $0.hasPrefix("v2:") }.joined(separator: ",")
+            }
+            return value
+        }
         guard let item = try local(), item.usesScan else {
             guard expected == nil || expected == .iCloud else { throw SyncError.sourceChanged }
             return try keychain.read(account)

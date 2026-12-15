@@ -72,7 +72,7 @@ final class KeyboardSurfaceTests: XCTestCase {
                          issue: KeyboardEnvironmentIssue? = nil) -> KeyboardSurface {
         let surface = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: width, height: 261))
         surface.render(mode: mode, isFix: isFix, page: page, shifted: false, state: state,
-                       issue: issue, consent: false, notice: nil,
+                       issue: issue, prompt: nil, notice: nil,
                        returnTitle: "換行", globe: true)
         surface.layoutIfNeeded()
         return surface
@@ -387,6 +387,26 @@ final class KeyboardSurfaceTests: XCTestCase {
         }
     }
 
+    func testRetryCardsReplacePendingActionsUntilAnswered() {
+        let surface = surface()
+        for prompt in [SpeechRequest.Prompt.changeSource("切換來源？"), .audio(.iCloud), .enhancement(.iCloud, .groq)] {
+            surface.render(mode: .voice, isFix: false, page: 0, shifted: false, state: .idle, issue: nil,
+                           prompt: prompt, notice: nil, returnTitle: "換行", globe: true, pendingDuration: 3)
+            let actions = descendants(surface, of: UIButton.self).compactMap(\.accessibilityLabel)
+            XCTAssertFalse(actions.contains("重送"))
+            XCTAssertFalse(actions.contains("放棄"))
+            XCTAssertFalse(actions.contains("同意並錄音"))
+            XCTAssertTrue(actions.contains(prompt == .changeSource("切換來源？") ? "確認" : "同意"))
+            XCTAssertTrue(actions.contains(prompt == .enhancement(.iCloud, .groq) ? "拒絕並保留錄音" : "取消"))
+            XCTAssertTrue(descendants(surface, of: UILabel.self).contains { $0.text == prompt.body })
+        }
+        surface.render(mode: .voice, isFix: false, page: 0, shifted: false, state: .idle, issue: .keyMissing,
+                       prompt: nil, notice: SyncError.sourceChanged.localizedDescription, returnTitle: "換行",
+                       globe: true, pendingDuration: 3)
+        let pending = descendants(surface, of: UILabel.self).first { $0.accessibilityIdentifier == "pendingRecording" }
+        XCTAssertEqual(pending?.text, SyncError.sourceChanged.localizedDescription)
+    }
+
     func testNarrowPendingHeaderFitsAndKeepsTabs() throws {
         let surface = surface(width: 320, mode: .typing, state: .readyToInsert(automatically: false))
         for name in ["ABC", "修正", "插入", "放棄待插入", "語音", "打字"] {
@@ -401,7 +421,7 @@ final class KeyboardSurfaceTests: XCTestCase {
         for issue: KeyboardEnvironmentIssue? in [nil, .offline] {
             let surface = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: 393, height: 261))
             surface.render(mode: .voice, isFix: false, page: 0, shifted: false,
-                           state: .readyToInsert(automatically: false), issue: issue, consent: false,
+                           state: .readyToInsert(automatically: false), issue: issue, prompt: nil,
                            notice: nil, returnTitle: "換行", globe: false,
                            replacesSelection: true)
             surface.layoutIfNeeded()

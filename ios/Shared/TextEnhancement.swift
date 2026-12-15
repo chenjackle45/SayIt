@@ -143,7 +143,7 @@ enum TextEnhancement {
         let settings: IosSnapshot
         switch snapshot {
         case .success(let value?): settings = value
-        case .success(nil): return Result(text: original, reason: "尚未收到 Mac 設定")
+        case .success(nil): return Result(text: original, reason: "尚未收到 iCloud（Mac）設定")
         case .failure: return Result(text: original, reason: "無法讀取 Mac 設定")
         }
         do {

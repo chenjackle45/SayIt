@@ -17,7 +17,16 @@ final class AppModel: ObservableObject {
     @Published var hasAnyEnhancementConsent = false
     @Published var microphonePermission = AVAudioApplication.shared.recordPermission
     @Published var message = ""
-    /// 讀 Mac 設定／詞庫失敗的原因：顯示在頁面上，不跳視窗（鍵盤出現就會 refresh，跳視窗會把鍵盤收掉）。
+    @Published var source: SyncSource?
+    @Published var hasScan = false
+    lazy var store = SyncStore(keychain: keychain)
+
+    func selectScan(_ enabled: Bool) {
+        do { try store.selectScan(enabled); refresh() }
+        catch { message = "無法切換資料來源，請解鎖後再試。" }
+    }
+
+    /// 讀設定／詞庫失敗的原因：顯示在頁面上，不跳視窗（鍵盤出現就會 refresh，跳視窗會把鍵盤收掉）。
     @Published var syncError = ""
     /// 記錄讀取失敗的原因：顯示在記錄頁，不跳視窗。
     @Published var recordsError = ""
@@ -30,25 +39,43 @@ final class AppModel: ObservableObject {
 
     func refresh() {
         microphonePermission = AVAudioApplication.shared.recordPermission
-        for provider in EnhancementProvider.allCases {
-            do { keyStatuses[provider] = try keychain.read(provider.keyAccount) == nil ? "未設定" : "已設定" }
-            catch { keyStatuses[provider] = error.localizedDescription }
+        var syncProblems: [String] = []
+        do {
+            source = try store.source()
+            hasScan = try store.hasScan()
+            for provider in EnhancementProvider.allCases {
+                do { keyStatuses[provider] = try store.read(provider.keyAccount) == nil ? "未設定" : "已設定" }
+                catch { keyStatuses[provider] = error.localizedDescription }
+            }
+            do { snapshot = try IosSyncedSettings.snapshot { try store.read($0) } }
+            catch { snapshot = nil; syncProblems.append("無法讀取設定：\(error.localizedDescription)") }
+            do { dictionary = try IosSyncedSettings.dictionary { try store.read($0) } }
+            catch { dictionary = nil; syncProblems.append("無法讀取詞庫：\(error.localizedDescription)") }
+        } catch {
+            source = nil
+            hasScan = false
+            keyStatuses = [:]
+            snapshot = nil
+            dictionary = nil
+            syncProblems.append("無法讀取資料來源，請解鎖後重試。")
         }
         fullAccessStatus = KeyboardOnboarding.fullAccessMessage(Result { try keychain.read(.fullAccessLastConfirmed) })
         do { hasFullAccessConfirmation = try keychain.read(.fullAccessLastConfirmed) != nil }
         catch { hasFullAccessConfirmation = false }
-        var syncProblems: [String] = []
-        do { snapshot = try IosSyncedSettings.snapshot(read: keychain.read) }
-        catch { snapshot = nil; syncProblems.append("無法讀取 Mac 設定：\(error.localizedDescription)") }
-        do { dictionary = try IosSyncedSettings.dictionary(read: keychain.read) }
-        catch { dictionary = nil; syncProblems.append("無法讀取 Mac 詞庫：\(error.localizedDescription)") }
-        syncError = syncProblems.joined(separator: "\n")
         do {
-            consent = try keychain.read(.consent) == "agreed"
-            let enhanceConsent = try keychain.read(.enhanceConsent)
+            guard let source else { throw SyncError.invalidData }
+            consent = try store.read(.consent, expecting: source) == "agreed"
+            let enhanceConsent = try store.read(.enhanceConsent, expecting: source)
             enhancementConsent = snapshot.map { IosSyncedSettings.hasAgreed(provider: $0.provider, value: enhanceConsent) == true } ?? false
-            hasAnyEnhancementConsent = EnhancementProvider.allCases.contains { IosSyncedSettings.hasAgreed(provider: $0, value: enhanceConsent) == true }
-        } catch { syncError = [syncError, "無法讀取傳送同意：\(error.localizedDescription)"].filter { !$0.isEmpty }.joined(separator: "\n") }
+            let all = try store.read(.enhanceConsent)
+            hasAnyEnhancementConsent = EnhancementProvider.allCases.contains { IosSyncedSettings.hasAgreed(provider: $0, value: all) == true }
+        } catch {
+            consent = false
+            enhancementConsent = false
+            hasAnyEnhancementConsent = false
+            if let source { syncProblems.append("無法讀取\(source.title)的傳送同意：\(error.localizedDescription)") }
+        }
+        syncError = syncProblems.joined(separator: "\n")
         let preferences = RecordPreferences()
         savesRecords = preferences.savesRecords
         retention = preferences.retention
@@ -101,25 +128,26 @@ final class AppModel: ObservableObject {
     }
 
     func validateAndSaveGroq(_ value: String) async -> GroqKeyValidation.Result {
-        let result = await GroqKeyValidation.save(value, write: { try self.keychain.write($0, for: .apiKey) })
+        let result = await GroqKeyValidation.save(value, write: { try self.store.setKey($0, for: .groq) })
         if case .failed = result { return result }
         refresh()
         return result
     }
     func saveKey(_ value: String, provider: EnhancementProvider = .groq) {
-        do { try keychain.write(value.trimmingCharacters(in: .whitespacesAndNewlines), for: provider.keyAccount); refresh() }
+        do { try store.setKey(value.trimmingCharacters(in: .whitespacesAndNewlines), for: provider); refresh() }
         catch { message = error.localizedDescription }
     }
     func deleteKey(_ provider: EnhancementProvider) {
-        do { try keychain.delete(provider.keyAccount); refresh() }
+        do { try store.setKey(nil, for: provider); refresh() }
         catch { message = error.localizedDescription }
     }
     func setConsent(_ agreed: Bool, enhancement: Bool) {
         do {
             let account: SharedKeychain.Account = enhancement ? .enhanceConsent : .consent
             if agreed {
-                if enhancement { if let provider = snapshot?.provider { try keychain.write(IosSyncedSettings.recordingConsent(try keychain.read(account), provider: provider, agreed: true), for: account) } }
-                else { try keychain.write("agreed", for: account) }
+                if enhancement {
+                    if let provider = snapshot?.provider { try store.setEnhancementConsent(true, provider: provider) }
+                } else { try store.agreeToAudio() }
             } else { try keychain.delete(account); message = "已撤回；已送出的錄音與文字無法收回" }
             refresh()
         } catch { message = error.localizedDescription }

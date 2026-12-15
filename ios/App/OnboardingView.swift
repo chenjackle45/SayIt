@@ -15,7 +15,7 @@ struct OnboardingView: View {
     @State private var trialBaseline: String?
     @State private var trialSucceeded = false
 
-    private let titles = ["說好話，打好字", "把 SayIt 加進鍵盤", "打開「允許完整取用」", "允許使用麥克風", "帶入 Mac 的設定", "試著說一句話"]
+    private let titles = ["說好話，打好字", "把 SayIt 加進鍵盤", "打開「允許完整取用」", "允許使用麥克風", "設定轉文字", "試著說一句話"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -31,7 +31,7 @@ struct OnboardingView: View {
                             Text("步驟 \(step)／4").font(.system(size: 13)).foregroundStyle(AppStyle.secondary).padding(.leading, 4)
                         }.frame(height: 44)
                     }
-                    Text(step == 4 && (editsKey || model.keyStatuses[.groq] != "已設定") ? "貼上 Groq 金鑰" : titles[step]).font(AppStyle.title(step == 0 ? 38 : step == 5 ? 26 : 29))
+                    Text(titles[step]).font(AppStyle.title(step == 0 ? 38 : step == 5 ? 26 : 29))
                         .multilineTextAlignment(step == 0 ? .center : .leading)
                     content
                 }.frame(maxWidth: .infinity, alignment: step == 0 ? .center : .leading)
@@ -44,6 +44,12 @@ struct OnboardingView: View {
             guard step == 5, !testText.isEmpty else { return }
             let resultID = UserDefaults(suiteName: RecordPreferences.group)?.string(forKey: "lastVoiceInsertionID")
             if let resultID, resultID != trialBaseline { trialSucceeded = true }
+        }
+        .onChange(of: model.source) { _, _ in
+            editsKey = false
+            apiKey = ""
+            keyResult = nil
+            keyError = ""
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.keyboardDidShowNotification)) { _ in model.refresh() }
     }
@@ -86,18 +92,24 @@ struct OnboardingView: View {
             if model.microphonePermission == .denied { note("打開的位置：設定 › SayIt › 麥克風") }
             if model.microphonePermission == .granted { Label("已允許麥克風", systemImage: "checkmark.circle").foregroundStyle(AppStyle.good) }
         case 4:
+            NavigationLink { SyncView(model: model, onboarding: true) } label: {
+                AppPanel { AppRow(title: "從電腦同步", subtitle: "選用 · 掃描電腦上的同步碼", icon: "qrcode.viewfinder", chevron: true) }
+            }.disabled(savingKey)
             if model.keyStatuses[.groq] == "已設定" && !editsKey {
-                note(model.snapshot != nil ? "你的 Mac 已經設定過，經 iCloud 自動帶過來了。" : "金鑰到了，其餘設定還在路上。")
+                if let source = model.source { note("目前使用的資料來源是\(source.title)。") }
+                else { note(model.syncError) }
                 AppPanel {
-                    AppRow(title: "金鑰", subtitle: "Groq：已設定（iCloud 鑰匙圈）", icon: "checkmark.circle")
-                    AppRow(title: "轉文字模型", subtitle: model.snapshot?.whisperModel ?? (model.syncError.isEmpty ? "尚未收到 Mac 設定" : model.syncError), icon: "waveform")
-                    AppRow(title: "AI 整理", subtitle: model.snapshot.map { "\($0.provider.displayName) · \($0.model)" } ?? "設定到了再開始", icon: "sparkles")
-                    AppRow(title: "整理指示", subtitle: model.snapshot.map { "已帶入（\($0.systemPrompt.count) 字），在 Mac 上改" } ?? "尚未收到 Mac 設定", icon: "text.alignleft")
-                    AppRow(title: "詞庫", subtitle: model.dictionary.map { "\($0.terms.count) 個詞" } ?? "尚未收到 Mac 詞庫", icon: "book")
+                    AppRow(title: "金鑰", subtitle: "Groq：已設定", icon: "checkmark.circle")
+                    AppRow(title: "轉文字模型", subtitle: model.snapshot?.whisperModel ?? (model.syncError.isEmpty ? "尚未收到設定" : model.syncError), icon: "waveform")
+                    AppRow(title: "AI 整理", subtitle: model.snapshot.map { $0.provider == .transcriptionOnly ? "只轉錄" : "\($0.provider.displayName) · \($0.model)" } ?? "設定到了再開始", icon: "sparkles")
+                    if model.snapshot?.provider != .transcriptionOnly {
+                        AppRow(title: "整理指示", subtitle: model.snapshot.map { "已帶入（\($0.systemPrompt.count) 字）" } ?? "尚未收到設定", icon: "text.alignleft")
+                    }
+                    AppRow(title: "詞庫", subtitle: model.dictionary.map { "\($0.terms.count) 個詞" } ?? "尚未收到詞庫", icon: "book")
                 }
-                note("之後在 Mac 改，iPhone 會自動跟上")
+                note(model.source?.updateHint ?? model.syncError)
             } else {
-                note("SayIt 用你自己的 Groq 帳號轉文字，免費申請，約 3 分鐘。")
+                note("也可以手動貼上 Groq 金鑰。免費申請，約 3 分鐘。")
                 VStack(alignment: .leading, spacing: 10) {
                     Text("① 到 Groq 用 Google 登入")
                     Text("② 按 Create API Key")
@@ -123,7 +135,7 @@ struct OnboardingView: View {
                     }
                 }
                 Link("看圖文教學", destination: AppStyle.groqKeyTutorialURL).frame(minHeight: 44)
-                note("只有 Groq 金鑰時，只轉文字不整理；在 Mac 上設定 SayIt 就能帶入 AI 整理")
+                note("只有 Groq 金鑰時，只轉文字不整理；可以從電腦同步 AI 整理設定")
             }
         default:
             HStack(spacing: 4) {

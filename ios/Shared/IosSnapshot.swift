@@ -49,6 +49,14 @@ struct IosDictionary: Codable, Equatable {
     let terms: [Term]
     let omittedCount: Int
     let updatedAt: String
+
+    func search(_ query: String, source: Int) -> [Term.Source: [Term]] {
+        let matches = terms.filter {
+            (source == 0 || $0.source == (source == 1 ? .manual : .auto)) &&
+            (query.isEmpty || $0.term.localizedCaseInsensitiveContains(query))
+        }
+        return Dictionary(grouping: matches, by: \.source)
+    }
 }
 
 enum IosSyncedSettings {
@@ -73,7 +81,7 @@ enum IosSyncedSettings {
         let entries = (value ?? "").components(separatedBy: ",")
         // 同一家同時有兩種答案時拒絕優先，不送出文字。
         if entries.contains("declined:\(provider.rawValue)") { return false }
-        if entries.contains(provider.rawValue) { return true }
+        if entries.contains(provider.rawValue) || entries.contains("v2:\(provider.rawValue)") { return true }
         return nil
     }
 
@@ -85,8 +93,8 @@ enum IosSyncedSettings {
     static func recordingConsent(_ value: String?, provider: EnhancementProvider, agreed: Bool) -> String {
         guard provider != .transcriptionOnly else { return value ?? "" }
         let others = (value ?? "").components(separatedBy: ",").filter {
-            !$0.isEmpty && $0 != provider.rawValue && $0 != "declined:\(provider.rawValue)"
+            !$0.isEmpty && $0 != provider.rawValue && $0 != "v2:\(provider.rawValue)" && $0 != "declined:\(provider.rawValue)"
         }
-        return (others + [agreed ? provider.rawValue : "declined:\(provider.rawValue)"]).joined(separator: ",")
+        return (others + [agreed ? "v2:\(provider.rawValue)" : "declined:\(provider.rawValue)"]).joined(separator: ",")
     }
 }

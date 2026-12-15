@@ -299,10 +299,10 @@ final class KeyboardSurface: UIView {
     func stopRepeating() { keys.forEach { $0.stopRepeating() } }
 
     func render(mode: KeyboardPresentation.Mode, isFix: Bool, page: Int, shifted: Bool,
-                state: RecordingSession.State, issue: KeyboardEnvironmentIssue?, consent: Bool,
+                state: RecordingSession.State, issue: KeyboardEnvironmentIssue?, prompt: SpeechRequest.Prompt?,
                 notice: String?, returnTitle: String, globe: Bool,
                 selectedText: String? = nil, replacesSelection: Bool = false,
-                consentProvider: EnhancementProvider? = nil, enhancementNotice: String? = nil,
+                enhancementNotice: String? = nil,
                 pendingDuration: Int? = nil, canBeginRecording: Bool = true) {
         stopRepeating()
         self.canBeginRecording = canBeginRecording
@@ -347,7 +347,7 @@ final class KeyboardSurface: UIView {
         }
         let spacer: UIView
         if let pendingDuration {
-            let caption = label(KeyboardPresentation.pendingRecordingTitle(seconds: pendingDuration), size: F.subtitle)
+            let caption = label(notice ?? KeyboardPresentation.pendingRecordingTitle(seconds: pendingDuration), size: F.subtitle)
             caption.numberOfLines = 2
             caption.adjustsFontSizeToFitWidth = true
             caption.minimumScaleFactor = 0.7
@@ -363,7 +363,7 @@ final class KeyboardSurface: UIView {
         } else { spacer = UIView() }
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         top.addArrangedSubview(spacer)
-        if pendingDuration != nil {
+        if pendingDuration != nil && prompt == nil {
             top.addArrangedSubview(chip("重送", selected: true, width: 40) { .retry })
             top.addArrangedSubview(chip("放棄", selected: false, width: 40) { .cancel })
         }
@@ -381,7 +381,7 @@ final class KeyboardSurface: UIView {
         top.addArrangedSubview(hide)
         stack.addArrangedSubview(top)
         if mode == .voice {
-            voice(state: state, badge: badge, issue: issue, consent: consent, consentProvider: consentProvider, notice: notice,
+            voice(state: state, badge: badge, issue: issue, prompt: prompt, notice: notice, retrying: pendingDuration != nil,
                   returnTitle: returnTitle, globe: globe)
         } else {
             if isFix { correction(); updateSelection(selectedText) } else { alphabet() }
@@ -489,9 +489,9 @@ final class KeyboardSurface: UIView {
     }
 
     private func voice(state: RecordingSession.State, badge: KeyboardPresentation.Badge,
-                       issue: KeyboardEnvironmentIssue?, consent: Bool, consentProvider: EnhancementProvider?, notice: String?,
+                       issue: KeyboardEnvironmentIssue?, prompt: SpeechRequest.Prompt?, notice: String?, retrying: Bool,
                        returnTitle: String, globe: Bool) {
-        let hasCard = KeyboardPresentation.movesEditingKeysToBottom(issue: issue, consent: consent)
+        let hasCard = KeyboardPresentation.movesEditingKeysToBottom(issue: issue, consent: prompt != nil)
         if hasCard {
             let region = UIView()
             region.heightAnchor.constraint(equalToConstant: L.bottomY).isActive = true
@@ -502,10 +502,9 @@ final class KeyboardSurface: UIView {
             let text = UIStackView(); text.axis = .vertical; text.spacing = L.cardTextGap
             let title: String
             let body: String
-            if consent {
-                title = consentProvider.map { "同意傳送文字到 \($0.displayName)" } ?? "同意傳送錄音到 Groq"
-                body = consentProvider.map { "錄音送 Groq 轉文字；文字再送 \($0.displayName) 整理。可在 SayIt App 分別撤回同意。" }
-                    ?? "錄音會傳送到 Groq 轉成文字；可在 SayIt App 撤回同意。"
+            if let prompt {
+                title = prompt.title
+                body = prompt.body
             } else if issue == .fullAccessRequired {
                 title = "語音需要開啟「完整取用」"
                 body = "錄音要連網送到 Groq 轉文字，iOS 規定要開這個開關才能連網。"
@@ -515,7 +514,7 @@ final class KeyboardSurface: UIView {
             heading.font = .systemFont(ofSize: F.cardTitle, weight: UIFont.Weight(rawValue: F.heading))
             heading.numberOfLines = 2
             let titleSymbol: String?
-            if consent { titleSymbol = "mic" }
+            if prompt != nil { titleSymbol = "mic" }
             else {
                 switch issue {
                 case .fullAccessRequired: titleSymbol = "lock"
@@ -553,9 +552,16 @@ final class KeyboardSurface: UIView {
             inset(scroll, in: card, left: L.cardSide, right: L.cardSide, top: L.cardTop,
                   height: L.cardHeight - L.cardTop - L.touchHeight - L.cardActionBottom)
             var actions: [UIView] = []
-            if consent {
-                actions = [cardAction(consentProvider == nil ? "取消" : "只轉文字、不整理", symbol: "xmark", primary: false) { .dismissConsent },
-                           cardAction(consentProvider == nil ? "同意並錄音" : "同意", symbol: "mic", primary: true) { .acceptConsent }]
+            if let prompt {
+                let cancel: String
+                if case .enhancement = prompt { cancel = retrying ? "拒絕並保留錄音" : "只轉文字、不整理" }
+                else { cancel = "取消" }
+                let proceed: String
+                if case .changeSource = prompt { proceed = "確認" }
+                else if case .audio = prompt, !retrying { proceed = "同意並錄音" }
+                else { proceed = "同意" }
+                actions = [cardAction(cancel, symbol: "xmark", primary: false) { .dismissConsent },
+                           cardAction(proceed, symbol: "mic", primary: true) { .acceptConsent }]
             } else {
                 if state == .recording || state == .transcribing {
                     actions.append(cardAction("取消", symbol: "xmark", primary: false) { .cancel })

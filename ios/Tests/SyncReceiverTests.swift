@@ -38,9 +38,11 @@ import XCTest
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     private let endpoint = ["host": "172.16.0.1", "port": 1234] as [String: Any]
     private var sockets = [FakeConnection]()
+    private var display = SyncPresentation()
     private var statuses = [SyncLan.Status]()
     private var rejected = [SyncError]()
     private var saved = [SyncStore.Receipt]()
+    private var channel: SyncReceiver.Channel?
     private var failed = false
     private var expired = false
     private var checks = 0
@@ -68,10 +70,11 @@ import XCTest
                 if let timeout = expireAfter, abs((end - .now - timeout).components.seconds) == 0 { return }
                 try await Task.sleep(until: end, clock: .continuous)
             }, report: { [unowned self] event in
+                display.update(event)
                 switch event {
                 case .network(let status): statuses.append(status)
                 case .rejected(let error): rejected.append(error)
-                case .saved(let receipt): saved.append(receipt)
+                case .saved(let receipt, let via): saved.append(receipt); channel = via
                 case .failed: failed = true
                 case .expired: expired = true
                 case .progress(let count, _): progress.append(count)
@@ -99,6 +102,16 @@ import XCTest
         XCTAssertTrue(scanner.stopped)
         scanner.receive(try SyncVector.load().header)
         XCTAssertTrue(vault.reads.isEmpty)
+    }
+
+    func testOnlyChangedProgressIsReported() throws {
+        let v = try SyncVector.load("vector-multi")
+        for code in ["其他條碼", v.header, v.header, v.slices[0], v.slices[0], v.header, "其他條碼"] {
+            camera.receive(code)
+        }
+        XCTAssertEqual(progress, [0, 1])
+        XCTAssertEqual(display.received, 1)
+        XCTAssertEqual(display.total, v.slices.count)
     }
 
     func testCancellationDropsQueuedWork() async throws {
@@ -201,6 +214,7 @@ import XCTest
         camera.receive(try v.head(["lan": endpoint]))
         try XCTUnwrap(sockets.first).send(Data(count: v.len))
         try await until { rejected == [.invalidHeader, .invalidData] }
+        XCTAssertEqual(statuses.last, .failed)
         camera.receive("SAYIT2D:\(v.sid):0/1:" + Data(count: v.len).url64)
         try await until { rejected.count == 3 }
         camera.receive(v.slices[0])
@@ -235,6 +249,7 @@ import XCTest
         XCTAssertGreaterThan(deadlines.last! - resumed, .milliseconds(1490))
         third.send(try v.cipher())
         try await until { saved.count == 1 }
+        XCTAssertEqual(channel?.rawValue, "Wi-Fi")
         XCTAssertEqual(deadlines.filter { $0 - .now > .seconds(100) }.count, 1)
     }
 
@@ -245,6 +260,7 @@ import XCTest
         connection.update(.waiting(.posix(.ENETDOWN)), .localNetworkDenied)
         camera.receive(v.slices[0])
         try await until { saved.count == 1 }
+        XCTAssertEqual(channel?.rawValue, "掃碼")
         XCTAssertTrue(connection.cancelled)
     }
 
@@ -328,7 +344,10 @@ import XCTest
         try await until { resume != nil }
         receiver.retryLan()
         XCTAssertEqual(sockets.count, 2)
+        XCTAssertTrue(display.verifying)
         camera.receive(v.header)
+        XCTAssertFalse(display.verifying)
+        XCTAssertNil(display.network)
         resume?.resume()
         try await Task.sleep(for: .milliseconds(20))
         XCTAssertEqual(vault.writes, 0)

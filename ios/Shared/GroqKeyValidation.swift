@@ -14,7 +14,7 @@ enum GroqKeyValidation {
         case failed(String)
     }
 
-    static func save(_ key: String, write: (String) throws -> Void,
+    @MainActor static func save(_ key: String, write: (String) throws -> Void,
                      send: (URLRequest) async throws -> (Data, Int) = TextEnhancement.send) async -> Result {
         let value = key.trimmingCharacters(in: .whitespacesAndNewlines)
         let check = await validate(value, send: send)

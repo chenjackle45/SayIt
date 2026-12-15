@@ -192,6 +192,19 @@ final class FakeSyncKeychain: SyncKeychain {
         XCTAssertEqual(Set(vault.reads), [.scan])
     }
 
+    func testRescanCannotReplaceUnreadableVersion() async throws {
+        try await apply(testBundle(terms: ["保留"]))
+        let before = vault.values
+        let file = try XCTUnwrap(files().first)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        do {
+            try await apply(testBundle(keys: ["groq": "changed"]))
+            XCTFail("舊版不可讀時不得提交")
+        } catch { XCTAssertEqual((error as? CocoaError)?.code, .fileReadNoPermission) }
+        XCTAssertEqual(vault.values, before)
+        XCTAssertEqual(try files(), [file])
+    }
+
     func testRescanAfterMissingVersion() async throws {
         try await apply(testBundle(settings: ["llmProvider": "openai", "llmModel": "gpt-6-luna"], terms: ["old"]))
         try FileManager.default.removeItem(at: files()[0])
@@ -239,6 +252,142 @@ final class FakeSyncKeychain: SyncKeychain {
             XCTFail()
         } catch { XCTAssertEqual(error as? SyncError, .sourceChanged) }
         XCTAssertEqual(try store.read(.apiKey, expecting: current), "manual")
+    }
+
+    func testLegacyDisclosureAndRetryDecisions() async throws {
+        let old = root.appendingPathComponent(UUID().uuidString + ".pcm")
+        vault.values[.consent] = "agreed"
+        vault.values[.enhanceConsent] = "openai,declined:gemini"
+        XCTAssertFalse(try store.hasScan())
+        XCTAssertNil(try SpeechRequest(.retry(old), store: store).prompt)
+        XCTAssertEqual(try SpeechRequest(.retry(root.appendingPathComponent("unknown.pcm")), store: store).prompt?.title, "確認重送來源")
+        XCTAssertEqual(try store.read(.enhanceConsent, expecting: .iCloud), "openai,declined:gemini")
+        XCTAssertNil(try SpeechRequest(.record(replacesSelection: true), store: store).prompt)
+        try await apply(testBundle(settings: ["llmProvider": "openai", "llmModel": "gpt-6-luna"]))
+        XCTAssertTrue(try store.hasScan())
+        let current = try store.source()
+        let cloud = root.appendingPathComponent(SyncSource.iCloud.pcmName(UUID()))
+        XCTAssertEqual(try SpeechRequest(.retry(cloud), store: store).prompt?.body, "這段錄音是用iCloud（Mac）錄的，要改用掃碼（電腦）送出嗎？")
+        var request = try SpeechRequest(.retry(old), store: store)
+        XCTAssertEqual(request.prompt?.title, "確認重送來源")
+        XCTAssertEqual(request.prompt?.body, "這段舊錄音的來源不明，要改用掃碼（電腦）送出嗎？")
+        XCTAssertFalse(try request.answer(false))
+        XCTAssertTrue(try request.answer(true))
+        XCTAssertEqual(request.prompt, .audio(current))
+        XCTAssertEqual(request.prompt?.title, "同意傳送錄音到 Groq")
+        XCTAssertTrue(request.prompt!.body.contains("錄音與 Whisper 提示詞（詞庫正確寫法）"))
+        XCTAssertTrue(request.prompt!.body.contains("同意適用於 iCloud 和掃碼"))
+        XCTAssertFalse(try request.answer(false))
+        XCTAssertEqual(vault.values[.consent], "agreed")
+        XCTAssertTrue(try request.answer(true))
+        XCTAssertEqual(request.prompt, .enhancement(current, .openai))
+        XCTAssertEqual(request.prompt?.title, "同意傳送文字到 OpenAI")
+        XCTAssertTrue(request.prompt!.body.contains("逐字稿與整理指示（含自訂指示）"))
+        XCTAssertTrue(request.prompt!.body.contains("同意適用於 iCloud 和掃碼"))
+        XCTAssertFalse(try request.answer(false))
+        XCTAssertEqual(vault.values[.enhanceConsent], "declined:gemini,declined:openai")
+        let same = root.appendingPathComponent(current.pcmName(UUID()))
+        XCTAssertNil(try SpeechRequest(.retry(same), store: store).prompt)
+        try store.setEnhancementConsent(true, provider: .openai)
+        XCTAssertEqual(try request.read(.enhanceConsent), "declined:gemini,v2:openai")
+        XCTAssertEqual(try request.read(.consent), "agreed")
+        try store.selectScan(false)
+        XCTAssertTrue(try store.hasScan())
+        XCTAssertEqual(try store.read(.consent, expecting: .iCloud), "agreed")
+        XCTAssertEqual(try SpeechRequest(.retry(old), store: store).prompt?.title, "確認重送來源")
+        let switched = try SpeechRequest(.retry(same), store: store)
+        XCTAssertEqual(switched.prompt?.body, "這段錄音是用掃碼（電腦）錄的，要改用iCloud（Mac）送出嗎？")
+        vault.values[.consent] = nil
+        try store.selectScan(true)
+        XCTAssertEqual(try SpeechRequest(.retry(same), store: store).prompt, .audio(current))
+    }
+
+    func testOnlyTranscriptionNeverReadsEnhancementConsentAndUnreadableSnapshotStops() async throws {
+        try await apply(testBundle(settings: ["llmProvider": "bad"]))
+        try store.agreeToAudio()
+        vault.reads = []
+        let request = try SpeechRequest(.record(replacesSelection: true), store: store)
+        XCTAssertEqual(request.action, .record(replacesSelection: true))
+        XCTAssertNil(request.prompt)
+        XCTAssertFalse(vault.reads.contains(.enhanceConsent))
+        try Data("broken".utf8).write(to: files()[0])
+        XCTAssertThrowsError(try SpeechRequest(.record(replacesSelection: false), store: store)) {
+            XCTAssertEqual($0.localizedDescription, "無法讀取同步資料，請重新掃碼。")
+        }
+        XCTAssertFalse(vault.reads.contains(.snapshot))
+    }
+
+    func testSnapshotReadStopsOnSourceChangeOrMissingScanFile() async throws {
+        try await apply(testBundle())
+        let scan = try XCTUnwrap(vault.values[.scan])
+        try FileManager.default.removeItem(at: files()[0])
+        XCTAssertThrowsError(try SpeechRequest(.record(replacesSelection: false), store: store))
+        try store.selectScan(false)
+        vault.reads = []
+        vault.onRead = { [unowned vault] in
+            if vault.reads.count == 2 { vault.lateItem = scan }
+        }
+        XCTAssertThrowsError(try SpeechRequest(.record(replacesSelection: false), store: store)) {
+            XCTAssertEqual($0 as? SyncError, .sourceChanged)
+        }
+    }
+
+    func testEnhancementReadFailureAllowsOriginalOnlyForUnchangedCloud() async throws {
+        try await apply(testBundle(settings: ["llmProvider": "groq", "llmModel": "openai/gpt-oss-120b"]))
+        try store.agreeToAudio()
+        try store.setEnhancementConsent(true, provider: .groq)
+        let action = SpeechRequest.Action.record(replacesSelection: false)
+        let scan = try SpeechRequest(action, store: store)
+        vault.values[.snapshot] = try store.read(.snapshot)
+        try store.selectScan(false)
+        let cloud = try SpeechRequest(action, store: store)
+        XCTAssertNil(cloud.prompt)
+        vault.locked = true
+        XCTAssertThrowsError(try scan.read(.enhanceConsent)) { XCTAssertTrue(scan.shouldPreserveRecording(after: $0)) }
+        XCTAssertThrowsError(try cloud.read(.enhanceConsent)) { XCTAssertFalse(cloud.shouldPreserveRecording(after: $0)) }
+        let result = await TextEnhancement.process(raw: "原文", snapshot: cloud.snapshotResult,
+            read: cloud.read, isCurrent: { true }, hasFullAccess: { true }, convert: { $0 })
+        XCTAssertEqual(result, .init(text: "原文", reason: "無法讀取整理同意或金鑰"))
+        vault.locked = false
+        try store.selectScan(true)
+        XCTAssertThrowsError(try cloud.read(.enhanceConsent)) { XCTAssertTrue(cloud.shouldPreserveRecording(after: $0)) }
+    }
+
+    func testRescanWhileAnsweringAndBeforeEnhancement() async throws {
+        let bundle = try testBundle(settings: ["llmProvider": "groq", "llmModel": "openai/gpt-oss-120b"])
+        try await apply(bundle)
+        let first = try store.source()
+        let file = root.appendingPathComponent(first.pcmName(UUID()))
+        var stale = try SpeechRequest(.retry(file), store: store)
+        try await apply(bundle)
+        XCTAssertThrowsError(try stale.answer(true))
+        XCTAssertNil(vault.values[.consent])
+        var retry = try SpeechRequest(.retry(file), store: store)
+        XCTAssertEqual(retry.prompt?.body, "這段錄音是用掃碼（電腦）錄的，要改用新匯入的掃碼設定送出嗎？")
+        for _ in 0..<3 { XCTAssertTrue(try retry.answer(true)) }
+        XCTAssertNil(retry.prompt)
+        XCTAssertEqual(retry.action, .retry(file))
+        XCTAssertFalse(try retry.answer(true))
+        try store.setKey("after401", for: .groq)
+        XCTAssertEqual(try retry.read(.apiKey), "after401")
+        let current = root.appendingPathComponent(retry.source.pcmName(UUID()))
+        XCTAssertNil(try SpeechRequest(.retry(current), store: store).prompt)
+        var sends = 0
+        let result = await TextEnhancement.process(raw: "原文", snapshot: .success(retry.snapshot),
+            read: retry.read, isCurrent: { true }, hasFullAccess: { true },
+            convert: { text in try self.store.selectScan(false); return text },
+            send: { _ in sends += 1; return (Data(), 200) })
+        XCTAssertEqual(sends, 0)
+        XCTAssertEqual(result.text, "原文")
+        XCTAssertThrowsError(try retry.read(.enhanceConsent)) {
+            XCTAssertEqual($0.localizedDescription, "資料來源或匯入版本已變更，請重試。")
+        }
+        try store.selectScan(true)
+        vault.values[.enhanceConsent] = nil
+        var recording = try SpeechRequest(.record(replacesSelection: false), store: store)
+        XCTAssertTrue(try recording.answer(false))
+        XCTAssertNil(recording.prompt)
+        XCTAssertEqual(vault.values[.enhanceConsent], "declined:groq")
     }
 
     func testRecordingRecoveryAndConfirmation() async throws {

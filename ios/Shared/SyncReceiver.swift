@@ -9,16 +9,17 @@ import Network
 /// 一次開啟相機對應一個接收器。取消、離頁或提交完成後不再接受回呼。
 @MainActor final class SyncReceiver {
     enum Event {
+        case started
         case network(SyncLan.Status)
         case progress(Int, Int)
         case rejected(SyncError)
         case verifying
-        case saved(SyncStore.Receipt)
+        case saved(SyncStore.Receipt, Channel)
         case failed(Error)
         case expired
     }
 
-    private enum Channel { case qr, lan }
+    enum Channel: String { case qr = "掃碼", lan = "Wi-Fi" }
     private let scanner: SyncScanner
     private let store: SyncStore
     private let prompts: SyncPrompts
@@ -71,11 +72,13 @@ import Network
         guard !stopped else { return }
         if text.hasPrefix("SAYIT2D:"), claimed || jobs[.qr] != nil { return }
         let previous = slices.header?.sid
+        let received = slices.received
         let data: Data?
         do { data = try slices.accept(text) }
         catch { return report(.rejected(.invalidHeader)) }
         if let header = slices.header, previous != header.sid {
             clearRound()
+            report(.started)
             let end = ContinuousClock.now + .seconds(120)
             deadline = end
             expiry = Task { [weak self, wait] in
@@ -86,7 +89,9 @@ import Network
             retryLan()
         }
         if let data { verify(data, via: .qr) }
-        else if !claimed { report(.progress(slices.received, slices.total)) }
+        else if !claimed, received != slices.received || previous != slices.header?.sid {
+            report(.progress(slices.received, slices.total))
+        }
     }
 
     func retryLan() {
@@ -113,6 +118,7 @@ import Network
             catch {
                 guard !Task.isCancelled else { return }
                 self?.jobs[channel] = nil
+                if channel == .lan { self?.report(.network(.failed)) }
                 self?.report(.rejected(error as? SyncError ?? .invalidData))
                 return
             }
@@ -126,7 +132,7 @@ import Network
                 let result = try await self.store.apply(bundle, prompts: self.prompts, isCurrent: {
                     !Task.isCancelled && .now < deadline
                 }, validate: self.validate)
-                event = .saved(result)
+                event = .saved(result, channel)
             } catch { event = .failed(error) }
             guard !Task.isCancelled else { return }
             self.cancel()

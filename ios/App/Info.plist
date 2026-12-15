@@ -22,6 +22,10 @@
 	<string>4</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>用相機掃描電腦上的 SayIt 同步碼，帶入金鑰、設定與詞庫。</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>透過區域網路從你的電腦接收加密的金鑰、設定與詞庫。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>SayIt 需要麥克風來把你說的話轉成文字。</string>
 	<key>SayItKeychainAccessGroup</key>

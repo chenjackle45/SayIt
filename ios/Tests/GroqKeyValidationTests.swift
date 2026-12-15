@@ -6,7 +6,7 @@ final class GroqKeyValidationTests: XCTestCase {
         for status in [200, 204, 299, 429] {
             var stored: [String] = []
             var sends = 0
-            let result = await GroqKeyValidation.save(" key \n", write: { stored.append($0) }, send: { request in
+            let result = await GroqKeyValidation.save(" key \n", write: { XCTAssertTrue(Thread.isMainThread); stored.append($0) }, send: { request in
                 sends += 1
                 XCTAssertEqual(request.url?.absoluteString, "https://api.groq.com/openai/v1/models")
                 XCTAssertEqual(request.httpMethod, "GET")

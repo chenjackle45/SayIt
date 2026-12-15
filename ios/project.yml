@@ -44,6 +44,8 @@ targets:
         SayItKeychainAccessGroup: $(AppIdentifierPrefix)tw.jackle.sayit.shared
         CFBundleDisplayName: SayIt
         NSMicrophoneUsageDescription: SayIt 需要麥克風來把你說的話轉成文字。
+        NSCameraUsageDescription: 用相機掃描電腦上的 SayIt 同步碼，帶入金鑰、設定與詞庫。
+        NSLocalNetworkUsageDescription: 透過區域網路從你的電腦接收加密的金鑰、設定與詞庫。
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
