@@ -20,17 +20,16 @@ import tw.jackle.sayit.core.sync.readSyncLan
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.net.ConnectException
-import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketAddress
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
-import javax.net.SocketFactory
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -100,19 +99,78 @@ class SyncLanTest {
         }
     }
 
-    @Test fun usesBoundFactoryWhenAvailableAndPlainSocketOtherwise() = runBlocking {
-        val source = Source()
-        val wifi = object : SocketFactory() {
-            override fun createSocket() = source
-            override fun createSocket(host: String, port: Int) = error("必須先設定連線逾時")
-            override fun createSocket(host: InetAddress, port: Int) = error("必須先設定連線逾時")
-            override fun createSocket(host: String, port: Int, local: InetAddress, localPort: Int) = error("未預期")
-            override fun createSocket(host: InetAddress, port: Int, local: InetAddress, localPort: Int) = error("未預期")
+    @Test fun newScanBindsOnlyWifiAndRechecksOnRetry() = runBlocking {
+        var available = arrayOf("mobile")
+        val bound = mutableListOf<Socket>()
+        val first = Source(packet(length = -1))
+        val second = Source()
+        val sockets = ArrayDeque(listOf(first, second))
+        val networks = SyncNetworks({ available }, { it == "wifi" }) { network, socket ->
+            assertEquals("wifi", network)
+            bound.add(socket)
         }
-        assertSame(source, createSyncSocket(wifi))
-        assertArrayEquals(bytes, readSyncLan(SyncHeader.parse(lanHeader(0))) { createSyncSocket(wifi) })
-        assertTrue(source.closed.isCompleted)
-        createSyncSocket(null).use { assertFalse(it.isConnected) }
+        val scan = newSyncScan(true, true, 0, null, networks) { sockets.removeFirst() }
+        coroutineScope { feed(scan, lanHeader(0)) }
+        assertTrue(bound.isEmpty())
+        assertTrue(first.closed.isCompleted)
+        assertTrue(scan.canRetryLan)
+        available += "wifi"
+        coroutineScope { scan.retryLan(this) { imports.add(it) } }
+        assertSame(second, bound.single())
+        assertTrue(second.closed.isCompleted)
+        assertEquals(4, imports.single().keys.size)
+    }
+
+    @Test fun bindingFailureClosesBeforeDefaultSocketReads() = runBlocking {
+        val failed = Source()
+        val fallback = Source()
+        val networks = SyncNetworks({ arrayOf("wifi") }, { true }) { _, socket ->
+            assertSame(failed, socket)
+            throw SocketException("EPERM")
+        }
+        var attempts = 0
+        val scan = newSyncScan(true, true, 0, null, networks) {
+            if (++attempts == 1) failed else {
+                assertTrue(failed.closed.isCompleted)
+                fallback
+            }
+        }
+        coroutineScope { feed(scan, lanHeader(0)) }
+        assertEquals(2, attempts)
+        assertTrue(fallback.closed.isCompleted)
+        assertEquals(4, imports.single().keys.size)
+    }
+
+    @Test fun connectFailureClosesBeforeOneDefaultAttempt() = runBlocking {
+        val head = SyncHeader.parse(lanHeader(0))
+        val failed = object : Socket() {
+            override fun connect(endpoint: SocketAddress, timeout: Int) {
+                assertEquals(1500, timeout)
+                throw SocketException("EPERM")
+            }
+        }
+        val fallback = Source()
+        assertArrayEquals(bytes, readSyncLan(head, { failed }) {
+            assertTrue(failed.isClosed)
+            fallback
+        })
+        assertTrue(fallback.closed.isCompleted)
+        var attempts = 0
+        assertNull(readSyncLan(head, { throw SocketException() }) {
+            attempts++
+            throw ConnectException()
+        })
+        assertEquals(1, attempts)
+        assertNull(readSyncLan(head, { throw SocketTimeoutException() }) { error("逾時不可重連") })
+    }
+
+    @Test fun readFailureDoesNotRetryOnDefaultNetwork() = runBlocking {
+        val broken = object : Socket() {
+            override fun connect(endpoint: SocketAddress, timeout: Int) = Unit
+            override fun getInputStream(): InputStream = throw SocketException()
+        }
+        assertNull(readSyncLan(SyncHeader.parse(lanHeader(0)), { broken }) { error("讀取失敗不可重連") })
+        assertTrue(broken.isClosed)
     }
 
     @Test fun rejectWrongLengthBeforeReadingBodyAndRejectTruncation() = runBlocking {

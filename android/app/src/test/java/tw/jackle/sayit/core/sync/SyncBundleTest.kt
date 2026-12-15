@@ -24,9 +24,23 @@ class SyncBundleTest {
         rejects("JSON 格式錯誤", """{"keys":{"groq":"test"}""")
     }
 
-    @Test fun skipBadOptionalKeysAndTrimAsInDesktopQr() {
-        val keys = JSONObject().put("groq", " !~ ").put("openai", "a b")
-            .put("anthropic", "扣").put("gemini", 123).put("unknown", "other")
+    @Test fun rejectInvalidOpenAiKey() {
+        rejects("OpenAI 金鑰格式不對，請重新複製", """{"v":2,"keys":{"groq":"ok","openai":"a b"}}""")
+    }
+
+    @Test fun rejectInvalidAnthropicKey() {
+        rejects("Anthropic 金鑰格式不對，請重新複製", """{"v":2,"keys":{"groq":"ok","anthropic":"扣"}}""")
+    }
+
+    @Test fun rejectInvalidGeminiKey() {
+        for (bad in listOf("中", 123)) {
+            val keys = JSONObject().put("groq", "ok").put("gemini", bad)
+            rejects("Google Gemini 金鑰格式不對，請重新複製", bundle().put("keys", keys).toString())
+        }
+    }
+
+    @Test fun trimAndSkipEmptyKeysAsInDesktopQr() {
+        val keys = JSONObject().put("groq", " !~ ").put("openai", "  ").put("unknown", "other")
         val parsed = SyncBundle.parse(bundle().put("keys", keys).toString())
         assertTrue(parsed.keys == mapOf(EnhancementProvider.GROQ to "!~"))
         assertFalse(parsed.toString().contains("!~"))

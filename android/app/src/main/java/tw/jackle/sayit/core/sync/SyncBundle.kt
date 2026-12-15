@@ -46,9 +46,11 @@ data class SyncBundle(
             val raw = root.optJSONObject("keys")
             val keys = buildMap {
                 for (provider in EnhancementProvider.entries) {
-                    val value = (raw?.opt(provider.id) as? String)?.trim() ?: continue
-                    if (keyPattern.matches(value)) put(provider, value)
-                    else require(provider != EnhancementProvider.GROQ) { "Groq $INVALID_KEY_MESSAGE" }
+                    val field = raw?.opt(provider.id) ?: continue
+                    val value = (field as? String)?.trim()
+                    if (value == "") continue
+                    require(value != null && keyPattern.matches(value)) { "${provider.displayName} $INVALID_KEY_MESSAGE" }
+                    put(provider, value)
                 }
             }
             require(EnhancementProvider.GROQ in keys) { "缺少有效的 Groq 金鑰" }

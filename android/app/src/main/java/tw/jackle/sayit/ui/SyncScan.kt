@@ -27,8 +27,8 @@ import tw.jackle.sayit.core.sync.SyncHeader
 import tw.jackle.sayit.core.sync.SyncRunState
 import tw.jackle.sayit.core.sync.SyncWriter
 import tw.jackle.sayit.core.sync.readSyncLan
+import java.io.IOException
 import java.net.Socket
-import javax.net.SocketFactory
 
 internal enum class ScanPage {
     NoPlayServices, UpdatePlayServices, Tutorial, Permission, Denied, PermanentlyDenied, Scanning, Verifying, Failed, Writing, Result
@@ -60,21 +60,49 @@ internal class SyncSession(
     }
 }
 
-internal fun SayItApplication.newSyncScan() = SyncScan(
+internal fun SayItApplication.newSyncScan() = newSyncScan(
     controller.hasSeenSyncTutorial,
     checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
     GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this),
     controller.testScanFrames,
+    getSystemService(ConnectivityManager::class.java).syncNetworks(),
+    ::Socket,
+)
+
+@Suppress("DEPRECATION")
+internal fun ConnectivityManager.syncNetworks() = SyncNetworks<Network>(
+    { allNetworks },
+    { getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true },
+    { network, socket -> network.bindSocket(socket) },
+)
+
+internal class SyncNetworks<N>(
+    private val all: () -> Array<N>,
+    private val isWifi: (N) -> Boolean,
+    val bind: (N, Socket) -> Unit,
 ) {
-    createSyncSocket(getSystemService(ConnectivityManager::class.java).wifiNetwork()?.socketFactory)
+    fun wifiNetwork(): N? = all().firstOrNull(isWifi)
 }
 
-internal fun createSyncSocket(wifi: SocketFactory?): Socket = wifi?.createSocket() ?: Socket()
-
-// 預設網路可能是行動數據。每次連線（含重試）重新找 Wi-Fi，不要求能上網。
-@Suppress("DEPRECATION")
-internal fun ConnectivityManager.wifiNetwork(): Network? = allNetworks.firstOrNull {
-    getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+internal fun <N> newSyncScan(
+    seen: Boolean,
+    granted: Boolean,
+    playServicesStatus: Int,
+    testFrames: List<String>?,
+    networks: SyncNetworks<N>,
+    socketFactory: () -> Socket,
+) = SyncScan(seen, granted, playServicesStatus, testFrames, socketFactory) {
+    // 每次連線重新找 Wi-Fi。自行建立 socket，綁定失敗時才能關閉它。
+    networks.wifiNetwork()?.let { network ->
+        val socket = socketFactory()
+        try {
+            networks.bind(network, socket)
+            socket
+        } catch (e: IOException) {
+            socket.close()
+            throw e
+        }
+    }
 }
 
 internal class SyncScan(
@@ -83,6 +111,7 @@ internal class SyncScan(
     playServicesStatus: Int,
     testFrames: List<String>?,
     private val socketFactory: () -> Socket = ::Socket,
+    private val wifiSocket: () -> Socket? = { null },
 ) {
     private val assembler = SliceAssembler()
     private var startedAt: Long? = null
@@ -200,7 +229,7 @@ internal class SyncScan(
     ) {
         // 在背景把格式錯誤也轉成結果，換輪取消後 withContext 不會把舊結果交回主執行緒。
         val result = withContext(Dispatchers.Default) {
-            val bytes = slices ?: readSyncLan(header, socketFactory) ?: return@withContext null
+            val bytes = slices ?: readSyncLan(header, wifiSocket, socketFactory) ?: return@withContext null
             try {
                 Result.success(SyncBundle.parse(SyncCrypto.open(header, bytes)))
             } catch (e: IllegalArgumentException) {

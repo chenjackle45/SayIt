@@ -47,6 +47,9 @@ import tw.jackle.sayit.ui.theme.AppPrimaryButton
 import tw.jackle.sayit.ui.theme.AppTitle
 import tw.jackle.sayit.ui.theme.LocalSayItColors
 
+internal fun SyncScan.withReceipt(message: String, separator: String): String =
+    if (receipt.isEmpty()) message else receipt + separator + message
+
 internal fun SyncResult.otherServicesNote(): String {
     val others = keyStates.filter { (provider, status) ->
         provider != EnhancementProvider.GROQ && status == SaveState.Saved
@@ -274,7 +277,7 @@ internal fun SyncScreen(
             AppPrimaryButton("重新掃碼", onClick = session::start)
             TextButton(onClick = onManual) { Text("手動貼上金鑰", color = c.secondary) }
         })
-        ScanPage.Writing -> SyncPanel("正在寫入", "${scan.receipt}，可以移開手機了。", actions = {})
+        ScanPage.Writing -> SyncPanel("正在寫入", scan.withReceipt("可以移開手機了。", "，"), actions = {})
         ScanPage.Result -> {
             val outcome = (runState as SyncRunState.Done).result
             val fromSettings = controller.state.value.onboardingCompleted
@@ -286,7 +289,7 @@ internal fun SyncScreen(
                     rejected -> "Groq 金鑰驗證失敗"
                     else -> "同步沒有完成"
                 },
-                description = "${scan.receipt}\n${outcome.completionMessage(fromSettings)}",
+                description = scan.withReceipt(outcome.completionMessage(fromSettings), "\n"),
                 onBack = if (success) null else onBack,
                 success = success,
                 actions = {

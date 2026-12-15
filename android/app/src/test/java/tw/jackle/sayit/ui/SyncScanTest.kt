@@ -32,6 +32,11 @@ class SyncScanTest {
         return result
     }
 
+    @Test fun receiptSeparatorOnlyAppearsWithChannel() {
+        assertEquals("可以移開手機了。", scan.withReceipt("可以移開手機了。", "，"))
+        assertEquals("已同步", scan.withReceipt("已同步", "\n"))
+    }
+
     @Test fun missingModelAndOtherFailures() {
         assertEquals("正在準備掃碼…", scanFailureMessage(MlKitException.UNAVAILABLE))
         assertEquals("無法掃碼，請稍後再試或手動貼上金鑰", scanFailureMessage(null))
@@ -96,6 +101,8 @@ class SyncScanTest {
         assertNotNull(bundle.vocab)
         assertFalse(bundle.isLegacy)
         assertEquals("已透過掃碼取得", scan.receipt)
+        assertEquals("已透過掃碼取得，正在驗證", scan.withReceipt("正在驗證", "，"))
+        assertEquals("已透過掃碼取得\n已同步", scan.withReceipt("已同步", "\n"))
         assertEquals(ScanPage.Verifying, scan.page)
         assertNull(scan.accept("SAYITKEYS1:eyJncm9xIjoidGVzdCJ9"))
     }
@@ -123,6 +130,7 @@ class SyncScanTest {
         for ((json, reason) in listOf(
             """{"v":3,"keys":{"groq":"test"}}""" to "不支援此同步版本，請更新 App",
             """{"v":2,"keys":{}}""" to "缺少有效的 Groq 金鑰",
+            """{"v":2,"keys":{"groq":"ok","openai":"test中"}}""" to "OpenAI 金鑰格式不對，請重新複製",
             """{"v":2,"keys":{"groq":"test中"}}""" to "Groq 金鑰格式不對，請重新複製",
         )) {
             val compressed = ByteArrayOutputStream()

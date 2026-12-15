@@ -33,7 +33,7 @@ import tw.jackle.sayit.core.sync.SyncBundle
 import tw.jackle.sayit.core.sync.SyncRunState
 import tw.jackle.sayit.core.sync.DesktopVocabularySnapshot
 import tw.jackle.sayit.core.text.EnhancementProvider
-import tw.jackle.sayit.ui.wifiNetwork
+import tw.jackle.sayit.ui.syncNetworks
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.net.Inet4Address
@@ -599,13 +599,13 @@ class OnboardingKeyImportE2eTest {
             manager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         }
         assumeTrue("需要同時連上 Wi-Fi", available.isNotEmpty())
-        assertTrue(manager.wifiNetwork() in available)
+        assertTrue(manager.syncNetworks().wifiNetwork() in available)
         importOverWifi()
     }
 
     private fun privateAddress(): java.net.InetAddress {
         val manager = app.getSystemService(ConnectivityManager::class.java)
-        val wifi = manager.wifiNetwork()
+        val wifi = manager.syncNetworks().wifiNetwork()
         if (wifi != null) return manager.getLinkProperties(wifi)!!.linkAddresses.map { it.address }
             .first { it is Inet4Address && it.isSiteLocalAddress }
         return NetworkInterface.getNetworkInterfaces().toList()
