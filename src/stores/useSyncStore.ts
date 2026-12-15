@@ -15,7 +15,6 @@ interface SyncSession {
   len: number;
   n: number;
   compressedBytes: number;
-  estimatedSeconds: number;
 }
 
 export const useSyncStore = defineStore("sync", () => {

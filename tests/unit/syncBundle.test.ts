@@ -236,7 +236,6 @@ it.each([single, multi])("獨立解開 Rust 向量 $sid，逐 byte 比對原文"
   expect(h).toEqual({ sid: vector.sid, n: vector.n, len: vector.len, k: vector.k, nonce: vector.nonce });
   expect(h.sid).toMatch(/^[0-9a-f]{8}$/);
   expect(h.n).toBe(Math.ceil(h.len / 700));
-  expect(vector.estimatedSeconds).toBe(Math.ceil(h.n / 4));
   const bytes = Buffer.concat(vector.slices.map((text, i) => {
     const prefix = `SAYIT2D:${h.sid}:${i}/${h.n}:`;
     expect(text.startsWith(prefix)).toBe(true);

@@ -42,7 +42,6 @@ pub struct SyncSession {
     len: usize,
     n: usize,
     compressed_bytes: usize,
-    estimated_seconds: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -161,8 +160,6 @@ impl Sealed {
                 .duration_since(UNIX_EPOCH)
                 .map_err(|_| SyncError::SessionFailed)?
                 .as_millis() as u64,
-            // 每四片插一張頭碼，每秒五張，估一輪所需整秒。
-            estimated_seconds: n.div_ceil(4),
         })
     }
 }
@@ -174,11 +171,9 @@ pub async fn create_sync_session(
     json: String,
     preferred: Option<Ipv4Addr>,
 ) -> Result<SyncSession, SyncError> {
-    let mut entrance = state.lock().await;
     open_session(
-        &mut entrance,
-        seal(&json)?,
-        sync_lan::candidates(),
+        &state,
+        || Ok((seal(&json)?, sync_lan::candidates())),
         preferred,
         move |sid| {
             let _ = app.emit("sync:sent", json!({"sid":sid}));
@@ -188,18 +183,27 @@ pub async fn create_sync_session(
 }
 
 async fn open_session(
-    entrance: &mut sync_lan::Entrance,
-    sealed: Sealed,
-    hosts: Vec<Ipv4Addr>,
+    state: &SyncLan,
+    prepare: impl FnOnce() -> Result<(Sealed, Vec<Ipv4Addr>), SyncError>,
     preferred: Option<Ipv4Addr>,
     sent: impl Fn(&str) + Send + Sync + 'static,
 ) -> Result<SyncSession, SyncError> {
+    let (generation, stop) = {
+        let mut entrance = state.lock().await;
+        entrance.generation += 1;
+        (entrance.generation, entrance.stop())
+    };
+    stop.await;
+    let (sealed, hosts) = prepare()?;
     let wifi_only = slice_count(sealed.ciphertext.len())? > 60;
-    let bound = entrance
-        .bind(&hosts, preferred, wifi_only, sync_lan::listen)
-        .await;
+    let bound = sync_lan::Entrance::bind(&hosts, preferred, wifi_only, sync_lan::listen).await;
     let deadline = SystemTime::now() + Duration::from_secs(120);
     let session = sealed.session(hosts, bound.as_ref().map(|(addr, _)| *addr), deadline)?;
+    // 鎖外封裝期間若已開始下一輪，晚回的結果不能覆蓋新入口。
+    let mut entrance = state.lock().await;
+    if entrance.generation != generation {
+        return Err(SyncError::SessionFailed);
+    }
     if let Some((_, listener)) = bound {
         let sid = sealed.sid;
         entrance.start(
@@ -296,16 +300,69 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn failed_replacement_stops_old_listener() {
+        let state = SyncLan::default();
+        let task = tokio::spawn(std::future::pending());
+        let old = task.abort_handle();
+        state.lock().await.start("old".into(), task);
+        let oversized = "a".repeat(8 * 1024 * 1024 + 1);
+        let result = open_session(&state, || Ok((seal(&oversized)?, vec![])), None, |_| {}).await;
+        assert!(matches!(result, Err(SyncError::TooLargePlaintext)));
+        assert!(old.is_finished());
+    }
+
+    #[tokio::test]
+    async fn prepare_runs_after_stop_without_lock() {
+        let state = SyncLan::default();
+        let task = tokio::spawn(std::future::pending());
+        let old = task.abort_handle();
+        state.lock().await.start("old".into(), task);
+        open_session(
+            &state,
+            || {
+                assert!(state.try_lock().is_ok());
+                assert!(old.is_finished());
+                Ok((seal("同步")?, vec![]))
+            },
+            None,
+            |_| {},
+        )
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn later_creation_supersedes_pending_replacement() {
+        let state = SyncLan::default();
+        let task = tokio::spawn(std::future::pending());
+        let old = task.abort_handle();
+        state.lock().await.start("old".into(), task);
+        // 即使兩輪都在等舊任務，狀態鎖仍可用，且只有最後一輪能生效。
+        let (first, second) = tokio::join!(
+            biased;
+            open_session(&state, || Ok((seal("第一輪")?, vec![])), None, |_| {}),
+            async {
+                assert!(state.try_lock().is_ok());
+                open_session(&state, || {
+                    assert!(old.is_finished());
+                    Ok((seal("第二輪")?, vec![]))
+                }, None, |_| {}).await
+            },
+        );
+        assert!(second.is_ok());
+        assert!(matches!(first, Err(SyncError::SessionFailed)));
+    }
+
+    #[tokio::test]
     async fn tcp_sends_exact_frame_then_closes() {
         use tokio::{io::AsyncReadExt, net::TcpStream, sync::mpsc};
-        let mut entrance = sync_lan::Entrance::default();
+        let state = SyncLan::default();
         let (tx, mut events) = mpsc::unbounded_channel();
         let sealed = seal("測試同步").unwrap();
         let ciphertext = sealed.ciphertext.clone();
         let session = open_session(
-            &mut entrance,
-            sealed,
-            vec![Ipv4Addr::LOCALHOST],
+            &state,
+            || Ok((sealed, vec![Ipv4Addr::LOCALHOST])),
             None,
             move |sid| tx.send(sid.to_owned()).unwrap(),
         )
@@ -326,7 +383,7 @@ mod tests {
             decode(session.slices[0].rsplit(':').next().unwrap())
         );
         assert_eq!(events.recv().await.unwrap(), session.sid);
-        open_session(&mut entrance, seal("下一輪").unwrap(), vec![], None, |_| {})
+        open_session(&state, || Ok((seal("下一輪")?, vec![])), None, |_| {})
             .await
             .unwrap();
         assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port))
@@ -336,9 +393,9 @@ mod tests {
 
     #[tokio::test]
     async fn no_hosts_produces_qr_or_size_error() {
-        let mut entrance = sync_lan::Entrance::default();
+        let state = SyncLan::default();
         let before = SystemTime::now();
-        let session = open_session(&mut entrance, fake_bundle(42000), vec![], None, |_| {})
+        let session = open_session(&state, || Ok((fake_bundle(42000), vec![])), None, |_| {})
             .await
             .unwrap();
         let expiry = UNIX_EPOCH + Duration::from_millis(session.expires_at);
@@ -347,7 +404,7 @@ mod tests {
         assert_eq!(session.n, 60);
         assert_eq!(session.host, None);
         assert!(matches!(
-            open_session(&mut entrance, fake_bundle(42001), vec![], None, |_| {}).await,
+            open_session(&state, || Ok((fake_bundle(42001), vec![])), None, |_| {}).await,
             Err(SyncError::TooManySlicesNoLan { len: 42001 })
         ));
     }
@@ -483,10 +540,11 @@ mod tests {
                 )
                 .unwrap();
             }
-            assert_eq!(
-                vector,
-                serde_json::from_str::<Value>(&fs::read_to_string(path).unwrap()).unwrap()
-            );
+            let mut expected: Value =
+                serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+            // 跨端向量保留舊版顯示欄位，IPC 已移除。
+            expected.as_object_mut().unwrap().remove("estimatedSeconds");
+            assert_eq!(vector, expected);
         }
     }
 }

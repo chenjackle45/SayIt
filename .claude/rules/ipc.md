@@ -22,7 +22,7 @@ paths:
 | `build_ios_snapshot` | `ios_snapshot.rs` | 主視窗 useIosSnapshotStore | `input`（詞候選與整理設定）、`terms`（含新增時間）、`updatedAt`、兩項上次成功 identity | `{ snapshot, dictionary }` 各為 `{identity, error}`；Rust 格式化 Whisper 後去除 updatedAt 去重、64/48 KB、各自寫同步鑰匙圈；非 macOS 同簽名不寫入 |
 | `encode_qr_matrix` | `qr_code.rs` | SyncView | `text: String`（1–2048 bytes；`SAYIT2H:` 頭碼或 `SAYIT2D:` 切片） | `Result<QrMatrix, String>`；`{ size, dark: boolean[] }` 逐列黑白格，前端畫成 SVG；不記日誌、不落檔；全平台註冊 |
 | `estimate_sync_session` | `sync_bundle.rs` | useSyncStore 待命 | `json: String` | `Result<usize, SyncError>`，壓縮加標籤後的預估片數，可超過 60；不開入口 |
-| `create_sync_session` | `sync_bundle.rs` | useSyncStore 顯示／換網 | `json: String, preferred?: IPv4` | `Result<SyncSession, SyncError>`，成功回 `{sid, candidates, host, expiresAt, header, slices, len, n, compressedBytes, estimatedSeconds}`。host 為實際綁定位址或 null；expiresAt 為 Unix 毫秒；n=0 只有頭碼。失敗回 `{code, len?}`（無 LAN 超過 60 片附密文長度）。全平台，不記日誌、不落檔 |
+| `create_sync_session` | `sync_bundle.rs` | useSyncStore 顯示／換網 | `json: String, preferred?: IPv4` | `Result<SyncSession, SyncError>`，成功回 `{sid, candidates, host, expiresAt, header, slices, len, n, compressedBytes}`。host 為實際綁定位址或 null；expiresAt 為 Unix 毫秒；n=0 只有頭碼。失敗回 `{code, len?}`（無 LAN 超過 60 片附密文長度）。全平台，不記日誌、不落檔 |
 | `close_sync_session` | `sync_lan.rs` | useSyncStore | `sid: String` | `Result<(), ()>`，只關閉符合 sid 的入口 |
 | `request_app_restart` | `lib.rs` | main-window.ts | — | `()` |
 | `update_hotkey_config` | `lib.rs` | useSettingsStore | `trigger_key: TriggerKey, trigger_mode: TriggerMode` | `Result<(), String>` |

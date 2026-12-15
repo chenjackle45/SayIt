@@ -19,18 +19,17 @@ pub type SyncLan = Mutex<Entrance>;
 
 #[derive(Default)]
 pub struct Entrance {
-    active: Option<(String, JoinHandle<()>)>,
+    pub generation: u64,
+    active: Option<(String, Arc<Mutex<JoinHandle<()>>>)>,
 }
 
 impl Entrance {
     pub async fn bind<T>(
-        &mut self,
         hosts: &[Ipv4Addr],
         preferred: Option<Ipv4Addr>,
         wifi_only: bool,
         mut listen: impl AsyncFnMut(Ipv4Addr) -> Option<(u16, T)>,
     ) -> Option<(SocketAddrV4, T)> {
-        self.stop().await;
         let first = preferred.filter(|ip| hosts.contains(ip));
         for host in first
             .into_iter()
@@ -46,28 +45,37 @@ impl Entrance {
         None
     }
 
-    async fn stop(&mut self) {
-        if let Some((_, task)) = self.active.take() {
-            task.abort();
-            // 等舊 listener 釋放，才允許下一輪 bind。
-            let _ = task.await;
+    pub fn stop(&self) -> impl Future<Output = ()> {
+        // 換網時 close 與下一輪建立可能重疊，兩者都要等同一個 listener 釋放。
+        let active = self.active.as_ref().map(|(_, task)| Arc::clone(task));
+        async move {
+            if let Some(task) = active {
+                let mut task = task.lock().await;
+                if !task.is_finished() {
+                    task.abort();
+                    let _ = (&mut *task).await;
+                }
+            }
         }
     }
 
     pub fn start(&mut self, sid: String, task: JoinHandle<()>) {
-        self.active = Some((sid, task));
+        self.active = Some((sid, Arc::new(Mutex::new(task))));
     }
+}
 
-    async fn close(&mut self, sid: &str) {
-        if self.active.as_ref().is_some_and(|(id, _)| id == sid) {
-            self.stop().await;
-        }
+async fn close(state: &SyncLan, sid: &str) {
+    let entrance = state.lock().await;
+    if entrance.active.as_ref().is_some_and(|(id, _)| id == sid) {
+        let stop = entrance.stop();
+        drop(entrance);
+        stop.await;
     }
 }
 
 #[tauri::command]
 pub async fn close_sync_session(state: tauri::State<'_, SyncLan>, sid: String) -> Result<(), ()> {
-    state.lock().await.close(&sid).await;
+    close(&state, &sid).await;
     Ok(())
 }
 
@@ -112,6 +120,16 @@ pub async fn listen(host: Ipv4Addr) -> Option<(u16, TcpListener)> {
     Some((listener.local_addr().ok()?.port(), listener))
 }
 
+fn has_capacity(writes: &mut JoinSet<bool>, sent: &impl Fn()) -> bool {
+    // accept 和寫入完成可能同時就緒，先歸還名額再判斷上限。
+    while let Some(result) = writes.try_join_next() {
+        if matches!(result, Ok(true)) {
+            sent();
+        }
+    }
+    writes.len() < 4
+}
+
 pub async fn serve<W: AsyncWrite + Unpin + Send + 'static, F: Future<Output = io::Result<W>>>(
     mut accept: impl FnMut() -> F,
     ciphertext: Vec<u8>,
@@ -135,7 +153,7 @@ pub async fn serve<W: AsyncWrite + Unpin + Send + 'static, F: Future<Output = io
                     sleep(left.min(Duration::from_millis(50))).await;
                     continue;
                 };
-                if writes.len() >= 4 {
+                if !has_capacity(&mut writes, &sent) {
                     continue;
                 }
                 let bytes = Arc::clone(&bytes);
@@ -209,44 +227,41 @@ mod tests {
         let a = Ipv4Addr::new(10, 0, 0, 1);
         let b = Ipv4Addr::new(10, 0, 0, 2);
         let hosts = [a, b];
-        let mut entrance = Entrance::default();
         let only_b = async |ip| (ip == b).then_some((1024, ()));
-        assert!(entrance.bind(&hosts, None, false, only_b).await.is_none());
+        assert!(Entrance::bind(&hosts, None, false, only_b).await.is_none());
         assert_eq!(
-            entrance.bind(&hosts, None, true, only_b).await.unwrap().0,
+            Entrance::bind(&hosts, None, true, only_b).await.unwrap().0,
             SocketAddrV4::new(b, 1024)
         );
         assert_eq!(
-            entrance
-                .bind(&hosts, Some(b), false, async |_| Some((65535, ())))
+            Entrance::bind(&hosts, Some(b), false, async |_| Some((65535, ())))
                 .await
                 .unwrap()
                 .0,
             SocketAddrV4::new(b, 65535)
         );
         assert_eq!(
-            entrance
-                .bind(&hosts, Some(Ipv4Addr::LOCALHOST), false, async |_| Some((
-                    1234,
-                    ()
-                )))
-                .await
-                .unwrap()
-                .0,
+            Entrance::bind(&hosts, Some(Ipv4Addr::LOCALHOST), false, async |_| Some((
+                1234,
+                ()
+            )))
+            .await
+            .unwrap()
+            .0,
             SocketAddrV4::new(a, 1234)
         );
-        assert!(entrance
-            .bind(&hosts, None, true, async |_| Some((1023, ())))
-            .await
-            .is_none());
+        assert!(
+            Entrance::bind(&hosts, None, true, async |_| Some((1023, ())))
+                .await
+                .is_none()
+        );
         let mut attempts = vec![];
-        assert!(entrance
-            .bind(&hosts, Some(b), true, async |ip| {
-                attempts.push(ip);
-                None::<(u16, ())>
-            })
-            .await
-            .is_none());
+        assert!(Entrance::bind(&hosts, Some(b), true, async |ip| {
+            attempts.push(ip);
+            None::<(u16, ())>
+        })
+        .await
+        .is_none());
         assert_eq!(attempts, [b, a]);
     }
 
@@ -283,6 +298,23 @@ mod tests {
             }),
         );
         (incoming, events)
+    }
+
+    #[tokio::test]
+    async fn completed_writes_free_slots_before_admission() {
+        let mut writes = JoinSet::new();
+        for _ in 0..2 {
+            writes.spawn(std::future::pending());
+        }
+        let failed = writes.spawn(async { false });
+        let sent = writes.spawn(async { true });
+        while !sent.is_finished() || !failed.is_finished() {
+            tokio::task::yield_now().await;
+        }
+        let events = std::cell::Cell::new(0);
+        assert!(has_capacity(&mut writes, &|| events.set(events.get() + 1)));
+        assert_eq!(writes.len(), 2);
+        assert_eq!(events.get(), 1);
     }
 
     #[tokio::test]
@@ -424,19 +456,31 @@ mod tests {
     async fn replacement_late_close_and_expiry() {
         let mut entrance = Entrance::default();
         let (old, _) = start_server(&mut entrance, "old", Duration::from_secs(120));
-        entrance
-            .bind(&[Ipv4Addr::LOCALHOST], None, false, async |_| {
-                assert!(old.is_closed());
-                Some((1234, ()))
-            })
-            .await
-            .unwrap();
+        entrance.stop().await;
+        Entrance::bind(&[Ipv4Addr::LOCALHOST], None, false, async |_| {
+            assert!(old.is_closed());
+            Some((1234, ()))
+        })
+        .await
+        .unwrap();
         let (new, _) = start_server(&mut entrance, "new", Duration::from_secs(120));
         assert!(old.is_closed());
-        entrance.close("old").await;
+        let state = SyncLan::new(entrance);
+        close(&state, "old").await;
         assert!(!new.is_closed());
-        entrance.close("new").await;
-        assert!(new.is_closed());
+        tokio::join!(
+            biased;
+            async {
+                close(&state, "new").await;
+                assert!(new.is_closed());
+            },
+            async {
+                let stop = state.try_lock().unwrap().stop();
+                stop.await;
+                assert!(new.is_closed());
+            },
+        );
+        let mut entrance = state.into_inner();
         let (timed, _) = start_server(&mut entrance, "timed", Duration::from_millis(50));
         timeout(Duration::from_secs(1), timed.closed())
             .await

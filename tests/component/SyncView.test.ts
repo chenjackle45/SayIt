@@ -13,7 +13,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 const summary = { providers: ["groq", "openai"], skipped: ["anthropic", "gemini"], keyCount: 2, settingsCount: 8, vocabCount: 162 };
 const session = { sid: "12345678", candidates: [] as string[], host: null as string | null,
-  get expiresAt() { return Date.now() + 120000; }, header: "0", slices: ["1", "2", "3"], n: 3, estimatedSeconds: 1 };
+  get expiresAt() { return Date.now() + 120000; }, header: "0", slices: ["1", "2", "3"], n: 3 };
 const qr = 'svg[role="img"]';
 enableAutoUnmount(afterEach);
 beforeEach(() => {
