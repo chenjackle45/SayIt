@@ -95,12 +95,21 @@ function t(key: string, params?: Record<string, unknown>): string {
  * 解析有效轉譯語言（auto 回退到介面語言）後，委派給共用的 applyTranscriptTextTransforms。
  * 目前只做：繁中（zh-TW）時把 Whisper 的簡體輸出轉成繁體（#39）。
  */
-function applyTranscriptTextTransforms(rawText: string): string {
+export function applyTranscriptTextTransforms(rawText: string): string {
   if (!rawText) return rawText;
   return applySharedTranscriptTextTransforms(
     rawText,
     getEffectiveTranscriptLocale(),
   );
+}
+
+export function getEnhancementPromptOptions() {
+  const settings = useSettingsStore();
+  return {
+    systemPrompt: settings.getAiPrompt(),
+    promptLocale: settings.getAiPromptLocale(),
+    isRevisedBuiltinPrompt: settings.promptMode === "minimal",
+  };
 }
 
 /** 有效轉譯語言：auto 回退到介面語言。原文轉換與整理結果轉換（#83）共用。 */
@@ -1504,14 +1513,12 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
           // ESC 後已開始新一輪：本輪不得再送出（會用到新一輪的 signal）
           if (isAborted.value || stopEpoch !== recordingEpoch) return;
           const enhanceOptions = {
-            systemPrompt: settingsStore.getAiPrompt(),
+            ...getEnhancementPromptOptions(),
             vocabularyTermList:
               enhancementTermList.length > 0 ? enhancementTermList : undefined,
             modelId,
             signal: abortController?.signal,
             transcriptLocale: getEffectiveTranscriptLocale(),
-            promptLocale: settingsStore.getAiPromptLocale(),
-            isRevisedBuiltinPrompt: settingsStore.promptMode === "minimal",
             // 內建指示（精簡、積極）才帶，兩種都經實驗驗過；自訂指示不帶；等詞庫期間收到關閉事件也不帶
             screenContext:
               settingsStore.promptMode !== "custom" &&
