@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="zh-Hant-TW" data-vt-page="sayit-single-qr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>手機同步樣張 · SayIt</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{
+ --paper:white;--ink:#1d1d1f;--muted:#555f70;--side:#f5f5f7;--line:#dfe3ea;
+ --blue:#0066cc;--link:#005ebd;--wash:#e0edff;--sky:#eef3fa;--haze:#d5e6ff;
+ --cream:#f3f0e8;--card:#fbfaf6;--type:#1b1a18;--sub:#55524b;--inverse:#fbfaf6;
+ --good:#355a29;--ok:#e7ecdf;--bad:#6f1d0f;--alert:#f4e3dc;--hair:#1b1a1824;
+ font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",system-ui,sans-serif
+}
+body{margin:0;color:var(--ink);background:radial-gradient(ellipse at 35% 45%,var(--haze),transparent 67%),var(--sky);min-height:100vh}
+button{font:inherit;font-weight:550;color:inherit;background:none;cursor:pointer;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px}
+button:hover:enabled{background-color:var(--wash);color:var(--link)}
+button:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+button:active:enabled{filter:brightness(.9)}
+svg{display:block;flex:none}
+.icon{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+h1,h2,h3,p{margin:0}
+header{background:var(--paper);border-bottom:1px solid var(--line)}
+.bar,.row,.brand,.tools,.modes,nav,.choice{display:flex;align-items:center}
+.bar,main{width:min(1216px,92%);margin:auto}
+.bar{min-height:68px;justify-content:space-between;gap:18px}
+.brand{font-size:21px;letter-spacing:-.6px;gap:10px;font-weight:700}
+.seal{display:grid;place-items:center;background:var(--ink);color:var(--paper);font:600 23px/1 "Songti TC",serif;width:36px;height:36px;border-radius:10px}
+h1{font-size:17px;letter-spacing:0;border-left:1px solid var(--line);padding-left:17px;margin-left:7px}
+.tools{gap:18px;font-size:13px}
+.modes{gap:3px}
+.modes{padding:3px;background:var(--side);border-radius:11px;color:var(--muted);border:1px solid var(--line)}
+.modes button{padding:6px 13px;border-radius:8px}
+.modes [aria-pressed=true]{text-decoration:underline 2px var(--link);text-underline-offset:4px;color:var(--ink);background:var(--paper);box-shadow:0 1px 4px #0002}
+.cta{background:var(--blue);color:white;box-shadow:0 2px 4px #0049a51c;font-weight:600}
+.cta:hover:enabled{background:#0054ad;color:white}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 318px;align-items:center;gap:clamp(26px,4vw,70px);padding:24px 0 36px}
+.mac{background:var(--paper);border:1px solid #80879955;box-shadow:0 22px 50px -16px #25395638,0 4px 12px #22355510;border-radius:17px;display:grid;grid-template-columns:180px minmax(0,1fr);padding:6px;min-height:570px}
+aside{padding:14px 9px;border-radius:11px;background:var(--side);display:flex;flex-direction:column;gap:4px}
+.lights{width:12px;height:12px;border-radius:50%;background:#ff5f57;box-shadow:20px 0 #febc2e,40px 0 #28c840;margin:0 7px 18px}
+aside .brand{margin:0 9px 15px;font-size:17px}
+aside .seal{width:27px;height:27px;font-size:17px;border-radius:7px}
+.row{gap:10px;padding:9px 11px;border-radius:8px;font-weight:500}
+.row:last-child{margin-top:auto}
+.current{background:var(--wash);color:var(--link);font-weight:600}
+.desktop{display:flex;flex-direction:column;min-width:0}
+h2{font-size:17px;padding:15px 23px}
+.pane{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:0 22px 20px}
+#idle h3{font-size:clamp(22px,2.2vw,30px);margin:0 0 8px}
+.services{width:min(398px,100%);display:grid;grid-template-columns:1fr 1fr;gap:9px 26px;padding:17px 22px;border-block:1px solid var(--line);margin:15px 0;font-weight:550}
+#network{font:inherit;background:var(--paper);border:1px solid var(--line);border-radius:8px}
+h3{font-size:clamp(21px,2vw,26px);letter-spacing:-.04em;line-height:1.35;margin:15px 0 23px;text-wrap:balance}
+.counts{display:flex;width:min(410px,100%);margin-top:15px}
+.counts div{flex:1;font-size:13px}
+.counts div+div{border-left:1px solid var(--line)}
+.counts span,.privacy,.inline{display:flex;align-items:center;justify-content:center;gap:6px}
+.counts span,.privacy,.hint{color:var(--muted)}
+.counts .icon,.privacy .icon{width:16px;height:16px}
+.counts b{font-size:24px;font-weight:600;margin-right:4px}
+.cta{height:44px;min-width:215px;font-size:16px}
+.privacy{margin-top:10px;font-size:13px}
+.notice{color:var(--bad);font-size:13px;font-weight:600;margin-bottom:10px}
+.voice{max-width:420px;text-align:left;color:var(--muted);font-size:13px;line-height:1.65;margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.voice strong{display:block;color:var(--ink);margin-bottom:3px}
+.screen .fill svg.devices{max-height:100%;min-height:0}
+#codes{gap:12px;padding:0 12px 16px}
+.pair{width:100%;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:18px}
+.frames{flex:1 1 235px;min-width:min(235px,100%);max-width:360px}
+#codes .qr{width:100%;border:1px solid var(--line);border-radius:16px;margin-bottom:8px}
+.guide{width:210px;text-align:left}
+.guide strong{display:block;font-size:21px;text-wrap:balance}
+.guide .badge{margin:14px 0 6px}
+.guide .hint{margin-top:8px}
+#codes .warning{max-width:100%}
+.inline{flex-wrap:wrap;font-size:13px;gap:12px}
+#timer{font-variant-numeric:tabular-nums}
+.badge{display:inline-flex;align-items:center;gap:6px;background:var(--wash);color:var(--link);padding:5px 12px;border-radius:22px;font-weight:550;font-size:13px}
+.warning{display:flex;align-items:flex-start;text-align:left;gap:9px;max-width:442px;background:var(--alert);color:var(--bad);padding:11px 14px;border-radius:12px;font-size:13px;line-height:1.6}
+#network{color:var(--link);font-size:13px;padding:4px 8px}
+.phone{position:relative;background:var(--cream);color:var(--type);height:636px;border:7px solid #111214;border-radius:44px;box-shadow:0 0 0 2px #656668,0 0 0 3px #292a2c,0 24px 42px -14px #14203166,0 4px 9px #0002;overflow:hidden}
+.phone:before,.phone:after{content:"";position:absolute;left:50%;transform:translateX(-50%);border-radius:10px;z-index:2}
+.phone:before{top:10px;background:#121213;width:12px;height:12px;box-shadow:inset 0 0 0 3px #08090a}
+.phone:after{bottom:8px;background:currentColor;width:98px;height:4px}
+.status{position:absolute;inset:7px 23px auto;display:flex;align-items:center;gap:5px;font-size:13px;font-weight:650;z-index:1}
+.status svg{width:16px;height:16px}
+.status svg:first-of-type{margin-left:auto}
+.screen{height:100%;padding:52px 22px 29px;display:flex;flex-direction:column;align-items:stretch}
+.screen h3{font:600 29px/1.35 "Songti TC","Noto Serif TC",serif;letter-spacing:0;margin:0 0 12px}
+.screen p{font-size:15px;line-height:1.7;color:var(--sub);text-wrap:pretty}
+.fill{display:grid;place-items:center;flex:1;min-height:0}
+.devices{width:100%}.fill:has(.devices){margin:0 -10px}
+.primary{height:54px;border-radius:16px;background:var(--type);color:var(--inverse);font-size:17px;font-weight:600}
+.phone button:hover:enabled{background:var(--type);color:var(--inverse);opacity:.88}
+.panel{border-radius:20px;border:1px solid var(--hair);background:var(--card);margin:22px 0 auto;padding:0 16px}
+.choice{gap:12px;min-height:60px;font-size:16px}
+.choice+.choice{border-top:1px solid var(--hair)}
+#idle:not([hidden]) .cta{box-shadow:0 4px 12px #0066cc30}
+.scan{background:#151619;color:white}
+.scan .screen{text-align:center;background:radial-gradient(ellipse at center,#787f88 0%,#272a30 55%,#111214 82%)}
+.scan h3{text-wrap:balance;margin-top:14px}
+.finder{position:relative;width:226px;height:226px;margin:auto;display:grid;place-items:center}
+.finder .qr{width:84%;border-radius:8px;box-shadow:0 0 30px #ffffff30}
+.finder>svg:last-child{position:absolute;inset:0;width:100%}
+.ring{display:flex;justify-content:center;align-items:center;gap:10px;font-size:18px;font-weight:600;margin-bottom:24px}
+.ring svg:not(.icon){width:36px;height:36px;transform:rotate(-90deg)}
+#arc{transition:stroke-dashoffset .18s linear}
+.lesson .handset{animation:aim 4.8s cubic-bezier(.2,.75,.25,1) both}
+.lesson .read{animation:read 4.8s both}
+.lesson .prompt{animation:tap 4.8s both}
+.lesson .permit{animation:permit 4.8s both}
+@keyframes tap{0%,25%{opacity:1}31%,to{opacity:0}}
+@keyframes permit{0%,26%,61%,to{opacity:0}32%,55%{opacity:1}}
+@keyframes aim{0%,61%{transform:translateX(67px)}83%,to{transform:none}}
+@keyframes read{0%,80%{opacity:0}87%,to{opacity:1}}
+nav button[aria-pressed=true]{color:var(--link);background:var(--wash)}
+
+nav{flex-wrap:wrap;gap:4px;padding:6px;border-radius:14px;background:white;border:1px solid var(--line);margin-top:18px}
+nav button{padding:9px 12px;font-size:14px;flex:auto;white-space:nowrap}
+nav span{width:1px;height:22px;background:var(--line)}
+#caption{margin:13px 0 0;text-align:center;color:#34445b;font-size:15px;text-wrap:balance}
+.current{align-items:flex-start;gap:7px;padding-inline:7px}
+.current svg{margin-top:2px}
+.current small{display:block;font-size:12px;margin-top:2px;font-weight:500}
+.windows .lights{display:none}
+.windows .mac{border-radius:8px}
+.windows h2:after{content:"─　 □　 ×";float:right;font:14px system-ui;color:var(--muted)}
+.apple{display:flex;gap:13px;align-items:center;text-align:left;background:var(--sky);border-radius:13px;padding:14px 18px;margin:0 18px 22px}
+.apple .icon{color:var(--link);width:30px;height:30px}
+.apple b{font-size:16px}
+.apple p{color:var(--muted);font-size:13px;margin-top:2px}
+.windows .apple .icon{color:var(--muted)}
+#idle>p:first-of-type{color:var(--muted)}
+#codes{padding-inline:18px}
+.guide{line-height:1.65}
+#fallback,#close,#retry{padding:9px 12px;border:1px solid var(--line);margin-top:16px}
+#fallback{color:var(--link);border-color:#b9d5f5}
+#close{display:block;font-size:13px;color:var(--muted);margin:8px 0 0;border:0}
+#networks{display:block;margin-top:15px;font-weight:600}
+#network{display:block;margin-top:6px;width:100%;padding:9px}
+#sent,.received{justify-content:center;align-items:center;text-align:center}
+.success{background:var(--ok);color:var(--good);flex:none;padding:26px;width:108px;height:108px;border-radius:50%;margin:0 auto 24px}
+#sent p{color:var(--muted);margin-bottom:24px}
+#sent h3{margin:0 0 10px}
+.iphone{border-radius:50px}
+.iphone:not(.scan){background:var(--paper);color:var(--ink)}
+.iphone:before{width:86px;height:24px;top:7px;box-shadow:none;border-radius:16px}
+.iphone:not(.scan) .screen{padding-inline:19px;background:linear-gradient(#e8f2ff,white 65%)}
+.iphone h3{font-family:inherit;font-size:24px;font-weight:650;text-align:center}
+.iphone p{font-size:14px;text-align:center;color:var(--muted)}
+.iphone .brand{align-self:center;font-size:18px}
+.iphone .seal{width:28px;height:28px;font-size:18px;border-radius:8px}
+.iphone .panel{background:white;border-color:var(--line);margin:22px 0 auto}
+.choice{font-size:14px;gap:8px}
+.choice span{margin-left:auto;color:var(--muted);font-size:13px}
+.choice svg{color:var(--link)}
+.art{width:100%;margin:28px auto 20px}
+.cloud{animation:float 4s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-5px)}}
+.scan h3{font-size:25px}
+.scan .screen p{color:white;min-height:78px}
+.scan .screen{padding-bottom:54px}
+.scan .ring{margin-bottom:0}
+.scan .finder{max-width:100%;height:auto;aspect-ratio:1}
+@media(prefers-reduced-motion:reduce){
+ .cloud,.lesson *{animation:none!important}
+ .lesson .prompt,.lesson .permit{display:none}
+ #arc{transition:none}
+}
+@media(max-width:1160px){
+ .bar,main{width:96%}.stage{gap:24px}.mac{grid-template-columns:165px minmax(0,1fr)}
+ .row{padding-inline:6px;gap:7px}.frames{min-width:min(226px,100%);flex-basis:226px}
+ #codes{padding-inline:12px}.guide{width:198px}#fallback{padding-inline:6px}
+}
+@media(max-width:1070px){
+ .stage{grid-template-columns:minmax(0,1fr) 300px}
+ .mac{display:block;min-height:0}
+ aside{flex-direction:row;align-items:center;padding:6px;justify-content:space-around}
+ .lights,.row:last-child{display:none}aside .brand{margin:0;font-size:14px}
+ .row{padding:5px;font-size:13px}.current small{font-size:11px}
+ .apple{margin-bottom:16px}
+}
+@media(max-width:840px){
+ .stage{grid-template-columns:100%;justify-items:center;gap:28px}
+ .mac{width:100%}.phone{width:min(318px,97%)}nav span{display:none}
+ .bar{flex-wrap:wrap;gap:9px;padding:10px 0}.tools{gap:7px}
+}
+@media(max-width:570px){
+ .bar,main{width:calc(100% - 20px)}.bar{justify-content:center}
+ .brand{font-size:17px}h1{font-size:15px}.tools{font-size:12px}
+ nav button{font-size:13px;padding:6px}#caption{font-size:14px}
+ aside .brand,.row:not(.current) svg{display:none}
+ h2{padding:14px 10px;font-size:15px}.apple{margin:0 5px 20px;padding:10px}
+ .pane{padding-inline:8px}.services{padding:12px 5px}.privacy{font-size:12px}
+ .guide{width:100%;text-align:center}#close,#network{margin-inline:auto}#network{max-width:220px}
+ .guide .badge{margin:5px 0}.counts b{font-size:21px}.warning{font-size:12px}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+ <path id="wave" d="M3 10v4m4-9v14m5-17v20m5-15v10m4-7v4"/>
+ <path id="book" d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15"/>
+ <path id="mobile" d="M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M12 18h.01"/>
+ <path id="sliders" d="M4 3v8m0 4v6M12 3v3m0 4v11M20 3v11m0 4v3M1 12h6m2-4h6m2 8h6"/>
+ <path id="key" d="M15 10h.01M9 13a6.8 6.8 0 1 1 3 3l-3 3H6v3H2v-4Z"/>
+ <path id="wifi" d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0m-4 4h.01"/>
+ <path id="warn" d="M10.4 4Q12 1 13.6 4L22 19q1 2-1 2H3q-2 0-1-2ZM12 9v4m0 4h.01"/>
+ <path id="qrIcon" d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zm11 0v3h3v4m4-7v2m0 5h-.01"/>
+ <path id="cloud" d="M6 19a5 5 0 0 1-1-9.9 7 7 0 0 1 13.6 1.1A4.4 4.4 0 0 1 18 19Z"/>
+ <g id="sample" fill="currentColor">
+  <path d="M0 0h7v7H0zM14 0h7v7h-7zM0 14h7v7H0z"/>
+  <path fill="white" d="M1 1h5v5H1zM15 1h5v5h-5zM1 15h5v5H1z"/>
+  <path d="M2 2h3v3H2zM16 2h3v3h-3zM2 16h3v3H2zM8 0h2v2H9v2H8zM11 1h2v2h-2zM10 4h3v2h-1v2h-2zM8 6h1v2H8zM0 8h3v1H0zM4 8h3v2H6v1H4zM1 10h2v3H0v-1h1zM5 12h4v2H8v-1H5zM8 9h4v2H8zM13 9h2V8h3v2h-2v2h-3zM19 8h2v4h-1v-2h-1zM10 12h2v3h-2zM8 16h2v2H8zM11 16h3v3h-1v2h-2zM8 19h2v2H8zM14 13h4v4h-4zM19 13h2v3h-2zM16 18h3v-1h2v4h-1v-2h-2v2h-3v-1h1z"/>
+ </g>
+</defs>
+</svg>
+<header><div class="bar">
+
+ <div class="brand"><span class="seal">言</span>SayIt<h1>手機同步樣張</h1></div>
+ <div class="tools"><span>同步碼僅供示意</span>
+  <div class="modes" role="group" aria-label="電腦版本"><button id="mac">Mac</button><button id="win">Windows</button></div>
+ </div>
+</div></header>
+<main>
+<nav aria-label="切換示範情境">
+ <button data-scene="home"></button><span></span>
+ <button data-scene="single">單張碼</button>
+ <button data-scene="sent">Wi-Fi 已送出</button><span></span>
+ <button data-scene="failed">Wi-Fi 連不上</button>
+ <button data-scene="multi">多張輪播</button>
+ <button data-scene="received">手機收齊</button><span></span>
+ <button data-scene="large">大詞庫</button>
+</nav>
+<p id="caption" role="status"></p>
+<div class="stage">
+ <section class="mac" aria-label="電腦">
+  <aside>
+   <div class="lights"></div>
+   <div class="brand"><span class="seal">言</span>SayIt</div>
+   <div class="row"><svg viewBox="0 0 24 24" class="icon"><use href="#wave"/></svg>紀錄</div>
+   <div class="row"><svg viewBox="0 0 24 24" class="icon"><use href="#book"/></svg>詞庫</div>
+   <div class="row current"><svg viewBox="0 0 24 24" class="icon"><use href="#mobile"/></svg><span>同步到手機<small id="sub"></small></span></div>
+   <div class="row"><svg viewBox="0 0 24 24" class="icon"><use href="#sliders"/></svg>設定</div>
+  </aside>
+  <div class="desktop">
+
+   <h2>同步到手機</h2>
+   <div class="apple"><svg viewBox="0 0 24 24" class="icon"><use href="#cloud"/></svg><div><b></b><p></p></div></div>
+   <div class="pane" id="idle">
+    <h3></h3>
+    <p>請先將手機上的 SayIt 更新到最新版</p>
+    <div class="counts">
+     <div><span><svg viewBox="0 0 24 24" class="icon"><use href="#key"/></svg>金鑰</span><b>4</b>把</div>
+     <div><span><svg viewBox="0 0 24 24" class="icon"><use href="#sliders"/></svg>設定</span><b>9</b>項</div>
+     <div><span><svg viewBox="0 0 24 24" class="icon"><use href="#book"/></svg>詞庫</span><b>162</b>筆</div>
+    </div>
+    <div class="services"><span>Groq</span><span>OpenAI</span><span>Anthropic</span><span>Gemini</span></div>
+    <div class="notice">碼含金鑰，請遮好螢幕，別截圖或分享</div>
+    <button class="cta" id="display"><svg viewBox="0 0 24 24" class="icon"><use href="#qrIcon"/></svg>顯示同步碼</button>
+    <p class="privacy"><svg viewBox="0 0 24 24" class="icon"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>資料加密後直接傳到手機，不經雲端。</p>
+    <div class="voice"><strong>使用語音輸入時</strong>轉錄服務會收到錄音和詞庫的正確寫法，不會收到聽錯的寫法。<br>整理服務會收到逐字稿、相關詞、這次用到的錯字和正確寫法，以及自訂提示詞。</div>
+   </div>
+   <div class="pane" id="codes" hidden>
+    <div class="pair">
+     <div class="frames">
+      <svg class="qr" viewBox="0 0 49 49" aria-label="同步碼示意圖" role="img"><rect width="49" height="49" fill="white"/><path id="pattern" shape-rendering="crispEdges"/></svg>
+      <div class="inline"><span id="estimate"></span><span id="timer"></span></div>
+     </div>
+     <div class="guide">
+      <strong id="transfer"></strong>
+      <span class="badge"><svg viewBox="0 0 24 24" class="icon"><use href="#wifi"/></svg><span id="transport"></span></span>
+
+      <p class="hint"></p>
+      <button id="fallback">手機連不上？改用多張碼</button>
+      <label id="networks">手機連不上？換一個網路
+       <select id="network"><option>Wi-Fi · 192.168.1.8</option><option>乙太網路 · 10.0.0.5</option></select>
+      </label>
+
+      <button id="close">關閉同步碼</button>
+     </div>
+    </div>
+    <div class="warning"><svg viewBox="0 0 24 24" class="icon"><use href="#warn"/></svg>這個碼包含你的金鑰、設定與詞庫，不要截圖或分享；在公共場所注意螢幕不要被旁人看到。如果有人拍下同步碼，請到各服務後台更換金鑰。倒數結束不會讓已拍下的碼失效。</div>
+
+   </div>
+   <div class="pane" id="sent" hidden>
+    <h3>已送出</h3><p>請在手機上確認是否已收齊。</p>
+    <button class="cta" data-scene="home">返回同步頁</button>
+   </div>
+  </div>
+ </section>
+ <section class="phone">
+  <div class="status">9:41<svg viewBox="0 0 24 24" class="icon"><use href="#wifi"/></svg><svg viewBox="0 0 16 16" fill="currentColor"><path d="M1 14 15 1v13Z"/></svg><svg width="18" viewBox="0 0 22 16" fill="currentColor"><rect y="3" width="19" height="10" rx="2"/><path d="M20 6h2v4h-2z"/></svg></div>
+  <div class="screen" tabindex="-1"></div>
+ </section>
+</div>
+
+</main>
+<template id="appleView">
+ <div class="brand"><span class="seal">言</span>SayIt</div>
+ <svg class="art" viewBox="0 0 270 193" fill="none" stroke="#1d1d1f" stroke-width="2.5" stroke-linejoin="round" aria-hidden="true">
+  <ellipse cx="134" cy="175" rx="120" ry="9" stroke="none" fill="#dbe8f8"/>
+  <path d="M80 103V61Q80 45 96 45H191Q208 45 208 62V98" stroke="#0066cc" stroke-dasharray="4 6"/>
+  <g class="cloud" fill="white" stroke="#0066cc">
+   <path d="M112 68a21 21 0 0 1-3-42 31 31 0 0 1 58 9 17 17 0 0 1-3 33Z"/>
+   <path d="m128 44 8 8 14-17" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <rect x="24" y="84" width="139" height="83" rx="6" fill="white"/>
+  <rect x="30" y="90" width="127" height="71" rx="2" fill="#e0edff" stroke="none"/>
+  <path d="M13 166H174Q172 175 162 175H25Q15 175 13 166Z" fill="white"/>
+  <rect x="183" y="72" width="54" height="103" rx="12" fill="#e0edff"/>
+  <path d="M202 79h16M201 168h18" stroke-linecap="round"/>
+  <g fill="#1d1d1f" stroke="none" text-anchor="middle" font-family="Songti TC,serif">
+   <rect x="74" y="106" width="39" height="39" rx="11"/><text x="94" y="134" font-size="24" fill="white">言</text>
+   <rect x="197" y="110" width="26" height="26" rx="7"/><text x="210" y="129" font-size="17" fill="white">言</text>
+  </g>
+ </svg>
+ <h3>iPhone 不用掃碼</h3><p>Mac 上的金鑰和詞庫會自動同步到這支 iPhone，不用另外操作。</p>
+ <div class="panel">
+  <div class="choice"><svg viewBox="0 0 24 24" class="icon"><use href="#key"/></svg>金鑰<span>iCloud 鑰匙圈</span></div>
+  <div class="choice"><svg viewBox="0 0 24 24" class="icon"><use href="#book"/></svg>詞庫<span>iCloud</span></div>
+ </div>
+</template>
+<template id="drawing">
+ <svg class="devices" viewBox="22 48 250 154" aria-hidden="true">
+  <g class="laptop" stroke="currentColor" stroke-width="2" fill="var(--card)">
+   <rect x="52" y="72" width="160" height="94" rx="6" fill="var(--cream)"/>
+   <rect x="57" y="77" width="150" height="84" rx="2" stroke-width="1"/>
+   <path d="M39 161h186q0 8-12 8H51q-12 0-12-8Z"/>
+   <path d="M116 162h32v2h-32ZM112 77v84" stroke-width="1"/>
+   <g stroke="none" fill="currentColor">
+    <text x="64" y="94" font-size="11" font-weight="700">SayIt</text>
+    <path opacity=".22" d="M64 101h25v3H64zm0 9h25v3H64z"/>
+    <g class="select">
+     <rect x="60" y="119" width="50" height="17" rx="3" fill="var(--type)"/>
+     <text x="85" y="131" text-anchor="middle" fill="var(--inverse)" font-size="6.5">同步到手機</text>
+    </g>
+    <g class="show"><rect x="129" y="89" width="60" height="60" fill="white"/><use href="#sample" color="#222" transform="translate(134 94) scale(2.38)"/></g>
+   </g>
+  </g>
+  <g transform="translate(197 89) rotate(7 28 45)"><g class="handset">
+   <rect width="56" height="98" rx="9" fill="currentColor"/>
+   <rect x="3" y="3" width="50" height="92" rx="7" fill="var(--card)"/>
+   <circle cx="28" cy="8" r="2" fill="currentColor"/>
+   <path d="M18 90h20" stroke="currentColor" stroke-width="2"/>
+   <g class="prompt"><rect x="5" y="22" width="46" height="55" rx="4" fill="var(--card)"/><rect x="6" y="41" width="44" height="17" rx="4" fill="var(--type)"/><text x="28" y="53" font-size="10" text-anchor="middle" fill="var(--inverse)">開始掃碼</text></g>
+   <g class="permit"><rect x="5" y="22" width="46" height="55" rx="4" fill="var(--card)"/><text x="28" y="43" font-size="11" text-anchor="middle" fill="currentColor">相機</text><text x="28" y="59" font-size="11" text-anchor="middle" fill="var(--link)">允許</text></g>
+   <g class="read"><rect x="8" y="29" width="40" height="40" fill="white"/><use href="#sample" color="#222" transform="translate(11 32) scale(1.62)"/></g>
+   <path stroke="#cf5834" stroke-width="3" stroke-linecap="round" fill="none" d="M7 36v-8h8m26 0h8v8M7 62v8h8m26 0h8v-8"/>
+  </g></g>
+ </svg>
+</template>
+<script>
+const $ = selector => document.querySelector(selector);
+const root = document.documentElement;
+const screenView = $('.screen');
+const drawing = $('#drawing').innerHTML;
+const success = '<svg class="success" viewBox="0 0 64 64"><path d="M9 33 25 49 55 16" stroke="currentColor" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>';
+const scanner = '<h3 id="scanTitle"></h3><p id="scanHint"></p>'+
+ '<div class="finder"><svg class="qr" viewBox="0 0 49 49"><rect width="49" height="49" fill="white"/><use href="#pattern"/></svg>'+
+ '<svg viewBox="0 0 226 226"><path d="M2 42V18Q2 2 18 2H42M184 2H208Q224 2 224 18V42M2 184V208Q2 224 18 224H42M184 224H208Q224 224 224 208V184" fill="none" stroke="white" stroke-width="4"/></svg></div>';
+const progress = '<div class="ring" role="progressbar" aria-label="已收到的同步碼" aria-valuemax="4"><svg viewBox="0 0 40 40" fill="none" stroke-width="4"><circle cx="20" cy="20" r="17" stroke="#ffffff40"/><circle id="arc" cx="20" cy="20" r="17" stroke="white" pathLength="4" stroke-dasharray="4"/></svg><span id="count"></span></div>';
+// 每張示意碼保留三個定位框，資料區按片號換圖。
+function makeCode(seed){
+ let path = '';
+ for(let y=0;y<41;y++) for(let x=0;x<41;x++){
+  const a=Math.min(x,40-x), b=Math.min(y,40-y);
+  const distance=Math.max(Math.abs(a-3),Math.abs(b-3));
+  seed=seed*16807%2147483647;
+  const dark=a<8 && b<8 && (x<8 || y<8) ? distance===3 || distance<2 : seed%2;
+  if(dark) path+='M'+(x+4)+' '+(y+4)+'h1v1h-1Z';
+ }
+ return path;
+}
+const patterns=[1,3,5,7,9].map(makeCode);
+
+const phone = $('.phone');
+const rotating = ['multi','received'];
+const messages = {
+ home:'Mac 會自動同步到 iPhone，只有 Android 需要點「顯示同步碼」。',
+ single:'電腦先顯示一張碼，手機掃到後就會透過 Wi-Fi 取得資料。',
+ failed:'只有手機知道連線失敗，電腦出碼約 10 秒後會自動輪播，也可以現在就切換。',
+ multi:'等了約 10 秒仍沒有手機連入，或按下「改用多張碼」時，電腦從第一張開始輪播。',
+ received:'手機已收齊所有資料，電腦收不到掃碼結果，會繼續輪播直到關閉。',
+ sent:'電腦透過 Wi-Fi 送完資料才顯示「已送出」，是否套用成功請看手機。',
+ retry:'手機重新連線時仍然只走 Wi-Fi，電腦不會切換成多張碼。',
+ large:'詞庫太大時只能透過 Wi-Fi 傳送，等再久也不會改成輪播。'
+};
+const guide = '在手機的 SayIt App 裡點「從電腦同步」，或到設定點「從電腦更新」。點「開始掃碼」，允許使用相機。';
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let state, started, cycle, scanTime, teaching, iphone;
+$('#sent').insertAdjacentHTML('afterbegin',success);
+
+function platform(windows){
+ root.classList.toggle('windows',windows);
+ $('#mac').setAttribute('aria-pressed',!windows);
+ $('#win').setAttribute('aria-pressed',windows);
+ $('nav [data-scene="home"]').textContent=windows?'iPhone 掃碼':'iPhone 用 iCloud';
+ $('#sub').textContent=windows?'用手機掃碼':'iPhone 自動同步';
+ $('.apple use').setAttribute('href',windows?'#mobile':'#cloud');
+ $('.apple b').textContent=windows?'Android 和 iPhone 都用掃碼':'iPhone 已透過 iCloud 自動同步，不用掃碼';
+ $('.apple p').textContent=windows?'在手機的 SayIt App 裡點「從電腦同步」，掃描下方顯示的同步碼。':'金鑰透過 iCloud 鑰匙圈同步，詞庫透過 iCloud 同步。';
+ $('#idle h3').textContent=windows?'用手機掃碼同步':'Android 手機掃碼同步';
+ if(state==='home' || (iphone && !windows)) start('home');
+}
+
+function show(next){
+ state=next;
+ const home=state==='home', sent=state==='sent', large=state==='large' || state==='retry';
+ const multi=rotating.includes(state);
+ const windows=root.classList.contains('windows');
+ $('#caption').textContent=home && windows?'在電腦點「顯示同步碼」，Android 和 iPhone 都掃同一張碼。':
+  teaching && !multi?'顯示同步碼後，在手機點「開始掃碼」，電腦會先等約 10 秒。':messages[state];
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===(large?'large':state)));
+ $('#idle').hidden=$('.apple').hidden=!home;
+ $('#sent').hidden=!sent;
+ $('#codes').hidden=home || sent;
+ phone.className=home || iphone?'phone iphone':'phone';
+ phone.setAttribute('aria-label',phone.classList.contains('iphone')?'iPhone':'Android 手機');
+ screenView.className='screen';
+ if(home){
+  if(windows){
+   screenView.innerHTML=$('#appleView').content.querySelector('.brand').outerHTML+
+    '<div class="fill">'+drawing+'</div><h3>用 iPhone 掃碼同步</h3><p>掃描電腦上的同步碼，把金鑰、設定和詞庫帶到這支 iPhone。</p><div class="fill"></div><button class="primary">從電腦同步</button>';
+   $('.screen button').onclick=$('#display').onclick;
+  }else screenView.innerHTML=$('#appleView').innerHTML;
+  return;
+ }
+ if(sent || state==='received'){
+  screenView.classList.add('received');
+  screenView.innerHTML=success+'<h3>可以移開手機了</h3><p>'+(sent?'已透過 Wi-Fi 取得資料。':'同步碼已收齊。')+'<br>正在驗證 Groq 金鑰。</p>';
+  if(sent) return;
+ }
+ $('#transfer').textContent=multi?'正在輪播同步碼':'等待手機連線';
+ $('#transport').textContent=multi?'多張碼＋Wi-Fi':'Wi-Fi';
+ $('.guide .hint').textContent=large?'詞庫較大，請讓手機與電腦連同一個 Wi-Fi。':multi?'請保持對準螢幕，等手機顯示已收齊。漏掃的碼會再出現。':guide;
+ $('#estimate').textContent=multi?'循環播放':'單張同步碼';
+ $('#fallback').hidden=multi || large;
+ $('#networks').hidden=!large;
+ if(state==='received') return;
+ if(state==='multi') cycle=Date.now();
+ $('#pattern').setAttribute('d',large ? patterns[$('#network').selectedIndex] : patterns[0]);
+ if(teaching){
+  if($('#scan')) return;
+  screenView.innerHTML='<h3>用手機對準同步碼</h3><p>點「開始掃碼」，允許使用相機，再對準電腦上的碼，保持不動。</p><div class="fill lesson">'+
+   drawing.replace('translate(197 89) rotate(7 28 45)','translate(131 70)')+'</div><button class="primary" id="scan">開始掃碼</button>';
+  $('#scan').onclick=()=>{teaching=false;show(state);tick()};
+  return;
+ }
+ scanTime=Date.now();
+ phone.classList.add('scan');
+ if(!$('#scanTitle')) screenView.innerHTML=scanner;
+ $('#scanTitle').textContent=multi?'正在收集同步碼':state==='large' || state==='failed'?'連不上電腦':'正在連線到電腦';
+ $('#scanHint').textContent=large?'請讓手機與電腦連同一個 Wi-Fi，再試一次。':multi?'保持對準螢幕，等所有同步碼收齊。':state==='failed'?'請在電腦點「改用多張碼」，手機繼續對準螢幕。':'已掃到同步碼，正在透過 Wi-Fi 取得資料。請保持對準螢幕。';
+ $('.finder').nextElementSibling?.remove();
+ if(state==='large') screenView.insertAdjacentHTML('beforeend','<button class="primary" id="retry">重試連線</button>');
+ if(multi) screenView.insertAdjacentHTML('beforeend',progress);
+}
+
+function tick(){
+ if($('#codes').hidden) return;
+ const now=Date.now();
+ const seconds=120-Math.floor((now-started)/1000);
+ if(seconds<=0) return start('home');
+ $('#timer').textContent='剩下 '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+ if((state==='single' || state==='retry') && !teaching && now-scanTime>=3200) return show('sent');
+ if((state==='failed' || state==='single' && teaching) && now-started>=10000) show('multi');
+ if(!rotating.includes(state)) return;
+ // 樣張放慢輪播，讓人看得清楚頭碼和後續四張資料碼。
+ const frame=Math.floor((now-cycle)/900);
+ if(!reduced) $('#pattern').setAttribute('d',patterns[frame%5]);
+ if(state==='multi' && !teaching){
+  const count=Math.min(frame,4);
+  $('#count').textContent='已收到 '+count+'／4';
+  $('.ring').setAttribute('aria-valuenow',count);
+  $('#arc').style.strokeDashoffset=4-count;
+  if(frame>=5) show('received');
+ }
+}
+
+function start(scene){
+ started=cycle=Date.now();
+ teaching=scene==='teach';
+ iphone=teaching && root.classList.contains('windows');
+ show(teaching?'single':scene);
+ tick();
+}
+$('#mac').onclick=()=>platform(false);
+$('#win').onclick=()=>platform(true);
+document.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>start(b.dataset.scene));
+$('#display').onclick=()=>start('teach');
+$('#fallback').onclick=()=>{show('multi');tick()};
+$('#close').onclick=()=>start('home');
+$('#network').onchange=()=>start('retry');
+screenView.onclick=e=>{if(e.target.id==='retry') show('retry')};
+platform(false);
+start('home');
+setInterval(tick,100);
+</script>
+</body>
+</html>
