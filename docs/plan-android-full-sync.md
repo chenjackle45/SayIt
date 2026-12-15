@@ -244,23 +244,23 @@ founder 12/14 實機用過第 3 版：
 - 代決（12/15）：「換一個網路」選單在單張碼與輪播狀態也保留（樣張只畫在大詞庫情境）。理由：電腦有多個網路時，選錯網路是 Wi-Fi 連不上的主因之一，單張碼狀態更需要它。要改成只在大詞庫出現，改 `SyncView.vue` 的顯示條件即可。
 - 待清（LOW）：前端已不顯示預估秒數，IPC 欄位 `estimatedSeconds` 兩端無人讀，之後兩端一起刪並更新 `.claude/rules/ipc.md`；§6.1「預估張數與秒數」文字同步改。
 
-## 15. 段 4b：iPhone 掃碼同步（Windows＋iPhone）計畫草稿（2026-12-15）
+## 15. 段 4b：iPhone 掃碼同步（Windows＋iPhone）計畫第 2 版（2026-12-16，計劃閘 R1 NO-GO 收斂）
 
 ### 要解決什麼
 Windows 使用者的 iPhone 沒有 iCloud 路徑可拿金鑰、設定、詞庫。12/15 founder 選 1：iPhone 也掃同一張碼。
 
-### 已查到的限制
-- iPhone 鍵盤讀的不是 v2 同步包，而是 Mac 預先算好的 `IosSnapshot`（systemPrompt、whisperPrompt、wrapTranscript、threshold…）與 `IosDictionary`（`ios/Shared/IosSnapshot.swift`）。產生它們的 `src-tauri/src/ios_snapshot.rs` 的 `snapshot_json`／`dictionary_json` 是跨平台純函式，只有寫入 iCloud 的 `publish` 限 macOS。
-- iPhone 的金鑰與這兩份快照存在**會經 iCloud 同步**的鑰匙圈項目（`SharedKeychain.swift` `synchronizes == true`）。掃碼結果若寫進同一項目，會經 iCloud 蓋掉 Mac 上的金鑰與快照，退不回。
-- iOS 部署目標 17.0；Info.plist 目前沒有相機與區域網路用途說明。本機沒有 iPhone 模擬器。
+### 做法
+1. **電腦與 Android 不改，協定仍是 v2**（R1 HIGH-1）。iPhone 主 App 收到同步包後做「薄轉換」：用包裡 `wr` 排名套 Whisper 組字（50 詞／896 bytes、跳過過長詞、反轉，與 `whisper_prompt.rs` 一致），用打包進 App 的 `prompts.json`（同 `tests/fixtures/sync-alignment/prompts.json`）與同步設定組出 `IosSnapshot`，詞庫轉成 `IosDictionary`（主 App 顯示用）。鍵盤現有轉錄與整理流程不變。產生結果須與 Mac 對同一輸入發布的 iOS 快照逐欄一致（用 `sync-alignment` fixture 釘住）。
+2. **來源明確選定**（R1 HIGH-2、代決）：掃碼成功後，這支 iPhone 固定使用「掃碼來源」，直到使用者在設定頁主動切回「iCloud（Mac）」；不比 `updatedAt`。沒掃過碼的 iPhone 行為完全不變。
+3. **一次生效**（R1 HIGH-3）：四把金鑰＋目前生效版本放同一個本機鑰匙圈項目（`kSecAttrSynchronizable=false`、`WhenUnlockedThisDeviceOnly`、既有 access group）；快照與詞庫先寫進 App Group 的新版本檔（排除備份、檔案保護），最後一次更新鑰匙圈項目才生效。任何一步失敗保留舊版、零部分寫入。
+4. **單一來源判定**（R1 HIGH-4）：主 App 與鍵盤所有金鑰／快照讀寫入口（首次設定 Groq 驗證與儲存、設定頁查改刪、鍵盤環境檢查、開始錄音、手動重送、上傳前、整理前、詞庫顯示、同意與缺金鑰提醒）都經同一個來源解析。掃碼來源下的刪除／修改只動本機項目，永不改 iCloud 項目。錄音開始時固定來源與版本；送出前來源已變就停止送出並提示重試。讀取失敗（鎖定、權限、解碼）不得退回另一來源。
+5. **合併規則**（R1 MED-2）：包裡省略的服務金鑰保留同一本機來源舊值、不借 iCloud；缺詞庫保留、空陣列清空；Groq 金鑰變更才驗證，驗證失敗零寫入；429 視為已保存但未驗證；保留本機的同意、固定繁中、記錄偏好。現有 Groq 驗證函式拆成「只驗證」與「提交」。
+6. **接收**：VisionKit `DataScannerViewController`（處理辨識內容更新事件，用 payload、sid、片號去重；先驗 VisionKit，達不到再評估 AVFoundation）；`NWConnection` 私有 IPv4 TCP，區分「等待區網權限」與連線逾時（`.waiting` 時持續收 QR；拒絕且有切片時提示電腦切多張碼；`n=0` 提供前往設定與同 sid 重試），1.5 秒連線／5 秒整體、4 bytes BE 長度、1 MiB 上限、分段讀取與提前 EOF；CryptoKit AES-256-GCM（AAD "SAYIT2"）；**系統 libz `inflate` 串流**（不用 Compression 的 ZLIB，R1 MED-3 實測不符），邊解邊擋 8 MiB、要求正常結束且耗盡輸入。
+7. **唯一提交條件**（R1 MED-6）：解密、解壓、版本、欄位、資源限制全通過才進入一次性套用；單一路徑失敗不取消另一條；Groq 驗證完成後、真正寫入前再確認工作階段仍有效。
+8. **保密與生命週期**（R1 MED-8）：頭碼、切片、同步包、解析錯誤原文不進日誌、剪貼簿、一般偏好檔；取消、換輪、離頁清暫存並停相機；保留「拍下仍能解密」警語。
+9. **權限與隱私**（R1 MED-7）：只主 App 請求相機與區網，更新 XcodeGen `project.yml` 與 Info.plist；`PrivacyInfo.xcprivacy` 核對（無新增 Required Reason API 則不改）；隱私政策中英補上掃碼本機保存與來源切換；送審附專用測試資料與 QR 操作步驟，保留手動設定入口；核對加密出口宣告。
+10. **入口與畫面**：設定頁「從電腦同步」與「資料來源：iCloud（Mac）／掃碼（電腦）」切換；首次設定可選；結果頁單次提交只有成功／失敗兩態。
+11. **測試**：Shared Swift 走 macOS XCTest（不需模擬器）：跨端向量解密解壓、上限、組片亂序重複漏片、雙通道競態、薄轉換與 Mac 快照一致、來源解析與一次生效、合併規則、讀取失敗不回退。真相機、區網權限框、鍵盤跨程序讀取、鎖屏情境列未驗，等 founder 實機。
 
-### 做法（推薦）
-1. **電腦端**：同步包加選填欄位 `ios: {snapshot, dictionary}`，內容就是 `snapshot_json`／`dictionary_json` 的輸出（Windows 也產生）。Android 讀同步包用 `opt`，會略過此欄位（補一條 Android 測試釘住）。代價：詞庫重複一份，密文變大、輪播片數增加，會更早進入「只能走 Wi-Fi」。**替代案**：iPhone 自己用 Swift 移植選詞與提示詞（同 Android 段 2），同步包不變，但 iPhone 多一套要對齊的規則。由計劃閘評估。
-2. **iPhone 接收**：VisionKit `DataScannerViewController` 掃頭碼與片段（掃碼層可注入字串，供測試）；Network framework 走 Wi-Fi（同 §6 協定、1.5 秒連線、5 秒讀取、長度相符）；CryptoKit AES-256-GCM（AAD "SAYIT2"）；Compression 解 zlib（先用 `tests/fixtures/sync-v2` 向量確認標頭處理），邊解邊擋 8 MiB。兩路並行、先通過 GCM 者勝出只套用一次。
-3. **iPhone 寫入**：掃碼結果寫進**只存本機、不經 iCloud** 的新項目（金鑰四把、快照、詞庫各一）。鍵盤讀取時：iCloud 快照與掃碼快照比 `updatedAt`，較新的那一份連同同一來源的金鑰一起用；只有一方存在就用那一方。Mac 上的資料永遠不被 iPhone 改寫。
-4. **權限與隱私**：Info.plist 加 `NSCameraUsageDescription`、`NSLocalNetworkUsageDescription`；使用者拒絕區域網路時退到多張碼（`n=0` 時提示改用同 Wi-Fi 與允許權限）。更新 `PrivacyInfo.xcprivacy` 與隱私政策。
-5. **入口**：設定頁「從電腦同步」＋首次設定可選；結果頁三態文案比照 Android。
-6. **測試**：Swift 單元測試用跨端向量驗頭碼、組片、解密、解壓上限、寫入優先序；真相機、區網權限框列未驗，等 founder 實機。
-
-### 待決
-- 本機沒有 iPhone 模擬器：要下載 iOS 模擬器執行環境（數 GB）才能跑 Swift 測試，下載前先問 founder。
+### 待實機驗證
+VisionKit 連續收 4／30／60 片（P95 30 秒）、區網權限首次彈窗、鍵盤在鎖屏與重開機後讀本機項目。
