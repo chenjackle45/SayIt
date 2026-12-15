@@ -112,7 +112,7 @@ class StorageAndTextTest {
         assertEquals(1, imported.added)
         assertEquals(1, imported.skippedDuplicates)
         assertEquals(2, store2.list().size)
-        assertTrue(store2.buildWhisperPrompt().contains("Tauri v2"))
+        assertTrue(store2.merged().buildWhisperPrompt().contains("Tauri v2"))
     }
 
     private fun vocabFixture(name: String): String {

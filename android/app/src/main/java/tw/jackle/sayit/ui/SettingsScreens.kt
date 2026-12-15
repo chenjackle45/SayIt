@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -119,6 +120,10 @@ private fun SectionHeader(title: String) {
     )
 }
 
+internal val AppUiState.shortTextTitle: String
+    get() = if (shortTextThreshold == 0) "短文字門檻：全部送 AI 整理"
+        else "短文字門檻：未滿 ${shortTextThreshold} 字不送 AI 整理"
+
 @Composable
 fun SettingsOverviewScreen(
     controller: AppController,
@@ -131,7 +136,7 @@ fun SettingsOverviewScreen(
     onOpenAbout: () -> Unit,
 ) {
     val c = LocalSayItColors.current
-    var syncing by remember { mutableStateOf(false) }
+    var syncing by rememberSaveable { mutableStateOf(false) }
     if (syncing) {
         SyncScreen(
             controller = controller,
@@ -155,7 +160,10 @@ fun SettingsOverviewScreen(
                 subtitle = "先在電腦按「顯示同步碼」",
                 icon = Icons.Default.PhoneAndroid,
                 chevron = true,
-                onClick = { syncing = true },
+                onClick = {
+                    controller.sync.clearResult()
+                    syncing = true
+                },
             )
             HorizontalDivider(color = c.line)
             AppRow(
@@ -391,7 +399,7 @@ fun TranscriptionSettingsScreen(
                 }
                 HorizontalDivider(color = c.line)
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text("短文字門檻：未滿 ${state.shortTextThreshold} 字不送 AI 整理", color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text(state.shortTextTitle, color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                     Slider(
                         value = state.shortTextThreshold.toFloat(),
                         onValueChange = { controller.setShortTextThreshold(it.roundToInt()) },

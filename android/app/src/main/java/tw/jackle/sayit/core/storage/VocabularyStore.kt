@@ -2,6 +2,8 @@ package tw.jackle.sayit.core.storage
 
 import org.json.JSONArray
 import org.json.JSONObject
+import tw.jackle.sayit.core.sync.SyncBundle
+import tw.jackle.sayit.core.sync.readDesktopVocabulary
 import java.io.File
 import java.time.Instant
 
@@ -133,30 +135,14 @@ class VocabularyStore(
         return VocabularyImportResult(added = added, skippedDuplicates = skipped)
     }
 
-    /** 產生送給 Whisper 的 prompt 提示詞（手動詞優先，限制長度避免超限）。 */
-    fun buildWhisperPrompt(maxChars: Int = 220): String {
-        val sorted = list().sortedWith(
+    fun merged(): MergedVocabulary {
+        val desktop = readDesktopVocabulary(file.absoluteFile.parentFile!!)
+        val names = desktop.mapTo(hashSetOf()) { it.t.lowercase() }
+        val local = list().filterNot { it.term.lowercase() in names }.sortedWith(
             compareByDescending<VocabularyEntry> { it.source == VocabularySource.MANUAL }
                 .thenByDescending { it.weight }
         )
-        if (sorted.isEmpty()) return ""
-        val sb = StringBuilder()
-        for (entry in sorted) {
-            val candidate = if (sb.isEmpty()) entry.term else ", ${entry.term}"
-            if (sb.length + candidate.length > maxChars) break
-            sb.append(candidate)
-        }
-        return sb.toString()
-    }
-
-    fun prioritizedTerms(limit: Int = 80): List<String> {
-        return list()
-            .sortedWith(
-                compareByDescending<VocabularyEntry> { it.source == VocabularySource.MANUAL }
-                    .thenByDescending { it.weight }
-            )
-            .take(limit)
-            .map { it.term }
+        return MergedVocabulary(desktop, local)
     }
 
     private fun save(entries: List<VocabularyEntry>) {
@@ -191,5 +177,29 @@ class VocabularyStore(
 
         fun normalizeTerm(value: String): String =
             value.trim().replace(Regex("\\s+"), " ")
+    }
+}
+
+class MergedVocabulary(
+    val desktop: List<SyncBundle.Term>,
+    val local: List<VocabularyEntry>,
+) {
+    fun prioritizedTerms(): List<String> =
+        (desktop.asSequence().map { it.t } + local.asSequence().map { it.term }).take(80).toList()
+
+    fun buildWhisperPrompt(): String {
+        val ranked = desktop.filter { it.wr != null }.sortedBy { it.wr }
+        val candidates = ranked.asSequence().map { it.t } + local.asSequence().map { it.term }
+        val prefix = "Important Vocabulary: "
+        var bytes = prefix.length
+        val terms = mutableListOf<String>()
+        for (term in candidates) {
+            val next = bytes + term.toByteArray().size + if (terms.isEmpty()) 0 else 2
+            if (next > 896) continue
+            terms += term
+            bytes = next
+            if (terms.size == 50) break
+        }
+        return if (terms.isEmpty()) "" else terms.asReversed().joinToString(", ", prefix)
     }
 }

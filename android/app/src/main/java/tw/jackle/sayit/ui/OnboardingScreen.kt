@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,7 +86,7 @@ fun OnboardingScreen(
     var testText by remember { mutableStateOf("") }
     var baselineInsertionId by remember { mutableStateOf(state.lastVoiceInsertionId) }
     var trialSucceeded by remember { mutableStateOf(false) }
-    var syncing by remember { mutableStateOf(false) }
+    var syncing by rememberSaveable { mutableStateOf(false) }
     var manual by remember { mutableStateOf(false) }
     var othersNote by remember { mutableStateOf("") }
     var importedFromDesktop by remember { mutableStateOf(false) }
@@ -118,6 +119,7 @@ fun OnboardingScreen(
         SyncIntro(
             onStart = {
                 setManualKey("")
+                controller.sync.clearResult()
                 syncing = true
             },
             onManual = { manual = true },

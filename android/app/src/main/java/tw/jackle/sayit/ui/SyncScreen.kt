@@ -38,23 +38,28 @@ import androidx.core.content.ContextCompat
 import com.google.android.gms.common.GoogleApiAvailability
 import kotlinx.coroutines.launch
 import tw.jackle.sayit.core.api.KeyValidationResult
-import tw.jackle.sayit.core.sync.DesktopKeyImportOutcome
+import tw.jackle.sayit.core.sync.SaveState
+import tw.jackle.sayit.core.sync.SyncResult
+import tw.jackle.sayit.core.sync.SyncRunState
+import tw.jackle.sayit.core.text.EnhancementProvider
 import tw.jackle.sayit.ui.theme.AppPrimaryButton
 import tw.jackle.sayit.ui.theme.AppTitle
 import tw.jackle.sayit.ui.theme.LocalSayItColors
 
-internal fun DesktopKeyImportOutcome.otherServicesNote() = buildList {
-    if (savedOthers.isNotEmpty()) add("另外帶入：" + savedOthers.joinToString("、") { it.displayName })
-    if (failedOthers.isNotEmpty()) add("沒存成功：" + failedOthers.joinToString("、") { it.displayName } + "，可到設定頁手動貼上")
-}.joinToString("\n")
-
-internal fun DesktopKeyImportOutcome.completionMessage(): String {
-    val message = if (groq is KeyValidationResult.SavedUnverified) {
-        "Groq 暫時無法驗證（429）。金鑰已儲存但未驗證。"
-    } else {
-        "Groq 金鑰已通過驗證。"
+internal fun SyncResult.otherServicesNote(): String {
+    val others = keyStates.filter { (provider, status) ->
+        provider != EnhancementProvider.GROQ && status == SaveState.Saved
     }
-    return "已帶入金鑰 ${1 + savedOthers.size} 把（設定與詞庫下一版）\n$message\n${otherServicesNote()}".trimEnd()
+    return if (others.isEmpty()) "" else "另外帶入：" + others.keys.joinToString("、") { it.displayName }
+}
+
+internal fun SyncResult.completionMessage(): String {
+    val message = when (groq) {
+        is KeyValidationResult.SavedUnverified -> "Groq 暫時無法驗證（429）。金鑰已儲存但未驗證。"
+        KeyValidationResult.Verified -> "Groq 金鑰已通過驗證。"
+        else -> ""
+    }
+    return listOf("已帶入金鑰 $keyCount 把", message, otherServicesNote()).filter { it.isNotEmpty() }.joinToString("\n")
 }
 
 @Composable
@@ -99,7 +104,7 @@ private fun SyncPanel(
 @Composable
 internal fun SyncIntro(onStart: () -> Unit, onManual: () -> Unit) {
     val c = LocalSayItColors.current
-    SyncPanel("從電腦帶入設定", "掃描電腦上的同步碼，帶入金鑰（設定與詞庫下一版）。", actions = {
+    SyncPanel("從電腦帶入設定", "掃描電腦上的同步碼，帶入金鑰、設定與詞庫。", actions = {
         Text("先在電腦按「顯示同步碼」", color = c.secondary, modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp))
         AppPrimaryButton("從電腦同步（推薦）", modifier = Modifier.height(54.dp), onClick = onStart)
         TextButton(onClick = onManual) { Text("手動輸入金鑰", color = c.secondary) }
@@ -111,7 +116,7 @@ internal fun SyncScreen(
     controller: AppController,
     onBack: () -> Unit,
     onManual: () -> Unit,
-    onComplete: (DesktopKeyImportOutcome) -> Unit,
+    onComplete: (SyncResult) -> Unit,
 ) {
     val c = LocalSayItColors.current
     val context = LocalContext.current
@@ -128,18 +133,22 @@ internal fun SyncScreen(
         val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         scan.permissionResult(allowed, shouldShowRationale = false)
     }
-    var result by remember { mutableStateOf<DesktopKeyImportOutcome?>(null) }
+    val runState by controller.sync.runState.collectAsState()
     BackHandler(onBack = onBack)
 
     fun receive(text: String) {
         scope.launch {
-            val keys = scan.accept(text) ?: return@launch
-            result = controller.importDesktopKeys(keys)
-            scan.page = ScanPage.Result
+            val bundle = scan.accept(text) ?: return@launch
+            controller.sync.importBundle(bundle)
         }
     }
 
-    when (scan.page) {
+    fun rescan() {
+        scan = SyncScan(seen = true, granted, playServicesStatus, controller.testScanFrames)
+        controller.sync.clearResult()
+    }
+
+    when (scan.pageFor(runState)) {
         ScanPage.NoPlayServices -> SyncPanel("無法掃碼", scan.hint, onBack, actions = {
             AppPrimaryButton("手動貼上金鑰", onClick = onManual)
         })
@@ -211,22 +220,27 @@ internal fun SyncScreen(
             Icon(Icons.Default.Key, null, Modifier.size(112.dp).background(c.card, CircleShape).padding(25.dp), tint = c.ink)
         }
         ScanPage.Failed -> SyncPanel("同步包讀取失敗", scan.hint, onBack, actions = {
-            AppPrimaryButton("重新掃碼") { scan = SyncScan(seen = true, granted, playServicesStatus, controller.testScanFrames) }
+            AppPrimaryButton("重新掃碼", onClick = ::rescan)
             TextButton(onClick = onManual) { Text("手動貼上金鑰", color = c.secondary) }
         })
+        ScanPage.Writing -> SyncPanel("正在寫入", "可以移開手機了。", actions = {})
         ScanPage.Result -> {
-            val outcome = checkNotNull(result)
+            val outcome = (runState as SyncRunState.Done).result
             val groq = outcome.groq
             if (groq is KeyValidationResult.Failed) {
                 SyncPanel("Groq 金鑰驗證失敗", groq.reason + "\n這次沒有儲存任何資料。請在電腦確認金鑰後，再重新掃碼。", onBack, actions = {
-                    AppPrimaryButton("重新掃碼") { scan = SyncScan(seen = true, granted, playServicesStatus, controller.testScanFrames) }
+                    AppPrimaryButton("重新掃碼", onClick = ::rescan)
                     TextButton(onClick = onManual) { Text("手動貼上金鑰", color = c.secondary) }
+                })
+            } else if (outcome.failedStep != null) {
+                SyncPanel("同步沒有完成", "請重新掃碼同步一次。", onBack, actions = {
+                    AppPrimaryButton("重新掃碼", onClick = ::rescan)
                 })
             } else {
                 SyncPanel(
-                    if (outcome.failedOthers.isEmpty()) "同步完成" else "同步沒有完成",
+                    "同步完成",
                     outcome.completionMessage(),
-                    success = outcome.failedOthers.isEmpty(),
+                    success = true,
                     actions = {
                         AppPrimaryButton(if (controller.state.value.onboardingCompleted) "回到設定" else "繼續首次設定") { onComplete(outcome) }
                         if (groq is KeyValidationResult.SavedUnverified) {

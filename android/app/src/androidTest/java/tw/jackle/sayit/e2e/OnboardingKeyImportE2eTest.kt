@@ -24,9 +24,12 @@ import tw.jackle.sayit.MainActivity
 import tw.jackle.sayit.SayItApplication
 import tw.jackle.sayit.core.api.GroqKeyValidator
 import tw.jackle.sayit.core.storage.KeyReadResult
+import tw.jackle.sayit.core.sync.SyncRunState
 import tw.jackle.sayit.core.text.EnhancementProvider
 import java.io.ByteArrayOutputStream
 import java.util.Base64
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.DeflaterOutputStream
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -93,14 +96,21 @@ class OnboardingKeyImportE2eTest {
     @Test
     fun groqRejectedSavesNothing() {
         groqStatus = 401
+        val revision = app.vault.revision
         scanFromKeyStep(FOUR_KEYS)
         assertNotNull(device.wait(Until.findObject(By.textContains("這把 Groq 金鑰無效")), TIMEOUT_MS))
         find("重新掃碼")
+        scenario!!.recreate()
+        find("重新掃碼")
         assertNothingSaved()
+        assertEquals(revision + 1, app.vault.revision)
+        assertEquals(0, (app.controller.sync.runState.value as SyncRunState.Done).result.keyCount)
         groqStatus = 200
         find("重新掃碼").click()
         find("繼續首次設定")
         assertSaved(FOUR_KEYS)
+        assertEquals(4, (app.controller.sync.runState.value as SyncRunState.Done).result.keyCount)
+        assertEquals("已設定", app.controller.state.value.keyStatuses[EnhancementProvider.GROQ])
     }
 
     // 2. Groq 429：四家都存，按「繼續首次設定」前進
@@ -119,7 +129,7 @@ class OnboardingKeyImportE2eTest {
     fun groqVerifiedSavesAllAndAdvances() {
         groqStatus = 200
         scanFromKeyStep(FOUR_KEYS)
-        assertNotNull(device.wait(Until.findObject(By.textContains("已帶入金鑰 4 把（設定與詞庫下一版）")), TIMEOUT_MS))
+        assertNotNull(device.wait(Until.findObject(By.textContains("已帶入金鑰 4 把")), TIMEOUT_MS))
         find("繼續首次設定").click()
         assertNotNull(device.wait(Until.findObject(By.textContains("點中間麥克風說話")), TIMEOUT_MS))
         assertNotNull(device.findObject(By.textContains("另外帶入：")))
@@ -199,17 +209,31 @@ class OnboardingKeyImportE2eTest {
         app.testScanFrames = syncFrames(FOUR_KEYS)
         scenario = ActivityScenario.launch(MainActivity::class.java)
         (device.wait(Until.findObject(By.desc("設定")), TIMEOUT_MS) ?: error("找不到設定")).click()
-        find("從電腦更新").click()
+        val resume = CountDownLatch(1)
+        app.keyValidator = GroqKeyValidator(OkHttpClient.Builder().addInterceptor {
+            check(resume.await(30, TimeUnit.SECONDS))
+            fakeGroqModels.intercept(it)
+        }.build())
+        try {
+            find("從電腦更新").click()
+            find("正在寫入")
+            app.testScanFrames = emptyList()
+            scenario!!.recreate()
+            find("正在寫入")
+        } finally {
+            resume.countDown()
+        }
         find("回到設定").click()
-        find("從電腦更新")
+        find("從電腦更新").click()
+        find("掃描同步碼")
         assertSaved(FOUR_KEYS)
     }
 
     private fun syncFrames(keys: Map<EnhancementProvider, String>): List<String> {
         fun encode(bytes: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
         val json = keys.entries.joinToString(",", "{", "}") { "\"${it.key.id}\":\"${it.value}\"" }
-        val prompt = encode(Random(42).nextBytes(1400))
-        val bundle = """{"v":2,"keys":$json,"settings":{"customPrompt":"$prompt"},"vocab":[]}"""
+        val padding = encode(Random(42).nextBytes(1400))
+        val bundle = """{"v":2,"keys":$json,"padding":"$padding"}"""
         val compressed = ByteArrayOutputStream()
         DeflaterOutputStream(compressed).use { it.write(bundle.toByteArray()) }
         val key = Random.nextBytes(32)

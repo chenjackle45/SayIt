@@ -1,6 +1,8 @@
 package tw.jackle.sayit.core.storage
 
 import android.content.Context
+import android.content.SharedPreferences
+import tw.jackle.sayit.core.sync.SyncBundle
 import tw.jackle.sayit.core.text.EnhancementProvider
 import tw.jackle.sayit.core.text.ModelCatalog
 import tw.jackle.sayit.core.text.PromptPreset
@@ -58,8 +60,57 @@ object ConsentCodec {
     }
 }
 
-class AppPreferences(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+class AppPreferences internal constructor(private val prefs: SharedPreferences) {
+    constructor(context: Context) : this(context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
+
+    init {
+        if (!prefs.getBoolean("short_text_migrated", false)) {
+            val old = when {
+                prefs.contains("short_text_threshold") -> prefs.getInt("short_text_threshold", 0)
+                prefs.all.isNotEmpty() -> 8
+                else -> 0
+            }
+            prefs.edit()
+                .putBoolean("short_text_enabled", old > 0)
+                .putInt("short_text_threshold", if (old > 0) old else 10)
+                .putBoolean("short_text_migrated", true)
+                .apply()
+        }
+    }
+
+    val uiLocale: String get() = prefs.getString("ui_locale", null) ?: "zh-TW"
+
+    internal data class SettingsWrite(val count: Int, val invalidModel: Boolean, val committed: Boolean)
+
+    internal fun saveSyncedSettings(settings: SyncBundle.Settings): SettingsWrite = with(settings) {
+        val edit = prefs.edit()
+        var count = 0
+        fun put(name: String, value: String?) {
+            if (value != null) {
+                edit.putString(name, value)
+                count++
+            }
+        }
+        put("ui_locale", uiLocale)
+        put("whisper_model", whisperModel)
+        put("transcript_language", transcriptionLocale)
+        val invalidModel = llmProvider != null && llmModel != null &&
+            ModelCatalog.models.none { it.provider.id == llmProvider && it.id == llmModel }
+        if (!invalidModel) {
+            put("enhancement_provider", llmProvider)
+            put("enhancement_model", llmModel)
+        }
+        put("prompt_preset", promptMode)
+        put("custom_prompt", customPrompt)
+        shortText?.let {
+            edit.putBoolean("short_text_enabled", it.enabled)
+                .putInt("short_text_threshold", it.chars.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                .putBoolean("short_text_clamped", it.chars > Int.MAX_VALUE)
+            count++
+        }
+        put("appearance", theme)
+        SettingsWrite(count, invalidModel, count == 0 || edit.commit())
+    }
 
     var syncTutorialSeen: Boolean
         get() = prefs.getBoolean("sync_tutorial_seen", false)
@@ -109,9 +160,18 @@ class AppPreferences(context: Context) {
         get() = prefs.getString("custom_prompt", "") ?: ""
         set(value) { prefs.edit().putString("custom_prompt", value).apply() }
 
+    val shortTextEnabled: Boolean get() = prefs.getBoolean("short_text_enabled", false)
+    val shortTextClamped: Boolean get() = prefs.getBoolean("short_text_clamped", false)
+    val effectiveThreshold: Int get() = if (shortTextEnabled) shortTextThreshold else 0
+
     var shortTextThreshold: Int
-        get() = prefs.getInt("short_text_threshold", 8).coerceIn(0, 100)
-        set(value) { prefs.edit().putInt("short_text_threshold", value.coerceIn(0, 100)).apply() }
+        get() = prefs.getInt("short_text_threshold", 10)
+        set(value) {
+            // 舊滑桿用 0 表示關閉，保留上一次的正數門檻。
+            val edit = prefs.edit().putBoolean("short_text_enabled", value > 0)
+            if (value > 0) edit.putInt("short_text_threshold", value).putBoolean("short_text_clamped", false)
+            edit.apply()
+        }
 
     var savesRecords: Boolean
         get() = prefs.getBoolean("saves_records", true)

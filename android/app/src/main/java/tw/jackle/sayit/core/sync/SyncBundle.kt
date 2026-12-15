@@ -1,6 +1,7 @@
 package tw.jackle.sayit.core.sync
 
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import tw.jackle.sayit.core.text.EnhancementProvider
 
@@ -8,6 +9,7 @@ data class SyncBundle(
     val keys: Map<EnhancementProvider, String>,
     val settings: Settings?,
     val vocab: List<Term>?,
+    val isLegacy: Boolean = false,
 ) {
     data class Settings(
         val uiLocale: String?,
@@ -21,7 +23,7 @@ data class SyncBundle(
         val theme: String?,
     )
 
-    data class ShortText(val enabled: Boolean, val chars: Int)
+    data class ShortText(val enabled: Boolean, val chars: Long)
 
     data class Term(
         val t: String,
@@ -51,8 +53,7 @@ data class SyncBundle(
             val settings = root.optJSONObject("settings")?.let { parseSettings(it) }
             val vocab = root.opt("vocab")?.let { array ->
                 require(array is JSONArray) { "vocab 必須是陣列" }
-                require(array.length() <= 20_000) { "詞庫超過 20,000 筆" }
-                List(array.length()) { parseTerm(array.optJSONObject(it)) }
+                parseTerms(array)
             }
             return SyncBundle(keys, settings, vocab)
         }
@@ -65,7 +66,11 @@ data class SyncBundle(
                 "自訂提示詞超過 20,000 字元"
             }
             val shortText = obj.optJSONObject("shortText")?.let {
-                ShortText(it.field("enabled"), it.field("chars"))
+                val chars = it.opt("chars")
+                require(chars is Int || chars is Long) { "chars 格式錯誤" }
+                val count = (chars as Number).toLong()
+                require(count > 0) { "chars 必須是正整數" }
+                ShortText(requireNotNull(it.opt("enabled") as? Boolean) { "enabled 格式錯誤" }, count)
             }
             return Settings(
                 obj.opt("uiLocale") as? String,
@@ -80,19 +85,27 @@ data class SyncBundle(
             )
         }
 
-        private fun parseTerm(obj: JSONObject?): Term {
-            requireNotNull(obj) { "詞條格式錯誤" }
-            val rank = if (obj.isNull("wr")) null else obj.field<Int>("wr")
+        internal fun parseTerms(array: JSONArray): List<Term> {
+            require(array.length() <= 20_000) { "詞庫超過 20,000 筆" }
+            return try {
+                List(array.length()) { parseTerm(array.getJSONObject(it)) }
+            } catch (_: JSONException) {
+                throw IllegalArgumentException("詞條格式錯誤")
+            }
+        }
+
+        private fun parseTerm(obj: JSONObject): Term {
+            val rank = if (obj.get("wr") === JSONObject.NULL) null else obj.field<Int>("wr")
             val replacements = obj.field<JSONArray>("r")
             return Term(
                 obj.field("t"), obj.field("w"), obj.field("s"), obj.field("c"), rank,
                 List(replacements.length()) {
-                    requireNotNull(replacements.opt(it) as? String) { "聽錯寫法格式錯誤" }
+                    requireNotNull(replacements.get(it) as? String) { "聽錯寫法格式錯誤" }
                 },
             )
         }
 
         private inline fun <reified T> JSONObject.field(name: String): T =
-            requireNotNull(opt(name) as? T) { "$name 格式錯誤" }
+            requireNotNull(get(name) as? T) { "$name 格式錯誤" }
     }
 }

@@ -42,6 +42,7 @@ import tw.jackle.sayit.core.text.ModelCatalog
 import tw.jackle.sayit.core.text.PreviousWordDeletion
 import tw.jackle.sayit.core.text.TranscriptLanguage
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -490,14 +491,20 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             }
 
             val language = app.preferences.transcriptLanguage
-            val whisperPrompt = withContext(Dispatchers.IO) { app.vocabularyStore.buildWhisperPrompt() }
+            val vocabulary = try {
+                withContext(Dispatchers.IO) { app.vocabularyStore.merged() }
+            } catch (e: IOException) {
+                session.fail(sessionId, SessionFailure.UNKNOWN, e.message.orEmpty())
+                refreshUi()
+                return@launch
+            }
 
             val transcription = try {
                 app.groqClient.transcribe(
                     pcmFile = pcmFile,
                     apiKey = groqKey,
                     whisperModel = app.preferences.whisperModel.id,
-                    whisperPrompt = whisperPrompt.ifEmpty { null },
+                    whisperPrompt = withContext(Dispatchers.Default) { vocabulary.buildWhisperPrompt() }.ifEmpty { null },
                     languageCode = language.whisperCode,
                 )
             } catch (e: GroqHttpException) {
@@ -515,7 +522,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             refreshUi()
 
             val provider = app.preferences.enhancementProvider
-            val vocabTerms = withContext(Dispatchers.IO) { app.vocabularyStore.prioritizedTerms() }
+            val vocabTerms = vocabulary.prioritizedTerms()
             val systemPrompt = ModelCatalog.buildSystemPrompt(
                 preset = app.preferences.promptPreset,
                 customPrompt = app.preferences.customPrompt,
@@ -531,7 +538,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
                 model = app.preferences.enhancementModel,
                 systemPrompt = systemPrompt,
                 wrapTranscript = app.preferences.promptPreset != tw.jackle.sayit.core.text.PromptPreset.CUSTOM,
-                threshold = app.preferences.shortTextThreshold,
+                threshold = app.preferences.effectiveThreshold,
                 forceTraditionalChinese = forceTrad,
             )
 

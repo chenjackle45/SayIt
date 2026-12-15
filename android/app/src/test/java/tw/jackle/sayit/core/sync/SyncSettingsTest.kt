@@ -1,0 +1,186 @@
+package tw.jackle.sayit.core.sync
+
+import android.content.SharedPreferences
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.*
+import org.junit.Test
+import tw.jackle.sayit.core.api.EnhancementRequestConfig
+import tw.jackle.sayit.core.api.TextEnhancementClient
+import tw.jackle.sayit.core.storage.AppPreferences
+import tw.jackle.sayit.core.text.EnhancementProvider
+import tw.jackle.sayit.ui.AppUiState
+import tw.jackle.sayit.ui.shortTextTitle
+import tw.jackle.sayit.ui.withShortText
+import java.lang.reflect.Proxy
+
+/** commit 回 false 也先改記憶體，模擬 Android 的部分成功。 */
+internal class MemoryPreferences(vararg initial: Pair<String, Any>) {
+    val values = mutableMapOf(*initial)
+    var commits = 0
+    var edits = 0
+    var commit: () -> Boolean = { true }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> proxy(type: Class<T>, call: (Any, String, Array<out Any?>) -> Any?) =
+        Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { obj, method, args ->
+            call(obj, method.name, args.orEmpty())
+        } as T
+
+    val prefs = proxy(SharedPreferences::class.java) { _, name, args ->
+        when (name) {
+            "getAll" -> values
+            "contains" -> args[0] in values
+            "getInt", "getBoolean", "getString" -> values[args[0]] ?: args[1]
+            "edit" -> {
+                edits++
+                val changes = mutableMapOf<String, Any>()
+                proxy(SharedPreferences.Editor::class.java) { editor, action, params ->
+                    when (action) {
+                        "putString", "putInt", "putBoolean" -> {
+                            changes[params[0] as String] = params[1]!!
+                            editor
+                        }
+                        "apply" -> values.putAll(changes)
+                        "commit" -> {
+                            values.putAll(changes)
+                            commits++
+                            commit()
+                        }
+                        else -> error(action)
+                    }
+                }
+            }
+            else -> error(name)
+        }
+    }
+}
+
+class SyncSettingsTest {
+    private fun parse(fields: String) = SyncBundle.parse(
+        """{"v":2,"keys":{"groq":"test"},"settings":{$fields}}"""
+    ).settings!!
+
+    @Test fun migratesOnlyOnce() {
+        for ((data, enabled, chars) in listOf(
+            Triple(MemoryPreferences(), false, 10),
+            Triple(MemoryPreferences("short_text_threshold" to 0), false, 10),
+            Triple(MemoryPreferences("short_text_threshold" to 8), true, 8),
+            Triple(MemoryPreferences("short_text_threshold" to 99), true, 99),
+            Triple(MemoryPreferences("onboarding_completed" to false), true, 8),
+            Triple(MemoryPreferences("haptic_feedback" to false), true, 8),
+        )) {
+            val prefs = AppPreferences(data.prefs)
+            assertEquals(enabled, prefs.shortTextEnabled)
+            assertEquals(chars, prefs.shortTextThreshold)
+            assertEquals(if (enabled) chars else 0, prefs.effectiveThreshold)
+            assertEquals("zh-TW", prefs.uiLocale)
+            prefs.shortTextThreshold = 180
+            assertEquals(180, prefs.effectiveThreshold)
+            prefs.shortTextThreshold = 0
+            val restarted = AppPreferences(data.prefs)
+            assertEquals(180, restarted.shortTextThreshold)
+            assertEquals(0, restarted.effectiveThreshold)
+            assertEquals(3, data.edits)
+        }
+    }
+
+    @Test fun sliderShowsTheEffectiveThresholdAndTitle() {
+        assertEquals(0, AppUiState().shortTextThreshold)
+        for (data in listOf(MemoryPreferences(), MemoryPreferences("short_text_threshold" to 0))) {
+            val prefs = AppPreferences(data.prefs)
+            fun screen() = AppUiState().withShortText(prefs)
+            assertEquals(0, screen().shortTextThreshold)
+            prefs.shortTextThreshold = 12
+            prefs.shortTextThreshold = 0
+            assertEquals(0, screen().shortTextThreshold)
+            assertEquals("短文字門檻：全部送 AI 整理", screen().shortTextTitle)
+            prefs.shortTextThreshold = 8
+            assertTrue(screen().shortTextEnabled)
+            assertEquals(8, screen().shortTextThreshold)
+            assertEquals("短文字門檻：未滿 8 字不送 AI 整理", screen().shortTextTitle)
+        }
+    }
+
+    @Test fun exactlyAtThresholdReachesConsentCheck() = runTest {
+        val prefs = AppPreferences(MemoryPreferences("short_text_threshold" to 8).prefs)
+        val client = TextEnhancementClient()
+        suspend fun result(length: Int) = client.process(
+            "字".repeat(length),
+            EnhancementRequestConfig(EnhancementProvider.GROQ, "model", "prompt", threshold = prefs.effectiveThreshold),
+            enhancementEnabled = true, hasConsent = false, apiKey = null,
+        ).fallbackReason
+        assertEquals("字數未達門檻", result(7))
+        assertEquals("已選擇只轉文字", result(8))
+        prefs.shortTextThreshold = 0
+        assertEquals("已選擇只轉文字", result(1))
+    }
+
+    @Test fun overwritesExactlyNineSettingsInOneCommit() {
+        val data = MemoryPreferences(
+            "force_traditional_chinese" to true, "enhancement_enabled" to false, "saves_records" to false,
+            "record_retention" to "none", "haptic_feedback" to false, "enhancement_consent_map" to "declined:groq",
+            "groq_audio_consent" to true, "onboarding_completed" to true,
+        )
+        val local = data.values.toMap()
+        val prefs = AppPreferences(data.prefs)
+        val result = prefs.saveSyncedSettings(parse("""
+            "uiLocale":"en","whisperModel":"whisper-large-v3-turbo","transcriptionLocale":"ja",
+            "llmProvider":"openai","llmModel":"gpt-6-luna","promptMode":"custom",
+            "customPrompt":"😄","shortText":{"enabled":false,"chars":2147483648},"theme":"dark",
+            "groqAudioConsent":false,"savesRecords":true,"enhancementEnabled":true
+        """))
+        assertEquals(AppPreferences.SettingsWrite(9, false, true), result)
+        assertEquals(1, data.commits)
+        assertEquals(2, data.edits)
+        assertEquals(local, data.values.filterKeys { it in local })
+        val saved = AppPreferences(data.prefs)
+        assertEquals("en", saved.uiLocale)
+        assertEquals("whisper-large-v3-turbo", saved.whisperModel.id)
+        assertEquals("ja", saved.transcriptLanguage.code)
+        assertEquals("openai", saved.enhancementProvider.id)
+        assertEquals("gpt-6-luna", saved.enhancementModel)
+        assertEquals("custom", saved.promptPreset.id)
+        assertEquals("😄", saved.customPrompt)
+        assertEquals("dark", saved.appearance.id)
+        assertFalse(saved.shortTextEnabled)
+        assertTrue(saved.shortTextClamped)
+        assertTrue(AppUiState().withShortText(saved).shortTextClamped)
+        assertEquals(Int.MAX_VALUE, saved.shortTextThreshold)
+        saved.shortTextThreshold = 1
+        assertFalse(saved.shortTextClamped)
+        saved.saveSyncedSettings(parse(""""shortText":{"enabled":true,"chars":9223372036854775807}"""))
+        assertEquals(Int.MAX_VALUE, saved.effectiveThreshold)
+        saved.saveSyncedSettings(parse(""""shortText":{"enabled":true,"chars":2147483647}"""))
+        assertFalse(saved.shortTextClamped)
+        assertEquals(Int.MAX_VALUE, saved.effectiveThreshold)
+    }
+
+    @Test fun skipsInvalidPairsAndMissingFields() {
+        val data = MemoryPreferences("enhancement_provider" to "gemini", "enhancement_model" to "gemini-3.6-flash")
+        val prefs = AppPreferences(data.prefs)
+        val before = data.values.toMap()
+        for (fields in listOf("", """"llmProvider":"openai"""", """"llmModel":"gpt-6-luna"""")) {
+            assertEquals(AppPreferences.SettingsWrite(0, false, true), prefs.saveSyncedSettings(parse(fields)))
+        }
+        assertEquals(0, data.commits)
+        for (provider in listOf("unknown", "groq")) {
+            val result = prefs.saveSyncedSettings(parse(""""llmProvider":"$provider","llmModel":"gpt-6-luna""""))
+            assertEquals(AppPreferences.SettingsWrite(0, true, true), result)
+        }
+        assertEquals(before, data.values)
+    }
+
+    @Test fun rejectsInvalidShortText() {
+        for ((field, reason) in listOf(
+            "0" to "chars 必須是正整數", "-1" to "chars 必須是正整數",
+            "1.5" to "chars 格式錯誤", "\"8\"" to "chars 格式錯誤",
+        )) {
+            assertEquals(reason, assertThrows(IllegalArgumentException::class.java) {
+                parse(""""shortText":{"enabled":true,"chars":$field}""")
+            }.message)
+        }
+        assertEquals("enabled 格式錯誤", assertThrows(IllegalArgumentException::class.java) {
+            parse(""""shortText":{"chars":10}""")
+        }.message)
+    }
+}

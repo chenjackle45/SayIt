@@ -61,13 +61,16 @@ class KeyStoreVault(context: Context) {
         check(prefs.edit().putString(prefKey(provider), encoded).commit()) {
             "無法寫入加密金鑰"
         }
-        revision++
+        invalidateCache()
     }
 
     fun deleteKey(provider: EnhancementProvider) {
         prefs.edit().remove(prefKey(provider)).commit()
-        revision++
+        invalidateCache()
     }
+
+    @Synchronized
+    fun invalidateCache() { revision++ }
 
     fun statusLabel(provider: EnhancementProvider): String {
         return when (readKey(provider)) {

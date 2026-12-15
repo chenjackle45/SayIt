@@ -11,12 +11,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tw.jackle.sayit.SayItApplication
 import tw.jackle.sayit.core.api.KeyValidationResult
+import tw.jackle.sayit.core.storage.AppPreferences
 import tw.jackle.sayit.core.storage.AppearanceMode
 import tw.jackle.sayit.core.storage.ImeEnvironmentHelper
+import tw.jackle.sayit.core.storage.KeyReadResult
 import tw.jackle.sayit.core.storage.LocalRecord
 import tw.jackle.sayit.core.storage.RecordRetention
 import tw.jackle.sayit.core.storage.RecordStatistics
 import tw.jackle.sayit.core.storage.VocabularyEntry
+import tw.jackle.sayit.core.sync.SyncWriter
 import tw.jackle.sayit.core.text.EnhancementProvider
 import tw.jackle.sayit.core.text.ModelCatalog
 import tw.jackle.sayit.core.text.PromptPreset
@@ -39,7 +42,9 @@ data class AppUiState(
     val enhancementModel: String = ModelCatalog.defaultModelFor(EnhancementProvider.GROQ).id,
     val promptPreset: PromptPreset = PromptPreset.MINIMAL,
     val customPrompt: String = "",
-    val shortTextThreshold: Int = 8,
+    val shortTextThreshold: Int = 0,
+    val shortTextEnabled: Boolean = false,
+    val shortTextClamped: Boolean = false,
     val groqAudioConsent: Boolean = false,
     val enhancementConsent: Boolean? = null,
     val hasAnyEnhancementConsent: Boolean = false,
@@ -50,6 +55,12 @@ data class AppUiState(
     val vocabulary: List<VocabularyEntry> = emptyList(),
     val lastVoiceInsertionId: String? = null,
     val message: String? = null,
+)
+
+internal fun AppUiState.withShortText(prefs: AppPreferences) = copy(
+    shortTextThreshold = prefs.effectiveThreshold,
+    shortTextEnabled = prefs.shortTextEnabled,
+    shortTextClamped = prefs.shortTextClamped,
 )
 
 class AppController(private val app: SayItApplication) {
@@ -82,14 +93,13 @@ class AppController(private val app: SayItApplication) {
                 enhancementModel = prefs.enhancementModel,
                 promptPreset = prefs.promptPreset,
                 customPrompt = prefs.customPrompt,
-                shortTextThreshold = prefs.shortTextThreshold,
                 groqAudioConsent = prefs.groqAudioConsent,
                 enhancementConsent = prefs.enhancementConsentFor(provider),
                 hasAnyEnhancementConsent = prefs.hasAnyEnhancementConsent(),
                 savesRecords = prefs.savesRecords,
                 retention = prefs.recordRetention,
                 lastVoiceInsertionId = prefs.lastVoiceInsertionId,
-            )
+            ).withShortText(prefs)
         }
         reloadDataAsync()
     }
@@ -144,16 +154,15 @@ class AppController(private val app: SayItApplication) {
         app.preferences.syncTutorialSeen = true
     }
 
-    /** 從電腦同步金鑰：Groq 驗證通過或 429 時，其他服務一起存。 */
-    suspend fun importDesktopKeys(keys: Map<EnhancementProvider, String>): tw.jackle.sayit.core.sync.DesktopKeyImportOutcome {
-        val outcome = tw.jackle.sayit.core.sync.importDesktopKeys(
-            keys = keys,
-            validateAndSaveGroq = { validateAndSaveGroqKey(it) },
-            saveKey = { provider, key -> app.vault.saveKey(provider, key) },
-        )
-        refresh()
-        return outcome
-    }
+    internal val sync = SyncWriter(
+        files = app.syncFiles,
+        preferences = app.preferences,
+        currentGroq = { (app.vault.readKey(EnhancementProvider.GROQ) as? KeyReadResult.Present)?.value },
+        validate = { app.keyValidator.validate(it) },
+        saveKey = app.vault::saveKey,
+        invalidateCache = app.vault::invalidateCache,
+        refresh = ::refresh,
+    )
 
     fun saveApiKey(provider: EnhancementProvider, rawKey: String) {
         try {

@@ -11,10 +11,10 @@ import tw.jackle.sayit.core.sync.SliceAssembler
 import tw.jackle.sayit.core.sync.SyncBundle
 import tw.jackle.sayit.core.sync.SyncCrypto
 import tw.jackle.sayit.core.sync.SyncHeader
-import tw.jackle.sayit.core.text.EnhancementProvider
+import tw.jackle.sayit.core.sync.SyncRunState
 
 internal enum class ScanPage {
-    NoPlayServices, Tutorial, Permission, Denied, PermanentlyDenied, Scanning, Verifying, Failed, Result
+    NoPlayServices, Tutorial, Permission, Denied, PermanentlyDenied, Scanning, Verifying, Failed, Writing, Result
 }
 
 internal class SyncScan(
@@ -37,6 +37,12 @@ internal class SyncScan(
         }
     }
 
+    fun pageFor(state: SyncRunState): ScanPage = when (state) {
+        SyncRunState.Idle -> page
+        SyncRunState.Running -> ScanPage.Writing
+        is SyncRunState.Done -> ScanPage.Result
+    }
+
     fun permissionResult(allowed: Boolean, shouldShowRationale: Boolean) {
         page = when {
             allowed -> ScanPage.Scanning
@@ -46,14 +52,14 @@ internal class SyncScan(
     }
 
     /** 主執行緒依序收碼。離開掃描狀態後，同一幀或延遲送達的碼都不能再次觸發匯入。 */
-    suspend fun accept(text: String): Map<EnhancementProvider, String>? {
+    suspend fun accept(text: String): SyncBundle? {
         if (page != ScanPage.Scanning) return null
         if (!text.startsWith(SyncHeader.PREFIX) && !text.startsWith("SAYIT2D:")) {
             when (val parsed = DesktopKeyQr.parse(text)) {
                 is DesktopKeyQr.Parsed.Invalid -> hint = parsed.reason
                 is DesktopKeyQr.Parsed.Keys -> {
                     page = ScanPage.Verifying
-                    return parsed.keys
+                    return SyncBundle(parsed.keys, null, null, isLegacy = true)
                 }
             }
             return null
@@ -75,7 +81,7 @@ internal class SyncScan(
             page = ScanPage.Verifying
             val header = checkNotNull(assembler.header)
             return withContext(Dispatchers.Default) {
-                SyncBundle.parse(SyncCrypto.open(header, ciphertext)).keys
+                SyncBundle.parse(SyncCrypto.open(header, ciphertext))
             }
         } catch (e: IllegalArgumentException) {
             hint = e.message.orEmpty()

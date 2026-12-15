@@ -6,8 +6,6 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
-import tw.jackle.sayit.core.api.KeyValidationResult
-import tw.jackle.sayit.core.sync.DesktopKeyImportOutcome
 import tw.jackle.sayit.core.sync.SyncHeader
 import tw.jackle.sayit.core.text.EnhancementProvider
 import java.io.ByteArrayOutputStream
@@ -62,7 +60,11 @@ class SyncScanTest {
             if (index < frames.lastIndex) assertEquals("", scan.hint)
         }
         assertEquals("請保持對準，等待頭碼", scan.hint)
-        assertEquals(4, scan.accept(header)!!.size)
+        val bundle = scan.accept(header)!!
+        assertEquals(4, bundle.keys.size)
+        assertNotNull(bundle.settings)
+        assertNotNull(bundle.vocab)
+        assertFalse(bundle.isLegacy)
         assertEquals(ScanPage.Verifying, scan.page)
         assertNull(scan.accept("SAYITKEYS1:eyJncm9xIjoidGVzdCJ9"))
     }
@@ -81,7 +83,7 @@ class SyncScanTest {
         assertEquals("GCM 驗證失敗，請重新收集切片", scan.hint)
         frames.dropLast(1).forEach { assertNull(scan.accept(it)) }
         assertEquals("", scan.hint)
-        assertEquals("gsk_TEST1", scan.accept(frames.last())!!.getValue(EnhancementProvider.GROQ))
+        assertEquals("gsk_TEST1", scan.accept(frames.last())!!.keys.getValue(EnhancementProvider.GROQ))
     }
 
     @Test fun authenticatedInvalidBundleStopsEvenIfFramesRepeat() = runBlocking {
@@ -134,24 +136,12 @@ class SyncScanTest {
         assertEquals(ScanPage.Scanning, scan.page)
     }
 
-    @Test fun completionCountsOnlySavedKeys() {
-        val partial = DesktopKeyImportOutcome(
-            KeyValidationResult.SavedUnverified("429"),
-            listOf(EnhancementProvider.OPENAI),
-            listOf(EnhancementProvider.ANTHROPIC),
-        )
-        assertEquals(
-            "已帶入金鑰 2 把（設定與詞庫下一版）\nGroq 暫時無法驗證（429）。金鑰已儲存但未驗證。\n另外帶入：OpenAI\n沒存成功：Anthropic，可到設定頁手動貼上",
-            partial.completionMessage(),
-        )
-        val verified = DesktopKeyImportOutcome(KeyValidationResult.Verified, emptyList(), emptyList())
-        assertEquals("已帶入金鑰 1 把（設定與詞庫下一版）\nGroq 金鑰已通過驗證。", verified.completionMessage())
-    }
-
     @Test fun foreignAndLegacyCodes() = runBlocking {
         assertNull(scan.accept("https://example.com"))
         assertEquals("這不是 SayIt 電腦版的金鑰 QR 碼", scan.hint)
-        assertEquals(mapOf(EnhancementProvider.GROQ to "test"), scan.accept("SAYITKEYS1:eyJncm9xIjoidGVzdCJ9"))
+        val legacy = scan.accept("SAYITKEYS1:eyJncm9xIjoidGVzdCJ9")!!
+        assertTrue(legacy.isLegacy)
+        assertEquals(mapOf(EnhancementProvider.GROQ to "test"), legacy.keys)
         assertEquals(ScanPage.Verifying, scan.page)
     }
 }

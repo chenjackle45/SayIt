@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        controller = AppController(application as SayItApplication)
+        controller = (application as SayItApplication).controller
 
         setContent {
             val state by controller.state.collectAsState()

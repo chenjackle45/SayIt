@@ -11,9 +11,14 @@ import tw.jackle.sayit.core.storage.AppPreferences
 import tw.jackle.sayit.core.storage.KeyStoreVault
 import tw.jackle.sayit.core.storage.LocalRecordStore
 import tw.jackle.sayit.core.storage.VocabularyStore
+import tw.jackle.sayit.core.sync.SyncFiles
+import tw.jackle.sayit.ui.AppController
 import java.io.File
 
 class SayItApplication : Application() {
+    val controller by lazy { AppController(this) }
+    internal lateinit var syncFiles: SyncFiles
+        private set
     lateinit var preferences: AppPreferences
         private set
     lateinit var vault: KeyStoreVault
@@ -42,6 +47,7 @@ class SayItApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        syncFiles = SyncFiles(filesDir)
         preferences = AppPreferences(this)
         vault = KeyStoreVault(this)
         recordStore = LocalRecordStore(filesDir)

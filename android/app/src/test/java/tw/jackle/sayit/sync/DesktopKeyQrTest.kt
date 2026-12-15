@@ -1,12 +1,9 @@
 package tw.jackle.sayit.sync
 
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import tw.jackle.sayit.core.api.KeyValidationResult
 import tw.jackle.sayit.core.sync.DesktopKeyQr
-import tw.jackle.sayit.core.sync.importDesktopKeys
 import tw.jackle.sayit.core.text.EnhancementProvider
 import java.util.Base64
 
@@ -69,40 +66,5 @@ class DesktopKeyQrTest {
 
     @Test fun rejectsOverlongKey() {
         assertTrue(DesktopKeyQr.parse(qr("""{"groq":"${"a".repeat(513)}"}""")) is DesktopKeyQr.Parsed.Invalid)
-    }
-
-    private val all = mapOf(
-        EnhancementProvider.GROQ to "gsk_a",
-        EnhancementProvider.OPENAI to "sk-b",
-        EnhancementProvider.GEMINI to "g-c",
-    )
-
-    @Test fun groqFailureSavesNothing() = runTest {
-        val saved = mutableListOf<EnhancementProvider>()
-        val out = importDesktopKeys(all, { KeyValidationResult.Failed("無效") }) { p, _ -> saved += p }
-        assertEquals(KeyValidationResult.Failed("無效"), out.groq)
-        assertTrue(saved.isEmpty())
-        assertTrue(out.savedOthers.isEmpty())
-    }
-
-    @Test fun groqVerifiedSavesOthers() = runTest {
-        val saved = mutableMapOf<EnhancementProvider, String>()
-        val out = importDesktopKeys(all, { KeyValidationResult.Verified }) { p, k -> saved[p] = k }
-        assertEquals(mapOf(EnhancementProvider.OPENAI to "sk-b", EnhancementProvider.GEMINI to "g-c"), saved)
-        assertEquals(listOf(EnhancementProvider.OPENAI, EnhancementProvider.GEMINI), out.savedOthers)
-    }
-
-    @Test fun rateLimitedStillSavesOthers() = runTest {
-        val saved = mutableListOf<EnhancementProvider>()
-        importDesktopKeys(all, { KeyValidationResult.SavedUnverified("429") }) { p, _ -> saved += p }
-        assertEquals(listOf(EnhancementProvider.OPENAI, EnhancementProvider.GEMINI), saved)
-    }
-
-    @Test fun reportsOtherSaveFailure() = runTest {
-        val out = importDesktopKeys(all, { KeyValidationResult.Verified }) { p, _ ->
-            if (p == EnhancementProvider.OPENAI) error("keystore")
-        }
-        assertEquals(listOf(EnhancementProvider.GEMINI), out.savedOthers)
-        assertEquals(listOf(EnhancementProvider.OPENAI), out.failedOthers)
     }
 }
