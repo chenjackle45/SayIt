@@ -81,6 +81,7 @@ fun HomeScreen(
     state: AppUiState,
     controller: AppController,
     onOpenSettings: () -> Unit,
+    onSync: () -> Unit,
     onOpenKeyboardSettings: () -> Unit,
     onOpenTranscriptionSettings: () -> Unit,
     onOpenPrivacySettings: () -> Unit,
@@ -117,6 +118,7 @@ fun HomeScreen(
             AppSegments(listOf("記錄", "詞庫"), tab, onSelect = { tab = it })
         }
 
+        SyncReminder(controller, onSync)
         if (tab == 0) {
             RecordsTab(
                 state = state,

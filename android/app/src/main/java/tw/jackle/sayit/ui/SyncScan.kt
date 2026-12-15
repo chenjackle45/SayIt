@@ -71,7 +71,7 @@ internal class SyncScan(
             received = assembler.received
             if (ciphertext == null) {
                 hint = when {
-                    assembler.header?.n == 0 -> "這個碼需要 Wi-Fi 同步，下一版支援"
+                    assembler.header?.n == 0 -> "這個碼需要 Wi-Fi 同步，目前無法使用"
                     received > 0 && received == total -> "請保持對準，等待頭碼"
                     received == 0 && previous === assembler.header -> hint
                     else -> ""

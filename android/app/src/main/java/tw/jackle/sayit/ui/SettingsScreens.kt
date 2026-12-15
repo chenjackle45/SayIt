@@ -39,11 +39,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,12 +121,35 @@ private fun SectionHeader(title: String) {
     )
 }
 
+internal val AppUiState.enhancementWarning: String?
+    get() {
+        if (!enhancementEnabled) return null
+        val reasons = buildList {
+            when (keyStatuses[enhancementProvider]) {
+                "已設定" -> Unit
+                "讀取失敗" -> add("金鑰讀取失敗")
+                else -> add("未設定金鑰")
+            }
+            if (enhancementConsent == false) add("尚未同意傳送文字")
+        }
+        return if (reasons.isEmpty()) null
+        else "整理尚不可用：${enhancementProvider.displayName} ${reasons.joinToString("、")}"
+    }
+
+internal val AppUiState.thresholdNotice: String?
+    get() = if (shortTextClamped) "短文字門檻同步值超過上限，已調整為 ${Int.MAX_VALUE} 字" else null
+
+internal val AppUiState.sliderThreshold: Float
+    get() = shortTextThreshold.coerceAtMost(30).toFloat()
+
 internal val AppUiState.shortTextTitle: String
     get() = if (shortTextThreshold == 0) "短文字門檻：全部送 AI 整理"
         else "短文字門檻：未滿 ${shortTextThreshold} 字不送 AI 整理"
 
 @Composable
 fun SettingsOverviewScreen(
+    syncingState: MutableState<Boolean>,
+    syncGeneration: Int,
     controller: AppController,
     state: AppUiState,
     onBack: () -> Unit,
@@ -136,17 +160,23 @@ fun SettingsOverviewScreen(
     onOpenAbout: () -> Unit,
 ) {
     val c = LocalSayItColors.current
-    var syncing by rememberSaveable { mutableStateOf(false) }
+    var syncing by syncingState
+    fun startSync() {
+        controller.sync.clearResult()
+        syncing = true
+    }
     if (syncing) {
-        SyncScreen(
-            controller = controller,
-            onBack = { syncing = false },
-            onManual = {
-                syncing = false
-                onOpenTranscription()
-            },
-            onComplete = { syncing = false },
-        )
+        key(syncGeneration) {
+            SyncScreen(
+                controller = controller,
+                onBack = { syncing = false },
+                onManual = {
+                    syncing = false
+                    onOpenTranscription()
+                },
+                onComplete = { syncing = false },
+            )
+        }
         return
     }
     val keyWarn = state.keyStatuses[EnhancementProvider.GROQ] != "已設定" ||
@@ -154,16 +184,16 @@ fun SettingsOverviewScreen(
     val kbWarn = !state.keyboardEnabled || !state.hasMicPermission
 
     SettingsPageShell(title = "設定", backLabel = "返回", onBack = onBack) {
+        SyncReminder(controller, ::startSync)
+        state.enhancementWarning?.let { Text(it, color = c.warning) }
+        state.thresholdNotice?.let { Text(it, color = c.warning) }
         AppPanel {
             AppRow(
                 title = "從電腦更新",
                 subtitle = "先在電腦按「顯示同步碼」",
                 icon = Icons.Default.PhoneAndroid,
                 chevron = true,
-                onClick = {
-                    controller.sync.clearResult()
-                    syncing = true
-                },
+                onClick = ::startSync,
             )
             HorizontalDivider(color = c.line)
             AppRow(
@@ -400,8 +430,9 @@ fun TranscriptionSettingsScreen(
                 HorizontalDivider(color = c.line)
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text(state.shortTextTitle, color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                    state.thresholdNotice?.let { Text(it, color = c.warning) }
                     Slider(
-                        value = state.shortTextThreshold.toFloat(),
+                        value = state.sliderThreshold,
                         onValueChange = { controller.setShortTextThreshold(it.roundToInt()) },
                         valueRange = 0f..30f,
                         steps = 29,

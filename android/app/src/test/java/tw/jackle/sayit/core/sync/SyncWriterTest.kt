@@ -15,8 +15,11 @@ import tw.jackle.sayit.core.text.EnhancementProvider.*
 import tw.jackle.sayit.ui.ScanPage
 import tw.jackle.sayit.ui.SyncScan
 import tw.jackle.sayit.ui.completionMessage
+import tw.jackle.sayit.ui.keepPhoneKeyWithFeedback
 import tw.jackle.sayit.ui.otherServicesNote
+import tw.jackle.sayit.ui.syncReminderText
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -33,6 +36,8 @@ class SyncWriterTest {
         val prefs = MemoryPreferences()
         val events = mutableListOf<String>()
         var revision = 0
+        var throwOnRefresh = false
+        var throwOnInvalidate = false
         var fail: SyncStep? = null
         var validation: KeyValidationResult = KeyValidationResult.Verified
         var afterKey: (EnhancementProvider) -> Unit = {}
@@ -44,7 +49,7 @@ class SyncWriterTest {
             events += step.name
             checkSafeFiles()
             descriptor.sync()
-            if (step == fail) error("fsync")
+            if (step == fail) throw IOException("fsync")
         }
         val writer = SyncWriter(
             files, AppPreferences(prefs.prefs),
@@ -60,8 +65,14 @@ class SyncWriterTest {
                 afterKey(provider)
                 if (fail == SyncStep.Keys && provider == OPENAI) error("KeyStore")
             },
-            invalidateCache = { revision++ },
-            refresh = { events += "refresh" },
+            invalidateCache = {
+                revision++
+                if (throwOnInvalidate) error("invalidate")
+            },
+            refresh = {
+                events += "refresh"
+                if (throwOnRefresh) error("refresh")
+            },
         )
 
         init {
@@ -81,6 +92,20 @@ class SyncWriterTest {
         }
     }
 
+    @Test fun refreshFailureStillPublishesDone() = runBlocking {
+        for (failure in listOf(null, SyncStep.Keys)) {
+            val f = Fixture()
+            f.throwOnInvalidate = failure != null
+            f.throwOnRefresh = true
+            f.fail = failure
+            val result = f.writer.importBundle(bundle)
+            assertEquals(failure, result.failedStep)
+            assertEquals(1, f.revision)
+            assertEquals("refresh", f.events.last())
+            assertEquals(SyncRunState.Done(result), f.writer.runState.value)
+        }
+    }
+
     @Test fun stopsOnFirstFailureThenRewritesEverything() = runBlocking {
         val order = listOf("validate", "Stage", "Marker", "groq", "openai", "gemini", "settings")
         for ((step, count) in mapOf(
@@ -92,6 +117,18 @@ class SyncWriterTest {
             if (step == SyncStep.Vocabulary) assertTrue(f.snapshot.mkdir())
             val out = f.writer.importBundle(bundle)
             assertEquals(step, out.failedStep)
+            val message = out.completionMessage(false)
+            if (step == SyncStep.Validation) {
+                assertEquals("無效\n這次沒有儲存任何資料。請在電腦確認金鑰後，再重新掃碼。", message)
+            } else {
+                val detail = when (step) {
+                    SyncStep.Keys -> "金鑰結果不確定；設定沒執行；詞庫沒執行"
+                    SyncStep.Settings -> "金鑰已保存；設定結果不確定；詞庫沒執行"
+                    SyncStep.Vocabulary -> "金鑰已保存；設定已保存；詞庫結果不確定"
+                    else -> "金鑰沒執行；設定沒執行；詞庫沒執行"
+                }
+                assertEquals("同步沒有完成：$detail。請重新掃碼同步一次。", message.substringBefore('\n'))
+            }
             assertEquals(SyncRunState.Done(out), f.writer.runState.value)
             assertEquals(1, f.revision)
             assertEquals(order.take(count) + "refresh", f.events)
@@ -154,10 +191,13 @@ class SyncWriterTest {
         val onlyGroq = SyncBundle(mapOf(GROQ to bundle.keys.getValue(GROQ)), null, null)
         f.writer.importBundle(onlyGroq)
         assertEquals(setOf(OPENAI, GEMINI), f.files.readMarker())
+        assertEquals("上次同步沒有完成，請重新掃碼\nOpenAI、Google Gemini", syncReminderText(f.files.pendingServices.value))
         f.writer.keepPhoneKey(OPENAI)
+        assertEquals("上次同步沒有完成，請重新掃碼\nGoogle Gemini", syncReminderText(f.files.pendingServices.value))
         assertEquals(setOf(GEMINI), f.files.pendingServices.value)
         assertEquals(setOf(GEMINI), f.files.readMarker())
         f.writer.keepPhoneKey(GEMINI)
+        assertNull(syncReminderText(f.files.pendingServices.value))
         assertFalse(f.marker.exists())
     }
 
@@ -166,6 +206,7 @@ class SyncWriterTest {
         File(dir, "sync-incomplete").writeText("")
         val f = Fixture(dir)
         assertNull(f.files.pendingServices.value)
+        assertEquals("上次同步沒有完成，請重新掃碼\n無法讀取未完成的服務清單", syncReminderText(f.files.pendingServices.value))
         val full = bundle.copy(keys = bundle.keys + (ANTHROPIC to "mock_secret_a"))
         assertNull(f.writer.importBundle(full).failedStep)
         assertFalse(f.marker.exists())
@@ -191,9 +232,20 @@ class SyncWriterTest {
         f.afterKey = { f.fail = SyncStep.Marker }
         val result = f.writer.importBundle(bundle)
         assertEquals(SyncStep.Finish, result.failedStep)
+        assertTrue(result.completionMessage(true).startsWith("同步沒有完成：金鑰已保存；設定已保存；詞庫已保存。請重新掃碼同步一次。"))
         assertEquals(Saved, result.vocabulary)
         assertEquals(EnhancementProvider.entries.toSet(), f.files.readMarker())
         assertEquals("refresh", f.events.last())
+    }
+
+    @Test fun rateLimitOnlyReportsSavedAfterGroqWrite() = runBlocking {
+        for (provider in listOf(GROQ, OPENAI)) {
+            val f = Fixture()
+            f.validation = KeyValidationResult.SavedUnverified("429")
+            f.afterKey = { if (it == provider) error("KeyStore") }
+            val result = f.writer.importBundle(bundle)
+            assertEquals(provider == OPENAI, result.completionMessage(false).contains("已儲存但未驗證"))
+        }
     }
 
     @Test fun omittedVersusEmptyAndRateLimit() = runBlocking {
@@ -201,11 +253,12 @@ class SyncWriterTest {
         f.validation = KeyValidationResult.SavedUnverified("429")
         val saved = f.writer.importBundle(bundle)
         assertEquals(f.validation, saved.groq)
-        assertEquals("已帶入金鑰 3 把\nGroq 暫時無法驗證（429）。金鑰已儲存但未驗證。\n另外帶入：OpenAI、Google Gemini", saved.completionMessage())
+        assertEquals("已更新：設定 3 項、詞庫 1 筆", saved.completionMessage(true).substringBefore('\n'))
+        assertEquals("已同步：金鑰 3 把、設定 3 項、詞庫 1 筆\nGroq 暫時無法驗證（429）。金鑰已儲存但未驗證。", saved.completionMessage(false))
         val onlyGroq = SyncBundle(mapOf(GROQ to bundle.keys.getValue(GROQ)), null, null)
         val skipped = f.writer.importBundle(onlyGroq)
         assertNull(skipped.groq)
-        assertEquals("已帶入金鑰 1 把", skipped.completionMessage())
+        assertEquals("已同步：金鑰 1 把、設定 0 項、詞庫 0 筆", skipped.completionMessage(false))
         assertEquals(bundle.keys, f.stored)
         assertEquals(NotRun, skipped.settings)
         assertEquals(NotRun, skipped.vocabulary)
@@ -214,6 +267,7 @@ class SyncWriterTest {
             "settings":{"llmProvider":"groq","llmModel":"gpt-6-luna"}}""")
         val cleared = f.writer.importBundle(badPair)
         assertTrue(cleared.invalidModel)
+        assertEquals("已更新：設定 0 項、詞庫 0 筆\n整理模型不相容，保留手機原本的設定", cleared.completionMessage(true))
         assertEquals(NotRun, cleared.settings)
         assertEquals(1, f.prefs.commits)
         assertEquals(Saved, cleared.vocabulary)
@@ -225,9 +279,13 @@ class SyncWriterTest {
         val f = Fixture()
         f.files.writeMarker(setOf(GROQ, OPENAI))
         f.fail = SyncStep.Marker
-        assertTrue(runCatching { f.writer.keepPhoneKey(OPENAI) }.isFailure)
+        val messages = mutableListOf<String>()
+        f.writer.keepPhoneKeyWithFeedback(OPENAI) { messages += it }
+        assertEquals(listOf("無法解除同步提醒，請重試"), messages)
         assertEquals(setOf(GROQ, OPENAI), f.files.readMarker())
         f.fail = null
+        f.writer.keepPhoneKeyWithFeedback(OPENAI) { fail(it) }
+        assertEquals(setOf(GROQ), f.files.readMarker())
         assertNull(f.writer.importBundle(bundle).failedStep)
         assertFalse(f.marker.exists())
     }
@@ -240,7 +298,7 @@ class SyncWriterTest {
         val result = f.writer.importBundle(SyncBundle(bundle.keys, null, null, isLegacy = true))
         assertNull(result.failedStep)
         assertEquals("", marker.readText())
-        assertEquals("已帶入金鑰 3 把\nGroq 金鑰已通過驗證。\n另外帶入：OpenAI、Google Gemini", result.completionMessage())
+        assertEquals("已匯入 3 把金鑰。舊版碼只帶入金鑰，設定與詞庫沒有變更。\nGroq 金鑰已通過驗證。", result.completionMessage(true))
     }
 
     @Test fun directorySyncFollowsBothRenamesEvenWhenUnsupported() {

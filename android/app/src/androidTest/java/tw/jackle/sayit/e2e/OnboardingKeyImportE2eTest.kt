@@ -1,6 +1,7 @@
 package tw.jackle.sayit.e2e
 
 import android.Manifest
+import android.content.Intent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -17,6 +18,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,7 +26,9 @@ import tw.jackle.sayit.MainActivity
 import tw.jackle.sayit.SayItApplication
 import tw.jackle.sayit.core.api.GroqKeyValidator
 import tw.jackle.sayit.core.storage.KeyReadResult
+import tw.jackle.sayit.core.sync.SyncBundle
 import tw.jackle.sayit.core.sync.SyncRunState
+import tw.jackle.sayit.core.sync.readDesktopVocabulary
 import tw.jackle.sayit.core.text.EnhancementProvider
 import java.io.ByteArrayOutputStream
 import java.util.Base64
@@ -51,6 +55,10 @@ class OnboardingKeyImportE2eTest {
     /** setUp 走完才算準備好：拒跑時 JUnit 仍會呼叫 tearDown，沒準備好就不能刪金鑰、改設定。 */
     private var prepared = false
 
+    private val prefs = app.getSharedPreferences("sayit_preferences", 0)
+    private var originalLocale: String? = null
+    private val snapshot = app.filesDir.resolve("desktop-vocab.json")
+
     @Volatile private var groqStatus = 200
     private var originalTutorialSeen = false
 
@@ -69,6 +77,10 @@ class OnboardingKeyImportE2eTest {
         // 這組測試會刪掉四家金鑰：裝置上有不是測試假值的金鑰就拒絕執行，免得刪掉開發者自己的金鑰
         // 要在改任何裝置狀態（含授權）之前檢查
         checkOnlyTestKeys(app)
+        check(!snapshot.exists() && app.syncFiles.pendingServices.value == emptySet<EnhancementProvider>()) {
+            "已有電腦詞庫或未完成的同步，請改用乾淨的測試模擬器"
+        }
+        originalLocale = prefs.getString("ui_locale", null)
         instrumentation.uiAutomation.grantRuntimePermission(PACKAGE, Manifest.permission.RECORD_AUDIO)
         instrumentation.uiAutomation.grantRuntimePermission(PACKAGE, Manifest.permission.CAMERA)
         originalTutorialSeen = app.preferences.syncTutorialSeen
@@ -88,6 +100,11 @@ class OnboardingKeyImportE2eTest {
         EnhancementProvider.entries.forEach { app.vault.deleteKey(it) }
         app.keyValidator = GroqKeyValidator()
         app.testScanFrames = null
+        app.controller.saveSyncKey = app.vault::saveKey
+        app.syncFiles.writeMarker(emptySet())
+        snapshot.delete()
+        app.filesDir.resolve("desktop-vocab.json.tmp").delete()
+        prefs.edit().putString("ui_locale", originalLocale).apply()
         app.preferences.syncTutorialSeen = originalTutorialSeen
         app.preferences.onboardingCompleted = originalOnboarding
     }
@@ -99,15 +116,20 @@ class OnboardingKeyImportE2eTest {
         val revision = app.vault.revision
         scanFromKeyStep(FOUR_KEYS)
         assertNotNull(device.wait(Until.findObject(By.textContains("這把 Groq 金鑰無效")), TIMEOUT_MS))
+        find("Groq 金鑰驗證失敗")
+        find("手動貼上金鑰")
         find("重新掃碼")
         scenario!!.recreate()
         find("重新掃碼")
         assertNothingSaved()
+        assertEquals(originalLocale, prefs.getString("ui_locale", null))
+        assertTrue(!snapshot.exists())
         assertEquals(revision + 1, app.vault.revision)
         assertEquals(0, (app.controller.sync.runState.value as SyncRunState.Done).result.keyCount)
         groqStatus = 200
         find("重新掃碼").click()
-        find("繼續首次設定")
+        find("繼續首次設定").click()
+        find("試著說一句話")
         assertSaved(FOUR_KEYS)
         assertEquals(4, (app.controller.sync.runState.value as SyncRunState.Done).result.keyCount)
         assertEquals("已設定", app.controller.state.value.keyStatuses[EnhancementProvider.GROQ])
@@ -118,22 +140,25 @@ class OnboardingKeyImportE2eTest {
     fun groqRateLimitedSavesAllFour() {
         groqStatus = 429
         scanFromKeyStep(FOUR_KEYS)
-        assertNotNull(device.wait(Until.findObject(By.textContains("429")), TIMEOUT_MS))
+        assertNotNull(device.wait(Until.findObject(By.textContains("已儲存但未驗證")), TIMEOUT_MS))
         assertSaved(FOUR_KEYS)
         find("繼續首次設定").click()
         assertNotNull(device.wait(Until.findObject(By.textContains("點中間麥克風說話")), TIMEOUT_MS))
     }
 
-    // 3. Groq 通過：四家都存，按繼續後到試說頁，並列出另外帶入的服務與詞庫提示
+    // 3. Groq 通過：四家都存，按繼續後到試說頁，並列出另外帶入的服務
     @Test
     fun groqVerifiedSavesAllAndAdvances() {
         groqStatus = 200
         scanFromKeyStep(FOUR_KEYS)
-        assertNotNull(device.wait(Until.findObject(By.textContains("已帶入金鑰 4 把")), TIMEOUT_MS))
+        assertNotNull(device.wait(Until.findObject(By.textContains(FULL_RESULT)), TIMEOUT_MS))
         find("繼續首次設定").click()
         assertNotNull(device.wait(Until.findObject(By.textContains("點中間麥克風說話")), TIMEOUT_MS))
         assertNotNull(device.findObject(By.textContains("另外帶入：")))
-        assertNotNull(device.findObject(By.textContains("匯入桌面版 JSON")))
+        assertEquals("ja", app.preferences.uiLocale)
+        assertEquals("語音", readDesktopVocabulary(app.filesDir).single().t)
+        scenario!!.recreate()
+        find("試著說一句話")
         assertSaved(FOUR_KEYS)
     }
 
@@ -164,8 +189,9 @@ class OnboardingKeyImportE2eTest {
     fun manualInputAfterScanClearsScanResult() {
         groqStatus = 429
         scanFromKeyStep(FOUR_KEYS)
-        assertNotNull(device.wait(Until.findObject(By.textContains("429")), TIMEOUT_MS))
+        assertNotNull(device.wait(Until.findObject(By.textContains("已儲存但未驗證")), TIMEOUT_MS))
         find("手動貼上金鑰").click()
+        find("貼上 Groq 金鑰")
         scrollToBottom()
         (device.wait(Until.findObject(By.clazz("android.widget.EditText")), TIMEOUT_MS) ?: error("找不到貼上欄")).text = "gsk_manual_e2e_fake"
         assertNotNull(device.wait(Until.findObject(By.text("驗證並儲存")), TIMEOUT_MS))
@@ -176,19 +202,163 @@ class OnboardingKeyImportE2eTest {
     @Test
     fun clipboardPasteAfterScanRequiresValidation() {
         groqStatus = 429
-        scanFromKeyStep(FOUR_KEYS)
-        assertNotNull(device.wait(Until.findObject(By.textContains("429")), TIMEOUT_MS))
+        // 先放剪貼簿：Android 13+ 寫入剪貼簿會在底部跳出系統預覽小窗，會蓋住結果頁最底下的按鈕。
         instrumentation.runOnMainSync {
             val cm = app.getSystemService(android.content.ClipboardManager::class.java)
             cm.setPrimaryClip(android.content.ClipData.newPlainText("key", "gsk_clipboard_e2e_fake"))
         }
+        scanFromKeyStep(FOUR_KEYS)
+        assertNotNull(device.wait(Until.findObject(By.textContains("已儲存但未驗證")), TIMEOUT_MS))
+        device.wait(Until.gone(By.pkg("com.android.systemui").res(java.util.regex.Pattern.compile(".*clipboard.*"))), TIMEOUT_MS)
         find("手動貼上金鑰").click()
+        find("貼上 Groq 金鑰")
         scrollToBottom()
         find("從剪貼簿貼上").click()
         groqStatus = 200
         find("驗證並儲存").click()
         assertNotNull(device.wait(Until.findObject(By.textContains("點中間麥克風說話")), TIMEOUT_MS))
         assertEquals(KeyReadResult.Present("gsk_clipboard_e2e_fake"), app.vault.readKey(EnhancementProvider.GROQ))
+    }
+
+    @Test
+    fun secondKeyFailureRescansAndReturnsToTrial() {
+        app.controller.saveSyncKey = { provider, key ->
+            check(provider != EnhancementProvider.OPENAI)
+            app.vault.saveKey(provider, key)
+        }
+        scanFromKeyStep(FOUR_KEYS)
+        val failure = "同步沒有完成：金鑰結果不確定；設定沒執行；詞庫沒執行。請重新掃碼同步一次。"
+        assertNotNull(device.wait(Until.findObject(By.textContains(failure)), TIMEOUT_MS))
+        assertEquals(FOUR_KEYS.keys, app.syncFiles.pendingServices.value)
+        assertEquals(KeyReadResult.Present(FOUR_KEYS.getValue(EnhancementProvider.GROQ)), app.vault.readKey(EnhancementProvider.GROQ))
+        assertEquals(KeyReadResult.NotFound, app.vault.readKey(EnhancementProvider.OPENAI))
+        assertTrue(!snapshot.exists())
+        app.controller.saveSyncKey = app.vault::saveKey
+        find("重新掃碼").click()
+        find("同步完成")
+        find(FULL_RESULT)
+        find("繼續首次設定").click()
+        find("試著說一句話")
+        assertTrue(device.wait(Until.gone(By.textContains(REMINDER)), TIMEOUT_MS))
+        assertEquals(emptySet<EnhancementProvider>(), app.syncFiles.pendingServices.value)
+        assertSaved(FOUR_KEYS)
+    }
+
+    @Test
+    fun incompleteOnboardingShowsReminderAndLegacyKeepsIt() {
+        app.syncFiles.writeMarker(setOf(EnhancementProvider.OPENAI))
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        find("$REMINDER\nOpenAI")
+        scenario!!.recreate()
+        find("$REMINDER\nOpenAI")
+        val json = """{"groq":"gsk_e2e_fake_never_sent"}"""
+        app.testScanFrames = listOf("SAYITKEYS1:" + Base64.getUrlEncoder().withoutPadding().encodeToString(json.toByteArray()))
+        find("重新掃碼").click()
+        find("開始掃碼").click()
+        assertNotNull(device.wait(Until.findObject(By.textContains("舊版碼只帶入金鑰")), TIMEOUT_MS))
+        find("繼續首次設定").click()
+        find("$REMINDER\nOpenAI")
+        find("保留手機上的金鑰").click()
+        find("OpenAI").click()
+        assertTrue(device.wait(Until.gone(By.textContains(REMINDER)), TIMEOUT_MS))
+        assertTrue(!app.filesDir.resolve("sync-incomplete").exists())
+    }
+
+    @Test
+    fun openingSettingsDoesNotWriteBackTheSliderLimit() {
+        val fields = listOf("short_text_enabled", "short_text_threshold", "short_text_clamped", "enhancement_enabled")
+        val original = prefs.all.filterKeys { it in fields }
+        try {
+            app.preferences.onboardingCompleted = true
+            app.preferences.enhancementEnabled = true
+            val bundle = SyncBundle.parse("""{"v":2,"keys":{"groq":"test"},
+                "settings":{"shortText":{"enabled":true,"chars":2147483648}}}""")
+            app.preferences.saveSyncedSettings(requireNotNull(bundle.settings))
+            scenario = ActivityScenario.launch(MainActivity::class.java)
+            (device.wait(Until.findObject(By.desc("設定")), TIMEOUT_MS) ?: error("找不到設定")).click()
+            find("短文字門檻同步值超過上限，已調整為 2147483647 字")
+            assertNotNull(device.wait(Until.findObject(By.textContains("整理尚不可用")), TIMEOUT_MS))
+            find("轉錄與整理").click()
+            find("API 金鑰（AndroidKeyStore 加密儲存）")
+            // 設定頁很長，固定捲三次到不了最下面的門檻區；往上滑直到標題出現（最多 20 次）。
+            val title = "短文字門檻：未滿 2147483647 字不送 AI 整理"
+            repeat(20) {
+                if (device.findObject(By.text(title)) == null) {
+                    device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 20)
+                    device.waitForIdle()
+                }
+            }
+            find("短文字門檻：未滿 2147483647 字不送 AI 整理")
+            assertEquals(Int.MAX_VALUE, app.preferences.effectiveThreshold)
+        } finally {
+            val edit = prefs.edit()
+            fields.forEach { field ->
+                when (val value = original[field]) {
+                    is Boolean -> edit.putBoolean(field, value)
+                    is Int -> edit.putInt(field, value)
+                    null -> edit.remove(field)
+                }
+            }
+            edit.apply()
+        }
+    }
+
+    @Test
+    fun homeAndSettingsShowReminderUntilRescan() {
+        app.preferences.onboardingCompleted = true
+        app.preferences.syncTutorialSeen = true
+        app.syncFiles.writeMarker(setOf(EnhancementProvider.GROQ))
+        app.testScanFrames = syncFrames(FOUR_KEYS)
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        find("$REMINDER\nGroq")
+        (device.wait(Until.findObject(By.desc("設定")), TIMEOUT_MS) ?: error("找不到設定")).click()
+        find("從電腦更新")
+        find("$REMINDER\nGroq")
+        device.pressBack()
+        assertNotNull(device.wait(Until.findObject(By.desc("設定")), TIMEOUT_MS))
+        find("重新掃碼").click()
+        find("回到設定").click()
+        find("從電腦更新")
+        assertTrue(device.wait(Until.gone(By.textContains(REMINDER)), TIMEOUT_MS))
+
+        // App 已在前景時，鍵盤的重掃請求也必須開到掃描畫面，不能重現上一次的 Done。
+        requestKeyboardRescan()
+        find("掃描同步碼")
+    }
+
+    @Test
+    fun keyboardRescanWhileShowingDoneStartsNewScan() {
+        app.preferences.onboardingCompleted = true
+        app.preferences.syncTutorialSeen = true
+        app.testScanFrames = syncFrames(FOUR_KEYS)
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        (device.wait(Until.findObject(By.desc("設定")), TIMEOUT_MS) ?: error("找不到設定")).click()
+        find("從電腦更新").click()
+        find("回到設定")
+        assertTrue(app.controller.sync.runState.value is SyncRunState.Done)
+        requestKeyboardRescan()
+        find("掃描同步碼")
+        find("取消")
+        assertTrue(!device.hasObject(By.textContains("已收齊，正在驗證")))
+    }
+
+    @Test
+    fun keyboardRescanWhileShowingOnboardingDoneStartsNewScan() {
+        scanFromKeyStep(FOUR_KEYS)
+        find("繼續首次設定")
+        requestKeyboardRescan()
+        find("掃描同步碼")
+        find("取消")
+    }
+
+    private fun requestKeyboardRescan() {
+        app.testScanFrames = emptyList()
+        scenario!!.onActivity { activity ->
+            activity.startActivity(Intent(activity, MainActivity::class.java).apply {
+                action = MainActivity.ACTION_SYNC
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            })
+        }
     }
 
     private fun scanFromKeyStep(keys: Map<EnhancementProvider, String>) {
@@ -223,6 +393,7 @@ class OnboardingKeyImportE2eTest {
         } finally {
             resume.countDown()
         }
+        assertNotNull(device.wait(Until.findObject(By.textContains("已更新：設定 1 項、詞庫 1 筆")), TIMEOUT_MS))
         find("回到設定").click()
         find("從電腦更新").click()
         find("掃描同步碼")
@@ -233,7 +404,8 @@ class OnboardingKeyImportE2eTest {
         fun encode(bytes: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
         val json = keys.entries.joinToString(",", "{", "}") { "\"${it.key.id}\":\"${it.value}\"" }
         val padding = encode(Random(42).nextBytes(1400))
-        val bundle = """{"v":2,"keys":$json,"padding":"$padding"}"""
+        val bundle = """{"v":2,"keys":$json,"padding":"$padding","settings":{"uiLocale":"ja"},
+            "vocab":[{"t":"語音","s":"ai","c":2,"w":1001,"wr":1,"r":["魚音"]}]}"""
         val compressed = ByteArrayOutputStream()
         DeflaterOutputStream(compressed).use { it.write(bundle.toByteArray()) }
         val key = Random.nextBytes(32)
@@ -302,6 +474,8 @@ class OnboardingKeyImportE2eTest {
             }
         }
 
+        private const val FULL_RESULT = "已同步：金鑰 4 把、設定 1 項、詞庫 1 筆"
+        private const val REMINDER = "上次同步沒有完成，請重新掃碼"
         private const val PACKAGE = "tw.jackle.sayit"
         private const val TIMEOUT_MS = 10_000L
         private const val SCAN_BUTTON = "從電腦同步（推薦）"

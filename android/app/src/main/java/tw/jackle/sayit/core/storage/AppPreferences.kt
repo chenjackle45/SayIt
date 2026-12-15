@@ -169,8 +169,8 @@ class AppPreferences internal constructor(private val prefs: SharedPreferences) 
         set(value) {
             // 舊滑桿用 0 表示關閉，保留上一次的正數門檻。
             val edit = prefs.edit().putBoolean("short_text_enabled", value > 0)
-            if (value > 0) edit.putInt("short_text_threshold", value).putBoolean("short_text_clamped", false)
-            edit.apply()
+            if (value > 0) edit.putInt("short_text_threshold", value)
+            edit.putBoolean("short_text_clamped", false).apply()
         }
 
     var savesRecords: Boolean

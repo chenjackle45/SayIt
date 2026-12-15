@@ -10,6 +10,9 @@ import tw.jackle.sayit.core.storage.AppPreferences
 import tw.jackle.sayit.core.text.EnhancementProvider
 import tw.jackle.sayit.ui.AppUiState
 import tw.jackle.sayit.ui.shortTextTitle
+import tw.jackle.sayit.ui.enhancementWarning
+import tw.jackle.sayit.ui.sliderThreshold
+import tw.jackle.sayit.ui.thresholdNotice
 import tw.jackle.sayit.ui.withShortText
 import java.lang.reflect.Proxy
 
@@ -99,6 +102,51 @@ class SyncSettingsTest {
             assertEquals(8, screen().shortTextThreshold)
             assertEquals("短文字門檻：未滿 8 字不送 AI 整理", screen().shortTextTitle)
         }
+    }
+
+    @Test fun sliderPinsOnlyTheDisplayAndReportsClamping() {
+        val prefs = AppPreferences(MemoryPreferences().prefs)
+        prefs.shortTextThreshold = 99
+        val state = AppUiState().withShortText(prefs)
+        assertEquals(30f, state.sliderThreshold)
+        assertEquals("短文字門檻：未滿 99 字不送 AI 整理", state.shortTextTitle)
+        assertNull(state.thresholdNotice)
+        assertEquals(99, prefs.effectiveThreshold)
+        prefs.saveSyncedSettings(parse(""""shortText":{"enabled":true,"chars":2147483648}"""))
+        val clamped = AppUiState().withShortText(prefs)
+        assertEquals("短文字門檻同步值超過上限，已調整為 2147483647 字", clamped.thresholdNotice)
+        assertEquals(30f, clamped.sliderThreshold)
+        assertEquals(Int.MAX_VALUE, prefs.effectiveThreshold)
+        prefs.shortTextThreshold = 14
+        assertEquals(14f, AppUiState().withShortText(prefs).sliderThreshold)
+        assertNull(AppUiState().withShortText(prefs).thresholdNotice)
+    }
+
+    @Test fun zeroThresholdClearsClampNoticeAndKeepsLastPositiveValue() {
+        val data = MemoryPreferences()
+        val prefs = AppPreferences(data.prefs)
+        prefs.saveSyncedSettings(parse(""""shortText":{"enabled":true,"chars":2147483648}"""))
+        assertTrue(prefs.shortTextClamped)
+        prefs.shortTextThreshold = 0
+        val saved = AppPreferences(data.prefs)
+        assertEquals(0, saved.effectiveThreshold)
+        assertEquals(Int.MAX_VALUE, saved.shortTextThreshold)
+        assertFalse(saved.shortTextClamped)
+        assertNull(AppUiState().withShortText(saved).thresholdNotice)
+    }
+
+    @Test fun explainsMissingKeyOrConsentForSelectedService() {
+        val p = EnhancementProvider.OPENAI
+        val state = AppUiState(enhancementProvider = p, keyStatuses = mapOf(p to "未設定"))
+        assertNull(state.copy(enhancementEnabled = false, enhancementConsent = false).enhancementWarning)
+        assertEquals("整理尚不可用：OpenAI 未設定金鑰、尚未同意傳送文字", state.copy(enhancementConsent = false).enhancementWarning)
+        assertEquals("整理尚不可用：OpenAI 未設定金鑰", state.enhancementWarning)
+        assertEquals("整理尚不可用：OpenAI 未設定金鑰", state.copy(enhancementConsent = true).enhancementWarning)
+        val ready = state.copy(keyStatuses = mapOf(p to "已設定"), enhancementConsent = true)
+        assertNull(ready.enhancementWarning)
+        assertNull(ready.copy(enhancementConsent = null).enhancementWarning)
+        assertEquals("整理尚不可用：OpenAI 尚未同意傳送文字", ready.copy(enhancementConsent = false).enhancementWarning)
+        assertEquals("整理尚不可用：OpenAI 金鑰讀取失敗", ready.copy(keyStatuses = mapOf(p to "讀取失敗")).enhancementWarning)
     }
 
     @Test fun exactlyAtThresholdReachesConsentCheck() = runTest {

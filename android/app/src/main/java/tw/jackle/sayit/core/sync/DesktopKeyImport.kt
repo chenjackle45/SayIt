@@ -25,6 +25,7 @@ data class SyncResult(
     val vocabularyCount: Int,
     val invalidModel: Boolean,
     val failedStep: SyncStep?,
+    val isLegacy: Boolean,
 ) {
     val keyCount get() = keyStates.values.count { it == SaveState.Saved }
     val keys get() = when {
@@ -67,8 +68,6 @@ internal class SyncWriter(
         mutex.withLock {
             state.value = SyncRunState.Running
             val outcome = write(bundle)
-            invalidateCache()
-            refresh()
             state.value = SyncRunState.Done(outcome)
             outcome
         }
@@ -84,7 +83,7 @@ internal class SyncWriter(
         fun outcome(failure: SyncStep?) = SyncResult(
             groq, keys, settings, vocabulary, settingsCount,
             if (vocabulary == SaveState.Saved) bundle.vocab.orEmpty().size else 0,
-            invalidModel, failure,
+            invalidModel, failure, bundle.isLegacy,
         )
 
         var step = SyncStep.Validation
@@ -134,6 +133,10 @@ internal class SyncWriter(
             return outcome(null)
         } catch (_: Exception) {
             return outcome(step)
+        } finally {
+            // 刷新失敗不能覆蓋寫入結果，也不能阻止呼叫端發布 Done。
+            runCatching(invalidateCache)
+            runCatching(refresh)
         }
     }
 }

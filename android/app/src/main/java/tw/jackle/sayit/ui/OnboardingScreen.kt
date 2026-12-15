@@ -38,7 +38,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +73,8 @@ import tw.jackle.sayit.ui.theme.SayItUrls
 
 @Composable
 fun OnboardingScreen(
+    syncingState: MutableState<Boolean>,
+    syncGeneration: Int,
     state: AppUiState,
     controller: AppController,
 ) {
@@ -78,7 +82,7 @@ fun OnboardingScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var step by remember { mutableIntStateOf(0) }
+    var step by rememberSaveable { mutableIntStateOf(0) }
     var apiKey by remember { mutableStateOf("") }
     var savingKey by remember { mutableStateOf(false) }
     var keyError by remember { mutableStateOf("") }
@@ -86,10 +90,9 @@ fun OnboardingScreen(
     var testText by remember { mutableStateOf("") }
     var baselineInsertionId by remember { mutableStateOf(state.lastVoiceInsertionId) }
     var trialSucceeded by remember { mutableStateOf(false) }
-    var syncing by rememberSaveable { mutableStateOf(false) }
+    var syncing by syncingState
     var manual by remember { mutableStateOf(false) }
     var othersNote by remember { mutableStateOf("") }
-    var importedFromDesktop by remember { mutableStateOf(false) }
 
     fun setManualKey(value: String) {
         apiKey = value
@@ -97,31 +100,36 @@ fun OnboardingScreen(
         keyResult = null
     }
 
+    fun startSync() {
+        setManualKey("")
+        controller.sync.clearResult()
+        syncing = true
+    }
+
     if (syncing) {
-        SyncScreen(
-            controller = controller,
-            onBack = { syncing = false },
-            onManual = {
-                syncing = false
-                manual = true
-            },
-            onComplete = { result ->
-                syncing = false
-                importedFromDesktop = true
-                othersNote = result.otherServicesNote()
-                baselineInsertionId = state.lastVoiceInsertionId
-                step = 4
-            },
-        )
+        key(syncGeneration) {
+            SyncScreen(
+                controller = controller,
+                onBack = { syncing = false },
+                onManual = {
+                    syncing = false
+                    step = 3
+                    manual = true
+                },
+                onComplete = { result ->
+                    syncing = false
+                    othersNote = result.otherServicesNote()
+                    baselineInsertionId = state.lastVoiceInsertionId
+                    step = 4
+                },
+            )
+        }
         return
     }
     if (step == 3 && !manual) {
         SyncIntro(
-            onStart = {
-                setManualKey("")
-                controller.sync.clearResult()
-                syncing = true
-            },
+            controller = controller,
+            onStart = ::startSync,
             onManual = { manual = true },
         )
         return
@@ -173,6 +181,7 @@ fun OnboardingScreen(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
         ) {
+            SyncReminder(controller, ::startSync)
             if (step == 0) {
                 Spacer(Modifier.height(72.dp))
                 AppSeal(size = 120.dp)
@@ -353,18 +362,9 @@ fun OnboardingScreen(
                         Spacer(Modifier.height(10.dp))
                         Text("✓ 成功收到 SayIt 語音文字！", color = c.good, fontWeight = FontWeight.SemiBold)
                     }
-                    if (importedFromDesktop && othersNote.isNotEmpty()) {
+                    if (othersNote.isNotEmpty()) {
                         Spacer(Modifier.height(10.dp))
                         Text(othersNote, color = c.secondary, fontSize = 13.sp, lineHeight = 19.sp)
-                    }
-                    if (importedFromDesktop) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "要把電腦上的詞庫也帶過來：在電腦 SayIt 的字典頁按「匯出」，把檔案傳到手機，再到這裡的詞庫頁按「匯入桌面版 JSON」。",
-                            color = c.secondary,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
-                        )
                     }
                 }
             }

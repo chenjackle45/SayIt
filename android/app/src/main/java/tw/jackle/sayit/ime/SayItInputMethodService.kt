@@ -87,12 +87,16 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         super.onCreate()
         session = RecordingSession(app.recordingsDir)
         recorder = app.recorderFactory()
+        serviceScope.launch {
+            app.syncFiles.pendingServices.collect { keyboardView?.showSyncReminder(it) }
+        }
     }
 
     override fun onCreateInputView(): View {
         val palette = KeyboardPalette.resolve(this, app.preferences.appearance)
         val view = SayItKeyboardView(this, palette, this)
         keyboardView = view
+        view.showSyncReminder(app.syncFiles.pendingServices.value)
         refreshUi()
         return view
     }
@@ -150,6 +154,15 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
     }
 
     // ── KeyboardCallbacks ──────────────────────────────────
+
+    override fun onRescan() {
+        startActivity(Intent(this, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_SYNC
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        })
+    }
+
+    override fun onKeepPhoneKey(provider: EnhancementProvider) = app.controller.keepPhoneKey(provider)
 
     override fun onToggleMode(mode: KeyboardMode) {
         haptic()

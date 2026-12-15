@@ -56,7 +56,9 @@ class ImeE2eTest {
         app.preferences.enhancementEnabled = false
         app.vault.saveKey(EnhancementProvider.GROQ, TEST_KEY)
         app.recordingsDir.deleteRecursively()
+    }
 
+    private fun openKeyboard() {
         shell("settings put secure show_ime_with_hard_keyboard 1")
         shell("ime enable $IME_ID")
         shell("ime set $IME_ID")
@@ -95,9 +97,41 @@ class ImeE2eTest {
         fail("鍵盤服務沒有結束，dumpsys：\n${last.take(2000)}")
     }
 
+    @Test
+    fun interruptedSyncVisibleBeforeOpeningAppAndDoesNotBlockRecording() {
+        check(app.syncFiles.pendingServices.value == emptySet<EnhancementProvider>())
+        val originalTutorial = app.preferences.syncTutorialSeen
+        app.preferences.syncTutorialSeen = false
+        app.testScanFrames = emptyList()
+        try {
+            app.syncFiles.writeMarker(setOf(EnhancementProvider.GROQ, EnhancementProvider.OPENAI))
+            openKeyboard()
+            key("上次同步沒有完成，請重新掃碼\nGroq、OpenAI")
+            key("保留手機上的金鑰").click()
+            key("Groq").click()
+            val reminder = "上次同步沒有完成，請重新掃碼\nOpenAI"
+            key(reminder)
+            key(TYPING).click()
+            assertTrue(device.wait(Until.gone(By.text(reminder)), TIMEOUT_MS))
+            key("語音").click()
+            key(reminder)
+            recordOnce(FakeGroq.B_BYTE)
+            waitUntil("提醒不應阻擋錄音") { text() == "bravo" }
+            key(reminder).click()
+            key("開始掃碼")
+            device.pressBack()
+            device.pressBack()
+        } finally {
+            app.testScanFrames = null
+            app.preferences.syncTutorialSeen = originalTutorial
+            app.syncFiles.writeMarker(emptySet())
+        }
+    }
+
     // 1. 普通口述：自動插入一次、錄音檔清掉
     @Test
     fun ordinaryDictationInsertsOnce() {
+        openKeyboard()
         setText("", 0, 0)
         recordOnce(FakeGroq.B_BYTE)
         waitUntil("輸入框要出現 bravo") { text() == "bravo" }
@@ -108,6 +142,7 @@ class ImeE2eTest {
     // 2. 錄音中游標被移走：不自動插入，點了才插在新位置
     @Test
     fun cursorMovedDuringRecordingWaitsForTap() {
+        openKeyboard()
         setText("hello world", 11, 11)
         key(MIC).click()
         val run = awaitRun(1)
@@ -125,6 +160,7 @@ class ImeE2eTest {
     // 3. 有選取時按普通麥克風：選取的字不被蓋掉
     @Test
     fun selectionNotOverwrittenByOrdinaryDictation() {
+        openKeyboard()
         setText("hello world", 0, 5)
         recordOnce(FakeGroq.B_BYTE)
         key(INSERT_PREFIX, prefix = true)
@@ -136,6 +172,7 @@ class ImeE2eTest {
     // 4. 重講選取：結果出來不會自己取代，點了才取代
     @Test
     fun respeakSelectionReplacesOnlyAfterTap() {
+        openKeyboard()
         setText("hello world", 0, 5)
         openCorrectionPage()
         key(RESPEAK).click()
@@ -153,6 +190,7 @@ class ImeE2eTest {
     // 4b. 重講選取、轉錄中改選別段：只取代點擊當下選的字
     @Test
     fun respeakWithSelectionChangedDuringTranscriptionReplacesSelectionAtTap() {
+        openKeyboard()
         setText("hello world", 0, 5)
         openCorrectionPage()
         key(RESPEAK).click()
@@ -175,6 +213,7 @@ class ImeE2eTest {
     // 5. 修正頁：確定在修正頁，舊的兩個按鈕不存在
     @Test
     fun correctionPageHasNoUndoOrRespeakLast() {
+        openKeyboard()
         openCorrectionPage()
         assertNull(device.findObject(By.textContains("撤銷")))
         assertNull(device.findObject(By.textContains("剛才那段")))
@@ -183,6 +222,7 @@ class ImeE2eTest {
     // 6. 取消 A 後立刻錄 B：A 的晚到聲音與停止回呼都不影響 B，上傳的只有 B
     @Test
     fun cancelThenRecordAgainKeepsOnlySecondRun() {
+        openKeyboard()
         setText("", 0, 0)
         FakeRecorder.reportStopAutomatically = false
         key(MIC).click()
@@ -211,6 +251,7 @@ class ImeE2eTest {
     // 7. 錄音中收起鍵盤：保留錄音、不送出；打開後重送，點了才插入一次
     @Test
     fun hiddenKeyboardKeepsPendingAndRetryInsertsOnce() {
+        openKeyboard()
         setText("", 0, 0)
         key(MIC).click()
         val run = awaitRun(1)
@@ -235,6 +276,7 @@ class ImeE2eTest {
     // 8. 轉錄失敗：錄音留著；重送上傳同一段聲音，成功後點了才插入
     @Test
     fun transcriptionFailureKeepsAudioAndRetrySucceeds() {
+        openKeyboard()
         setText("", 0, 0)
         FakeGroq.statusQueue += 503
         recordOnce(FakeGroq.B_BYTE)

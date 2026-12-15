@@ -53,13 +53,32 @@ internal fun SyncResult.otherServicesNote(): String {
     return if (others.isEmpty()) "" else "另外帶入：" + others.keys.joinToString("、") { it.displayName }
 }
 
-internal fun SyncResult.completionMessage(): String {
-    val message = when (groq) {
-        is KeyValidationResult.SavedUnverified -> "Groq 暫時無法驗證（429）。金鑰已儲存但未驗證。"
-        KeyValidationResult.Verified -> "Groq 金鑰已通過驗證。"
-        else -> ""
+internal fun SyncResult.completionMessage(fromSettings: Boolean): String {
+    fun SaveState.label() = when (this) {
+        SaveState.Saved -> "已保存"
+        SaveState.Uncertain -> "結果不確定"
+        SaveState.NotRun -> "沒執行"
     }
-    return listOf("已帶入金鑰 $keyCount 把", message, otherServicesNote()).filter { it.isNotEmpty() }.joinToString("\n")
+    val summary = when {
+        groq is KeyValidationResult.Failed ->
+            "${groq.reason}\n這次沒有儲存任何資料。請在電腦確認金鑰後，再重新掃碼。"
+        failedStep != null ->
+            "同步沒有完成：金鑰${keys.label()}；設定${settings.label()}；詞庫${vocabulary.label()}。請重新掃碼同步一次。"
+        isLegacy -> "已匯入 $keyCount 把金鑰。舊版碼只帶入金鑰，設定與詞庫沒有變更。"
+        fromSettings -> "已更新：設定 $settingsCount 項、詞庫 $vocabularyCount 筆"
+        else -> "已同步：金鑰 $keyCount 把、設定 $settingsCount 項、詞庫 $vocabularyCount 筆"
+    }
+    return buildString {
+        append(summary)
+        if (invalidModel) append("\n整理模型不相容，保留手機原本的設定")
+        if (keyStates[EnhancementProvider.GROQ] == SaveState.Saved) {
+            when (groq) {
+                is KeyValidationResult.SavedUnverified -> append("\nGroq 暫時無法驗證（429）。金鑰已儲存但未驗證。")
+                KeyValidationResult.Verified -> append("\nGroq 金鑰已通過驗證。")
+                else -> Unit
+            }
+        }
+    }
 }
 
 @Composable
@@ -101,10 +120,42 @@ private fun SyncPanel(
     }
 }
 
+internal fun syncReminderText(pending: Set<EnhancementProvider>?): String? {
+    if (pending != null && pending.isEmpty()) return null
+    val names = pending?.joinToString("、") { it.displayName } ?: "無法讀取未完成的服務清單"
+    return "上次同步沒有完成，請重新掃碼\n$names"
+}
+
 @Composable
-internal fun SyncIntro(onStart: () -> Unit, onManual: () -> Unit) {
+internal fun SyncReminder(controller: AppController, onRescan: () -> Unit) {
+    val pending by controller.pendingServices.collectAsState()
+    val message = syncReminderText(pending) ?: return
+    val c = LocalSayItColors.current
+    var expanded by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().background(c.card).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(message, color = c.warning, fontSize = 14.sp)
+        Row {
+            TextButton(onClick = onRescan) { Text("重新掃碼") }
+            Box {
+                TextButton(onClick = { expanded = true }) { Text("保留手機上的金鑰") }
+                DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                    (pending ?: EnhancementProvider.entries).forEach { provider ->
+                        DropdownMenuItem(text = { Text(provider.displayName) }, onClick = {
+                            expanded = false
+                            controller.keepPhoneKey(provider)
+                        })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SyncIntro(controller: AppController, onStart: () -> Unit, onManual: () -> Unit) {
     val c = LocalSayItColors.current
     SyncPanel("從電腦帶入設定", "掃描電腦上的同步碼，帶入金鑰、設定與詞庫。", actions = {
+        SyncReminder(controller, onStart)
         Text("先在電腦按「顯示同步碼」", color = c.secondary, modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp))
         AppPrimaryButton("從電腦同步（推薦）", modifier = Modifier.height(54.dp), onClick = onStart)
         TextButton(onClick = onManual) { Text("手動輸入金鑰", color = c.secondary) }
@@ -226,29 +277,29 @@ internal fun SyncScreen(
         ScanPage.Writing -> SyncPanel("正在寫入", "可以移開手機了。", actions = {})
         ScanPage.Result -> {
             val outcome = (runState as SyncRunState.Done).result
-            val groq = outcome.groq
-            if (groq is KeyValidationResult.Failed) {
-                SyncPanel("Groq 金鑰驗證失敗", groq.reason + "\n這次沒有儲存任何資料。請在電腦確認金鑰後，再重新掃碼。", onBack, actions = {
-                    AppPrimaryButton("重新掃碼", onClick = ::rescan)
-                    TextButton(onClick = onManual) { Text("手動貼上金鑰", color = c.secondary) }
-                })
-            } else if (outcome.failedStep != null) {
-                SyncPanel("同步沒有完成", "請重新掃碼同步一次。", onBack, actions = {
-                    AppPrimaryButton("重新掃碼", onClick = ::rescan)
-                })
-            } else {
-                SyncPanel(
-                    "同步完成",
-                    outcome.completionMessage(),
-                    success = true,
-                    actions = {
-                        AppPrimaryButton(if (controller.state.value.onboardingCompleted) "回到設定" else "繼續首次設定") { onComplete(outcome) }
-                        if (groq is KeyValidationResult.SavedUnverified) {
-                            TextButton(onClick = onManual) { Text("手動貼上金鑰", color = c.secondary) }
-                        }
-                    },
-                )
-            }
+            val fromSettings = controller.state.value.onboardingCompleted
+            val success = outcome.failedStep == null
+            val rejected = outcome.groq is KeyValidationResult.Failed
+            SyncPanel(
+                title = when {
+                    success -> "同步完成"
+                    rejected -> "Groq 金鑰驗證失敗"
+                    else -> "同步沒有完成"
+                },
+                description = outcome.completionMessage(fromSettings),
+                onBack = if (success) null else onBack,
+                success = success,
+                actions = {
+                    if (success) {
+                        AppPrimaryButton(if (fromSettings) "回到設定" else "繼續首次設定") { onComplete(outcome) }
+                    } else {
+                        AppPrimaryButton("重新掃碼", onClick = ::rescan)
+                    }
+                    if (rejected || (success && outcome.groq is KeyValidationResult.SavedUnverified)) {
+                        TextButton(onClick = onManual) { Text("手動貼上金鑰", color = c.secondary) }
+                    }
+                },
+            )
         }
     }
 }

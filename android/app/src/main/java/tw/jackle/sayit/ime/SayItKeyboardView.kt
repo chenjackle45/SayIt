@@ -18,8 +18,10 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.PopupMenu
 import android.widget.TextView
 import tw.jackle.sayit.R
+import tw.jackle.sayit.ui.syncReminderText
 import tw.jackle.sayit.core.session.RecordingSession
 import tw.jackle.sayit.core.session.SessionState
 import tw.jackle.sayit.core.storage.EnvironmentIssue
@@ -49,6 +51,8 @@ data class KeyboardUiState(
 )
 
 interface KeyboardCallbacks {
+    fun onRescan()
+    fun onKeepPhoneKey(provider: EnhancementProvider)
     fun onToggleMode(mode: KeyboardMode)
     fun onSelectTypingTab(tab: TypingSubTab)
     fun onMicCapsuleTap()
@@ -101,6 +105,9 @@ class SayItKeyboardView(
     private val bodyFrame = FrameLayout(context)
 
     // Voice panel
+    private val syncRow = LinearLayout(context)
+    private val syncMessage = TextView(context)
+    private val keepKey = TextView(context)
     private val voiceContainer = LinearLayout(context)
     private val voiceHintLabel = TextView(context)
     private val voiceMainRow = LinearLayout(context)
@@ -138,9 +145,35 @@ class SayItKeyboardView(
         bodyFrame.addView(voiceContainer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         bodyFrame.addView(typingContainer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         addView(headerRow)
+        syncRow.gravity = Gravity.CENTER_VERTICAL
+        syncRow.setPadding(dp(10), dp(4), dp(10), dp(4))
+        syncMessage.textSize = 13f
+        syncMessage.setOnClickListener { callbacks.onRescan() }
+        syncRow.addView(syncMessage, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        keepKey.text = "保留手機上的金鑰"
+        keepKey.textSize = 12f
+        keepKey.gravity = Gravity.CENTER
+        syncRow.addView(keepKey, LayoutParams(dp(88), dp(48)))
+        addView(syncRow)
         addView(bodyFrame)
 
         applyPalette(palette)
+        render(lastState)
+    }
+
+    fun showSyncReminder(pending: Set<EnhancementProvider>?) {
+        syncMessage.text = syncReminderText(pending)
+        keepKey.setOnClickListener {
+            PopupMenu(context, keepKey).apply {
+                (pending ?: EnhancementProvider.entries).forEach { provider ->
+                    menu.add(provider.displayName).setOnMenuItemClickListener {
+                        callbacks.onKeepPhoneKey(provider)
+                        true
+                    }
+                }
+                show()
+            }
+        }
         render(lastState)
     }
 
@@ -158,6 +191,7 @@ class SayItKeyboardView(
     fun render(state: KeyboardUiState) {
         lastState = state
         renderHeader(state)
+        syncRow.visibility = if (state.mode == KeyboardMode.VOICE && syncMessage.text.isNotEmpty()) VISIBLE else GONE
         if (state.mode == KeyboardMode.VOICE) {
             voiceContainer.visibility = VISIBLE
             typingContainer.visibility = GONE
@@ -375,6 +409,9 @@ class SayItKeyboardView(
         readyInsertBtn.setTextColor(p.capsuleInk)
         readyDismissBtn.setTextColor(p.capsuleInk)
 
+        syncRow.setBackgroundColor(p.warningBg)
+        syncMessage.setTextColor(p.warning)
+        keepKey.setTextColor(p.ink)
         voiceHintLabel.setTextColor(p.hint)
         leftRoundBtn.background = rounded(p.function, dp(29))
         leftRoundBtn.setTextColor(p.functionInk)

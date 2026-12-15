@@ -63,6 +63,12 @@ internal fun AppUiState.withShortText(prefs: AppPreferences) = copy(
     shortTextClamped = prefs.shortTextClamped,
 )
 
+internal suspend fun SyncWriter.keepPhoneKeyWithFeedback(provider: EnhancementProvider, showError: (String) -> Unit) {
+    runCatching { keepPhoneKey(provider) }.onFailure {
+        showError("無法解除同步提醒，請重試")
+    }
+}
+
 class AppController(private val app: SayItApplication) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(AppUiState())
@@ -147,6 +153,16 @@ class AppController(private val app: SayItApplication) {
         return result
     }
 
+    internal val pendingServices = app.syncFiles.pendingServices
+
+    internal fun keepPhoneKey(provider: EnhancementProvider) {
+        scope.launch {
+            sync.keepPhoneKeyWithFeedback(provider) { message ->
+                android.widget.Toast.makeText(app, message, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     internal val testScanFrames get() = app.testScanFrames
     internal val hasSeenSyncTutorial get() = app.preferences.syncTutorialSeen
 
@@ -154,12 +170,13 @@ class AppController(private val app: SayItApplication) {
         app.preferences.syncTutorialSeen = true
     }
 
+    internal var saveSyncKey: (EnhancementProvider, String) -> Unit = app.vault::saveKey
     internal val sync = SyncWriter(
         files = app.syncFiles,
         preferences = app.preferences,
         currentGroq = { (app.vault.readKey(EnhancementProvider.GROQ) as? KeyReadResult.Present)?.value },
         validate = { app.keyValidator.validate(it) },
-        saveKey = app.vault::saveKey,
+        saveKey = { provider, key -> saveSyncKey(provider, key) },
         invalidateCache = app.vault::invalidateCache,
         refresh = ::refresh,
     )

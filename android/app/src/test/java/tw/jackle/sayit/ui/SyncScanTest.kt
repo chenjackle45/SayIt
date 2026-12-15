@@ -129,7 +129,7 @@ class SyncScanTest {
         val json = JSONObject(String(Base64.getUrlDecoder().decode(header.substringAfter(':'))))
             .put("n", 0).put("lan", JSONObject().put("host", "192.168.1.1").put("port", 5000))
         assertNull(scan.accept("SAYIT2H:" + Base64.getUrlEncoder().withoutPadding().encodeToString(json.toString().toByteArray())))
-        assertEquals("這個碼需要 Wi-Fi 同步，下一版支援", scan.hint)
+        assertEquals("這個碼需要 Wi-Fi 同步，目前無法使用", scan.hint)
         val newHeader = json.put("sid", "abcdef01").put("n", frames.size)
         assertNull(scan.accept("SAYIT2H:" + Base64.getUrlEncoder().withoutPadding().encodeToString(newHeader.toString().toByteArray())))
         assertEquals("", scan.hint)
