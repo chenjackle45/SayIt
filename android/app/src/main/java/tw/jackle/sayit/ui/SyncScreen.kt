@@ -235,7 +235,7 @@ internal fun SyncScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text("掃描同步碼", color = Color.White, fontSize = 29.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold)
-                Text("對準電腦上的碼，保持一兩秒", color = Color.White, modifier = Modifier.padding(top = 12.dp))
+                Text("請保持對準電腦上的碼", color = Color.White, modifier = Modifier.padding(top = 12.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.sizeIn(maxWidth = 226.dp, maxHeight = 226.dp).aspectRatio(1f)) {
                         val stroke = 4.dp.toPx()
@@ -250,12 +250,12 @@ internal fun SyncScreen(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (scan.total > 0) {
+                    scan.progressText?.let { progress ->
                         CircularProgressIndicator(
                             progress = { scan.received.toFloat() / scan.total },
                             modifier = Modifier.size(36.dp), color = Color.White, trackColor = Color.White.copy(alpha = 0.25f),
                         )
-                        Text("已收到 ${scan.received}／${scan.total}", fontSize = 18.sp, color = Color.White)
+                        Text(progress, fontSize = 18.sp, color = Color.White)
                     }
                 }
                 if (scan.canRetryLan) {

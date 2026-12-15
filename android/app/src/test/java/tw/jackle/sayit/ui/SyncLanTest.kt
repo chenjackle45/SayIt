@@ -23,6 +23,7 @@ import java.net.ConnectException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketAddress
+import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
@@ -136,15 +137,34 @@ class SyncLanTest {
         assertEquals(ScanPage.Verifying, scan.page)
     }
 
-    @Test fun refusedAndBadTagOfferRetryOnlyForWifiOnly() = runBlocking {
+    @Test fun lanFailureRetriesWifiOnlyOrContinuesScanning() = runBlocking {
         for (factory in listOf<() -> Socket>(
             { throw ConnectException() },
-            { Source(packet(ByteArray(bytes.size))) },
+            { throw SocketTimeoutException() },
             { Source(packet(length = Int.MAX_VALUE)) },
+            { Source(packet(ByteArray(bytes.size))) },
         )) {
+            val scan = scanner(factory)
+            coroutineScope {
+                feed(scan, lanHeader())
+                assertEquals("正在從電腦取得資料", scan.hint)
+                assertNull(scan.progressText)
+            }
+            assertEquals(ScanPage.Scanning, scan.page)
+            assertFalse(scan.canRetryLan)
+            assertEquals("連不上電腦\n手機繼續對準螢幕，電腦會自動改成多張碼；也可以在電腦點「改用多張碼」。", scan.hint)
+            assertNull(scan.progressText)
+            feed(scan, frames.first())
+            assertEquals("", scan.hint)
+            assertEquals("已收到 1／${frames.size}", scan.progressText)
+            coroutineScope { frames.drop(1).forEach { feed(scan, it) } }
+            assertEquals(4, imports.single().keys.size)
+            imports.clear()
+
             val wifi = scanner(factory)
             coroutineScope { feed(wifi, lanHeader(0)) }
             assertTrue(wifi.canRetryLan)
+            assertFalse(wifi.hint.contains("改用多張碼"))
             feed(wifi, headerWithNewId())
             assertFalse(wifi.canRetryLan)
             assertEquals("", wifi.hint)
@@ -153,6 +173,7 @@ class SyncLanTest {
             coroutineScope {
                 feed(dual, lanHeader())
                 feed(dual, frames.first())
+                assertEquals("", dual.hint)
             }
             assertFalse(dual.canRetryLan)
             assertEquals(1, dual.received)

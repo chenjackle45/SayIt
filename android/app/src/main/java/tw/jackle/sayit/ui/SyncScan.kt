@@ -39,6 +39,7 @@ internal class SyncScan(
     var hint by mutableStateOf("")
     var received by mutableStateOf(0)
     var total by mutableStateOf(0)
+    val progressText: String? get() = if (received > 0) "已收到 $received／$total" else null
 
     init {
         if (testFrames == null && playServicesStatus != ConnectionResult.SUCCESS) {
@@ -94,6 +95,7 @@ internal class SyncScan(
             header?.n == 0 -> "正在連線到電腦…"
             header == null && received > 0 && received == total -> "請保持對準，等待頭碼"
             received == 0 && previous === header -> hint
+            header?.lan != null && received == 0 -> "正在從電腦取得資料"
             else -> ""
         }
         if (ciphertext != null) {
@@ -144,7 +146,12 @@ internal class SyncScan(
                 page = ScanPage.Failed
                 hint = error.message.orEmpty()
             }
-            slices == null -> canRetryLan = header.n == 0
+            slices == null -> {
+                canRetryLan = header.n == 0
+                if (!canRetryLan && received == 0) {
+                    hint = "連不上電腦\n手機繼續對準螢幕，電腦會自動改成多張碼；也可以在電腦點「改用多張碼」。"
+                }
+            }
             else -> {
                 assembler.clearSlices()
                 received = 0
