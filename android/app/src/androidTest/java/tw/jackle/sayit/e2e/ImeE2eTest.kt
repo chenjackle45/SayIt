@@ -273,6 +273,27 @@ class ImeE2eTest {
         waitUntil("插入後錄音檔要清掉") { pcmCount() == 0 }
     }
 
+    @Test
+    fun unreadableSnapshotStopsUploadAndKeepsRecordingForRetry() {
+        val snapshot = app.filesDir.resolve("desktop-vocab.json")
+        val original = if (snapshot.exists()) snapshot.readBytes() else null
+        openKeyboard()
+        try {
+            snapshot.writeText("{}")
+            recordOnce(FakeGroq.B_BYTE)
+            key("電腦詞庫讀取失敗，請重新同步")
+            key(RETRY)
+            assertTrue(FakeGroq.uploadedPcm.isEmpty())
+            assertTrue(commits().isEmpty())
+        } finally {
+            if (original == null) snapshot.delete() else snapshot.writeBytes(original)
+        }
+        key(RETRY).click()
+        key(INSERT_PREFIX, prefix = true).click()
+        waitUntil("修復詞庫後可重送插入") { text() == "bravo" }
+        assertEquals(1, FakeGroq.uploadedPcm.size)
+    }
+
     // 8. 轉錄失敗：錄音留著；重送上傳同一段聲音，成功後點了才插入
     @Test
     fun transcriptionFailureKeepsAudioAndRetrySucceeds() {

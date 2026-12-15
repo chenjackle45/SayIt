@@ -16,7 +16,8 @@ import java.util.concurrent.TimeUnit
 data class EnhancementRequestConfig(
     val provider: EnhancementProvider,
     val model: String,
-    val systemPrompt: String,
+    val systemPrompt: (String) -> String,
+    val convertTranscript: Boolean,
     val wrapTranscript: Boolean = true,
     val threshold: Int = 8,
     val forceTraditionalChinese: Boolean = false,
@@ -57,7 +58,7 @@ class TextEnhancementClient(
         executor: (suspend (PreparedHttpRequest) -> Pair<Int, String>)? = null,
     ): EnhancementOutcome = withContext(Dispatchers.IO) {
         var original = rawTranscript
-        if (config.forceTraditionalChinese) {
+        if (config.convertTranscript || config.forceTraditionalChinese) {
             original = try {
                 convertToTraditional(rawTranscript)
             } catch (e: Exception) {
@@ -115,7 +116,8 @@ class TextEnhancementClient(
 
         val startedAt = System.currentTimeMillis()
         try {
-            val prepared = buildRequest(original, config, trimmedKey)
+            // 本地強制轉繁只影響輸出（含退回原文），不影響送給模型的逐字稿與選詞。
+            val prepared = buildRequest(if (config.convertTranscript) original else rawTranscript, config, trimmedKey)
             val (status, body) = if (executor != null) {
                 executor(prepared)
             } else {
@@ -131,7 +133,7 @@ class TextEnhancementClient(
                     fallbackReason = "整理結果空白",
                 )
             }
-            if (config.forceTraditionalChinese) {
+            if (config.convertTranscript || config.forceTraditionalChinese) {
                 cleaned = convertToTraditional(cleaned)
             }
             if (isLengthExplosion(original, cleaned)) {
@@ -195,6 +197,7 @@ class TextEnhancementClient(
             config: EnhancementRequestConfig,
             apiKey: String,
         ): PreparedHttpRequest {
+            val systemPrompt = config.systemPrompt(raw)
             val userText = if (config.wrapTranscript) "<transcript>\n$raw\n</transcript>" else raw
             val headers = linkedMapOf("Content-Type" to "application/json")
             val body = JSONObject()
@@ -212,7 +215,7 @@ class TextEnhancementClient(
                     body.put(
                         "messages",
                         JSONArray()
-                            .put(JSONObject().put("role", "system").put("content", config.systemPrompt))
+                            .put(JSONObject().put("role", "system").put("content", systemPrompt))
                             .put(JSONObject().put("role", "user").put("content", userText))
                     )
                     if (config.provider == EnhancementProvider.OPENAI) {
@@ -239,8 +242,8 @@ class TextEnhancementClient(
                         JSONArray().put(JSONObject().put("role", "user").put("content", userText))
                     )
                     body.put("max_tokens", 8192)
-                    if (config.systemPrompt.isNotEmpty()) {
-                        body.put("system", config.systemPrompt)
+                    if (systemPrompt.isNotEmpty()) {
+                        body.put("system", systemPrompt)
                     }
                     if (config.model.startsWith("claude-haiku-5")) {
                         body.put("thinking", JSONObject().put("type", "disabled"))
@@ -259,10 +262,10 @@ class TextEnhancementClient(
                                 .put("parts", JSONArray().put(JSONObject().put("text", userText)))
                         )
                     )
-                    if (config.systemPrompt.isNotEmpty()) {
+                    if (systemPrompt.isNotEmpty()) {
                         body.put(
                             "system_instruction",
-                            JSONObject().put("parts", JSONArray().put(JSONObject().put("text", config.systemPrompt)))
+                            JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
                         )
                     }
                     val gen = JSONObject().put("maxOutputTokens", 16384)

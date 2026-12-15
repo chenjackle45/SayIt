@@ -2,8 +2,8 @@ package tw.jackle.sayit.core.storage
 
 import org.json.JSONArray
 import org.json.JSONObject
+import tw.jackle.sayit.core.sync.DesktopVocabularySnapshot
 import tw.jackle.sayit.core.sync.SyncBundle
-import tw.jackle.sayit.core.sync.readDesktopVocabulary
 import java.io.File
 import java.time.Instant
 
@@ -35,6 +35,8 @@ data class VocabularyImportResult(
 class VocabularyStore(
     private val file: File,
 ) {
+    private val snapshot = DesktopVocabularySnapshot(file.absoluteFile.parentFile!!)
+
     fun list(): List<VocabularyEntry> {
         if (!file.exists()) return emptyList()
         return try {
@@ -136,7 +138,7 @@ class VocabularyStore(
     }
 
     fun merged(): MergedVocabulary {
-        val desktop = readDesktopVocabulary(file.absoluteFile.parentFile!!)
+        val desktop = snapshot.read()
         val names = desktop.mapTo(hashSetOf()) { it.t.lowercase() }
         val local = list().filterNot { it.term.lowercase() in names }.sortedWith(
             compareByDescending<VocabularyEntry> { it.source == VocabularySource.MANUAL }
@@ -184,9 +186,6 @@ class MergedVocabulary(
     val desktop: List<SyncBundle.Term>,
     val local: List<VocabularyEntry>,
 ) {
-    fun prioritizedTerms(): List<String> =
-        (desktop.asSequence().map { it.t } + local.asSequence().map { it.term }).take(80).toList()
-
     fun buildWhisperPrompt(): String {
         val ranked = desktop.filter { it.wr != null }.sortedBy { it.wr }
         val candidates = ranked.asSequence().map { it.t } + local.asSequence().map { it.term }
@@ -200,6 +199,6 @@ class MergedVocabulary(
             bytes = next
             if (terms.size == 50) break
         }
-        return if (terms.isEmpty()) "" else terms.asReversed().joinToString(", ", prefix)
+        return if (terms.isEmpty() && ranked.isEmpty()) "" else terms.asReversed().joinToString(", ", prefix)
     }
 }

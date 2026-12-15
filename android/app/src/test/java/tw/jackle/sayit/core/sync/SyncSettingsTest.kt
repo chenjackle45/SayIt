@@ -154,7 +154,8 @@ class SyncSettingsTest {
         val client = TextEnhancementClient()
         suspend fun result(length: Int) = client.process(
             "字".repeat(length),
-            EnhancementRequestConfig(EnhancementProvider.GROQ, "model", "prompt", threshold = prefs.effectiveThreshold),
+            EnhancementRequestConfig(EnhancementProvider.GROQ, "model", { "prompt" },
+                convertTranscript = false, threshold = prefs.effectiveThreshold),
             enhancementEnabled = true, hasConsent = false, apiKey = null,
         ).fallbackReason
         assertEquals("字數未達門檻", result(7))
@@ -177,7 +178,7 @@ class SyncSettingsTest {
             "customPrompt":"😄","shortText":{"enabled":false,"chars":2147483648},"theme":"dark",
             "groqAudioConsent":false,"savesRecords":true,"enhancementEnabled":true
         """))
-        assertEquals(AppPreferences.SettingsWrite(9, false, true), result)
+        assertEquals(AppPreferences.SettingsWrite(9, emptyList(), true), result)
         assertEquals(1, data.commits)
         assertEquals(2, data.edits)
         assertEquals(local, data.values.filterKeys { it in local })
@@ -208,14 +209,24 @@ class SyncSettingsTest {
         val prefs = AppPreferences(data.prefs)
         val before = data.values.toMap()
         for (fields in listOf("", """"llmProvider":"openai"""", """"llmModel":"gpt-6-luna"""")) {
-            assertEquals(AppPreferences.SettingsWrite(0, false, true), prefs.saveSyncedSettings(parse(fields)))
+            assertEquals(AppPreferences.SettingsWrite(0, emptyList(), true), prefs.saveSyncedSettings(parse(fields)))
         }
         assertEquals(0, data.commits)
         for (provider in listOf("unknown", "groq")) {
             val result = prefs.saveSyncedSettings(parse(""""llmProvider":"$provider","llmModel":"gpt-6-luna""""))
-            assertEquals(AppPreferences.SettingsWrite(0, true, true), result)
+            assertEquals(AppPreferences.SettingsWrite(0, listOf("整理模型"), true), result)
         }
         assertEquals(before, data.values)
+    }
+
+    @Test fun nonStringSettingsAreReportedRatherThanTreatedAsMissing() {
+        val data = MemoryPreferences()
+        val prefs = AppPreferences(data.prefs)
+        val result = prefs.saveSyncedSettings(parse("""
+            "uiLocale":null,"whisperModel":123,"transcriptionLocale":false,"promptMode":[],"theme":{}
+        """))
+        assertEquals(listOf("介面語言", "轉錄模型", "轉錄語言", "整理模式", "外觀"), result.incompatible)
+        assertEquals(0, data.commits)
     }
 
     @Test fun rejectsInvalidShortText() {

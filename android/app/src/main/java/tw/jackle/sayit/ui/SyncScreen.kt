@@ -69,7 +69,7 @@ internal fun SyncResult.completionMessage(fromSettings: Boolean): String {
     }
     return buildString {
         append(summary)
-        if (invalidModel) append("\n整理模型不相容，保留手機原本的設定")
+        if (incompatible.isNotEmpty()) append("\n${incompatible.joinToString("、")}不相容，保留手機原本的設定")
         if (keyStates[EnhancementProvider.GROQ] == SaveState.Saved) {
             when (groq) {
                 is KeyValidationResult.SavedUnverified -> append("\nGroq 暫時無法驗證（429）。金鑰已儲存但未驗證。")

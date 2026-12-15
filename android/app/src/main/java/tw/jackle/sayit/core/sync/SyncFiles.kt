@@ -11,6 +11,7 @@ import java.io.IOException
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
+import java.nio.file.attribute.BasicFileAttributes
 
 private const val SNAPSHOT = "desktop-vocab.json"
 
@@ -20,10 +21,25 @@ private fun File.readIfPresent(): String? = try {
     null
 }
 
-internal fun readDesktopVocabulary(dir: File): List<SyncBundle.Term> {
-    try {
-        val text = File(dir, SNAPSHOT).readIfPresent() ?: return emptyList()
-        return SyncBundle.parseTerms(parseSyncJson(text).getJSONArray("vocab"))
+internal class DesktopVocabularySnapshot(dir: File) {
+    private val path = File(dir, SNAPSHOT).toPath()
+    private var cached: Pair<BasicFileAttributes, List<SyncBundle.Term>>? = null
+
+    fun read(): List<SyncBundle.Term> = try {
+        val current = Files.readAttributes(path, BasicFileAttributes::class.java)
+        // 同一時間戳內也可能重新同步，rename 會換檔案身分。
+        val previous = cached
+        if (previous != null && previous.first.lastModifiedTime() == current.lastModifiedTime() &&
+            previous.first.fileKey() == current.fileKey()) {
+            previous.second
+        } else {
+            val text = Files.readAllBytes(path).decodeToString(throwOnInvalidSequence = true)
+            val terms = SyncBundle.parseTerms(parseSyncJson(text).getJSONArray("vocab"))
+            cached = current to terms
+            terms
+        }
+    } catch (_: NoSuchFileException) {
+        emptyList()
     } catch (_: Exception) {
         throw IOException("電腦詞庫讀取失敗，請重新同步")
     }

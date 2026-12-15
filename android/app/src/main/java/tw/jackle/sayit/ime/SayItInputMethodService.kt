@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tw.jackle.sayit.MainActivity
 import tw.jackle.sayit.SayItApplication
-import tw.jackle.sayit.core.api.EnhancementRequestConfig
+import tw.jackle.sayit.core.api.EnhancementPrompts
 import tw.jackle.sayit.core.api.GroqHttpException
 import tw.jackle.sayit.core.audio.AudioRecorder
 import tw.jackle.sayit.core.audio.PcmRecorder
@@ -38,9 +38,7 @@ import tw.jackle.sayit.core.storage.ImeEnvironmentHelper
 import tw.jackle.sayit.core.storage.KeyReadResult
 import tw.jackle.sayit.core.storage.LocalRecord
 import tw.jackle.sayit.core.text.EnhancementProvider
-import tw.jackle.sayit.core.text.ModelCatalog
 import tw.jackle.sayit.core.text.PreviousWordDeletion
-import tw.jackle.sayit.core.text.TranscriptLanguage
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -50,6 +48,9 @@ import java.util.UUID
  * 與主 App 共用同一程序、AndroidKeyStore 金鑰、OpenCC 字表、詞庫與本機記錄。
  */
 class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
+    private val prompts = EnhancementPrompts {
+        assets.open("prompts.json").bufferedReader().use { it.readText() }
+    }
 
     private val app: SayItApplication
         get() = application as SayItApplication
@@ -534,27 +535,9 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             uiState = uiState.copy(isEnhancingPhase = true)
             refreshUi()
 
-            val provider = app.preferences.enhancementProvider
-            val vocabTerms = vocabulary.prioritizedTerms()
-            val systemPrompt = ModelCatalog.buildSystemPrompt(
-                preset = app.preferences.promptPreset,
-                customPrompt = app.preferences.customPrompt,
-                language = language,
-                vocabularyTerms = vocabTerms,
-            )
-            val forceTrad = app.preferences.forceTraditionalChinese ||
-                language == TranscriptLanguage.ZH_TW ||
-                language == TranscriptLanguage.YUE
+            val enhanceConfig = prompts.config(app.preferences, language, vocabulary)
+            val provider = enhanceConfig.provider
             val enhanceKey = (app.vault.readKey(provider) as? KeyReadResult.Present)?.value
-            val enhanceConfig = EnhancementRequestConfig(
-                provider = provider,
-                model = app.preferences.enhancementModel,
-                systemPrompt = systemPrompt,
-                wrapTranscript = app.preferences.promptPreset != tw.jackle.sayit.core.text.PromptPreset.CUSTOM,
-                threshold = app.preferences.effectiveThreshold,
-                forceTraditionalChinese = forceTrad,
-            )
-
             val outcome = app.enhancementClient.process(
                 rawTranscript = transcription.text,
                 config = enhanceConfig,

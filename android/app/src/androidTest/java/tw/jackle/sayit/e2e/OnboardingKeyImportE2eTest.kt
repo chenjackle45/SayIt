@@ -28,7 +28,7 @@ import tw.jackle.sayit.core.api.GroqKeyValidator
 import tw.jackle.sayit.core.storage.KeyReadResult
 import tw.jackle.sayit.core.sync.SyncBundle
 import tw.jackle.sayit.core.sync.SyncRunState
-import tw.jackle.sayit.core.sync.readDesktopVocabulary
+import tw.jackle.sayit.core.sync.DesktopVocabularySnapshot
 import tw.jackle.sayit.core.text.EnhancementProvider
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
@@ -161,7 +161,7 @@ class OnboardingKeyImportE2eTest {
         assertNotNull(device.wait(Until.findObject(By.textContains("點中間麥克風說話")), TIMEOUT_MS))
         assertNotNull(device.findObject(By.textContains("另外帶入：")))
         assertEquals("ja", app.preferences.uiLocale)
-        assertEquals("語音", readDesktopVocabulary(app.filesDir).single().t)
+        assertEquals("語音", DesktopVocabularySnapshot(app.filesDir).read().single().t)
         scenario!!.recreate()
         find("試著說一句話")
         assertSaved(FOUR_KEYS)
@@ -418,7 +418,7 @@ class OnboardingKeyImportE2eTest {
         assertNotNull(device.wait(Until.findObject(By.textContains(FULL_RESULT)), TIMEOUT_MS))
         assertSaved(FOUR_KEYS)
         assertEquals("ja", app.preferences.uiLocale)
-        assertEquals("語音", readDesktopVocabulary(app.filesDir).single().t)
+        assertEquals("語音", DesktopVocabularySnapshot(app.filesDir).read().single().t)
     }
 
     @Test

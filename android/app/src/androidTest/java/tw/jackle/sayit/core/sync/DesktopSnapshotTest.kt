@@ -17,6 +17,6 @@ class DesktopSnapshotTest {
         )
         files.stage(terms)
         files.publish()
-        assertEquals(terms, readDesktopVocabulary(temp.root))
+        assertEquals(terms, DesktopVocabularySnapshot(temp.root).read())
     }
 }

@@ -38,7 +38,7 @@ class ApiClientsTest {
         // Groq
         val groqReq = TextEnhancementClient.buildRequest(
             raw = "測試一下",
-            config = EnhancementRequestConfig(EnhancementProvider.GROQ, "qwen/qwen3.8-27b", "SYS"),
+            config = EnhancementRequestConfig(EnhancementProvider.GROQ, "qwen/qwen3.8-27b", { "SYS" }, convertTranscript = false),
             apiKey = "gsk_test",
         )
         assertEquals("https://api.groq.com/openai/v1/chat/completions", groqReq.url)
@@ -56,7 +56,7 @@ class ApiClientsTest {
         // OpenAI
         val openaiReq = TextEnhancementClient.buildRequest(
             raw = "測試",
-            config = EnhancementRequestConfig(EnhancementProvider.OPENAI, "gpt-6-luna", "SYS"),
+            config = EnhancementRequestConfig(EnhancementProvider.OPENAI, "gpt-6-luna", { "SYS" }, convertTranscript = false),
             apiKey = "sk-test",
         )
         assertEquals("https://api.openai.com/v1/chat/completions", openaiReq.url)
@@ -65,7 +65,7 @@ class ApiClientsTest {
         // Anthropic
         val claudeReq = TextEnhancementClient.buildRequest(
             raw = "測試",
-            config = EnhancementRequestConfig(EnhancementProvider.ANTHROPIC, "claude-haiku-5-5", "SYS"),
+            config = EnhancementRequestConfig(EnhancementProvider.ANTHROPIC, "claude-haiku-5-5", { "SYS" }, convertTranscript = false),
             apiKey = "sk-ant",
         )
         assertEquals("https://api.anthropic.com/v1/messages", claudeReq.url)
@@ -82,7 +82,7 @@ class ApiClientsTest {
         // Gemini
         val geminiReq = TextEnhancementClient.buildRequest(
             raw = "測試",
-            config = EnhancementRequestConfig(EnhancementProvider.GEMINI, "gemini-3.6-flash", "SYS"),
+            config = EnhancementRequestConfig(EnhancementProvider.GEMINI, "gemini-3.6-flash", { "SYS" }, convertTranscript = false),
             apiKey = "AIza",
         )
         assertTrue(geminiReq.url.contains("gemini-3.6-flash:generateContent"))
@@ -103,7 +103,8 @@ class ApiClientsTest {
         val config = EnhancementRequestConfig(
             provider = EnhancementProvider.GROQ,
             model = "qwen/qwen3.8-27b",
-            systemPrompt = "SYS",
+            systemPrompt = { "SYS" },
+            convertTranscript = false,
             threshold = 8,
             forceTraditionalChinese = true,
         )

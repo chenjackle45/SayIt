@@ -80,10 +80,11 @@ class AppPreferences internal constructor(private val prefs: SharedPreferences) 
 
     val uiLocale: String get() = prefs.getString("ui_locale", null) ?: "zh-TW"
 
-    internal data class SettingsWrite(val count: Int, val invalidModel: Boolean, val committed: Boolean)
+    internal data class SettingsWrite(val count: Int, val incompatible: List<String>, val committed: Boolean)
 
     internal fun saveSyncedSettings(settings: SyncBundle.Settings): SettingsWrite = with(settings) {
         val edit = prefs.edit()
+        val incompatible = mutableListOf<String>()
         var count = 0
         fun put(name: String, value: String?) {
             if (value != null) {
@@ -91,16 +92,26 @@ class AppPreferences internal constructor(private val prefs: SharedPreferences) 
                 count++
             }
         }
-        put("ui_locale", uiLocale)
-        put("whisper_model", whisperModel)
-        put("transcript_language", transcriptionLocale)
+        fun checked(value: String?, label: String, valid: Boolean): String? {
+            if (value != null && !valid) {
+                incompatible += label
+                return null
+            }
+            return value
+        }
+        put("ui_locale", checked(uiLocale, "介面語言", uiLocale in listOf("zh-TW", "zh-CN", "en", "ja", "ko")))
+        put("whisper_model", checked(whisperModel, "轉錄模型", WhisperModel.entries.any { it.id == whisperModel }))
+        put("transcript_language", checked(transcriptionLocale, "轉錄語言",
+            TranscriptLanguage.entries.any { it.code == transcriptionLocale }))
         val invalidModel = llmProvider != null && llmModel != null &&
             ModelCatalog.models.none { it.provider.id == llmProvider && it.id == llmModel }
-        if (!invalidModel) {
+        if (invalidModel) {
+            incompatible += "整理模型"
+        } else {
             put("enhancement_provider", llmProvider)
             put("enhancement_model", llmModel)
         }
-        put("prompt_preset", promptMode)
+        put("prompt_preset", checked(promptMode, "整理模式", PromptPreset.entries.any { it.id == promptMode }))
         put("custom_prompt", customPrompt)
         shortText?.let {
             edit.putBoolean("short_text_enabled", it.enabled)
@@ -108,8 +119,8 @@ class AppPreferences internal constructor(private val prefs: SharedPreferences) 
                 .putBoolean("short_text_clamped", it.chars > Int.MAX_VALUE)
             count++
         }
-        put("appearance", theme)
-        SettingsWrite(count, invalidModel, count == 0 || edit.commit())
+        put("appearance", checked(theme, "外觀", AppearanceMode.entries.any { it.id == theme }))
+        SettingsWrite(count, incompatible, count == 0 || edit.commit())
     }
 
     var syncTutorialSeen: Boolean

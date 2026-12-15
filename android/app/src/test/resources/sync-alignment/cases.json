@@ -1,0 +1,1030 @@
+{
+  "tw-pairs": {
+    "rawText": "我们讨论台机电和台积店的电脑。",
+    "forceTraditional": false,
+    "bundle": {
+      "v": 2,
+      "keys": {
+        "groq": "gsk_FAKE",
+        "openai": "sk-FAKE",
+        "anthropic": "sk-ant-FAKE",
+        "gemini": "AI_FAKE"
+      },
+      "settings": {
+        "uiLocale": "en",
+        "whisperModel": "whisper-large-v3",
+        "transcriptionLocale": "zh-TW",
+        "llmProvider": "groq",
+        "llmModel": "openai/gpt-oss-120b",
+        "promptMode": "minimal",
+        "customPrompt": "",
+        "shortText": {
+          "enabled": false,
+          "chars": 10
+        },
+        "theme": "system"
+      },
+      "vocab": [
+        {
+          "t": "電腦",
+          "w": 1,
+          "s": "manual",
+          "c": 0,
+          "wr": 1,
+          "r": []
+        },
+        {
+          "t": "臺積電",
+          "w": 1,
+          "s": "ai",
+          "c": 3,
+          "wr": 2,
+          "r": [
+            "臺積店",
+            "臺機電",
+            "不相關"
+          ]
+        }
+      ]
+    }
+  },
+  "auto-tw": {
+    "rawText": "我们用云端开发软件。",
+    "forceTraditional": false,
+    "bundle": {
+      "v": 2,
+      "keys": {
+        "groq": "gsk_FAKE",
+        "openai": "sk-FAKE",
+        "anthropic": "sk-ant-FAKE",
+        "gemini": "AI_FAKE"
+      },
+      "settings": {
+        "uiLocale": "zh-TW",
+        "whisperModel": "whisper-large-v3",
+        "transcriptionLocale": "auto",
+        "llmProvider": "groq",
+        "llmModel": "openai/gpt-oss-120b",
+        "promptMode": "active",
+        "customPrompt": "",
+        "shortText": {
+          "enabled": false,
+          "chars": 10
+        },
+        "theme": "system"
+      },
+      "vocab": [
+        {
+          "t": "Nimbus",
+          "w": 1,
+          "s": "manual",
+          "c": 0,
+          "wr": 1,
+          "r": [
+            "雲端"
+          ]
+        },
+        {
+          "t": "開發",
+          "w": 1,
+          "s": "manual",
+          "c": 0,
+          "wr": 2,
+          "r": []
+        }
+      ]
+    }
+  },
+  "custom-ja": {
+    "rawText": "测试词汇和 Tauri。",
+    "forceTraditional": false,
+    "bundle": {
+      "v": 2,
+      "keys": {
+        "groq": "gsk_FAKE",
+        "openai": "sk-FAKE",
+        "anthropic": "sk-ant-FAKE",
+        "gemini": "AI_FAKE"
+      },
+      "settings": {
+        "uiLocale": "ja",
+        "whisperModel": "whisper-large-v3",
+        "transcriptionLocale": "zh-TW",
+        "llmProvider": "groq",
+        "llmModel": "openai/gpt-oss-120b",
+        "promptMode": "custom",
+        "customPrompt": "保留換行。\nDo not translate.",
+        "shortText": {
+          "enabled": false,
+          "chars": 10
+        },
+        "theme": "system"
+      },
+      "vocab": [
+        {
+          "t": "Tauri",
+          "w": 1,
+          "s": "manual",
+          "c": 0,
+          "wr": 1,
+          "r": []
+        },
+        {
+          "t": "詞彙",
+          "w": 1,
+          "s": "manual",
+          "c": 0,
+          "wr": 2,
+          "r": []
+        }
+      ]
+    }
+  },
+  "cn-empty": {
+    "rawText": "我们测试简体输入。",
+    "forceTraditional": false,
+    "bundle": {
+      "v": 2,
+      "keys": {
+        "groq": "gsk_FAKE",
+        "openai": "sk-FAKE",
+        "anthropic": "sk-ant-FAKE",
+        "gemini": "AI_FAKE"
+      },
+      "settings": {
+        "uiLocale": "zh-TW",
+        "whisperModel": "whisper-large-v3",
+        "transcriptionLocale": "zh-CN",
+        "llmProvider": "groq",
+        "llmModel": "openai/gpt-oss-120b",
+        "promptMode": "minimal",
+        "customPrompt": "",
+        "shortText": {
+          "enabled": false,
+          "chars": 10
+        },
+        "theme": "system"
+      },
+      "vocab": []
+    }
+  },
+  "yue": {
+    "rawText": "我哋嘅电脑唔识开机。",
+    "forceTraditional": false,
+    "bundle": {
+      "v": 2,
+      "keys": {
+        "groq": "gsk_FAKE",
+        "openai": "sk-FAKE",
+        "anthropic": "sk-ant-FAKE",
+        "gemini": "AI_FAKE"
+      },
+      "settings": {
+        "uiLocale": "en",
+        "whisperModel": "whisper-large-v3",
+        "transcriptionLocale": "yue",
+        "llmProvider": "groq",
+        "llmModel": "openai/gpt-oss-120b",
+        "promptMode": "active",
+        "customPrompt": "",
+        "shortText": {
+          "enabled": false,
+          "chars": 10
+        },
+        "theme": "system"
+      },
+      "vocab": [
+        {
+          "t": "電腦",
+          "w": 1,
+          "s": "manual",
+          "c": 0,
+          "wr": 1,
+          "r": []
+        },
+        {
+          "t": "開機",
+          "w": 1,
+          "s": "manual",
+          "c": 0,
+          "wr": 2,
+          "r": []
+        }
+      ]
+    }
+  },
+  "ties": {
+    "rawText": "Unit01 Unit02 Unit03 Unit04 Unit05 Unit06 Unit07 Unit08 Unit09 Unit10 Unit11 Unit12 Unit13 Unit14 Unit15 Unit16 Unit17 Unit18 Unit19 Unit20 Unit21 Unit22 Unit23",
+    "forceTraditional": false,
+    "bundle": {
+      "v": 2,
+      "keys": {
+        "groq": "gsk_FAKE",
+        "openai": "sk-FAKE",
+        "anthropic": "sk-ant-FAKE",
+        "gemini": "AI_FAKE"
+      },
+      "settings": {
+        "uiLocale": "ko",
+        "whisperModel": "whisper-large-v3",
+        "transcriptionLocale": "en",
+        "llmProvider": "groq",
+        "llmModel": "openai/gpt-oss-120b",
+        "promptMode": "minimal",
+        "customPrompt": "",
+        "shortText": {
+          "enabled": false,
+          "chars": 10
+        },
+        "theme": "system"
+      },
+      "vocab": [
+        {
+          "t": "Unit23",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 1,
+          "r": []
+        },
+        {
+          "t": "Unit22",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 2,
+          "r": []
+        },
+        {
+          "t": "Unit21",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 3,
+          "r": []
+        },
+        {
+          "t": "Unit20",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 4,
+          "r": []
+        },
+        {
+          "t": "Unit19",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 5,
+          "r": []
+        },
+        {
+          "t": "Unit18",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 6,
+          "r": []
+        },
+        {
+          "t": "Unit17",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 7,
+          "r": []
+        },
+        {
+          "t": "Unit16",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 8,
+          "r": []
+        },
+        {
+          "t": "Unit15",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 9,
+          "r": []
+        },
+        {
+          "t": "Unit14",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 10,
+          "r": []
+        },
+        {
+          "t": "Unit13",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 11,
+          "r": []
+        },
+        {
+          "t": "Unit12",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 12,
+          "r": []
+        },
+        {
+          "t": "Unit11",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 13,
+          "r": []
+        },
+        {
+          "t": "Unit10",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 14,
+          "r": []
+        },
+        {
+          "t": "Unit09",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 15,
+          "r": []
+        },
+        {
+          "t": "Unit08",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 16,
+          "r": []
+        },
+        {
+          "t": "Unit07",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 17,
+          "r": []
+        },
+        {
+          "t": "Unit06",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 18,
+          "r": []
+        },
+        {
+          "t": "Unit05",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 19,
+          "r": []
+        },
+        {
+          "t": "Unit04",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 20,
+          "r": []
+        },
+        {
+          "t": "Unit03",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 21,
+          "r": []
+        },
+        {
+          "t": "Unit02",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 22,
+          "r": []
+        },
+        {
+          "t": "Unit01",
+          "w": 1,
+          "s": "ai",
+          "c": 2,
+          "wr": 23,
+          "r": []
+        }
+      ]
+    }
+  },
+  "manual-50": {
+    "rawText": "Orbit 和牌子怎么写？",
+    "forceTraditional": false,
+    "bundle": {
+      "v": 2,
+      "keys": {
+        "groq": "gsk_FAKE",
+        "openai": "sk-FAKE",
+        "anthropic": "sk-ant-FAKE",
+        "gemini": "AI_FAKE"
+      },
+      "settings": {
+        "uiLocale": "ko",
+        "whisperModel": "whisper-large-v3",
+        "transcriptionLocale": "auto",
+        "llmProvider": "groq",
+        "llmModel": "openai/gpt-oss-120b",
+        "promptMode": "minimal",
+        "customPrompt": "",
+        "shortText": {
+          "enabled": false,
+          "chars": 10
+        },
+        "theme": "system"
+      },
+      "vocab": [
+        {
+          "t": "Orbit",
+          "w": 100,
+          "s": "ai",
+          "c": 9,
+          "wr": 51,
+          "r": []
+        },
+        {
+          "t": "Desk1",
+          "w": 50,
+          "s": "manual",
+          "c": 0,
+          "wr": 50,
+          "r": []
+        },
+        {
+          "t": "Desk2",
+          "w": 49,
+          "s": "manual",
+          "c": 0,
+          "wr": 49,
+          "r": []
+        },
+        {
+          "t": "Desk3",
+          "w": 48,
+          "s": "manual",
+          "c": 0,
+          "wr": 48,
+          "r": []
+        },
+        {
+          "t": "Desk4",
+          "w": 47,
+          "s": "manual",
+          "c": 0,
+          "wr": 47,
+          "r": []
+        },
+        {
+          "t": "Desk5",
+          "w": 46,
+          "s": "manual",
+          "c": 0,
+          "wr": 46,
+          "r": []
+        },
+        {
+          "t": "Desk6",
+          "w": 45,
+          "s": "manual",
+          "c": 0,
+          "wr": 45,
+          "r": []
+        },
+        {
+          "t": "Desk7",
+          "w": 44,
+          "s": "manual",
+          "c": 0,
+          "wr": 44,
+          "r": []
+        },
+        {
+          "t": "Desk8",
+          "w": 43,
+          "s": "manual",
+          "c": 0,
+          "wr": 43,
+          "r": []
+        },
+        {
+          "t": "Desk9",
+          "w": 42,
+          "s": "manual",
+          "c": 0,
+          "wr": 42,
+          "r": []
+        },
+        {
+          "t": "Desk10",
+          "w": 41,
+          "s": "manual",
+          "c": 0,
+          "wr": 41,
+          "r": []
+        },
+        {
+          "t": "Desk11",
+          "w": 40,
+          "s": "manual",
+          "c": 0,
+          "wr": 40,
+          "r": []
+        },
+        {
+          "t": "Desk12",
+          "w": 39,
+          "s": "manual",
+          "c": 0,
+          "wr": 39,
+          "r": []
+        },
+        {
+          "t": "Desk13",
+          "w": 38,
+          "s": "manual",
+          "c": 0,
+          "wr": 38,
+          "r": []
+        },
+        {
+          "t": "Desk14",
+          "w": 37,
+          "s": "manual",
+          "c": 0,
+          "wr": 37,
+          "r": []
+        },
+        {
+          "t": "Desk15",
+          "w": 36,
+          "s": "manual",
+          "c": 0,
+          "wr": 36,
+          "r": []
+        },
+        {
+          "t": "Desk16",
+          "w": 35,
+          "s": "manual",
+          "c": 0,
+          "wr": 35,
+          "r": []
+        },
+        {
+          "t": "Desk17",
+          "w": 34,
+          "s": "manual",
+          "c": 0,
+          "wr": 34,
+          "r": []
+        },
+        {
+          "t": "Desk18",
+          "w": 33,
+          "s": "manual",
+          "c": 0,
+          "wr": 33,
+          "r": []
+        },
+        {
+          "t": "Desk19",
+          "w": 32,
+          "s": "manual",
+          "c": 0,
+          "wr": 32,
+          "r": []
+        },
+        {
+          "t": "Desk20",
+          "w": 31,
+          "s": "manual",
+          "c": 0,
+          "wr": 31,
+          "r": []
+        },
+        {
+          "t": "Desk21",
+          "w": 30,
+          "s": "manual",
+          "c": 0,
+          "wr": 30,
+          "r": []
+        },
+        {
+          "t": "Desk22",
+          "w": 29,
+          "s": "manual",
+          "c": 0,
+          "wr": 29,
+          "r": []
+        },
+        {
+          "t": "Desk23",
+          "w": 28,
+          "s": "manual",
+          "c": 0,
+          "wr": 28,
+          "r": []
+        },
+        {
+          "t": "Desk24",
+          "w": 27,
+          "s": "manual",
+          "c": 0,
+          "wr": 27,
+          "r": []
+        },
+        {
+          "t": "Desk25",
+          "w": 26,
+          "s": "manual",
+          "c": 0,
+          "wr": 26,
+          "r": []
+        },
+        {
+          "t": "Desk26",
+          "w": 25,
+          "s": "manual",
+          "c": 0,
+          "wr": 25,
+          "r": []
+        },
+        {
+          "t": "Desk27",
+          "w": 24,
+          "s": "manual",
+          "c": 0,
+          "wr": 24,
+          "r": []
+        },
+        {
+          "t": "Desk28",
+          "w": 23,
+          "s": "manual",
+          "c": 0,
+          "wr": 23,
+          "r": []
+        },
+        {
+          "t": "Desk29",
+          "w": 22,
+          "s": "manual",
+          "c": 0,
+          "wr": 22,
+          "r": []
+        },
+        {
+          "t": "Desk30",
+          "w": 21,
+          "s": "manual",
+          "c": 0,
+          "wr": 21,
+          "r": []
+        },
+        {
+          "t": "Desk31",
+          "w": 20,
+          "s": "manual",
+          "c": 0,
+          "wr": 20,
+          "r": []
+        },
+        {
+          "t": "Desk32",
+          "w": 19,
+          "s": "manual",
+          "c": 0,
+          "wr": 19,
+          "r": []
+        },
+        {
+          "t": "Desk33",
+          "w": 18,
+          "s": "manual",
+          "c": 0,
+          "wr": 18,
+          "r": []
+        },
+        {
+          "t": "Desk34",
+          "w": 17,
+          "s": "manual",
+          "c": 0,
+          "wr": 17,
+          "r": []
+        },
+        {
+          "t": "Desk35",
+          "w": 16,
+          "s": "manual",
+          "c": 0,
+          "wr": 16,
+          "r": []
+        },
+        {
+          "t": "Desk36",
+          "w": 15,
+          "s": "manual",
+          "c": 0,
+          "wr": 15,
+          "r": []
+        },
+        {
+          "t": "Desk37",
+          "w": 14,
+          "s": "manual",
+          "c": 0,
+          "wr": 14,
+          "r": []
+        },
+        {
+          "t": "Desk38",
+          "w": 13,
+          "s": "manual",
+          "c": 0,
+          "wr": 13,
+          "r": []
+        },
+        {
+          "t": "Desk39",
+          "w": 12,
+          "s": "manual",
+          "c": 0,
+          "wr": 12,
+          "r": []
+        },
+        {
+          "t": "Desk40",
+          "w": 11,
+          "s": "manual",
+          "c": 0,
+          "wr": 11,
+          "r": []
+        },
+        {
+          "t": "Desk41",
+          "w": 10,
+          "s": "manual",
+          "c": 0,
+          "wr": 10,
+          "r": []
+        },
+        {
+          "t": "Desk42",
+          "w": 9,
+          "s": "manual",
+          "c": 0,
+          "wr": 9,
+          "r": []
+        },
+        {
+          "t": "Desk43",
+          "w": 8,
+          "s": "manual",
+          "c": 0,
+          "wr": 8,
+          "r": []
+        },
+        {
+          "t": "Desk44",
+          "w": 7,
+          "s": "manual",
+          "c": 0,
+          "wr": 7,
+          "r": []
+        },
+        {
+          "t": "Desk45",
+          "w": 6,
+          "s": "manual",
+          "c": 0,
+          "wr": 6,
+          "r": []
+        },
+        {
+          "t": "Desk46",
+          "w": 5,
+          "s": "manual",
+          "c": 0,
+          "wr": 5,
+          "r": []
+        },
+        {
+          "t": "Desk47",
+          "w": 4,
+          "s": "manual",
+          "c": 0,
+          "wr": 4,
+          "r": []
+        },
+        {
+          "t": "Desk48",
+          "w": 3,
+          "s": "manual",
+          "c": 0,
+          "wr": 3,
+          "r": []
+        },
+        {
+          "t": "Desk49",
+          "w": 2,
+          "s": "manual",
+          "c": 0,
+          "wr": 2,
+          "r": []
+        },
+        {
+          "t": "Desk50",
+          "w": 1,
+          "s": "manual",
+          "c": 0,
+          "wr": 1,
+          "r": []
+        }
+      ]
+    }
+  },
+  "bytes": {
+    "rawText": "短い語と Go を使う。",
+    "forceTraditional": false,
+    "bundle": {
+      "v": 2,
+      "keys": {
+        "groq": "gsk_FAKE",
+        "openai": "sk-FAKE",
+        "anthropic": "sk-ant-FAKE",
+        "gemini": "AI_FAKE"
+      },
+      "settings": {
+        "uiLocale": "en",
+        "whisperModel": "whisper-large-v3",
+        "transcriptionLocale": "ja",
+        "llmProvider": "groq",
+        "llmModel": "openai/gpt-oss-120b",
+        "promptMode": "minimal",
+        "customPrompt": "",
+        "shortText": {
+          "enabled": false,
+          "chars": 10
+        },
+        "theme": "system"
+      },
+      "vocab": [
+        {
+          "t": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+          "w": 1,
+          "s": "manual",
+          "c": 0,
+          "wr": 1,
+          "r": []
+        },
+        {
+          "t": "境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境境",
+          "w": 1,
+          "s": "manual",
+          "c": 0,
+          "wr": 2,
+          "r": []
+        },
+        {
+          "t": "過長",
+          "w": 1,
+          "s": "manual",
+          "c": 0,
+          "wr": 3,
+          "r": []
+        },
+        {
+          "t": "Go",
+          "w": 1,
+          "s": "manual",
+          "c": 0,
+          "wr": 4,
+          "r": []
+        }
+      ]
+    }
+  },
+  "wr": {
+    "rawText": "Use ever green with Frequent, Rare, NewDock, Revived, Seldm and Beacon.",
+    "forceTraditional": false,
+    "bundle": {
+      "v": 2,
+      "keys": {
+        "groq": "gsk_FAKE",
+        "openai": "sk-FAKE",
+        "anthropic": "sk-ant-FAKE",
+        "gemini": "AI_FAKE"
+      },
+      "settings": {
+        "uiLocale": "zh-TW",
+        "whisperModel": "whisper-large-v3",
+        "transcriptionLocale": "en",
+        "llmProvider": "groq",
+        "llmModel": "openai/gpt-oss-120b",
+        "promptMode": "minimal",
+        "customPrompt": "",
+        "shortText": {
+          "enabled": false,
+          "chars": 10
+        },
+        "theme": "system"
+      },
+      "vocab": [
+        {
+          "t": "Evergreen",
+          "w": 20,
+          "s": "ai",
+          "c": 5,
+          "wr": null,
+          "r": [
+            "ever green"
+          ]
+        },
+        {
+          "t": "OldDock",
+          "w": 18,
+          "s": "manual",
+          "c": 0,
+          "wr": 2,
+          "r": []
+        },
+        {
+          "t": "Frequent",
+          "w": 16,
+          "s": "ai",
+          "c": 2,
+          "wr": 7,
+          "r": []
+        },
+        {
+          "t": "Revived",
+          "w": 14,
+          "s": "ai",
+          "c": 4,
+          "wr": 3,
+          "r": []
+        },
+        {
+          "t": "Untouched",
+          "w": 12,
+          "s": "ai",
+          "c": 0,
+          "wr": null,
+          "r": []
+        },
+        {
+          "t": "Rare",
+          "w": 10,
+          "s": "ai",
+          "c": 2,
+          "wr": 6,
+          "r": []
+        },
+        {
+          "t": "NewDock",
+          "w": 8,
+          "s": "manual",
+          "c": 0,
+          "wr": 1,
+          "r": []
+        },
+        {
+          "t": "Seldom",
+          "w": 6,
+          "s": "ai",
+          "c": 2,
+          "wr": 5,
+          "r": []
+        },
+        {
+          "t": "Beacon",
+          "w": 4,
+          "s": "ai",
+          "c": 3,
+          "wr": 4,
+          "r": []
+        }
+      ]
+    }
+  }
+}

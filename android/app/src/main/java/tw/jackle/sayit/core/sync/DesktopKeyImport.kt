@@ -23,7 +23,7 @@ data class SyncResult(
     val vocabulary: SaveState,
     val settingsCount: Int,
     val vocabularyCount: Int,
-    val invalidModel: Boolean,
+    val incompatible: List<String>,
     val failedStep: SyncStep?,
     val isLegacy: Boolean,
 ) {
@@ -79,11 +79,11 @@ internal class SyncWriter(
         var settings = SaveState.NotRun
         var vocabulary = SaveState.NotRun
         var settingsCount = 0
-        var invalidModel = false
+        var incompatible = emptyList<String>()
         fun outcome(failure: SyncStep?) = SyncResult(
             groq, keys, settings, vocabulary, settingsCount,
             if (vocabulary == SaveState.Saved) bundle.vocab.orEmpty().size else 0,
-            invalidModel, failure, bundle.isLegacy,
+            incompatible, failure, bundle.isLegacy,
         )
 
         var step = SyncStep.Validation
@@ -115,7 +115,7 @@ internal class SyncWriter(
                 step = SyncStep.Settings
                 settings = SaveState.Uncertain
                 val saved = preferences.saveSyncedSettings(it)
-                invalidModel = saved.invalidModel
+                incompatible = saved.incompatible
                 if (!saved.committed) return outcome(step)
                 settingsCount = saved.count
                 settings = if (saved.count > 0) SaveState.Saved else SaveState.NotRun

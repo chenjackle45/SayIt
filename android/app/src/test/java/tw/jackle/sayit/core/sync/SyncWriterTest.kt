@@ -165,7 +165,7 @@ class SyncWriterTest {
             assertEquals(listOf(3, 3, 1), listOf(retry.keyCount, retry.settingsCount, retry.vocabularyCount))
             assertEquals(bundle.keys, f.stored)
             assertEquals("private_prompt", f.prefs.values["custom_prompt"])
-            assertEquals(bundle.vocab, readDesktopVocabulary(f.dir))
+            assertEquals(bundle.vocab, DesktopVocabularySnapshot(f.dir).read())
             assertEquals(listOf(f.snapshot), f.dir.listFiles()!!.toList())
             assertEquals(emptySet<EnhancementProvider>(), f.files.pendingServices.value)
             f.checkSafeFiles()
@@ -248,6 +248,21 @@ class SyncWriterTest {
         }
     }
 
+    @Test fun incompatibleSettingsAreNamedAndOnlyValidFieldsOverwrite() = runBlocking {
+        val f = Fixture()
+        val prefs = AppPreferences(f.prefs.prefs)
+        prefs.saveSyncedSettings(SyncBundle.parse("""{"v":2,"keys":{"groq":"test"},"settings":{
+            "uiLocale":"ko","whisperModel":"whisper-large-v3-turbo","transcriptionLocale":"ja",
+            "promptMode":"active","theme":"dark"}}""").settings!!)
+        val before = f.prefs.values.toMap()
+        val result = f.writer.importBundle(SyncBundle.parse("""{"v":2,"keys":{"groq":"mock_secret_g"},
+            "settings":{"uiLocale":"yue","whisperModel":"new","transcriptionLocale":"fr",
+            "promptMode":"other","theme":"future","customPrompt":"保留"}}"""))
+        assertEquals(before + ("custom_prompt" to "保留"), f.prefs.values)
+        assertEquals("已更新：設定 1 項、詞庫 0 筆\n介面語言、轉錄模型、轉錄語言、整理模式、外觀不相容，保留手機原本的設定" +
+            "\nGroq 金鑰已通過驗證。", result.completionMessage(true))
+    }
+
     @Test fun omittedVersusEmptyAndRateLimit() = runBlocking {
         val f = Fixture()
         f.validation = KeyValidationResult.SavedUnverified("429")
@@ -262,17 +277,17 @@ class SyncWriterTest {
         assertEquals(bundle.keys, f.stored)
         assertEquals(NotRun, skipped.settings)
         assertEquals(NotRun, skipped.vocabulary)
-        assertEquals(bundle.vocab, readDesktopVocabulary(f.dir))
+        assertEquals(bundle.vocab, DesktopVocabularySnapshot(f.dir).read())
         val badPair = SyncBundle.parse("""{"v":2,"keys":{"groq":"mock_secret_g"},"vocab":[],
             "settings":{"llmProvider":"groq","llmModel":"gpt-6-luna"}}""")
         val cleared = f.writer.importBundle(badPair)
-        assertTrue(cleared.invalidModel)
+        assertEquals(listOf("整理模型"), cleared.incompatible)
         assertEquals("已更新：設定 0 項、詞庫 0 筆\n整理模型不相容，保留手機原本的設定", cleared.completionMessage(true))
         assertEquals(NotRun, cleared.settings)
         assertEquals(1, f.prefs.commits)
         assertEquals(Saved, cleared.vocabulary)
         assertEquals(0, cleared.vocabularyCount)
-        assertTrue(readDesktopVocabulary(f.dir).isEmpty())
+        assertTrue(DesktopVocabularySnapshot(f.dir).read().isEmpty())
     }
 
     @Test fun failedDismissalDoesNotDisableRetry() = runBlocking {

@@ -72,16 +72,17 @@ data class SyncBundle(
                 require(count > 0) { "chars 必須是正整數" }
                 ShortText(requireNotNull(it.opt("enabled") as? Boolean) { "enabled 格式錯誤" }, count)
             }
+            // 只有缺欄才是 null。其他型別也交給設定白名單，讓同步結果列出不相容欄位。
             return Settings(
-                obj.opt("uiLocale") as? String,
-                obj.opt("whisperModel") as? String,
-                obj.opt("transcriptionLocale") as? String,
+                obj.opt("uiLocale")?.toString(),
+                obj.opt("whisperModel")?.toString(),
+                obj.opt("transcriptionLocale")?.toString(),
                 provider.takeIf { model != null },
                 model.takeIf { provider != null },
-                obj.opt("promptMode") as? String,
+                obj.opt("promptMode")?.toString(),
                 prompt,
                 shortText,
-                obj.opt("theme") as? String,
+                obj.opt("theme")?.toString(),
             )
         }
 
