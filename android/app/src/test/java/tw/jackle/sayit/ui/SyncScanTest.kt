@@ -2,10 +2,12 @@ package tw.jackle.sayit.ui
 
 import com.google.android.gms.common.ConnectionResult
 import com.google.mlkit.common.MlKitException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import tw.jackle.sayit.core.sync.SyncBundle
 import tw.jackle.sayit.core.sync.SyncHeader
 import tw.jackle.sayit.core.text.EnhancementProvider
 import java.io.ByteArrayOutputStream
@@ -20,6 +22,12 @@ class SyncScanTest {
     private val frames = List(vector.getInt("n")) { vector.getJSONArray("slices").getString(it) }
     private val header = vector.getString("header")
     private val scan = SyncScan(true, true, ConnectionResult.SUCCESS, null)
+
+    private suspend fun SyncScan.accept(text: String): SyncBundle? {
+        var result: SyncBundle? = null
+        coroutineScope { receive(text, this) { result = it } }
+        return result
+    }
 
     @Test fun missingModelAndOtherFailures() {
         assertEquals("正在準備掃碼…", scanFailureMessage(MlKitException.UNAVAILABLE))
@@ -121,18 +129,11 @@ class SyncScanTest {
         assertEquals("GCM 驗證失敗，密文長度不符", scan.hint)
     }
 
-    @Test fun wifiOnlyAndMalformedHeader() = runBlocking {
+    @Test fun malformedHeader() = runBlocking {
         assertNull(scan.accept("SAYIT2D:!"))
         assertEquals("", scan.hint)
         assertNull(scan.accept("SAYIT2H:!"))
         assertEquals("頭碼 必須是無填充的 Base64URL", scan.hint)
-        val json = JSONObject(String(Base64.getUrlDecoder().decode(header.substringAfter(':'))))
-            .put("n", 0).put("lan", JSONObject().put("host", "192.168.1.1").put("port", 5000))
-        assertNull(scan.accept("SAYIT2H:" + Base64.getUrlEncoder().withoutPadding().encodeToString(json.toString().toByteArray())))
-        assertEquals("這個碼需要 Wi-Fi 同步，目前無法使用", scan.hint)
-        val newHeader = json.put("sid", "abcdef01").put("n", frames.size)
-        assertNull(scan.accept("SAYIT2H:" + Base64.getUrlEncoder().withoutPadding().encodeToString(newHeader.toString().toByteArray())))
-        assertEquals("", scan.hint)
         assertEquals(ScanPage.Scanning, scan.page)
     }
 

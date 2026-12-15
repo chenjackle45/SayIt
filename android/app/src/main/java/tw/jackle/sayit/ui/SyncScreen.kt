@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.google.android.gms.common.GoogleApiAvailability
-import kotlinx.coroutines.launch
 import tw.jackle.sayit.core.api.KeyValidationResult
 import tw.jackle.sayit.core.sync.SaveState
 import tw.jackle.sayit.core.sync.SyncResult
@@ -188,10 +187,7 @@ internal fun SyncScreen(
     BackHandler(onBack = onBack)
 
     fun receive(text: String) {
-        scope.launch {
-            val bundle = scan.accept(text) ?: return@launch
-            controller.sync.importBundle(bundle)
-        }
+        scan.receive(text, scope, controller.sync::importBundle)
     }
 
     fun rescan() {
@@ -262,7 +258,13 @@ internal fun SyncScreen(
                         Text("已收到 ${scan.received}／${scan.total}", fontSize = 18.sp, color = Color.White)
                     }
                 }
-                Text(status.ifEmpty { scan.hint }, color = Color.White)
+                if (scan.canRetryLan) {
+                    Text("連不上電腦", color = Color.White, fontSize = 18.sp)
+                    Text("請手機與電腦連同一個 Wi-Fi，電腦同步頁可換網路。", color = Color.White)
+                    AppPrimaryButton("重試連線") { scan.retryLan(scope, controller.sync::importBundle) }
+                } else {
+                    Text(status.ifEmpty { scan.hint }, color = Color.White)
+                }
                 TextButton(onClick = onBack) { Text("取消", color = Color.White) }
                 TextButton(onClick = onManual) { Text("手動貼上金鑰", color = Color.White) }
             }

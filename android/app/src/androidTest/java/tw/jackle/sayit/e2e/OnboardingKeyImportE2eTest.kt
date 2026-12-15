@@ -31,6 +31,11 @@ import tw.jackle.sayit.core.sync.SyncRunState
 import tw.jackle.sayit.core.sync.readDesktopVocabulary
 import tw.jackle.sayit.core.text.EnhancementProvider
 import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.ServerSocket
 import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -400,10 +405,60 @@ class OnboardingKeyImportE2eTest {
         assertSaved(FOUR_KEYS)
     }
 
-    private fun syncFrames(keys: Map<EnhancementProvider, String>): List<String> {
+    @Test
+    fun wifiOnlyImportsFullBundle() {
+        openKeyStep()
+        val address = privateAddress()
+        ServerSocket(0, 1, address).use { server ->
+            val (header, bytes) = syncPacket(FOUR_KEYS, InetSocketAddress(address, server.localPort))
+            app.testScanFrames = listOf(header)
+            startScan()
+            sendPacket(server, bytes)
+        }
+        assertNotNull(device.wait(Until.findObject(By.textContains(FULL_RESULT)), TIMEOUT_MS))
+        assertSaved(FOUR_KEYS)
+        assertEquals("ja", app.preferences.uiLocale)
+        assertEquals("語音", readDesktopVocabulary(app.filesDir).single().t)
+    }
+
+    @Test
+    fun wifiOnlyRetriesSameHeaderAfterRefusal() {
+        openKeyStep()
+        val address = privateAddress()
+        val port = ServerSocket(0, 1, address).use { it.localPort }
+        val (header, bytes) = syncPacket(FOUR_KEYS, InetSocketAddress(address, port))
+        app.testScanFrames = listOf(header)
+        startScan()
+        find("連不上電腦")
+        find("請手機與電腦連同一個 Wi-Fi，電腦同步頁可換網路。")
+        assertNothingSaved()
+        ServerSocket(port, 1, address).use { server ->
+            find("重試連線").click()
+            sendPacket(server, bytes)
+        }
+        find("繼續首次設定")
+        assertSaved(FOUR_KEYS)
+    }
+
+    private fun privateAddress() = NetworkInterface.getNetworkInterfaces().toList()
+        .flatMap { it.inetAddresses.toList() }.first { it is Inet4Address && it.isSiteLocalAddress }
+
+    private fun sendPacket(server: ServerSocket, bytes: ByteArray) {
+        server.soTimeout = TIMEOUT_MS.toInt()
+        server.accept().use { client ->
+            val output = DataOutputStream(client.getOutputStream())
+            output.writeInt(bytes.size)
+            output.write(bytes)
+        }
+    }
+
+    private fun syncPacket(
+        keys: Map<EnhancementProvider, String>,
+        address: InetSocketAddress? = null,
+    ): Pair<String, ByteArray> {
         fun encode(bytes: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
         val json = keys.entries.joinToString(",", "{", "}") { "\"${it.key.id}\":\"${it.value}\"" }
-        val padding = encode(Random(42).nextBytes(1400))
+        val padding = encode(Random(42).nextBytes(if (address == null) 1400 else 43000))
         val bundle = """{"v":2,"keys":$json,"padding":"$padding","settings":{"uiLocale":"ja"},
             "vocab":[{"t":"語音","s":"ai","c":2,"w":1001,"wr":1,"r":["魚音"]}]}"""
         val compressed = ByteArrayOutputStream()
@@ -414,14 +469,21 @@ class OnboardingKeyImportE2eTest {
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
         cipher.updateAAD("SAYIT2".toByteArray())
         val bytes = cipher.doFinal(compressed.toByteArray())
+        val n = if (address == null) (bytes.size + 699) / 700 else 0
+        val lan = if (address == null) "" else ""","lan":{"host":"${address.address.hostAddress}","port":${address.port}}"""
+        val header = """{"sid":"cafefeed","n":$n,"len":${bytes.size},"k":"${encode(key)}","nonce":"${encode(nonce)}"$lan}"""
+        return "SAYIT2H:" + encode(header.toByteArray()) to bytes
+    }
+
+    private fun syncFrames(keys: Map<EnhancementProvider, String>): List<String> {
+        val (header, bytes) = syncPacket(keys)
         val n = (bytes.size + 699) / 700
         check(n > 1)
-        val header = """{"sid":"cafefeed","n":$n,"len":${bytes.size},"k":"${encode(key)}","nonce":"${encode(nonce)}"}"""
         val slices = List(n) { i ->
             val piece = bytes.copyOfRange(i * 700, minOf(bytes.size, (i + 1) * 700))
-            "SAYIT2D:cafefeed:$i/$n:${encode(piece)}"
+            "SAYIT2D:cafefeed:$i/$n:${Base64.getUrlEncoder().withoutPadding().encodeToString(piece)}"
         }
-        return listOf(slices.last(), "SAYIT2H:" + encode(header.toByteArray())) + slices
+        return listOf(slices.last(), header) + slices
     }
 
     private fun openKeyStep() {

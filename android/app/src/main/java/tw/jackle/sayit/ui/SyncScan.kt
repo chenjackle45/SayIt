@@ -4,7 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.google.android.gms.common.ConnectionResult
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tw.jackle.sayit.core.sync.DesktopKeyQr
 import tw.jackle.sayit.core.sync.SliceAssembler
@@ -12,6 +15,8 @@ import tw.jackle.sayit.core.sync.SyncBundle
 import tw.jackle.sayit.core.sync.SyncCrypto
 import tw.jackle.sayit.core.sync.SyncHeader
 import tw.jackle.sayit.core.sync.SyncRunState
+import tw.jackle.sayit.core.sync.readSyncLan
+import java.net.Socket
 
 internal enum class ScanPage {
     NoPlayServices, Tutorial, Permission, Denied, PermanentlyDenied, Scanning, Verifying, Failed, Writing, Result
@@ -22,8 +27,13 @@ internal class SyncScan(
     granted: Boolean,
     playServicesStatus: Int,
     val testFrames: List<String>?,
+    private val socketFactory: () -> Socket = ::Socket,
 ) {
     private val assembler = SliceAssembler()
+    private var lanJob: Job? = null
+    private var qrJob: Job? = null
+    var canRetryLan by mutableStateOf(false)
+        private set
     val startPage = if (granted) ScanPage.Scanning else ScanPage.Permission
     var page by mutableStateOf(if (seen) startPage else ScanPage.Tutorial)
     var hint by mutableStateOf("")
@@ -51,48 +61,95 @@ internal class SyncScan(
         }
     }
 
-    /** 主執行緒依序收碼。離開掃描狀態後，同一幀或延遲送達的碼都不能再次觸發匯入。 */
-    suspend fun accept(text: String): SyncBundle? {
-        if (page != ScanPage.Scanning) return null
+    /** 收碼與決定勝方都在主執行緒。驗證期間繼續接收新頭碼。 */
+    fun receive(text: String, scope: CoroutineScope, onBundle: suspend (SyncBundle) -> Unit) {
+        if (page != ScanPage.Scanning) return
         if (!text.startsWith(SyncHeader.PREFIX) && !text.startsWith("SAYIT2D:")) {
             when (val parsed = DesktopKeyQr.parse(text)) {
                 is DesktopKeyQr.Parsed.Invalid -> hint = parsed.reason
                 is DesktopKeyQr.Parsed.Keys -> {
+                    cancelTransfers()
                     page = ScanPage.Verifying
-                    return SyncBundle(parsed.keys, null, null, isLegacy = true)
+                    scope.launch { onBundle(SyncBundle(parsed.keys, null, null, isLegacy = true)) }
                 }
             }
-            return null
+            return
         }
-        try {
-            val previous = assembler.header
-            val ciphertext = assembler.accept(text)
-            total = assembler.total
-            received = assembler.received
-            if (ciphertext == null) {
-                hint = when {
-                    assembler.header?.n == 0 -> "這個碼需要 Wi-Fi 同步，目前無法使用"
-                    received > 0 && received == total -> "請保持對準，等待頭碼"
-                    received == 0 && previous === assembler.header -> hint
-                    else -> ""
-                }
-                return null
-            }
-            page = ScanPage.Verifying
-            val header = checkNotNull(assembler.header)
-            return withContext(Dispatchers.Default) {
-                SyncBundle.parse(SyncCrypto.open(header, ciphertext))
-            }
+        if (qrJob?.isActive == true && text.startsWith("SAYIT2D:")) return
+        val previous = assembler.header
+        val ciphertext = try {
+            assembler.accept(text)
         } catch (e: IllegalArgumentException) {
             hint = e.message.orEmpty()
-            if (e is SyncCrypto.InvalidCiphertext) {
+            return
+        }
+        val header = assembler.header
+        if (header !== previous) {
+            cancelTransfers()
+            if (header?.lan != null) startLan(header, scope, onBundle)
+        }
+        total = assembler.total
+        received = assembler.received
+        hint = when {
+            header?.n == 0 -> "正在連線到電腦…"
+            header == null && received > 0 && received == total -> "請保持對準，等待頭碼"
+            received == 0 && previous === header -> hint
+            else -> ""
+        }
+        if (ciphertext != null) {
+            qrJob = scope.launch { verify(checkNotNull(header), ciphertext, onBundle) }
+        }
+    }
+
+    private fun cancelTransfers() {
+        canRetryLan = false
+        lanJob?.cancel()
+        qrJob?.cancel()
+    }
+
+    fun retryLan(scope: CoroutineScope, onBundle: suspend (SyncBundle) -> Unit) {
+        if (!canRetryLan) return
+        canRetryLan = false
+        startLan(checkNotNull(assembler.header), scope, onBundle)
+    }
+
+    private fun startLan(header: SyncHeader, scope: CoroutineScope, onBundle: suspend (SyncBundle) -> Unit) {
+        lanJob = scope.launch { verify(header, null, onBundle) }
+    }
+
+    private suspend fun verify(
+        header: SyncHeader,
+        slices: ByteArray?,
+        onBundle: suspend (SyncBundle) -> Unit,
+    ) {
+        // 在背景把格式錯誤也轉成結果，換輪取消後 withContext 不會把舊結果交回主執行緒。
+        val result = withContext(Dispatchers.Default) {
+            val bytes = slices ?: readSyncLan(header, socketFactory) ?: return@withContext null
+            try {
+                Result.success(SyncBundle.parse(SyncCrypto.open(header, bytes)))
+            } catch (e: IllegalArgumentException) {
+                Result.failure(e)
+            }
+        }
+        val bundle = result?.getOrNull()
+        val error = result?.exceptionOrNull()
+        when {
+            bundle != null -> {
+                page = ScanPage.Verifying
+                if (slices == null) qrJob?.cancel() else lanJob?.cancel()
+                onBundle(bundle)
+            }
+            error != null && error !is SyncCrypto.InvalidCiphertext -> {
+                cancelTransfers()
+                page = ScanPage.Failed
+                hint = error.message.orEmpty()
+            }
+            slices == null -> canRetryLan = header.n == 0
+            else -> {
                 assembler.clearSlices()
                 received = 0
-                page = ScanPage.Scanning
-            } else if (page == ScanPage.Verifying) {
-                page = ScanPage.Failed
+                hint = error?.message.orEmpty()
             }
-            return null
         }
     }
 }
