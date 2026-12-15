@@ -3,6 +3,7 @@ package tw.jackle.sayit.core.sync
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import tw.jackle.sayit.core.api.INVALID_KEY_MESSAGE
 import tw.jackle.sayit.core.text.EnhancementProvider
 
 data class SyncBundle(
@@ -47,6 +48,7 @@ data class SyncBundle(
                 for (provider in EnhancementProvider.entries) {
                     val value = (raw?.opt(provider.id) as? String)?.trim() ?: continue
                     if (keyPattern.matches(value)) put(provider, value)
+                    else require(provider != EnhancementProvider.GROQ) { "Groq $INVALID_KEY_MESSAGE" }
                 }
             }
             require(EnhancementProvider.GROQ in keys) { "缺少有效的 Groq 金鑰" }

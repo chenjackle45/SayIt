@@ -9,6 +9,10 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
+internal const val INVALID_KEY_MESSAGE = "金鑰格式不對，請重新複製"
+
+internal fun String.isVisibleApiKey() = isNotEmpty() && all { it in '!'..'~' }
+
 sealed class KeyValidationResult {
     data object Verified : KeyValidationResult()
     data class SavedUnverified(val message: String) : KeyValidationResult()
@@ -30,6 +34,7 @@ class GroqKeyValidator(
         if (key.isEmpty()) {
             return@withContext KeyValidationResult.Failed("請先貼上 Groq 金鑰")
         }
+        if (!key.isVisibleApiKey()) return@withContext KeyValidationResult.Failed(INVALID_KEY_MESSAGE)
         val request = Request.Builder()
             .url("https://api.groq.com/openai/v1/models")
             .header("Authorization", "Bearer $key")

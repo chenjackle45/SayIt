@@ -2,6 +2,8 @@ package tw.jackle.sayit.e2e
 
 import android.Manifest
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -19,6 +21,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,6 +33,7 @@ import tw.jackle.sayit.core.sync.SyncBundle
 import tw.jackle.sayit.core.sync.SyncRunState
 import tw.jackle.sayit.core.sync.DesktopVocabularySnapshot
 import tw.jackle.sayit.core.text.EnhancementProvider
+import tw.jackle.sayit.ui.wifiNetwork
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.net.Inet4Address
@@ -179,6 +183,89 @@ class OnboardingKeyImportE2eTest {
         assertNothingSaved()
     }
 
+    @Test
+    fun recreateWithPartialScanNeedsOnlyRemainingFrames() {
+        openKeyStep()
+        val frames = syncFrames(FOUR_KEYS)
+        val previousLogs = syncLogs().size
+        // 第一批只有尾片與頭碼，重建後不再餵這兩張。
+        app.testScanFrames = frames.take(2)
+        startScan()
+        find("已收到 1／${frames.size - 2}")
+        app.testScanFrames = emptyList()
+        scenario!!.recreate()
+        find("已收到 1／${frames.size - 2}")
+        app.testScanFrames = frames.drop(2).dropLast(1)
+        scenario!!.recreate()
+        find("繼續首次設定")
+        assertSaved(FOUR_KEYS)
+        val line = syncLogs().drop(previousLogs).single()
+        assertTrue(line.matches(Regex("已透過掃碼取得 elapsedMs=[1-9][0-9]*")))
+    }
+
+    private fun syncLogs() = device.executeShellCommand(
+        "logcat -d --pid=${android.os.Process.myPid()} -v raw -s SayItSync:I"
+    ).lineSequence().filterNot { it.isBlank() || it.startsWith("---------") }.toList()
+
+    @Test
+    fun keyboardStartsFreshScanEvenWhenCameraWasOpen() {
+        openKeyStep()
+        val frames = syncFrames(FOUR_KEYS)
+        app.testScanFrames = frames.take(2)
+        startScan()
+        find("已收到 1／${frames.size - 2}")
+        requestKeyboardRescan(frames.drop(2).dropLast(1))
+        find("已收到 ${frames.size - 3}／${frames.size - 2}")
+        assertNothingSaved()
+        app.testScanFrames = frames.take(2)
+        scenario!!.recreate()
+        find("繼續首次設定")
+        assertSaved(FOUR_KEYS)
+    }
+
+    @Test
+    fun manualModeSurvivesRecreationAndKeyboardClearsValidation() {
+        openKeyStep()
+        find("手動輸入金鑰").click()
+        find("貼上 Groq 金鑰")
+        scenario!!.recreate()
+        find("貼上 Groq 金鑰")
+        scrollToBottom()
+        val keyField = By.clazz("android.widget.EditText")
+        val field = device.findObject(keyField)
+        val invalidKey = "gsk_全形"
+        field.text = invalidKey
+        // 密碼欄只讀得到遮罩，等完整字數出現再按，避免點到尚未更新的按鈕。
+        assertTrue("金鑰欄未收到完整輸入", field.wait(Until.textMatches(".{${invalidKey.length}}"), TIMEOUT_MS))
+        find("驗證並儲存").click()
+        // 驗證後才新增的提示在捲動區底部，按鈕本身固定在區外。
+        device.waitForIdle()
+        scrollToBottom()
+        find("金鑰格式不對，請重新複製")
+        assertNothingSaved()
+        app.preferences.syncTutorialSeen = true
+        requestKeyboardRescan()
+        find("取消").click()
+        find("貼上 Groq 金鑰")
+        scrollToBottom()
+        assertTrue(!device.hasObject(By.text("金鑰格式不對，請重新複製")))
+        assertTrue(device.findObject(keyField).text.isNullOrEmpty())
+        find("驗證並儲存").click()
+        device.waitForIdle()
+        scrollToBottom()
+        find("驗證並儲存")
+        assertTrue(!device.hasObject(By.text("請先貼上 Groq 金鑰")))
+        assertNothingSaved()
+    }
+
+    @Test
+    fun rejectsMalformedProviderKeyAtStorageBoundary() {
+        app.controller.saveApiKey(EnhancementProvider.OPENAI, "test中")
+        assertEquals("金鑰格式不對，請重新複製", app.controller.state.value.message)
+        app.controller.clearMessage()
+        assertNothingSaved()
+    }
+
     // 5. 不是 SayIt 的 QR：顯示原因、不存
     @Test
     fun foreignQrRejected() {
@@ -241,7 +328,7 @@ class OnboardingKeyImportE2eTest {
         app.controller.saveSyncKey = app.vault::saveKey
         find("重新掃碼").click()
         find("同步完成")
-        find(FULL_RESULT)
+        find("已透過掃碼取得\n$FULL_RESULT")
         find("繼續首次設定").click()
         find("試著說一句話")
         assertTrue(device.wait(Until.gone(By.textContains(REMINDER)), TIMEOUT_MS))
@@ -270,7 +357,7 @@ class OnboardingKeyImportE2eTest {
     }
 
     @Test
-    fun openingSettingsDoesNotWriteBackTheSliderLimit() {
+    fun thresholdInputAndStepsPreserveLargeValues() {
         val fields = listOf("short_text_enabled", "short_text_threshold", "short_text_clamped", "enhancement_enabled")
         val original = prefs.all.filterKeys { it in fields }
         try {
@@ -295,6 +382,45 @@ class OnboardingKeyImportE2eTest {
             }
             find("短文字門檻：未滿 2147483647 字不送 AI 整理")
             assertEquals(Int.MAX_VALUE, app.preferences.effectiveThreshold)
+            scrollToBottom()
+            val input = device.findObject(By.clazz("android.widget.EditText").text(Int.MAX_VALUE.toString()))
+            find("＋").click()
+            assertEquals(Int.MAX_VALUE.toString(), input.text)
+            find("−").click()
+            assertTrue(input.wait(Until.textEquals((Int.MAX_VALUE - 1).toString()), TIMEOUT_MS))
+            find("儲存門檻").click()
+            find("短文字門檻：未滿 2147483646 字不送 AI 整理")
+            assertEquals(Int.MAX_VALUE - 1, app.preferences.effectiveThreshold)
+            input.text = "0"
+            assertTrue(input.wait(Until.textEquals("0"), TIMEOUT_MS))
+            scrollToBottom()
+            find("請輸入 1 到 2147483647 的整數")
+            find("儲存門檻").click()
+            device.waitForIdle()
+            assertEquals(Int.MAX_VALUE - 1, app.preferences.effectiveThreshold)
+            find("＋").click()
+            assertEquals("0", input.text)
+            find("−").click()
+            assertEquals("0", input.text)
+            input.text = "1"
+            assertTrue(input.wait(Until.textEquals("1"), TIMEOUT_MS))
+            find("−").click()
+            assertEquals("1", input.text)
+            input.text = "179"
+            assertTrue(input.wait(Until.textEquals("179"), TIMEOUT_MS))
+            find("＋").click()
+            assertTrue(input.wait(Until.textEquals("180"), TIMEOUT_MS))
+            find("儲存門檻").click()
+            find("短文字門檻：未滿 180 字不送 AI 整理")
+            assertEquals(180, app.preferences.effectiveThreshold)
+            assertTrue(!app.preferences.shortTextClamped)
+            // Compose 的 Switch 以可勾選狀態呈現，門檻是這頁最後一個開關。
+            val thresholdSwitch = device.findObjects(By.checkable(true)).last()
+            thresholdSwitch.click()
+            find("短文字門檻：全部送 AI 整理")
+            assertEquals(0, app.preferences.effectiveThreshold)
+            thresholdSwitch.click()
+            find("短文字門檻：未滿 180 字不送 AI 整理")
         } finally {
             val edit = prefs.edit()
             fields.forEach { field ->
@@ -332,6 +458,21 @@ class OnboardingKeyImportE2eTest {
     }
 
     @Test
+    fun historyDoesNotRestartKeyboardSync() {
+        val history = Intent(app, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_SYNC
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        }
+        scenario = ActivityScenario.launch(history)
+        find("開始設定（約 1 分鐘）")
+        scenario!!.onActivity { instrumentation.callActivityOnNewIntent(it, history) }
+        device.waitForIdle()
+        find("開始設定（約 1 分鐘）")
+        requestKeyboardRescan()
+        find("開始掃碼")
+    }
+
+    @Test
     fun keyboardRescanWhileShowingDoneStartsNewScan() {
         app.preferences.onboardingCompleted = true
         app.preferences.syncTutorialSeen = true
@@ -344,7 +485,7 @@ class OnboardingKeyImportE2eTest {
         requestKeyboardRescan()
         find("掃描同步碼")
         find("取消")
-        assertTrue(!device.hasObject(By.textContains("已收齊，正在驗證")))
+        assertTrue(!device.hasObject(By.textContains("正在驗證 Groq 金鑰")))
     }
 
     @Test
@@ -356,8 +497,8 @@ class OnboardingKeyImportE2eTest {
         find("取消")
     }
 
-    private fun requestKeyboardRescan() {
-        app.testScanFrames = emptyList()
+    private fun requestKeyboardRescan(frames: List<String> = emptyList()) {
+        app.testScanFrames = frames
         scenario!!.onActivity { activity ->
             activity.startActivity(Intent(activity, MainActivity::class.java).apply {
                 action = MainActivity.ACTION_SYNC
@@ -392,9 +533,14 @@ class OnboardingKeyImportE2eTest {
         try {
             find("從電腦更新").click()
             find("正在寫入")
-            app.testScanFrames = emptyList()
+            device.pressBack()
+            device.waitForIdle()
+            find("正在寫入")
+            requestKeyboardRescan()
+            find("已透過掃碼取得，可以移開手機了。")
             scenario!!.recreate()
             find("正在寫入")
+            find("已透過掃碼取得，可以移開手機了。")
         } finally {
             resume.countDown()
         }
@@ -406,7 +552,9 @@ class OnboardingKeyImportE2eTest {
     }
 
     @Test
-    fun wifiOnlyImportsFullBundle() {
+    fun wifiOnlyImportsFullBundle() = importOverWifi()
+
+    private fun importOverWifi() {
         openKeyStep()
         val address = privateAddress()
         ServerSocket(0, 1, address).use { server ->
@@ -416,6 +564,7 @@ class OnboardingKeyImportE2eTest {
             sendPacket(server, bytes)
         }
         assertNotNull(device.wait(Until.findObject(By.textContains(FULL_RESULT)), TIMEOUT_MS))
+        assertNotNull(device.findObject(By.textContains("已透過 Wi-Fi 取得")))
         assertSaved(FOUR_KEYS)
         assertEquals("ja", app.preferences.uiLocale)
         assertEquals("語音", DesktopVocabularySnapshot(app.filesDir).read().single().t)
@@ -440,8 +589,28 @@ class OnboardingKeyImportE2eTest {
         assertSaved(FOUR_KEYS)
     }
 
-    private fun privateAddress() = NetworkInterface.getNetworkInterfaces().toList()
-        .flatMap { it.inetAddresses.toList() }.first { it is Inet4Address && it.isSiteLocalAddress }
+    @Test
+    @Suppress("DEPRECATION")
+    fun selectsWifiEvenWhenAnotherNetworkIsDefault() {
+        val manager = app.getSystemService(ConnectivityManager::class.java)
+        val active = manager.getNetworkCapabilities(manager.activeNetwork)
+        assumeTrue("需要行動數據為預設網路", active?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true)
+        val available = manager.allNetworks.filter {
+            manager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        }
+        assumeTrue("需要同時連上 Wi-Fi", available.isNotEmpty())
+        assertTrue(manager.wifiNetwork() in available)
+        importOverWifi()
+    }
+
+    private fun privateAddress(): java.net.InetAddress {
+        val manager = app.getSystemService(ConnectivityManager::class.java)
+        val wifi = manager.wifiNetwork()
+        if (wifi != null) return manager.getLinkProperties(wifi)!!.linkAddresses.map { it.address }
+            .first { it is Inet4Address && it.isSiteLocalAddress }
+        return NetworkInterface.getNetworkInterfaces().toList()
+            .flatMap { it.inetAddresses.toList() }.first { it is Inet4Address && it.isSiteLocalAddress }
+    }
 
     private fun sendPacket(server: ServerSocket, bytes: ByteArray) {
         server.soTimeout = TIMEOUT_MS.toInt()

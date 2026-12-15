@@ -11,7 +11,7 @@ import tw.jackle.sayit.core.text.EnhancementProvider
 import tw.jackle.sayit.ui.AppUiState
 import tw.jackle.sayit.ui.shortTextTitle
 import tw.jackle.sayit.ui.enhancementWarning
-import tw.jackle.sayit.ui.sliderThreshold
+import tw.jackle.sayit.ui.parseThreshold
 import tw.jackle.sayit.ui.thresholdNotice
 import tw.jackle.sayit.ui.withShortText
 import java.lang.reflect.Proxy
@@ -87,15 +87,15 @@ class SyncSettingsTest {
         }
     }
 
-    @Test fun sliderShowsTheEffectiveThresholdAndTitle() {
-        assertEquals(0, AppUiState().shortTextThreshold)
+    @Test fun disabledThresholdPreservesLastCountAndShowsEffectiveTitle() {
+        assertEquals(10, AppUiState().shortTextThreshold)
         for (data in listOf(MemoryPreferences(), MemoryPreferences("short_text_threshold" to 0))) {
             val prefs = AppPreferences(data.prefs)
             fun screen() = AppUiState().withShortText(prefs)
-            assertEquals(0, screen().shortTextThreshold)
+            assertEquals(10, screen().shortTextThreshold)
             prefs.shortTextThreshold = 12
             prefs.shortTextThreshold = 0
-            assertEquals(0, screen().shortTextThreshold)
+            assertEquals(12, screen().shortTextThreshold)
             assertEquals("短文字門檻：全部送 AI 整理", screen().shortTextTitle)
             prefs.shortTextThreshold = 8
             assertTrue(screen().shortTextEnabled)
@@ -104,21 +104,28 @@ class SyncSettingsTest {
         }
     }
 
-    @Test fun sliderPinsOnlyTheDisplayAndReportsClamping() {
+    @Test fun thresholdInputAcceptsOnlyPositiveIntRange() {
+        for (value in listOf(1, 31, 180, 16777217, Int.MAX_VALUE)) {
+            assertEquals(value, parseThreshold(value.toString()))
+        }
+        for (invalid in listOf("", "0", "-1", "3.5", "2147483648", "abc")) assertNull(parseThreshold(invalid))
+    }
+
+    @Test fun inputKeepsExactCountAndReportsOnlyIntegerOverflow() {
         val prefs = AppPreferences(MemoryPreferences().prefs)
         prefs.shortTextThreshold = 99
         val state = AppUiState().withShortText(prefs)
-        assertEquals(30f, state.sliderThreshold)
+        assertEquals(99, state.shortTextThreshold)
         assertEquals("短文字門檻：未滿 99 字不送 AI 整理", state.shortTextTitle)
         assertNull(state.thresholdNotice)
         assertEquals(99, prefs.effectiveThreshold)
         prefs.saveSyncedSettings(parse(""""shortText":{"enabled":true,"chars":2147483648}"""))
         val clamped = AppUiState().withShortText(prefs)
         assertEquals("短文字門檻同步值超過上限，已調整為 2147483647 字", clamped.thresholdNotice)
-        assertEquals(30f, clamped.sliderThreshold)
+        assertEquals(Int.MAX_VALUE, clamped.shortTextThreshold)
         assertEquals(Int.MAX_VALUE, prefs.effectiveThreshold)
         prefs.shortTextThreshold = 14
-        assertEquals(14f, AppUiState().withShortText(prefs).sliderThreshold)
+        assertEquals(14, AppUiState().withShortText(prefs).shortTextThreshold)
         assertNull(AppUiState().withShortText(prefs).thresholdNotice)
     }
 

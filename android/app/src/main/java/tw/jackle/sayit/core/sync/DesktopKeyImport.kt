@@ -10,11 +10,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import tw.jackle.sayit.core.api.KeyValidationResult
+import tw.jackle.sayit.core.api.isVisibleApiKey
 import tw.jackle.sayit.core.storage.AppPreferences
 import tw.jackle.sayit.core.text.EnhancementProvider
 
 enum class SaveState { Saved, Uncertain, NotRun }
-enum class SyncStep { Validation, Stage, Marker, Keys, Settings, Vocabulary, Finish }
+enum class SyncStep { KeyFormat, Validation, Stage, Marker, Keys, Settings, Vocabulary, Finish }
 
 data class SyncResult(
     val groq: KeyValidationResult?, // 與手機相同時略過驗證
@@ -88,7 +89,9 @@ internal class SyncWriter(
 
         var step = SyncStep.Validation
         try {
-            val key = bundle.keys.getValue(EnhancementProvider.GROQ)
+            val trimmedKeys = bundle.keys.mapValues { it.value.trim() }
+            if (trimmedKeys.values.any { !it.isVisibleApiKey() }) return outcome(SyncStep.KeyFormat)
+            val key = trimmedKeys.getValue(EnhancementProvider.GROQ)
             if (key != currentGroq()) {
                 groq = validate(key)
                 if (groq is KeyValidationResult.Failed) return outcome(step)
@@ -105,7 +108,7 @@ internal class SyncWriter(
             }
 
             step = SyncStep.Keys
-            for ((provider, value) in bundle.keys) {
+            for ((provider, value) in trimmedKeys) {
                 keys[provider] = SaveState.Uncertain
                 saveKey(provider, value)
                 keys[provider] = SaveState.Saved

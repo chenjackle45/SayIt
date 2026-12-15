@@ -157,8 +157,8 @@ class TextEnhancementClient(
             EnhancementOutcome(original, original, false, "整理逾時")
         } catch (_: IOException) {
             EnhancementOutcome(original, original, false, "整理連線失敗")
-        } catch (e: Exception) {
-            EnhancementOutcome(original, original, false, e.message ?: "整理失敗")
+        } catch (_: Exception) {
+            EnhancementOutcome(original, original, false, "整理失敗")
         }
     }
 
@@ -197,6 +197,7 @@ class TextEnhancementClient(
             config: EnhancementRequestConfig,
             apiKey: String,
         ): PreparedHttpRequest {
+            if (!apiKey.isVisibleApiKey()) throw EnhancementError(INVALID_KEY_MESSAGE)
             val systemPrompt = config.systemPrompt(raw)
             val userText = if (config.wrapTranscript) "<transcript>\n$raw\n</transcript>" else raw
             val headers = linkedMapOf("Content-Type" to "application/json")

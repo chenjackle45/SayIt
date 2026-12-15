@@ -26,7 +26,10 @@ class DesktopKeyQrTest {
 
     /** 審查 H1／H2：非 ASCII 字元會讓 OkHttp 建標頭時丟例外（閃退或把金鑰帶進錯誤訊息），解析時就要擋下。 */
     @Test fun rejectsKeysThatCannotBeHttpHeaders() {
-        assertTrue(DesktopKeyQr.parse(qr("""{"groq":"gsk_a中b"}""")) is DesktopKeyQr.Parsed.Invalid)
+        assertEquals(
+            DesktopKeyQr.Parsed.Invalid("Groq 金鑰格式不對，請重新複製"),
+            DesktopKeyQr.parse(qr("""{"groq":"gsk_a中b"}""")),
+        )
         assertTrue(DesktopKeyQr.parse(qr("""{"groq":"gsk_a","anthropic":"sk-ant b"}""")) is DesktopKeyQr.Parsed.Invalid)
     }
 

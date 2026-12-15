@@ -11,10 +11,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -29,14 +28,18 @@ import tw.jackle.sayit.ui.OnboardingScreen
 import tw.jackle.sayit.ui.PrivacySettingsScreen
 import tw.jackle.sayit.ui.RecordDetailScreen
 import tw.jackle.sayit.ui.SettingsOverviewScreen
+import tw.jackle.sayit.ui.SyncSession
 import tw.jackle.sayit.ui.TranscriptionSettingsScreen
+import tw.jackle.sayit.ui.newSyncScan
 import tw.jackle.sayit.ui.theme.SayItTheme
+
+internal fun requestsSync(action: String?, flags: Int): Boolean =
+    action == MainActivity.ACTION_SYNC && flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
 
 class MainActivity : ComponentActivity() {
     private lateinit var controller: AppController
 
     private var syncRequested by mutableStateOf(false)
-    private var syncGeneration by mutableIntStateOf(0)
 
     companion object {
         const val ACTION_SYNC = "tw.jackle.sayit.SYNC"
@@ -44,25 +47,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == ACTION_SYNC) syncRequested = true
+        if (requestsSync(intent.action, intent.flags)) syncRequested = true
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        syncRequested = savedInstanceState == null && intent.action == ACTION_SYNC
+        syncRequested = savedInstanceState == null && requestsSync(intent.action, intent.flags)
         enableEdgeToEdge()
-        controller = (application as SayItApplication).controller
+        val app = application as SayItApplication
+        controller = app.controller
 
         setContent {
             val state by controller.state.collectAsState()
             val nav = rememberNavController()
-            val syncing = rememberSaveable { mutableStateOf(false) }
+            val session = viewModel { SyncSession(app.controller.sync, app::newSyncScan) }
             LaunchedEffect(syncRequested) {
                 if (syncRequested) {
                     if (state.onboardingCompleted) nav.navigate("settings") { launchSingleTop = true }
-                    syncGeneration++
-                    controller.sync.clearResult()
-                    syncing.value = true
+                    session.start()
                     syncRequested = false
                 }
             }
@@ -72,8 +74,7 @@ class MainActivity : ComponentActivity() {
                     OnboardingScreen(
                         state = state,
                         controller = controller,
-                        syncingState = syncing,
-                        syncGeneration = syncGeneration,
+                        session = session,
                     )
                 } else {
                     NavHost(navController = nav, startDestination = "home") {
@@ -108,8 +109,7 @@ class MainActivity : ComponentActivity() {
                         }
                         composable("settings") {
                             SettingsOverviewScreen(
-                                syncingState = syncing,
-                                syncGeneration = syncGeneration,
+                                session = session,
                                 controller = controller,
                                 state = state,
                                 onBack = { nav.popBackStack() },

@@ -1,5 +1,6 @@
 package tw.jackle.sayit.core.storage
 
+import android.content.ContextWrapper
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import tw.jackle.sayit.core.sync.MemoryPreferences
 import tw.jackle.sayit.core.text.EnhancementProvider
 import tw.jackle.sayit.core.text.PreviousWordDeletion
 import java.io.File
@@ -15,6 +17,20 @@ import java.io.File
 class StorageAndTextTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
+
+    @Test fun malformedManualKeysStopBeforeEncryption() {
+        val data = MemoryPreferences()
+        val vault = KeyStoreVault(object : ContextWrapper(null) {
+            override fun getApplicationContext() = this
+            override fun getSharedPreferences(name: String, mode: Int) = data.prefs
+        })
+        for (provider in EnhancementProvider.entries) {
+            val failure = runCatching { vault.saveKey(provider, " test\u200B ") }.exceptionOrNull()
+            assertEquals("金鑰格式不對，請重新複製", failure?.message)
+        }
+        assertEquals(0, data.edits)
+        assertEquals(0, vault.revision)
+    }
 
     @Test
     fun previousWordDeletionMatchesIosRules() {

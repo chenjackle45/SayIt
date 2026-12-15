@@ -11,6 +11,44 @@ import tw.jackle.sayit.core.session.SessionFailure
 import tw.jackle.sayit.core.text.EnhancementProvider
 
 class ApiClientsTest {
+    private val offline = okhttp3.OkHttpClient.Builder().addInterceptor {
+        throw AssertionError("不應發送請求")
+    }.build()
+    private val invalidMessage = "金鑰格式不對，請重新複製"
+
+    @Test fun validationRejectsMalformedKeysBeforeBuildingHeaders() = runTest {
+        assertTrue("!~".isVisibleApiKey())
+        assertFalse("".isVisibleApiKey())
+        for (key in listOf("gsk_Ａ", "gsk_中文", "a\u200Bb", "a b", "a\tb", "a\nb", "a\u007f")) {
+            assertEquals(KeyValidationResult.Failed(invalidMessage), GroqKeyValidator(offline).validate(key))
+        }
+    }
+
+    @Test fun transcriptionRejectsInvalidStoredKey() = runTest {
+        val audio = java.io.File.createTempFile("test", ".pcm")
+        try {
+            audio.writeBytes(ByteArray(32))
+            val error = runCatching { GroqTranscriptionClient(offline).transcribe(audio, "test\u200B") }
+                .exceptionOrNull() as GroqHttpException
+            assertEquals(SessionFailure.UNAUTHORIZED, error.failure)
+            assertEquals(invalidMessage, error.userMessage)
+        } finally {
+            audio.delete()
+        }
+    }
+
+    @Test fun enhancementNeverEchoesHeaderErrors() = runTest {
+        val client = TextEnhancementClient(offline)
+        for (provider in EnhancementProvider.entries) {
+            val config = EnhancementRequestConfig(provider, "test", { "" }, false, threshold = 1)
+            val failed = client.process("原文", config, true, true, "test中", executor = { throw AssertionError() })
+            assertEquals("原文", failed.text)
+            assertEquals(invalidMessage, failed.fallbackReason)
+            val unexpected = client.process("原文", config, true, true, " test ", executor = { error("header: test") })
+            assertEquals("整理失敗", unexpected.fallbackReason)
+        }
+    }
+
     @Test
     fun groqTranscriptionParsesSuccessAndErrors() {
         assertEquals("你好世界", GroqTranscriptionClient.parseResponse("""{"text":"你好世界"}""", 200))

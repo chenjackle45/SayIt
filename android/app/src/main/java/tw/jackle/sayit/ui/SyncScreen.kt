@@ -35,11 +35,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.google.android.gms.common.GoogleApiAvailability
+import androidx.lifecycle.viewModelScope
+import tw.jackle.sayit.core.api.INVALID_KEY_MESSAGE
 import tw.jackle.sayit.core.api.KeyValidationResult
 import tw.jackle.sayit.core.sync.SaveState
 import tw.jackle.sayit.core.sync.SyncResult
 import tw.jackle.sayit.core.sync.SyncRunState
+import tw.jackle.sayit.core.sync.SyncStep
 import tw.jackle.sayit.core.text.EnhancementProvider
 import tw.jackle.sayit.ui.theme.AppPrimaryButton
 import tw.jackle.sayit.ui.theme.AppTitle
@@ -59,6 +61,7 @@ internal fun SyncResult.completionMessage(fromSettings: Boolean): String {
         SaveState.NotRun -> "沒執行"
     }
     val summary = when {
+        failedStep == SyncStep.KeyFormat -> INVALID_KEY_MESSAGE
         groq is KeyValidationResult.Failed ->
             "${groq.reason}\n這次沒有儲存任何資料。請在電腦確認金鑰後，再重新掃碼。"
         failedStep != null ->
@@ -164,18 +167,14 @@ internal fun SyncIntro(controller: AppController, onStart: () -> Unit, onManual:
 @Composable
 internal fun SyncScreen(
     controller: AppController,
-    onBack: () -> Unit,
+    session: SyncSession,
     onManual: () -> Unit,
     onComplete: (SyncResult) -> Unit,
 ) {
     val c = LocalSayItColors.current
     val context = LocalContext.current
-    val playServicesStatus = remember { GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) }
-    val scope = rememberCoroutineScope()
-    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-    var scan by remember {
-        mutableStateOf(SyncScan(controller.hasSeenSyncTutorial, granted, playServicesStatus, controller.testScanFrames))
-    }
+    val scan = checkNotNull(session.scan)
+    val onBack = { session.close() }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         scan.permissionResult(allowed, (context as Activity).shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
     }
@@ -187,17 +186,16 @@ internal fun SyncScreen(
     BackHandler(onBack = onBack)
 
     fun receive(text: String) {
-        scan.receive(text, scope, controller.sync::importBundle)
-    }
-
-    fun rescan() {
-        scan = SyncScan(seen = true, granted, playServicesStatus, controller.testScanFrames)
-        controller.sync.clearResult()
+        session.receive(scan, text)
     }
 
     when (scan.pageFor(runState)) {
         ScanPage.NoPlayServices -> SyncPanel("無法掃碼", scan.hint, onBack, actions = {
             AppPrimaryButton("手動貼上金鑰", onClick = onManual)
+        })
+        ScanPage.UpdatePlayServices -> SyncPanel("Google Play 服務", scan.hint, onBack, actions = {
+            AppPrimaryButton("重新檢查", onClick = session::start)
+            TextButton(onClick = onManual) { Text("手動貼上金鑰") }
         })
         ScanPage.Tutorial -> {
             var replay by remember { mutableIntStateOf(0) }
@@ -227,7 +225,7 @@ internal fun SyncScreen(
         })
         ScanPage.Scanning -> Box(Modifier.fillMaxSize().background(Color.Black)) {
             var status by remember { mutableStateOf("") }
-            val frames = scan.testFrames
+            val frames = controller.testScanFrames
             if (frames == null) SyncCamera(::receive) { status = it }
             else LaunchedEffect(Unit) { frames.forEach(::receive) }
             Column(
@@ -261,7 +259,7 @@ internal fun SyncScreen(
                 if (scan.canRetryLan) {
                     Text("連不上電腦", color = Color.White, fontSize = 18.sp)
                     Text("請手機與電腦連同一個 Wi-Fi，電腦同步頁可換網路。", color = Color.White)
-                    AppPrimaryButton("重試連線") { scan.retryLan(scope, controller.sync::importBundle) }
+                    AppPrimaryButton("重試連線") { scan.retryLan(session.viewModelScope, controller.sync::importBundle) }
                 } else {
                     Text(status.ifEmpty { scan.hint }, color = Color.White)
                 }
@@ -269,14 +267,14 @@ internal fun SyncScreen(
                 TextButton(onClick = onManual) { Text("手動貼上金鑰", color = Color.White) }
             }
         }
-        ScanPage.Verifying -> SyncPanel("可以移開手機了", "已收齊，正在驗證 Groq 金鑰。", actions = {}) {
+        ScanPage.Verifying -> SyncPanel("可以移開手機了", "${scan.receipt}，正在驗證 Groq 金鑰。", actions = {}) {
             Icon(Icons.Default.Key, null, Modifier.size(112.dp).background(c.card, CircleShape).padding(25.dp), tint = c.ink)
         }
         ScanPage.Failed -> SyncPanel("同步包讀取失敗", scan.hint, onBack, actions = {
-            AppPrimaryButton("重新掃碼", onClick = ::rescan)
+            AppPrimaryButton("重新掃碼", onClick = session::start)
             TextButton(onClick = onManual) { Text("手動貼上金鑰", color = c.secondary) }
         })
-        ScanPage.Writing -> SyncPanel("正在寫入", "可以移開手機了。", actions = {})
+        ScanPage.Writing -> SyncPanel("正在寫入", "${scan.receipt}，可以移開手機了。", actions = {})
         ScanPage.Result -> {
             val outcome = (runState as SyncRunState.Done).result
             val fromSettings = controller.state.value.onboardingCompleted
@@ -288,14 +286,14 @@ internal fun SyncScreen(
                     rejected -> "Groq 金鑰驗證失敗"
                     else -> "同步沒有完成"
                 },
-                description = outcome.completionMessage(fromSettings),
+                description = "${scan.receipt}\n${outcome.completionMessage(fromSettings)}",
                 onBack = if (success) null else onBack,
                 success = success,
                 actions = {
                     if (success) {
                         AppPrimaryButton(if (fromSettings) "回到設定" else "繼續首次設定") { onComplete(outcome) }
                     } else {
-                        AppPrimaryButton("重新掃碼", onClick = ::rescan)
+                        AppPrimaryButton("重新掃碼", onClick = session::start)
                     }
                     if (rejected || (success && outcome.groq is KeyValidationResult.SavedUnverified)) {
                         TextButton(onClick = onManual) { Text("手動貼上金鑰", color = c.secondary) }

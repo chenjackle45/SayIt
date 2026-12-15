@@ -37,6 +37,8 @@ class GroqTranscriptionClient(
         whisperPrompt: String? = null,
         languageCode: String? = null,
     ): TranscriptionResult = withContext(Dispatchers.IO) {
+        val key = apiKey.trim()
+        if (!key.isVisibleApiKey()) throw GroqHttpException(0, SessionFailure.UNAUTHORIZED, INVALID_KEY_MESSAGE)
         val spec = WavMultipartBuilder.buildUploadFile(
             pcmFile = pcmFile,
             whisperModel = whisperModel,
@@ -48,7 +50,7 @@ class GroqTranscriptionClient(
             val contentType = "multipart/form-data; boundary=${spec.boundary}".toMediaType()
             val request = Request.Builder()
                 .url(ENDPOINT)
-                .header("Authorization", "Bearer ${apiKey.trim()}")
+                .header("Authorization", "Bearer $key")
                 .post(spec.file.asRequestBody(contentType))
                 .build()
 

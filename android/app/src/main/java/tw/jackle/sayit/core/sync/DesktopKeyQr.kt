@@ -1,6 +1,7 @@
 package tw.jackle.sayit.core.sync
 
 import org.json.JSONObject
+import tw.jackle.sayit.core.api.INVALID_KEY_MESSAGE
 import tw.jackle.sayit.core.text.EnhancementProvider
 import java.util.Base64
 
@@ -34,7 +35,7 @@ object DesktopKeyQr {
                 ?: return Parsed.Invalid("${provider.displayName} 金鑰格式不對，請在電腦上重新產生")
             if (value.isEmpty()) continue
             // 金鑰會放進 HTTP 標頭：只收可見的 ASCII 字元，避免 OkHttp 建標頭時丟例外
-            if (!KEY_PATTERN.matches(value)) return Parsed.Invalid("${provider.displayName} 金鑰格式不對，請在電腦上重新貼上金鑰後再產生")
+            if (!KEY_PATTERN.matches(value)) return Parsed.Invalid("${provider.displayName} $INVALID_KEY_MESSAGE")
             keys[provider] = value
         }
         if (EnhancementProvider.GROQ !in keys) return Parsed.Invalid("QR 碼裡沒有 Groq 金鑰")

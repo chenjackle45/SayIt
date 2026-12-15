@@ -1,8 +1,13 @@
 package tw.jackle.sayit.core.sync
 
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.test.StandardTestDispatcher
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -14,6 +19,7 @@ import tw.jackle.sayit.core.text.EnhancementProvider
 import tw.jackle.sayit.core.text.EnhancementProvider.*
 import tw.jackle.sayit.ui.ScanPage
 import tw.jackle.sayit.ui.SyncScan
+import tw.jackle.sayit.ui.SyncSession
 import tw.jackle.sayit.ui.completionMessage
 import tw.jackle.sayit.ui.keepPhoneKeyWithFeedback
 import tw.jackle.sayit.ui.otherServicesNote
@@ -89,6 +95,88 @@ class SyncWriterTest {
                     assertFalse(file.name, content.contains(secret))
                 }
             }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun newSessionDiscardsQueuedAndLateCameraFrames() {
+        val main = StandardTestDispatcher()
+        Dispatchers.setMain(main)
+        try {
+            val f = Fixture()
+            val session = SyncSession(f.writer) { SyncScan(true, true, 0, null) }
+            val vector = JSONObject(javaClass.getResource("/sync-v2/vector-multi.json")!!.readText())
+            val frames = List(vector.getInt("n")) { vector.getJSONArray("slices").getString(it) }
+            session.start()
+            val first = session.scan!!
+            session.receive(first, vector.getString("header"))
+            frames.forEach { session.receive(first, it) }
+            assertEquals(frames.size, first.received)
+            val queued = session.viewModelScope.coroutineContext.job.children.single()
+            session.start()
+            assertTrue(queued.isCancelled)
+            main.scheduler.advanceUntilIdle()
+            session.receive(first, "SAYITKEYS1:eyJncm9xIjoidGVzdCJ9")
+            assertEquals(ScanPage.Scanning, first.page)
+            assertEquals(0, session.scan!!.received)
+            assertTrue(f.events.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun sessionRetainsImportUntilDoneThenDropsPreviousResult() = runBlocking {
+        val f = Fixture()
+        val session = SyncSession(f.writer) { SyncScan(true, true, 0, null) }
+        session.start()
+        val first = session.scan!!
+        session.start()
+        val current = session.scan!!
+        assertNotSame(first, current)
+        current.page = ScanPage.Verifying
+        session.close { fail("驗證中不能切換到手動貼上") }
+        assertSame(current, session.scan)
+        val saving = CompletableDeferred<Unit>()
+        val resume = CountDownLatch(1)
+        f.afterKey = {
+            saving.complete(Unit)
+            check(resume.await(5, TimeUnit.SECONDS))
+        }
+        val job = async { f.writer.importBundle(bundle) }
+        withTimeout(5000) { saving.await() }
+        try {
+            session.start()
+            assertSame(current, session.scan)
+            session.close { fail("寫入中不能切換到手動貼上") }
+            assertSame(current, session.scan)
+        } finally {
+            resume.countDown()
+        }
+        assertNull(job.await().failedStep)
+        session.start()
+        assertNotSame(current, session.scan)
+        assertEquals(SyncRunState.Idle, f.writer.runState.value)
+        var openedManual = false
+        session.close { openedManual = true }
+        assertTrue(openedManual)
+        assertNull(session.scan)
+    }
+
+    @Test fun trimBeforeSyncValidationAndStorage() = runBlocking {
+        val f = Fixture()
+        f.writer.importBundle(bundle.copy(keys = bundle.keys.mapValues { "  " + it.value + "  " }))
+        assertEquals(bundle.keys, f.stored)
+    }
+
+    @Test fun malformedKeyStopsBeforeValidationOrWrites() = runBlocking {
+        for (provider in listOf(GROQ, OPENAI)) {
+            val f = Fixture()
+            val invalid = bundle.copy(keys = bundle.keys + (provider to "test\u200B"))
+            val result = f.writer.importBundle(invalid)
+            assertEquals(SyncStep.KeyFormat, result.failedStep)
+            assertTrue(result.completionMessage(false).contains("金鑰格式不對，請重新複製"))
+            assertEquals(listOf("refresh"), f.events)
+            assertTrue(f.stored.isEmpty())
         }
     }
 

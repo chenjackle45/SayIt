@@ -4,6 +4,8 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import tw.jackle.sayit.core.api.INVALID_KEY_MESSAGE
+import tw.jackle.sayit.core.api.isVisibleApiKey
 import tw.jackle.sayit.core.text.EnhancementProvider
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -49,7 +51,7 @@ class KeyStoreVault(context: Context) {
 
     fun saveKey(provider: EnhancementProvider, rawKey: String) {
         val trimmed = rawKey.trim()
-        require(trimmed.isNotEmpty()) { "金鑰不可為空白" }
+        require(trimmed.isVisibleApiKey()) { INVALID_KEY_MESSAGE }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
         val iv = cipher.iv

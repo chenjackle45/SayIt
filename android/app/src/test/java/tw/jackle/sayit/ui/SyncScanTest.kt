@@ -1,5 +1,6 @@
 package tw.jackle.sayit.ui
 
+import android.content.Intent
 import com.google.android.gms.common.ConnectionResult
 import com.google.mlkit.common.MlKitException
 import kotlinx.coroutines.coroutineScope
@@ -7,7 +8,9 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import tw.jackle.sayit.MainActivity
 import tw.jackle.sayit.core.sync.SyncBundle
+import tw.jackle.sayit.requestsSync
 import tw.jackle.sayit.core.sync.SyncHeader
 import tw.jackle.sayit.core.text.EnhancementProvider
 import java.io.ByteArrayOutputStream
@@ -50,7 +53,7 @@ class SyncScanTest {
 
     @Test fun cameraRequiresAvailablePlayServices() {
         for (status in listOf(
-            ConnectionResult.SERVICE_MISSING, ConnectionResult.SERVICE_DISABLED, ConnectionResult.SERVICE_VERSION_UPDATE_REQUIRED,
+            ConnectionResult.SERVICE_MISSING, ConnectionResult.SERVICE_INVALID,
         )) {
             val scanner = SyncScan(seen = true, granted = true, playServicesStatus = status, testFrames = null)
             assertEquals(ScanPage.NoPlayServices, scanner.page)
@@ -58,6 +61,25 @@ class SyncScanTest {
         }
         assertEquals(ScanPage.NoPlayServices, SyncScan(false, false, ConnectionResult.SERVICE_MISSING, null).page)
         assertEquals(ScanPage.Scanning, SyncScan(true, true, ConnectionResult.SERVICE_MISSING, emptyList()).page)
+    }
+
+    @Test fun repairablePlayServicesCanBeRechecked() {
+        for ((status, hint) in listOf(
+            ConnectionResult.SERVICE_VERSION_UPDATE_REQUIRED to "請到 Play 商店更新 Google Play 服務，再按「重新檢查」",
+            ConnectionResult.SERVICE_UPDATING to "Google Play 服務正在更新，請稍後再試",
+            ConnectionResult.SERVICE_DISABLED to "請到系統設定啟用 Google Play 服務，再按「重新檢查」",
+        )) {
+            val scanner = SyncScan(false, false, status, null)
+            assertEquals(ScanPage.UpdatePlayServices, scanner.page)
+            assertEquals(hint, scanner.hint)
+        }
+    }
+
+    @Test fun onlyFreshKeyboardIntentsRequestSync() {
+        val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        assertTrue(requestsSync(MainActivity.ACTION_SYNC, flags))
+        assertFalse(requestsSync(MainActivity.ACTION_SYNC, flags or Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))
+        assertFalse(requestsSync(Intent.ACTION_MAIN, flags))
     }
 
     @Test fun lateHeaderAndDuplicateFrames() = runBlocking {
@@ -73,6 +95,7 @@ class SyncScanTest {
         assertNotNull(bundle.settings)
         assertNotNull(bundle.vocab)
         assertFalse(bundle.isLegacy)
+        assertEquals("已透過掃碼取得", scan.receipt)
         assertEquals(ScanPage.Verifying, scan.page)
         assertNull(scan.accept("SAYITKEYS1:eyJncm9xIjoidGVzdCJ9"))
     }
@@ -100,6 +123,7 @@ class SyncScanTest {
         for ((json, reason) in listOf(
             """{"v":3,"keys":{"groq":"test"}}""" to "不支援此同步版本，請更新 App",
             """{"v":2,"keys":{}}""" to "缺少有效的 Groq 金鑰",
+            """{"v":2,"keys":{"groq":"test中"}}""" to "Groq 金鑰格式不對，請重新複製",
         )) {
             val compressed = ByteArrayOutputStream()
             DeflaterOutputStream(compressed).use { it.write(json.toByteArray()) }
@@ -143,6 +167,7 @@ class SyncScanTest {
         val legacy = scan.accept("SAYITKEYS1:eyJncm9xIjoidGVzdCJ9")!!
         assertTrue(legacy.isLegacy)
         assertEquals(mapOf(EnhancementProvider.GROQ to "test"), legacy.keys)
+        assertEquals("已透過掃碼取得", scan.receipt)
         assertEquals(ScanPage.Verifying, scan.page)
     }
 }

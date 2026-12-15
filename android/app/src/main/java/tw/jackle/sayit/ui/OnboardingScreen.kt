@@ -38,7 +38,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,52 +71,34 @@ import tw.jackle.sayit.ui.theme.LocalSayItColors
 import tw.jackle.sayit.ui.theme.SayItUrls
 
 @Composable
-fun OnboardingScreen(
-    syncingState: MutableState<Boolean>,
-    syncGeneration: Int,
+internal fun OnboardingScreen(
+    session: SyncSession,
     state: AppUiState,
     controller: AppController,
 ) {
     val c = LocalSayItColors.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     var step by rememberSaveable { mutableIntStateOf(0) }
-    var apiKey by remember { mutableStateOf("") }
-    var savingKey by remember { mutableStateOf(false) }
-    var keyError by remember { mutableStateOf("") }
-    var keyResult by remember { mutableStateOf<KeyValidationResult?>(null) }
     var testText by remember { mutableStateOf("") }
     var baselineInsertionId by remember { mutableStateOf(state.lastVoiceInsertionId) }
     var trialSucceeded by remember { mutableStateOf(false) }
-    var syncing by syncingState
-    var manual by remember { mutableStateOf(false) }
+    var manual by rememberSaveable { mutableStateOf(false) }
     var othersNote by remember { mutableStateOf("") }
 
-    fun setManualKey(value: String) {
-        apiKey = value
-        keyError = ""
-        keyResult = null
-    }
-
-    fun startSync() {
-        setManualKey("")
-        controller.sync.clearResult()
-        syncing = true
-    }
-
-    if (syncing) {
-        key(syncGeneration) {
+    if (session.scan != null) {
+        key(session.scan) {
             SyncScreen(
                 controller = controller,
-                onBack = { syncing = false },
+                session = session,
                 onManual = {
-                    syncing = false
-                    step = 3
-                    manual = true
+                    session.close {
+                        step = 3
+                        manual = true
+                    }
                 },
                 onComplete = { result ->
-                    syncing = false
+                    session.close()
                     othersNote = result.otherServicesNote()
                     baselineInsertionId = state.lastVoiceInsertionId
                     step = 4
@@ -126,10 +107,23 @@ fun OnboardingScreen(
         }
         return
     }
+    // 進入同步時移除手動驗證的作用域與結果，鍵盤叫起也走相同路徑。
+    val scope = rememberCoroutineScope()
+    var apiKey by remember { mutableStateOf("") }
+    var savingKey by remember { mutableStateOf(false) }
+    var keyError by remember { mutableStateOf("") }
+    var keyResult by remember { mutableStateOf<KeyValidationResult?>(null) }
+
+    fun setManualKey(value: String) {
+        apiKey = value
+        keyError = ""
+        keyResult = null
+    }
+
     if (step == 3 && !manual) {
         SyncIntro(
             controller = controller,
-            onStart = ::startSync,
+            onStart = session::start,
             onManual = { manual = true },
         )
         return
@@ -181,7 +175,7 @@ fun OnboardingScreen(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
         ) {
-            SyncReminder(controller, ::startSync)
+            SyncReminder(controller, session::start)
             if (step == 0) {
                 Spacer(Modifier.height(72.dp))
                 AppSeal(size = 120.dp)

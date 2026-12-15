@@ -20,6 +20,7 @@ import tw.jackle.sayit.core.sync.readSyncLan
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.net.ConnectException
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketAddress
@@ -29,6 +30,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -96,6 +98,21 @@ class SyncLanTest {
             assertEquals(ScanPage.Verifying, scan.page)
             imports.add(it)
         }
+    }
+
+    @Test fun usesBoundFactoryWhenAvailableAndPlainSocketOtherwise() = runBlocking {
+        val source = Source()
+        val wifi = object : SocketFactory() {
+            override fun createSocket() = source
+            override fun createSocket(host: String, port: Int) = error("必須先設定連線逾時")
+            override fun createSocket(host: InetAddress, port: Int) = error("必須先設定連線逾時")
+            override fun createSocket(host: String, port: Int, local: InetAddress, localPort: Int) = error("未預期")
+            override fun createSocket(host: InetAddress, port: Int, local: InetAddress, localPort: Int) = error("未預期")
+        }
+        assertSame(source, createSyncSocket(wifi))
+        assertArrayEquals(bytes, readSyncLan(SyncHeader.parse(lanHeader(0))) { createSyncSocket(wifi) })
+        assertTrue(source.closed.isCompleted)
+        createSyncSocket(null).use { assertFalse(it.isConnected) }
     }
 
     @Test fun rejectWrongLengthBeforeReadingBodyAndRejectTruncation() = runBlocking {
@@ -239,6 +256,7 @@ class SyncLanTest {
                 lanResult.run()
             }
             assertEquals(1, imports.size)
+            assertEquals(if (wifiFirst) "已透過 Wi-Fi 取得" else "已透過掃碼取得", scan.receipt)
             imports.clear()
         }
     }

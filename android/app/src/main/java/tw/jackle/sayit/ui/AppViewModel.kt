@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tw.jackle.sayit.SayItApplication
+import tw.jackle.sayit.core.api.INVALID_KEY_MESSAGE
 import tw.jackle.sayit.core.api.KeyValidationResult
 import tw.jackle.sayit.core.storage.AppPreferences
 import tw.jackle.sayit.core.storage.AppearanceMode
@@ -42,7 +43,7 @@ data class AppUiState(
     val enhancementModel: String = ModelCatalog.defaultModelFor(EnhancementProvider.GROQ).id,
     val promptPreset: PromptPreset = PromptPreset.MINIMAL,
     val customPrompt: String = "",
-    val shortTextThreshold: Int = 0,
+    val shortTextThreshold: Int = 10,
     val shortTextEnabled: Boolean = false,
     val shortTextClamped: Boolean = false,
     val groqAudioConsent: Boolean = false,
@@ -58,7 +59,7 @@ data class AppUiState(
 )
 
 internal fun AppUiState.withShortText(prefs: AppPreferences) = copy(
-    shortTextThreshold = prefs.effectiveThreshold,
+    shortTextThreshold = prefs.shortTextThreshold,
     shortTextEnabled = prefs.shortTextEnabled,
     shortTextClamped = prefs.shortTextClamped,
 )
@@ -146,8 +147,8 @@ class AppController(private val app: SayItApplication) {
             try {
                 app.vault.saveKey(EnhancementProvider.GROQ, rawKey)
                 refresh()
-            } catch (e: Exception) {
-                return KeyValidationResult.Failed("加密儲存失敗：${e.message}")
+            } catch (_: Exception) {
+                return KeyValidationResult.Failed("加密儲存失敗")
             }
         }
         return result
@@ -186,8 +187,10 @@ class AppController(private val app: SayItApplication) {
             app.vault.saveKey(provider, rawKey)
             refresh()
             showMessage("已加密儲存 ${provider.displayName} 金鑰")
-        } catch (e: Exception) {
-            showMessage("儲存失敗：${e.message}")
+        } catch (_: IllegalArgumentException) {
+            showMessage(INVALID_KEY_MESSAGE)
+        } catch (_: Exception) {
+            showMessage("加密儲存失敗")
         }
     }
 

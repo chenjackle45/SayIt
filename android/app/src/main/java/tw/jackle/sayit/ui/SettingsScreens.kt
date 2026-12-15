@@ -34,12 +34,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -73,7 +71,6 @@ import tw.jackle.sayit.ui.theme.AppSegments
 import tw.jackle.sayit.ui.theme.AppTitle
 import tw.jackle.sayit.ui.theme.LocalSayItColors
 import tw.jackle.sayit.ui.theme.SayItUrls
-import kotlin.math.roundToInt
 
 @Composable
 private fun SettingsPageShell(
@@ -139,17 +136,15 @@ internal val AppUiState.enhancementWarning: String?
 internal val AppUiState.thresholdNotice: String?
     get() = if (shortTextClamped) "短文字門檻同步值超過上限，已調整為 ${Int.MAX_VALUE} 字" else null
 
-internal val AppUiState.sliderThreshold: Float
-    get() = shortTextThreshold.coerceAtMost(30).toFloat()
+internal fun parseThreshold(text: String): Int? = text.toIntOrNull()?.takeIf { it > 0 }
 
 internal val AppUiState.shortTextTitle: String
-    get() = if (shortTextThreshold == 0) "短文字門檻：全部送 AI 整理"
+    get() = if (!shortTextEnabled) "短文字門檻：全部送 AI 整理"
         else "短文字門檻：未滿 ${shortTextThreshold} 字不送 AI 整理"
 
 @Composable
-fun SettingsOverviewScreen(
-    syncingState: MutableState<Boolean>,
-    syncGeneration: Int,
+internal fun SettingsOverviewScreen(
+    session: SyncSession,
     controller: AppController,
     state: AppUiState,
     onBack: () -> Unit,
@@ -160,21 +155,13 @@ fun SettingsOverviewScreen(
     onOpenAbout: () -> Unit,
 ) {
     val c = LocalSayItColors.current
-    var syncing by syncingState
-    fun startSync() {
-        controller.sync.clearResult()
-        syncing = true
-    }
-    if (syncing) {
-        key(syncGeneration) {
+    if (session.scan != null) {
+        key(session.scan) {
             SyncScreen(
                 controller = controller,
-                onBack = { syncing = false },
-                onManual = {
-                    syncing = false
-                    onOpenTranscription()
-                },
-                onComplete = { syncing = false },
+                session = session,
+                onManual = { session.close(onOpenTranscription) },
+                onComplete = { session.close() },
             )
         }
         return
@@ -184,7 +171,7 @@ fun SettingsOverviewScreen(
     val kbWarn = !state.keyboardEnabled || !state.hasMicPermission
 
     SettingsPageShell(title = "設定", backLabel = "返回", onBack = onBack) {
-        SyncReminder(controller, ::startSync)
+        SyncReminder(controller, session::start)
         state.enhancementWarning?.let { Text(it, color = c.warning) }
         state.thresholdNotice?.let { Text(it, color = c.warning) }
         AppPanel {
@@ -193,7 +180,7 @@ fun SettingsOverviewScreen(
                 subtitle = "先在電腦按「顯示同步碼」",
                 icon = Icons.Default.PhoneAndroid,
                 chevron = true,
-                onClick = ::startSync,
+                onClick = session::start,
             )
             HorizontalDivider(color = c.line)
             AppRow(
@@ -429,14 +416,39 @@ fun TranscriptionSettingsScreen(
                 }
                 HorizontalDivider(color = c.line)
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text(state.shortTextTitle, color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                    val count = state.shortTextThreshold
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(state.shortTextTitle, Modifier.weight(1f), color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                        Switch(checked = state.shortTextEnabled, onCheckedChange = {
+                            controller.setShortTextThreshold(if (it) count else 0)
+                        })
+                    }
                     state.thresholdNotice?.let { Text(it, color = c.warning) }
-                    Slider(
-                        value = state.sliderThreshold,
-                        onValueChange = { controller.setShortTextThreshold(it.roundToInt()) },
-                        valueRange = 0f..30f,
-                        steps = 29,
-                    )
+                    if (state.shortTextEnabled) {
+                        var draft by remember(count) { mutableStateOf(count.toString()) }
+                        val value = parseThreshold(draft)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(enabled = value != null && value > 1, onClick = {
+                                draft = (value!! - 1).toString()
+                            }) { Text("−") }
+                            OutlinedTextField(
+                                value = draft,
+                                onValueChange = { draft = it },
+                                modifier = Modifier.weight(1f),
+                                label = { Text("字數") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                isError = value == null,
+                            )
+                            TextButton(enabled = value != null && value < Int.MAX_VALUE, onClick = {
+                                draft = (value!! + 1).toString()
+                            }) { Text("＋") }
+                        }
+                        if (value == null) Text("請輸入 1 到 2147483647 的整數", color = c.warning)
+                        OutlinedButton(enabled = value != null, onClick = {
+                            controller.setShortTextThreshold(value!!)
+                        }) { Text("儲存門檻") }
+                    }
                 }
             }
         }
