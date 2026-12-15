@@ -243,3 +243,24 @@ founder 12/14 實機用過第 3 版：
 - **發版閘（12/15 審查 MED）**：電腦版發版時若 iPhone 掃碼版尚未上架，Windows 頁 `sync.windows.title/detail` 五語系要改成「Android 用掃碼；iPhone 掃碼即將推出」之類的照實說法；發版前必查。
 - 代決（12/15）：「換一個網路」選單在單張碼與輪播狀態也保留（樣張只畫在大詞庫情境）。理由：電腦有多個網路時，選錯網路是 Wi-Fi 連不上的主因之一，單張碼狀態更需要它。要改成只在大詞庫出現，改 `SyncView.vue` 的顯示條件即可。
 - 待清（LOW）：前端已不顯示預估秒數，IPC 欄位 `estimatedSeconds` 兩端無人讀，之後兩端一起刪並更新 `.claude/rules/ipc.md`；§6.1「預估張數與秒數」文字同步改。
+
+## 15. 段 4b：iPhone 掃碼同步（Windows＋iPhone）計畫草稿（2026-12-15）
+
+### 要解決什麼
+Windows 使用者的 iPhone 沒有 iCloud 路徑可拿金鑰、設定、詞庫。12/15 founder 選 1：iPhone 也掃同一張碼。
+
+### 已查到的限制
+- iPhone 鍵盤讀的不是 v2 同步包，而是 Mac 預先算好的 `IosSnapshot`（systemPrompt、whisperPrompt、wrapTranscript、threshold…）與 `IosDictionary`（`ios/Shared/IosSnapshot.swift`）。產生它們的 `src-tauri/src/ios_snapshot.rs` 的 `snapshot_json`／`dictionary_json` 是跨平台純函式，只有寫入 iCloud 的 `publish` 限 macOS。
+- iPhone 的金鑰與這兩份快照存在**會經 iCloud 同步**的鑰匙圈項目（`SharedKeychain.swift` `synchronizes == true`）。掃碼結果若寫進同一項目，會經 iCloud 蓋掉 Mac 上的金鑰與快照，退不回。
+- iOS 部署目標 17.0；Info.plist 目前沒有相機與區域網路用途說明。本機沒有 iPhone 模擬器。
+
+### 做法（推薦）
+1. **電腦端**：同步包加選填欄位 `ios: {snapshot, dictionary}`，內容就是 `snapshot_json`／`dictionary_json` 的輸出（Windows 也產生）。Android 讀同步包用 `opt`，會略過此欄位（補一條 Android 測試釘住）。代價：詞庫重複一份，密文變大、輪播片數增加，會更早進入「只能走 Wi-Fi」。**替代案**：iPhone 自己用 Swift 移植選詞與提示詞（同 Android 段 2），同步包不變，但 iPhone 多一套要對齊的規則。由計劃閘評估。
+2. **iPhone 接收**：VisionKit `DataScannerViewController` 掃頭碼與片段（掃碼層可注入字串，供測試）；Network framework 走 Wi-Fi（同 §6 協定、1.5 秒連線、5 秒讀取、長度相符）；CryptoKit AES-256-GCM（AAD "SAYIT2"）；Compression 解 zlib（先用 `tests/fixtures/sync-v2` 向量確認標頭處理），邊解邊擋 8 MiB。兩路並行、先通過 GCM 者勝出只套用一次。
+3. **iPhone 寫入**：掃碼結果寫進**只存本機、不經 iCloud** 的新項目（金鑰四把、快照、詞庫各一）。鍵盤讀取時：iCloud 快照與掃碼快照比 `updatedAt`，較新的那一份連同同一來源的金鑰一起用；只有一方存在就用那一方。Mac 上的資料永遠不被 iPhone 改寫。
+4. **權限與隱私**：Info.plist 加 `NSCameraUsageDescription`、`NSLocalNetworkUsageDescription`；使用者拒絕區域網路時退到多張碼（`n=0` 時提示改用同 Wi-Fi 與允許權限）。更新 `PrivacyInfo.xcprivacy` 與隱私政策。
+5. **入口**：設定頁「從電腦同步」＋首次設定可選；結果頁三態文案比照 Android。
+6. **測試**：Swift 單元測試用跨端向量驗頭碼、組片、解密、解壓上限、寫入優先序；真相機、區網權限框列未驗，等 founder 實機。
+
+### 待決
+- 本機沒有 iPhone 模擬器：要下載 iOS 模擬器執行環境（數 GB）才能跑 Swift 測試，下載前先問 founder。
