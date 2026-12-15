@@ -17,6 +17,9 @@
     "enhancement": "The editing service receives the transcript, related words, matched errors and their corrections, and your custom prompt.",
     "loading": "Preparing sync code…",
     "waiting": "Waiting for your phone to scan",
+    "sent": "Sent",
+    "wifiOnly": "Your dictionary is large. Connect your phone and computer to the same Wi-Fi network.",
+    "changeNetwork": "Can’t connect? Try another network",
     "open": "Tap “Sync from computer” on your phone or “Update from computer” in Settings.",
     "camera": "Tap “Start scanning” and allow camera access.",
     "aim": "Hold steady over the code until your phone confirms it has all the pieces.",
@@ -35,7 +38,7 @@
       "PROMPT_TOO_LONG": "Shorten the custom prompt to 20,000 characters or fewer.",
       "TOO_LARGE_PLAINTEXT": "Sync data exceeds 8 MiB before compression.",
       "TOO_LARGE_CIPHERTEXT": "Encrypted sync data exceeds 1 MiB.",
-      "TOO_MANY_SLICES_NO_LAN": "The dictionary is too large. It requires {n} codes, exceeding the limit of 60 per sync.",
+      "TOO_MANY_SLICES_NO_LAN": "The encrypted data ({bytes} bytes) requires Wi-Fi. Your computer couldn’t open a local connection. Check your network and try again.",
       "SESSION_FAILED": "Could not create the sync code. Try again."
     }
   },

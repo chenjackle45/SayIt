@@ -134,7 +134,7 @@ describe("同步到手機：prepareSyncSession", () => {
       .mockResolvedValueOnce({ status: "error", code: -25308 })
       .mockResolvedValueOnce({ status: "available", value: "sk-ant 有空白" })
       .mockResolvedValueOnce({ status: "available", value: "AIza-ok" });
-    expect(await store.prepareSyncSession()).toMatchObject({
+    expect(await store.prepareSyncSession({ isCurrent: () => true })).toMatchObject({
       summary: { providers: ["groq", "gemini"], skipped: ["openai", "anthropic"] },
     });
     const [, args] = invoke.mock.calls.find(([command]) => command === "create_sync_session")!;

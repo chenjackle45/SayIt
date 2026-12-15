@@ -4,13 +4,14 @@ import { BookOpen, KeyRound, LockKeyhole, QrCode, SlidersHorizontal, TriangleAle
 import { onBeforeUnmount, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
-import { listenToEvent, MAIN_WINDOW_VISIBILITY } from "@/composables/useTauriEvents";
-import type { MainWindowVisibilityPayload } from "@/types/events";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { listenToEvent, MAIN_WINDOW_VISIBILITY, SYNC_SENT } from "@/composables/useTauriEvents";
+import type { MainWindowVisibilityPayload, SyncSentPayload } from "@/types/events";
 import { useSyncStore } from "@/stores/useSyncStore";
 
 const FPS = 5;
 const SLICES_PER_HEADER = 4;
-const VISIBLE_SECONDS = 120;
 const QUIET_ZONE = 4;
 const PROVIDERS: Record<string, string> = {
   groq: "Groq", openai: "OpenAI", anthropic: "Anthropic", gemini: "Gemini",
@@ -23,7 +24,12 @@ const estimate = ref("");
 const error = ref("");
 const phase = ref("idle");
 let hasSeenSummary = false;
-const seconds = ref(VISIBLE_SECONDS);
+const seconds = ref(0);
+const sent = ref(false);
+const candidates = shallowRef<string[]>([]);
+const host = ref<string | null>(null);
+const wifiOnly = ref(false);
+let sid: string | undefined;
 const frame = shallowRef();
 let generation = 0;
 let timer: ReturnType<typeof setInterval>;
@@ -40,67 +46,80 @@ async function encodeFrame(text: string) {
 function close() {
   generation++;
   clearInterval(timer);
+  if (sid) void store.closeSyncSession(sid);
+  sid = undefined;
+  sent.value = false;
   frame.value = undefined;
   phase.value = "idle";
   summary.value = undefined;
 }
 
-function play(frames: Awaited<ReturnType<typeof encodeFrame>>[]) {
-  const deadline = Date.now() + VISIBLE_SECONDS * 1000;
-  seconds.value = VISIBLE_SECONDS;
-  frame.value = frames[0];
+function play(frames: Awaited<ReturnType<typeof encodeFrame>>[], deadline: number) {
   let tick = 0;
   let slice = 0;
-  timer = setInterval(() => {
+  function advance() {
     seconds.value = Math.ceil((deadline - Date.now()) / 1000);
     if (seconds.value <= 0) return close();
-    frame.value = ++tick % (SLICES_PER_HEADER + 1) === 0
+    frame.value = frames.length === 1 || tick++ % (SLICES_PER_HEADER + 1) === 0
       ? frames[0]
       : frames[1 + slice++ % (frames.length - 1)];
-  }, 1000 / FPS);
+  }
+  timer = setInterval(advance, 1000 / FPS);
+  advance();
 }
 
-async function prepare() {
+async function prepare(preferred?: string) {
   if (phase.value !== "idle") return;
   const display = hasSeenSummary;
   const current = generation;
   phase.value = display ? "display" : "summary";
   summary.value = undefined;
   error.value = "";
-  const result = await store.prepareSyncSession();
-  if (current !== generation) return;
-  if (result.error !== undefined || result.session.n === 0) {
-    phase.value = "idle";
-    const failure: { error: string; len?: number } = result.error !== undefined
-      ? result
-      : { error: "TOO_MANY_SLICES_NO_LAN", len: result.session.len };
-    // 超限時 Rust 只回密文長度，與 sync_bundle.rs 每片 700 bytes 一致。
-    error.value = failure.len === undefined
-      ? t(`sync.errors.${failure.error}`)
-      : t(`sync.errors.${failure.error}`, { n: Math.ceil(failure.len / 700) });
+  const result = await store.prepareSyncSession(display ? { preferred, isCurrent: () => current === generation } : undefined);
+  if (current !== generation) {
+    if (result.session) void store.closeSyncSession(result.session.sid);
     return;
   }
-  const { n, estimatedSeconds, header, slices } = result.session;
-  // 待命只保留摘要。點顯示時重讀，逐張編碼以便隱藏時停止後續 IPC。
-  if (display) {
-    const frames = [];
-    for (const text of [header, ...slices]) {
-      const encoded = await encodeFrame(text).catch(() => null);
-      if (current !== generation) return;
-      if (!encoded) {
-        phase.value = "idle";
-        error.value = t("sync.errors.SESSION_FAILED");
-        return;
-      }
-      frames.push(encoded);
-    }
-    play(frames);
-  } else {
+  if (result.error !== undefined) {
+    phase.value = "idle";
+    error.value = t(`sync.errors.${result.error}`, { bytes: result.len });
+    return;
+  }
+  const session = result.session;
+  if (!session) {
     phase.value = "idle";
     hasSeenSummary = true;
+    summary.value = result.summary;
+    const n = result.n;
+    estimate.value = n > 60 ? t("sync.wifiOnly") : t("sync.estimate", { n, seconds: Math.ceil(n / 4) });
+    return;
+  }
+
+  // 先接管入口，第一張矩陣尚未回來也能關閉。
+  sid = session.sid;
+  const frames = [];
+  for (const text of [session.header, ...session.slices]) {
+    const encoded = await encodeFrame(text).catch(() => null);
+    if (current !== generation) return;
+    if (!encoded) {
+      close();
+      error.value = t("sync.errors.SESSION_FAILED");
+      return;
+    }
+    frames.push(encoded);
   }
   summary.value = result.summary;
-  estimate.value = t("sync.estimate", { n, seconds: estimatedSeconds });
+  candidates.value = session.candidates;
+  host.value = session.host;
+  wifiOnly.value = session.n === 0;
+  estimate.value = t("sync.estimate", { n: session.n, seconds: session.estimatedSeconds });
+  play(frames, session.expiresAt);
+}
+
+function changeNetwork(value: unknown) {
+  if (typeof value !== "string" || value === host.value) return;
+  close();
+  void prepare(value);
 }
 
 function setVisible(visible: boolean) {
@@ -122,9 +141,13 @@ function onVisibilityChange() {
 }
 
 const unlisten = listenToEvent<MainWindowVisibilityPayload>(MAIN_WINDOW_VISIBILITY, ({ payload }) => setVisible(payload));
+const unlistenSent = listenToEvent<SyncSentPayload>(SYNC_SENT, ({ payload }) => {
+  if (payload.sid === sid) sent.value = true;
+});
 document.addEventListener("visibilitychange", onVisibilityChange);
 onBeforeUnmount(() => {
   void unlisten.then(stop => stop());
+  void unlistenSent.then(stop => stop());
   document.removeEventListener("visibilitychange", onVisibilityChange);
   close();
 });
@@ -143,18 +166,31 @@ void prepare();
             <rect width="100%" height="100%" fill="white" />
             <path :d="frame.path" fill="black" shape-rendering="crispEdges" />
           </svg>
-          <div class="mt-2 flex justify-center gap-3 text-[13px] tabular-nums">
-            <span>{{ estimate }}</span>
+          <div class="mt-2 flex flex-wrap justify-center gap-x-3 text-[13px] tabular-nums">
+            <span>{{ host ? (wifiOnly ? "Wi-Fi" : "QR + Wi-Fi") : "QR" }}</span>
+            <span v-if="!wifiOnly">{{ estimate }}</span>
             <span>{{ t("sync.remaining", { time: Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') }) }}</span>
           </div>
         </div>
         <div class="w-[212px] text-left">
-          <h2 class="text-lg font-semibold">{{ t("sync.waiting") }}</h2>
+          <h2 role="status" class="text-lg font-semibold">{{ t(sent ? "sync.sent" : "sync.waiting") }}</h2>
+          <p v-if="wifiOnly" class="mt-2 font-medium">{{ t("sync.wifiOnly") }}</p>
           <ol class="my-4 list-decimal space-y-3 pl-5 text-muted-foreground">
             <li>{{ t("sync.open") }}</li>
             <li>{{ t("sync.camera") }}</li>
             <li>{{ t("sync.aim") }}</li>
           </ol>
+          <div v-if="candidates.length >= 2" class="mb-4 space-y-2">
+            <Label for="sync-network">{{ t("sync.changeNetwork") }}</Label>
+            <Select :model-value="host" @update:model-value="changeNetwork">
+              <SelectTrigger id="sync-network" class="w-full">
+                <SelectValue placeholder="QR" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="ip in candidates" :key="ip" :value="ip">{{ ip }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <Button variant="outline" @click="close">{{ t("sync.close") }}</Button>
         </div>
       </div>

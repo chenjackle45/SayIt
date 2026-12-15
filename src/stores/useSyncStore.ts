@@ -6,6 +6,10 @@ import { useSettingsStore } from "./useSettingsStore";
 import { useVocabularyStore } from "./useVocabularyStore";
 
 interface SyncSession {
+  sid: string;
+  host: string | null;
+  candidates: string[];
+  expiresAt: number;
   header: string;
   slices: string[];
   len: number;
@@ -15,7 +19,10 @@ interface SyncSession {
 }
 
 export const useSyncStore = defineStore("sync", () => {
-  async function prepareSyncSession() {
+  // 跨換頁共用，避免舊的建立指令晚於新一輪抵達 Rust。
+  let pending = Promise.resolve();
+
+  async function prepareSyncSession(display?: { preferred?: string; isCurrent: () => boolean }) {
     const settings = useSettingsStore();
     if (!settings.isLoaded) return { error: "SETTINGS_UNREADABLE" } as const;
     const keys: SyncBundleInput["keys"] = {};
@@ -39,9 +46,18 @@ export const useSyncStore = defineStore("sync", () => {
       // 失敗保留 null，傳空陣列會清掉手機上的電腦詞庫。
     }
     const bundle = buildSyncBundle({ keys, settings, vocabulary, now: Date.now() });
-    if (bundle.error) return bundle;
+    if (bundle.error) return { error: bundle.error };
     try {
-      const session = await invoke<SyncSession>("create_sync_session", { json: bundle.json });
+      if (!display) {
+        const n = await invoke<number>("estimate_sync_session", { json: bundle.json });
+        return { summary: bundle.summary, n };
+      }
+      const creation = pending.then(() => {
+        if (!display.isCurrent()) throw new Error("已取消同步");
+        return invoke<SyncSession>("create_sync_session", { json: bundle.json, preferred: display.preferred });
+      });
+      pending = creation.then(() => {}, () => {});
+      const session = await creation;
       return { session, summary: bundle.summary };
     } catch (cause) {
       const failure = cause as { code?: string; len?: number } | null;
@@ -49,5 +65,10 @@ export const useSyncStore = defineStore("sync", () => {
     }
   }
 
-  return { prepareSyncSession };
+  function closeSyncSession(sid: string) {
+    // 視窗卸載時 IPC 可能已中斷，Rust 仍會自行到期。
+    return invoke<void>("close_sync_session", { sid }).catch(() => {});
+  }
+
+  return { prepareSyncSession, closeSyncSession };
 });

@@ -12,6 +12,7 @@ mod api_key;
 mod ios_snapshot;
 mod qr_code;
 mod sync_bundle;
+mod sync_lan;
 
 #[cfg(all(target_os = "macos", any(sayit_keychain_exp, test)))]
 mod keychain_probe;
@@ -696,11 +697,14 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(plugins::hotkey_listener::init())
+        .manage(sync_lan::SyncLan::default())
         .invoke_handler(tauri::generate_handler![
             request_app_restart,
             ios_snapshot::build_ios_snapshot,
             qr_code::encode_qr_matrix,
+            sync_bundle::estimate_sync_session,
             sync_bundle::create_sync_session,
+            sync_lan::close_sync_session,
             #[cfg(target_os = "macos")]
             api_key::get_api_key,
             #[cfg(target_os = "macos")]

@@ -96,3 +96,7 @@ export interface RecordingCapturedPayload {
 export interface RecordingRejectedPayload {
   reason: string;
 }
+
+export interface SyncSentPayload {
+  sid: string;
+}

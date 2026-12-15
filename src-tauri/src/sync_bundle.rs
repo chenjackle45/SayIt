@@ -1,4 +1,5 @@
 //! 同步包與頭碼含金鑰，只在記憶體處理，不記錄內容。
+use crate::sync_lan::{self, SyncLan};
 use flate2::{write::ZlibEncoder, Compression};
 use ring::{
     aead,
@@ -6,7 +7,12 @@ use ring::{
 };
 use serde::Serialize;
 use serde_json::json;
-use std::io::Write;
+use std::{
+    io::Write,
+    net::{Ipv4Addr, SocketAddrV4},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use tauri::Emitter;
 
 const SLICE_BYTES: usize = 700;
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -27,6 +33,10 @@ fn base64url(bytes: &[u8]) -> String {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncSession {
+    sid: String,
+    candidates: Vec<Ipv4Addr>,
+    host: Option<Ipv4Addr>,
+    expires_at: u64,
     header: String,
     slices: Vec<String>,
     len: usize,
@@ -48,15 +58,10 @@ fn slice_count(len: usize) -> Result<usize, SyncError> {
     if len > 1024 * 1024 {
         return Err(SyncError::TooLargeCiphertext);
     }
-    let n = len.div_ceil(SLICE_BYTES);
-    // 手機拒收沒有 lan 的 n=0 頭碼。段 3 綁定成功後才能只走 Wi-Fi。
-    if n > 60 {
-        return Err(SyncError::TooManySlicesNoLan { len });
-    }
-    Ok(n)
+    Ok(len.div_ceil(SLICE_BYTES))
 }
 
-fn seal_with(k: [u8; 32], nonce: [u8; 12], sid: u32, json: &str) -> Result<SyncSession, SyncError> {
+fn compress(json: &str) -> Result<Vec<u8>, SyncError> {
     if json.len() > 8 * 1024 * 1024 {
         return Err(SyncError::TooLargePlaintext);
     }
@@ -64,8 +69,24 @@ fn seal_with(k: [u8; 32], nonce: [u8; 12], sid: u32, json: &str) -> Result<SyncS
     encoder
         .write_all(json.as_bytes())
         .map_err(|_| SyncError::SessionFailed)?;
-    let mut ciphertext = encoder.finish().map_err(|_| SyncError::SessionFailed)?;
-    let compressed_bytes = ciphertext.len();
+    encoder.finish().map_err(|_| SyncError::SessionFailed)
+}
+
+// 待命只估算加上 GCM tag 後的片數，絕不開入口。
+#[tauri::command(async)]
+pub fn estimate_sync_session(json: String) -> Result<usize, SyncError> {
+    slice_count(compress(&json)?.len() + aead::AES_256_GCM.tag_len())
+}
+
+struct Sealed {
+    k: [u8; 32],
+    nonce: [u8; 12],
+    sid: String,
+    ciphertext: Vec<u8>,
+}
+
+fn seal_with(k: [u8; 32], nonce: [u8; 12], sid: u32, json: &str) -> Result<Sealed, SyncError> {
+    let mut ciphertext = compress(json)?;
     let key =
         aead::UnboundKey::new(&aead::AES_256_GCM, &k).map_err(|_| SyncError::SessionFailed)?;
     aead::LessSafeKey::new(key)
@@ -76,28 +97,15 @@ fn seal_with(k: [u8; 32], nonce: [u8; 12], sid: u32, json: &str) -> Result<SyncS
         )
         .map_err(|_| SyncError::SessionFailed)?;
 
-    let len = ciphertext.len();
-    let n = slice_count(len)?;
-    let sid = format!("{sid:08x}");
-    let header = json!({"sid":sid, "n":n, "len":len, "nonce":base64url(&nonce), "k":base64url(&k)});
-    let slices = ciphertext
-        .chunks(SLICE_BYTES)
-        .enumerate()
-        .map(|(i, chunk)| format!("SAYIT2D:{sid}:{i}/{n}:{}", base64url(chunk)))
-        .collect();
-    Ok(SyncSession {
-        header: format!("SAYIT2H:{}", base64url(header.to_string().as_bytes())),
-        slices,
-        len,
-        n,
-        compressed_bytes,
-        // 每四片插一張頭碼，每秒五張，估一輪所需整秒。
-        estimated_seconds: n.div_ceil(4),
+    Ok(Sealed {
+        k,
+        nonce,
+        sid: format!("{sid:08x}"),
+        ciphertext,
     })
 }
 
-#[tauri::command(async)]
-pub fn create_sync_session(json: String) -> Result<SyncSession, SyncError> {
+fn seal(json: &str) -> Result<Sealed, SyncError> {
     let rng = SystemRandom::new();
     let mut k = [0; 32];
     let mut nonce = [0; 12];
@@ -105,7 +113,109 @@ pub fn create_sync_session(json: String) -> Result<SyncSession, SyncError> {
     rng.fill(&mut k).map_err(|_| SyncError::SessionFailed)?;
     rng.fill(&mut nonce).map_err(|_| SyncError::SessionFailed)?;
     rng.fill(&mut sid).map_err(|_| SyncError::SessionFailed)?;
-    seal_with(k, nonce, u32::from_be_bytes(sid), &json)
+    seal_with(k, nonce, u32::from_be_bytes(sid), json)
+}
+
+impl Sealed {
+    fn session(
+        &self,
+        candidates: Vec<Ipv4Addr>,
+        lan: Option<SocketAddrV4>,
+        deadline: SystemTime,
+    ) -> Result<SyncSession, SyncError> {
+        let Self {
+            sid,
+            k,
+            nonce,
+            ciphertext,
+        } = self;
+        let len = ciphertext.len();
+        let mut n = slice_count(len)?;
+        if n > 60 {
+            if lan.is_none() {
+                return Err(SyncError::TooManySlicesNoLan { len });
+            }
+            n = 0;
+        }
+        let mut header =
+            json!({"sid":sid, "n":n, "len":len, "nonce":base64url(nonce), "k":base64url(k)});
+        if let Some(addr) = lan {
+            header["lan"] = json!({"host":addr.ip(),"port":addr.port()});
+        }
+        let slices = ciphertext
+            .chunks(SLICE_BYTES)
+            .take(n)
+            .enumerate()
+            .map(|(i, chunk)| format!("SAYIT2D:{sid}:{i}/{n}:{}", base64url(chunk)))
+            .collect();
+        Ok(SyncSession {
+            header: format!("SAYIT2H:{}", base64url(header.to_string().as_bytes())),
+            slices,
+            len,
+            n,
+            compressed_bytes: len - aead::AES_256_GCM.tag_len(),
+            sid: sid.clone(),
+            host: lan.map(|addr| *addr.ip()),
+            candidates,
+            expires_at: deadline
+                .duration_since(UNIX_EPOCH)
+                .map_err(|_| SyncError::SessionFailed)?
+                .as_millis() as u64,
+            // 每四片插一張頭碼，每秒五張，估一輪所需整秒。
+            estimated_seconds: n.div_ceil(4),
+        })
+    }
+}
+
+#[tauri::command]
+pub async fn create_sync_session(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, SyncLan>,
+    json: String,
+    preferred: Option<Ipv4Addr>,
+) -> Result<SyncSession, SyncError> {
+    let mut entrance = state.lock().await;
+    open_session(
+        &mut entrance,
+        seal(&json)?,
+        sync_lan::candidates(),
+        preferred,
+        move |sid| {
+            let _ = app.emit("sync:sent", json!({"sid":sid}));
+        },
+    )
+    .await
+}
+
+async fn open_session(
+    entrance: &mut sync_lan::Entrance,
+    sealed: Sealed,
+    hosts: Vec<Ipv4Addr>,
+    preferred: Option<Ipv4Addr>,
+    sent: impl Fn(&str) + Send + Sync + 'static,
+) -> Result<SyncSession, SyncError> {
+    let wifi_only = slice_count(sealed.ciphertext.len())? > 60;
+    let bound = entrance
+        .bind(&hosts, preferred, wifi_only, sync_lan::listen)
+        .await;
+    let deadline = SystemTime::now() + Duration::from_secs(120);
+    let session = sealed.session(hosts, bound.as_ref().map(|(addr, _)| *addr), deadline)?;
+    if let Some((_, listener)) = bound {
+        let sid = sealed.sid;
+        entrance.start(
+            sid.clone(),
+            tokio::spawn(async move {
+                sync_lan::serve(
+                    || async { listener.accept().await.map(|(stream, _)| stream) },
+                    sealed.ciphertext,
+                    deadline,
+                    || sent(&sid),
+                )
+                .await;
+            }),
+        );
+    }
+    Ok(session)
 }
 
 #[cfg(test)]
@@ -114,6 +224,10 @@ mod tests {
     use flate2::read::ZlibDecoder;
     use serde_json::Value;
     use std::{fs, io::Read, path::Path};
+
+    fn qr_session(json: String) -> Result<SyncSession, SyncError> {
+        seal(&json)?.session(vec![], None, UNIX_EPOCH)
+    }
 
     fn decode(text: &str) -> Vec<u8> {
         let mut bytes = Vec::new();
@@ -138,9 +252,10 @@ mod tests {
     #[test]
     fn fresh_session_and_authenticated_round_trip() {
         let original = r#"{"v":2,"keys":{"groq":"gsk_TEST"},"vocab":[{"t":"中文"}]}"#;
-        let session = create_sync_session(original.into()).unwrap();
+        let session = qr_session(original.into()).unwrap();
+        assert_eq!(estimate_sync_session(original.into()).unwrap(), session.n);
         let h = header(&session);
-        let other = header(&create_sync_session(original.into()).unwrap());
+        let other = header(&qr_session(original.into()).unwrap());
         for field in ["sid", "nonce", "k"] {
             assert_ne!(h[field], other[field]);
         }
@@ -171,6 +286,111 @@ mod tests {
         }
     }
 
+    fn fake_bundle(len: usize) -> Sealed {
+        Sealed {
+            sid: "0123abcd".into(),
+            k: [0; 32],
+            nonce: [0; 12],
+            ciphertext: vec![7; len],
+        }
+    }
+
+    #[tokio::test]
+    async fn tcp_sends_exact_frame_then_closes() {
+        use tokio::{io::AsyncReadExt, net::TcpStream, sync::mpsc};
+        let mut entrance = sync_lan::Entrance::default();
+        let (tx, mut events) = mpsc::unbounded_channel();
+        let sealed = seal("測試同步").unwrap();
+        let ciphertext = sealed.ciphertext.clone();
+        let session = open_session(
+            &mut entrance,
+            sealed,
+            vec![Ipv4Addr::LOCALHOST],
+            None,
+            move |sid| tx.send(sid.to_owned()).unwrap(),
+        )
+        .await
+        .unwrap();
+        let port = header(&session)["lan"]["port"]
+            .as_u64()
+            .expect("無法綁定本機 TCP") as u16;
+        let mut client = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+            .await
+            .unwrap();
+        assert_eq!(client.read_u32().await.unwrap(), session.len as u32);
+        let mut received = vec![];
+        client.read_to_end(&mut received).await.unwrap();
+        assert_eq!(received, ciphertext);
+        assert_eq!(
+            received,
+            decode(session.slices[0].rsplit(':').next().unwrap())
+        );
+        assert_eq!(events.recv().await.unwrap(), session.sid);
+        open_session(&mut entrance, seal("下一輪").unwrap(), vec![], None, |_| {})
+            .await
+            .unwrap();
+        assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
+    async fn no_hosts_produces_qr_or_size_error() {
+        let mut entrance = sync_lan::Entrance::default();
+        let before = SystemTime::now();
+        let session = open_session(&mut entrance, fake_bundle(42000), vec![], None, |_| {})
+            .await
+            .unwrap();
+        let expiry = UNIX_EPOCH + Duration::from_millis(session.expires_at);
+        assert!(expiry >= before + Duration::from_millis(119999));
+        assert!(expiry <= SystemTime::now() + Duration::from_secs(120));
+        assert_eq!(session.n, 60);
+        assert_eq!(session.host, None);
+        assert!(matches!(
+            open_session(&mut entrance, fake_bundle(42001), vec![], None, |_| {}).await,
+            Err(SyncError::TooManySlicesNoLan { len: 42001 })
+        ));
+    }
+
+    #[test]
+    fn channel_boundary_and_android_header() {
+        let addr: SocketAddrV4 = "192.168.1.20:53122".parse().unwrap();
+        for (len, n) in [(42000, 60), (42001, 0)] {
+            let sealed = fake_bundle(len);
+            let session = sealed
+                .session(
+                    vec![*addr.ip()],
+                    Some(addr),
+                    UNIX_EPOCH + Duration::from_secs(120),
+                )
+                .unwrap();
+            let h = header(&session);
+            assert_eq!(h["lan"], json!({"host":"192.168.1.20","port":53122}));
+            assert_eq!(h["sid"], session.sid);
+            assert_eq!(h["len"], len);
+            assert_eq!(h["n"], n);
+            assert_eq!(session.slices.len(), n);
+            assert_eq!(session.host, Some(*addr.ip()));
+            assert_eq!(session.candidates, [*addr.ip()]);
+            assert_eq!(session.expires_at, 120000);
+        }
+        let qr = fake_bundle(42000)
+            .session(vec![], None, UNIX_EPOCH)
+            .unwrap();
+        assert!(header(&qr).get("lan").is_none());
+        assert_eq!(qr.n, 60);
+    }
+
+    #[test]
+    fn estimate_includes_tag_across_slice_boundary() {
+        let text = (0..500).map(|i| format!("詞{i}")).collect::<String>();
+        let sample = (250..500)
+            .map(|i| text.chars().take(i * 4).collect::<String>())
+            .find(|s| (685..=700).contains(&compress(s).unwrap().len()))
+            .unwrap();
+        assert_eq!(estimate_sync_session(sample).unwrap(), 2);
+    }
+
     #[test]
     fn limits_and_slice_boundaries() {
         for (len, n) in [(699, 1), (700, 1), (701, 2), (42000, 60)] {
@@ -178,7 +398,10 @@ mod tests {
         }
         for len in [42001, 1048576] {
             assert_eq!(
-                json!(slice_count(len).unwrap_err()),
+                json!(fake_bundle(len)
+                    .session(vec![], None, UNIX_EPOCH)
+                    .err()
+                    .unwrap()),
                 json!({"code":"TOO_MANY_SLICES_NO_LAN","len":len})
             );
         }
@@ -187,20 +410,20 @@ mod tests {
             json!({"code":"TOO_LARGE_CIPHERTEXT"})
         );
         let mut text = "é".repeat(4 * 1024 * 1024);
-        assert!(create_sync_session(text.clone()).is_ok());
+        assert!(qr_session(text.clone()).is_ok());
         text.push('a');
         assert_eq!(
-            json!(create_sync_session(text).err().unwrap()),
+            json!(qr_session(text).err().unwrap()),
             json!({"code":"TOO_LARGE_PLAINTEXT"})
         );
         let mut noise = vec![0; 1_100_000];
         SystemRandom::new().fill(&mut noise).unwrap();
         assert!(matches!(
-            create_sync_session(base64url(&noise)),
+            qr_session(base64url(&noise)),
             Err(SyncError::TooLargeCiphertext)
         ));
         assert!(matches!(
-            create_sync_session(base64url(&noise[..50000])),
+            qr_session(base64url(&noise[..50000])),
             Err(SyncError::TooManySlicesNoLan { .. })
         ));
     }
@@ -233,7 +456,10 @@ mod tests {
             let nonce = [id; 12];
             let sid = 0xabc0000 + u32::from(id);
             let json = bundle.to_string();
-            let session = seal_with(k, nonce, sid, &json).unwrap();
+            let session = seal_with(k, nonce, sid, &json)
+                .unwrap()
+                .session(vec![], None, UNIX_EPOCH)
+                .unwrap();
             assert!(if id == 1 {
                 session.n == 1
             } else {
@@ -241,6 +467,9 @@ mod tests {
             });
             assert_eq!(session.len, session.compressed_bytes + 16);
             let mut vector = json!(session);
+            for field in ["candidates", "host", "expiresAt"] {
+                vector.as_object_mut().unwrap().remove(field);
+            }
             vector["k"] = json!(base64url(&k));
             vector["nonce"] = json!(base64url(&nonce));
             vector["sid"] = json!(format!("{sid:08x}"));

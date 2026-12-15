@@ -151,11 +151,11 @@ describe("prepareSyncSession", () => {
 
   it("重讀四家，依權重與建立時間送完整詞庫，只帶已確認配對", async () => {
     const store = useSyncStore();
-    expect(await store.prepareSyncSession()).toMatchObject({
+    expect(await store.prepareSyncSession({ isCurrent: () => true, preferred: "10.1.2.3" })).toMatchObject({
       session: { header: "fake" }, summary: { skipped: ["openai"], vocabCount: 3 },
     });
     expect(mocks.read.mock.calls.flat()).toEqual(["groq", "openai", "anthropic", "gemini"]);
-    expect(mocks.invoke).toHaveBeenCalledWith("create_sync_session", { json: expect.any(String) });
+    expect(mocks.invoke).toHaveBeenCalledWith("create_sync_session", { json: expect.any(String), preferred: "10.1.2.3" });
     const payload = JSON.parse(mocks.invoke.mock.calls[0][1].json);
     expect(payload.keys).toEqual({ groq: "gsk_TEST" });
     expect(payload.vocab).toEqual([
@@ -166,6 +166,34 @@ describe("prepareSyncSession", () => {
     mocks.read.mockRejectedValueOnce(new Error("讀不到"));
     expect(await store.prepareSyncSession()).toEqual({ error: "GROQ_UNREADABLE" });
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("摘要只估片數、關閉指定 sid", async () => {
+    const store = useSyncStore();
+    mocks.invoke.mockResolvedValueOnce(61);
+    expect(await store.prepareSyncSession()).toMatchObject({ n: 61 });
+    expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith("estimate_sync_session", { json: expect.any(String) });
+    mocks.invoke.mockRejectedValueOnce("IPC 中斷");
+    await store.closeSyncSession("12345678");
+    expect(mocks.invoke).toHaveBeenLastCalledWith("close_sync_session", { sid: "12345678" });
+  });
+
+  it("建立依序執行，前一輪失敗不卡住後一輪，排隊中取消的舊世代不開入口", async () => {
+    const store = useSyncStore();
+    const first = Promise.withResolvers<unknown>();
+    mocks.invoke.mockReturnValueOnce(first.promise);
+    const a = store.prepareSyncSession({ isCurrent: () => true });
+    await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalledTimes(1));
+    let current = true;
+    const b = store.prepareSyncSession({ isCurrent: () => current });
+    const c = store.prepareSyncSession({ isCurrent: () => true });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+    current = false;
+    first.reject("失敗");
+    await Promise.all([a,b]);
+    expect(await c).toMatchObject({ session: { header: "fake" } });
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
   });
 
   it("只從資料庫取最新 300 筆原文，舊命中不排除詞條", async () => {
@@ -196,7 +224,8 @@ describe("prepareSyncSession", () => {
   it("回傳密文長度與原因碼，IPC 失敗不回傳原始訊息", async () => {
     mocks.invoke.mockRejectedValueOnce({ code: "TOO_MANY_SLICES_NO_LAN", len: 42001 }).mockRejectedValueOnce("原始訊息");
     const store = useSyncStore();
-    expect(await store.prepareSyncSession()).toEqual({ error: "TOO_MANY_SLICES_NO_LAN", len: 42001 });
+    expect(await store.prepareSyncSession({ isCurrent: () => true })).toEqual({ error: "TOO_MANY_SLICES_NO_LAN", len: 42001 });
+    expect(mocks.invoke).toHaveBeenCalledWith("create_sync_session", expect.objectContaining({ json: expect.any(String) }));
     expect(await store.prepareSyncSession()).toEqual({ error: "SESSION_FAILED" });
   });
 });
@@ -226,18 +255,21 @@ it.each([single, multi])("獨立解開 Rust 向量 $sid，逐 byte 比對原文"
   expect(inflateSync(compressed).equals(Buffer.from(vector.json))).toBe(true);
 });
 
-it("五語系都有各種失敗原因，超限訊息寫出實際張數與上限", () => {
+it("五語系都有各種失敗原因，大包說明大小與網路限制", () => {
   const locales = import.meta.glob("../../src/i18n/locales/*.json", { eager: true, import: "default" });
   expect(Object.keys(locales)).toHaveLength(5);
   for (const locale of Object.values(locales)) {
-    const { errors } = (locale as { sync: { errors: Record<string, string> } }).sync;
-    for (const code of ["NO_GROQ", "GROQ_UNREADABLE", "GROQ_INVALID"]) expect(errors[code]).toContain("Groq");
-    for (const code of ["SETTINGS_UNREADABLE", "VOCAB_UNREADABLE", "SESSION_FAILED"]) expect(errors[code]).toMatch(/\S/);
+    const { errors, sent, wifiOnly, changeNetwork } = (locale as { sync: typeof import("../../src/i18n/locales/zh-TW.json").sync }).sync;
+    for (const code of ["NO_GROQ", "GROQ_UNREADABLE", "GROQ_INVALID"] as const) expect(errors[code]).toContain("Groq");
+    for (const code of ["SETTINGS_UNREADABLE", "VOCAB_UNREADABLE", "SESSION_FAILED"] as const) expect(errors[code]).toMatch(/\S/);
     expect(errors.TOO_MANY_TERMS).toContain("20,000");
     expect(errors.PROMPT_TOO_LONG).toContain("20,000");
     expect(errors.TOO_LARGE_PLAINTEXT).toContain("8 MiB");
     expect(errors.TOO_LARGE_CIPHERTEXT).toContain("1 MiB");
-    expect(errors.TOO_MANY_SLICES_NO_LAN).toMatch(/\{n\}.*60/);
-    expect(errors.TOO_MANY_SLICES_NO_LAN).not.toMatch(/Wi-Fi|下一版|next version|次のバージョン|다음 버전/i);
+    expect(errors.TOO_MANY_SLICES_NO_LAN).toContain("{bytes}");
+    expect(errors.TOO_MANY_SLICES_NO_LAN).toContain("Wi-Fi");
+    expect(wifiOnly).toContain("Wi-Fi");
+    expect(sent).toMatch(/\S/);
+    expect(changeNetwork).toMatch(/\S/);
   }
 });

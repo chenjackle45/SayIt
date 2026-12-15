@@ -17,6 +17,9 @@
     "enhancement": "整理服務會收到逐字稿、相關詞、這次用到的錯字和正確寫法，以及自訂提示詞。",
     "loading": "正在準備同步碼…",
     "waiting": "等待手機掃碼",
+    "sent": "已送出",
+    "wifiOnly": "詞庫較大，請讓手機與電腦連同一個 Wi-Fi",
+    "changeNetwork": "手機連不上？換一個網路",
     "open": "在手機點「從電腦同步」，或到設定點「從電腦更新」。",
     "camera": "點「開始掃碼」，允許使用相機。",
     "aim": "對準同步碼，保持不動，等手機顯示已收齊。",
@@ -35,7 +38,7 @@
       "PROMPT_TOO_LONG": "自訂提示詞超過 20,000 字元，請縮短後再試。",
       "TOO_LARGE_PLAINTEXT": "壓縮前的同步資料超過 8 MiB。",
       "TOO_LARGE_CIPHERTEXT": "加密後的同步資料超過 1 MiB。",
-      "TOO_MANY_SLICES_NO_LAN": "詞庫太大：需要 {n} 張碼，超過一次最多 60 張的上限。",
+      "TOO_MANY_SLICES_NO_LAN": "加密後的同步資料有 {bytes} 位元組，需透過 Wi-Fi 傳送。電腦無法開啟區網連線，請確認網路後再試。",
       "SESSION_FAILED": "無法建立同步碼，請再試一次。"
     }
   },

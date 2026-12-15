@@ -2,22 +2,27 @@ import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createI18n } from "vue-i18n";
 import zhTW from "../../src/i18n/locales/zh-TW.json";
+import { Select } from "../../src/components/ui/select";
 import SyncView from "../../src/views/SyncView.vue";
 
 const { listen, unlisten } = vi.hoisted(() => ({ listen: vi.fn(), unlisten: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen }));
-const { prepare, invoke } = vi.hoisted(() => ({ prepare: vi.fn(), invoke: vi.fn() }));
-vi.mock("../../src/stores/useSyncStore", () => ({ useSyncStore: () => ({ prepareSyncSession: prepare }) }));
+const { prepare, invoke, close } = vi.hoisted(() => ({ close: vi.fn(), prepare: vi.fn(), invoke: vi.fn() }));
+vi.mock("../../src/stores/useSyncStore", () => ({ useSyncStore: () => ({ prepareSyncSession: prepare, closeSyncSession: close }) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 const summary = { providers: ["groq", "openai"], skipped: ["anthropic", "gemini"], keyCount: 2, settingsCount: 8, vocabCount: 162 };
-const session = { header: "0", slices: ["1", "2", "3"], n: 3, estimatedSeconds: 1 };
+const session = { sid: "12345678", candidates: [] as string[], host: null as string | null,
+  get expiresAt() { return Date.now() + 120000; }, header: "0", slices: ["1", "2", "3"], n: 3, estimatedSeconds: 1 };
 const qr = 'svg[role="img"]';
 enableAutoUnmount(afterEach);
 beforeEach(() => {
   vi.useFakeTimers();
   listen.mockReset().mockResolvedValue(unlisten.mockReset());
-  prepare.mockReset().mockResolvedValue({ session, summary });
+  close.mockReset();
+  prepare.mockReset().mockImplementation(async display => display
+    ? { session: { ...session }, summary }
+    : { n: session.n, summary });
   invoke.mockReset().mockImplementation(async (_, { text }) => ({
     size: 2, dark: [0, 1, 2, 3].map(i => i === Number(text)),
   }));
@@ -62,7 +67,7 @@ it("待命只顯示摘要、略過名單、提醒與隱私說明", async () => {
 });
 
 it("出碼重讀，先顯示頭碼，每四片插一次，切片循環且每張只編一次", async () => {
-  prepare.mockResolvedValueOnce({ session: { ...session, header: "old" }, summary });
+  prepare.mockResolvedValueOnce({ n: 2, summary });
   const w = await display();
   expect(prepare).toHaveBeenCalledTimes(2);
   expect(w.text()).toContain("等待手機掃碼");
@@ -85,6 +90,7 @@ it("兩分鐘到期清掉 QR、停止輪播，重新顯示從兩分鐘開始", a
   await vi.advanceTimersByTimeAsync(119800);
   expect(w.text()).toContain("剩下 0:01");
   await vi.advanceTimersByTimeAsync(200);
+  expect(close).toHaveBeenCalledWith(session.sid);
   expect(w.text()).toContain("同步碼已關閉，請重新顯示");
   expect(w.find(qr).exists()).toBe(false);
   expect(vi.getTimerCount()).toBe(0);
@@ -107,6 +113,7 @@ it("換頁停止計時並解除監聽", async () => {
   const w = await display();
   w.unmount();
   expect(vi.getTimerCount()).toBe(0);
+  expect(close).toHaveBeenCalledWith(session.sid);
   expect(remove).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
 });
 
@@ -117,6 +124,7 @@ it("恢復可見不關碼，隱藏即清掉 QR", async () => {
   expect(w.find(qr).exists()).toBe(true);
   hide();
   await flushPromises();
+  expect(close).toHaveBeenCalledWith(session.sid);
   expect(w.find(qr).exists()).toBe(false);
   expect(vi.getTimerCount()).toBe(0);
 });
@@ -126,6 +134,7 @@ it("只收到原生隱藏事件也會關碼、清摘要，恢復不自動出碼"
   expect(listen).toHaveBeenCalledWith("main-window:visibility", expect.any(Function));
   const notify = listen.mock.calls[0][1];
   notify({ payload: false });
+  expect(close).toHaveBeenCalledWith(session.sid);
   notify({ payload: true });
   await vi.advanceTimersByTimeAsync(200);
   expect(w.find(qr).exists()).toBe(false);
@@ -134,7 +143,7 @@ it("只收到原生隱藏事件也會關碼、清摘要，恢復不自動出碼"
   expect(vi.getTimerCount()).toBe(0);
   w.unmount();
   await flushPromises();
-  expect(unlisten).toHaveBeenCalledOnce();
+  expect(unlisten).toHaveBeenCalledTimes(2);
 });
 
 it.each(["DOM", "原生"])("%s 隱藏打斷待命讀取，恢復後重讀摘要與警語才能出碼", async (source) => {
@@ -155,9 +164,9 @@ it.each(["DOM", "原生"])("%s 隱藏打斷待命讀取，恢復後重讀摘要�
     expect(w.find("button").exists()).toBe(false);
     expect(prepare).toHaveBeenCalledTimes(calls);
   }
-  fresh.resolve({ session, summary: { ...summary, vocabCount: 321 } });
+  fresh.resolve({ n: 3, summary: { ...summary, vocabCount: 321 } });
   await flushPromises();
-  pending.resolve({ session, summary });
+  pending.resolve({ n: 3, summary });
   await flushPromises();
   expect(w.text()).toContain("詞庫321筆");
   expect(w.text()).toContain(zhTW.sync.notice);
@@ -201,8 +210,10 @@ it("等待讀取時隱藏，晚回的 session 不進 IPC", async () => {
   expect(w.text()).toContain("正在準備同步碼");
   expect(w.find("button").exists()).toBe(false);
   hide();
+  expect(prepare.mock.calls.at(-1)![0].isCurrent()).toBe(false);
   pending.resolve({ session, summary });
   await flushPromises();
+  expect(close).toHaveBeenCalledWith(session.sid);
   expect(invoke).not.toHaveBeenCalled();
   expect(w.get("button").text()).toBe("顯示同步碼");
 });
@@ -229,6 +240,7 @@ it("矩陣失敗只顯示通用原因，可重新出碼", async () => {
   invoke.mockRejectedValueOnce("secret");
   const w = await display();
   expect(w.get('[role="alert"]').text()).toBe(zhTW.sync.errors.SESSION_FAILED);
+  expect(close).toHaveBeenCalledWith(session.sid);
   expect(w.text()).not.toContain("secret");
   await w.get("button").trigger("click");
   await flushPromises();
@@ -240,16 +252,91 @@ it("矩陣失敗只顯示通用原因，可重新出碼", async () => {
 it.each(Object.entries(zhTW.sync.errors))("顯示 %s 的具體原因，不出碼", async (error, message) => {
   prepare.mockResolvedValue({ error, len: 42001 });
   const w = await display();
-  expect(w.get('[role="alert"]').text()).toBe(message.replace("{n}", "61"));
+  expect(w.get('[role="alert"]').text()).toBe(message.replace("{bytes}", "42001"));
   expect(w.find(qr).exists()).toBe(false);
   expect(invoke).not.toHaveBeenCalled();
 });
 
-it("n=0 不畫頭碼，只顯示實際張數與上限", async () => {
-  prepare.mockResolvedValue({ summary, session: { ...session, n: 0, slices: [], len: 43400 } });
-  const w = await display();
-  expect(w.get('[role="alert"]').text()).toBe("詞庫太大：需要 62 張碼，超過一次最多 60 張的上限。");
+it("大包無法開入口時顯示密文大小與原因，不出碼", async () => {
+  prepare.mockResolvedValueOnce({ summary, n: 61 }).mockResolvedValueOnce({ error: "TOO_MANY_SLICES_NO_LAN", len: 42001 });
+  const w = await render();
+  expect(w.text()).toContain(zhTW.sync.wifiOnly);
+  await w.get("button").trigger("click");
+  await flushPromises();
+  expect(w.get('[role="alert"]').text()).toMatch(/42001 位元組.*Wi-Fi.*無法開啟區網/);
   expect(invoke).not.toHaveBeenCalled();
+  expect(w.find(qr).exists()).toBe(false);
+});
+
+it("n=0 只畫一張頭碼，倒數時持續顯示 Wi-Fi 引導", async () => {
+  prepare.mockResolvedValueOnce({ summary, n: 61 })
+    .mockResolvedValueOnce({ summary, session: { ...session, n: 0, slices: [], host: "10.0.0.1", candidates: ["10.0.0.1"] } });
+  const w = await display();
+  await vi.advanceTimersByTimeAsync(1200);
+  expect(w.get(qr + " path").attributes("d")).toBe("M4 4h1v1h-1z");
+  expect(w.text()).toContain("詞庫較大，請讓手機與電腦連同一個 Wi-Fi");
+  expect(w.text()).not.toContain("預估 0");
+  expect(w.text()).not.toContain(zhTW.sync.changeNetwork);
+  expect(invoke).toHaveBeenCalledTimes(1);
+});
+
+it("首張矩陣晚於 Rust 截止時間，關閉入口且不顯示過期頭碼", async () => {
+  const pending = Promise.withResolvers<unknown>();
+  invoke.mockReturnValueOnce(pending.promise);
+  const w = await display();
+  vi.setSystemTime(Date.now() + 121000);
+  pending.resolve({ size: 1, dark: [true] });
+  await flushPromises();
+  expect(w.find(qr).exists()).toBe(false);
+  expect(close).toHaveBeenCalledWith(session.sid);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("關閉後、下一輪尚未建立時的舊送出事件不污染新狀態", async () => {
+  const w = await display();
+  await w.get("button").trigger("click");
+  const notify = listen.mock.calls.find(([name]) => name === "sync:sent")![1];
+  notify({ payload: { sid: session.sid } });
+  prepare.mockResolvedValueOnce({ summary, session: { ...session, sid: "abcdef01" } });
+  await w.get("button").trigger("click");
+  await flushPromises();
+  expect(w.get('[role="status"]').text()).toBe(zhTW.sync.waiting);
+});
+
+it("雙通道輪播，換網路先關舊入口並重出碼，只接受目前的送出事件", async () => {
+  const candidates = ["192.168.1.2", "10.0.0.1"];
+  const first = { ...session, candidates, host: candidates[0] };
+  const next = { ...first, host: candidates[1], sid: "abcdef01", header: "2" };
+  prepare.mockResolvedValueOnce({ summary, n: 3 }).mockResolvedValueOnce({ summary, session: first })
+    .mockResolvedValueOnce({ summary, session: next });
+  const w = await display();
+  expect(w.text()).toContain("QR + Wi-Fi");
+  expect(w.text()).toContain("手機連不上？換一個網路");
+  expect(w.get("#sync-network").text()).toContain(first.host);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(w.get(qr + " path").attributes("d")).toBe("M5 4h1v1h-1z");
+  const notify = listen.mock.calls.find(([name]) => name === "sync:sent")![1];
+  notify({ payload: { sid: first.sid } });
+  await flushPromises();
+  expect(w.get('[role="status"]').text()).toBe("已送出");
+  const select = w.getComponent(Select);
+  select.vm.$emit("update:modelValue", first.host);
+  expect(close).not.toHaveBeenCalled();
+  select.vm.$emit("update:modelValue", next.host);
+  await flushPromises();
+  expect(close).toHaveBeenCalledExactlyOnceWith(first.sid);
+  expect(close.mock.invocationCallOrder[0]).toBeLessThan(prepare.mock.invocationCallOrder[2]);
+  expect(prepare).toHaveBeenLastCalledWith(expect.objectContaining({ preferred: next.host }));
+  expect(w.get("#sync-network").text()).toContain(next.host);
+  expect(w.get(qr + " path").attributes("d")).toBe("M4 5h1v1h-1z");
+  notify({ payload: { sid: first.sid } });
+  await flushPromises();
+  expect(w.get('[role="status"]').text()).toBe(zhTW.sync.waiting);
+  notify({ payload: { sid: next.sid } });
+  await flushPromises();
+  expect(w.get('[role="status"]').text()).toBe("已送出");
+  w.unmount();
+  expect(close).toHaveBeenLastCalledWith(next.sid);
 });
 
 it("待命隱藏不誤報逾時，重讀後只列出最新略過名單", async () => {

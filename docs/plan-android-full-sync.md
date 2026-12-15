@@ -223,4 +223,4 @@ founder 12/14 實機用過第 3 版：
 - 整理選詞：本地手動詞精確命中但電腦詞已滿 20 個時不擠掉電腦詞。
 - E2E（`sayit-api36`）：注入假掃碼器送頭碼與切片；Wi-Fi 連主機實際區網 IP；Groq 401／429／200；設定頁更新；既有 17 案（含 `OnboardingKeyImportE2eTest` 的掃碼器注入與文案）調整後全綠。
 - 實機：簽章版 Mac（需 founder 再授權用真實資料）＋小米手機。
-- 未驗（無 Windows 機）：Windows 防火牆（可能直接建立封鎖規則）、Windows QR 輪播。列為發版前風險：用正式安裝包請社群協助驗 QR、允許、拒絕、逾時四種情況。
+- 未驗（無 Windows 機）：Windows 防火牆（可能直接建立封鎖規則）、Windows QR 輪播、Windows 介面名稱是 FriendlyName（「Wi-Fi」「vEthernet (WSL)」），VPN 排序規則幾乎不命中，Hyper-V／WSL 位址可能排第一（段 3 審查 MED，2026-12-15；靠換網路選單與重試連線補救）。列為發版前風險：用正式安裝包請社群協助驗 QR、允許、拒絕、逾時四種情況。

@@ -17,6 +17,9 @@
     "enhancement": "整理服务会收到转写原文、相关词、本次用到的错字及正确写法，还有自定义提示词。",
     "loading": "正在准备同步码…",
     "waiting": "等待手机扫码",
+    "sent": "已发送",
+    "wifiOnly": "词库较大，请让手机和电脑连接同一个 Wi-Fi",
+    "changeNetwork": "手机连不上？换一个网络",
     "open": "在手机上点“从电脑同步”，或在设置中点“从电脑更新”。",
     "camera": "点“开始扫码”，允许使用相机。",
     "aim": "对准同步码，保持不动，直到手机提示已收齐。",
@@ -35,7 +38,7 @@
       "PROMPT_TOO_LONG": "自定义提示词超过 20,000 个字符，请缩短后重试。",
       "TOO_LARGE_PLAINTEXT": "压缩前的同步数据超过 8 MiB。",
       "TOO_LARGE_CIPHERTEXT": "加密后的同步数据超过 1 MiB。",
-      "TOO_MANY_SLICES_NO_LAN": "词库太大：需要 {n} 张二维码，超过一次最多 60 张的上限。",
+      "TOO_MANY_SLICES_NO_LAN": "加密后的同步数据有 {bytes} 字节，需要通过 Wi-Fi 发送。电脑无法开启局域网连接，请检查网络后重试。",
       "SESSION_FAILED": "无法生成同步码，请重试。"
     }
   },
