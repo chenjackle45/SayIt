@@ -175,6 +175,7 @@ founder 12/14 實機用過第 3 版：
 | 2 | 整理模式對齊＋提示詞產生檔＋共用 fixture＋Android CI 工作 | 2.5 天 |
 | 3 | Wi-Fi 通道 | 1 天 |
 | 4 | Android 介面對齊 iOS | 2–3 天 |
+| 4b | iPhone 掃碼同步（Windows＋iPhone；同一張碼與協定） | 2–3 天＋審核 |
 | 5 | 簽章版實機 QA、Play 資料安全與隱私政策更新 | 0.5 天 |
 | | 合計 | 約 9.5–10.5 天（理想估算；儲存改造與跨端 fixture 完成後重估） |
 
@@ -232,3 +233,10 @@ founder 12/14 實機用過第 3 版：
 - E2E（`sayit-api36`）：注入假掃碼器送頭碼與切片；Wi-Fi 連主機實際區網 IP；Groq 401／429／200；設定頁更新；既有 17 案（含 `OnboardingKeyImportE2eTest` 的掃碼器注入與文案）調整後全綠。
 - 實機：簽章版 Mac（需 founder 再授權用真實資料）＋小米手機。
 - 未驗（無 Windows 機）：Windows 防火牆（可能直接建立封鎖規則）、Windows QR 輪播、Windows 介面名稱是 FriendlyName（「Wi-Fi」「vEthernet (WSL)」），VPN 排序規則幾乎不命中，Hyper-V／WSL 位址可能排第一（段 3 審查 MED，2026-12-15；靠換網路選單與重試連線補救）。列為發版前風險：用正式安裝包請社群協助驗 QR、允許、拒絕、逾時四種情況。
+
+
+## 14. 2026-12-15 founder 拍板：一張碼優先、iPhone 也能掃碼
+
+- **一張碼優先（選 A）**：同步頁預設只顯示頭碼；手機掃到後走 Wi-Fi。約 10 秒沒有手機透過 Wi-Fi 連進來就自動改輪播，另有「手機連不上？改用多張碼」按鈕可立即切換；手機 Wi-Fi 失敗時提示到電腦切換、相機持續掃。`n=0` 仍只能走 Wi-Fi。樣張 `docs/demos/sync-tutorial/single-qr.html`。
+- **iPhone 掃碼（選 1）**：照 12/10 四平台方案，Windows＋iPhone 也走掃碼。電腦端不改（同一張碼、同一協定、同一份 fixture）；iPhone 新增相機掃碼、Wi-Fi 接收、解密解壓、寫入金鑰／設定／詞庫，排在 Android 之後（段 4b），要送 App Store 審核。
+- **文案**：選單維持「同步到手機」。Mac 版頁首註明「iPhone 已透過 iCloud 自動同步，不用掃碼」；Windows 版寫「Android 和 iPhone 都用掃碼」。iPhone 版上線前，Windows 頁的 iPhone 說明要照實標示尚未支援，不能先寫成可用。
