@@ -95,6 +95,16 @@ test('來源讀取失敗不顯示過期狀態，只轉錄不警告缺整理金�
   assert.match(read('App/MainAppView.swift'), /provider != \.transcriptionOnly, model\.keyStatuses/);
 });
 
+test('資料來源讀不到時說明原因，停用金鑰編輯、儲存、刪除與確認', () => {
+  const settings = read('App/SettingsView.swift');
+  assert.match(settings, /model\.source\?\.title \?\? "目前讀不到資料來源，暫時無法修改金鑰"/);
+  assert.match(settings, /Picker\("服務".*\s*\.disabled\(model\.source == nil\)/);
+  assert.match(settings, /SecureField\("貼上金鑰".*\s*\.disabled\(model\.source == nil\)/);
+  assert.match(settings, /Button\("儲存金鑰".*\s*\.disabled\(model\.source == nil \|\| apiKey\.trimmingCharacters\(in: \.whitespacesAndNewlines\)\.isEmpty\)/);
+  assert.match(settings, /Button \{ confirmsDelete = true \}.*model\.source\?\.deleteHint.*\s*\.disabled\(model\.source == nil\)/);
+  assert.match(settings, /Button\("刪除金鑰".*model\.deleteKey\(provider\) \}\s*\.disabled\(model\.source == nil\)/);
+});
+
 test('重送只取待送檔，首錄仍檢查環境，回答後清掉舊提問', () => {
   assert.match(controller, /guard let file = recording\.audioURL, recording\.pendingDuration != nil else/);
   assert.match(controller, /if case \.record = action, issue != nil \{ render\(\); return \}/);

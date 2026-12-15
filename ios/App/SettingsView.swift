@@ -66,19 +66,22 @@ struct TranscriptionSettingsView: View {
         AppPage(title: "轉錄與整理", back: back) {
             Label("金鑰", systemImage: "key").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(AppStyle.secondary)
             AppPanel {
-                AppRow(title: "金鑰", subtitle: model.source?.title ?? "無法讀取資料來源")
+                AppRow(title: "金鑰", subtitle: model.source?.title ?? "目前讀不到資料來源，暫時無法修改金鑰")
                 ForEach(EnhancementProvider.allCases, id: \.self) { value in
                     AppRow(title: value.displayName, subtitle: (model.keyStatuses[value] ?? "尚未讀取") + (model.keyStatuses[value] == "已設定" ? "（已儲存，未驗證有效性）" : ""))
                 }
                 Picker("服務", selection: $provider) { ForEach(EnhancementProvider.allCases, id: \.self) { Text($0.displayName).tag($0) } }.padding(.horizontal, 16)
+                    .disabled(model.source == nil)
                 SecureField("貼上金鑰", text: $apiKey).textInputAutocapitalization(.never).autocorrectionDisabled().padding(16)
+                    .disabled(model.source == nil)
                 if provider == .groq {
                     Link("到 Groq 申請金鑰 ↗", destination: AppStyle.groqKeysURL).frame(minHeight: 44)
                     Link("看圖文教學", destination: AppStyle.groqKeyTutorialURL).frame(minHeight: 44)
                 }
                 Button("儲存金鑰") { model.saveKey(apiKey, provider: provider); apiKey = "" }.frame(minHeight: 44)
-                    .disabled(apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(model.source == nil || apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button { confirmsDelete = true } label: { AppRow(title: "刪除 \(provider.displayName) 金鑰", subtitle: model.source?.deleteHint ?? "", chevron: true, destructive: true) }
+                    .disabled(model.source == nil)
             }
             if let settings = model.snapshot, settings.provider != .transcriptionOnly, model.keyStatuses[settings.provider] != "已設定" {
                 Label("目前選了 \(settings.provider.displayName)，但沒有它的金鑰——AI 整理會先跳過", systemImage: "exclamationmark.circle")
@@ -113,6 +116,7 @@ struct TranscriptionSettingsView: View {
         }
         .confirmationDialog("刪除 \(provider.displayName) 金鑰？\(model.source?.deleteHint ?? "")", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("刪除金鑰", role: .destructive) { model.deleteKey(provider) }
+                .disabled(model.source == nil)
         }
     }
 }
