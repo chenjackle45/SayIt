@@ -1,0 +1,342 @@
+import Network
+import XCTest
+
+@MainActor private final class FakeCamera: SyncScanner {
+    var receive: ((String) -> Void)!
+    var stopped = false
+    func start(_ receive: @escaping (String) -> Void) { self.receive = receive }
+    func stop() { stopped = true }
+}
+
+@MainActor private final class FakeConnection: SyncConnection {
+    var update: ((NWConnection.State, NWPath.UnsatisfiedReason?) -> Void)!
+    var completion: ((Data?, Bool, NWError?) -> Void)?
+    func deliver(_ data: Data?, _ eof: Bool) { completion?(data, eof, nil) }
+    var cancelled = false
+    var requests: [Int] = []
+    func start(_ update: @escaping (NWConnection.State, NWPath.UnsatisfiedReason?) -> Void) { self.update = update }
+    func read(maximum: Int, completion: @escaping (Data?, Bool, NWError?) -> Void) {
+        requests.append(maximum)
+        self.completion = completion
+    }
+    func cancel() { cancelled = true }
+
+    func send(_ data: Data) {
+        update(.ready, nil)
+        let size = UInt32(data.count).bigEndian
+        let prefix = withUnsafeBytes(of: size) { Data($0) }
+        deliver(prefix.prefix(1), false)
+        deliver(prefix.dropFirst(), false)
+        deliver(data.prefix(32), false)
+        deliver(data.dropFirst(32), true)
+    }
+}
+
+@MainActor final class SyncReceiverTests: XCTestCase {
+    private let vault = FakeSyncKeychain()
+    private let camera = FakeCamera()
+    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private let endpoint = ["host": "172.16.0.1", "port": 1234] as [String: Any]
+    private var sockets = [FakeConnection]()
+    private var statuses = [SyncLan.Status]()
+    private var rejected = [SyncError]()
+    private var saved = [SyncStore.Receipt]()
+    private var failed = false
+    private var expired = false
+    private var checks = 0
+    private var progress = [Int]()
+    private var check: () async -> GroqKeyValidation.Check = { .verified }
+    private var deadlines = [ContinuousClock.Instant]()
+    private var expireAfter: Duration?
+    private var receiver: SyncReceiver!
+
+    override func setUp() async throws {
+        receiver = try SyncReceiver(scanner: camera, store: SyncStore(keychain: vault, container: root),
+            prompts: testPrompts(), connect: { [unowned self] ip, port in
+                XCTAssertEqual(ip, IPv4Address("172.16.0.1"))
+                XCTAssertEqual(port.rawValue, 1234)
+                if let previous = sockets.last { XCTAssertTrue(previous.cancelled) }
+                let fake = FakeConnection()
+                sockets.append(fake)
+                return fake
+            }, validate: { [unowned self] _ in
+                checks += 1
+                return await check()
+            }, wait: { [unowned self] end in
+                try Task.checkCancellation()
+                deadlines.append(end)
+                if let timeout = expireAfter, abs((end - .now - timeout).components.seconds) == 0 { return }
+                try await Task.sleep(until: end, clock: .continuous)
+            }, report: { [unowned self] event in
+                switch event {
+                case .network(let status): statuses.append(status)
+                case .rejected(let error): rejected.append(error)
+                case .saved(let receipt): saved.append(receipt)
+                case .failed: failed = true
+                case .expired: expired = true
+                case .progress(let count, _): progress.append(count)
+                default: break
+                }
+            })
+    }
+
+    override func tearDown() async throws {
+        receiver.cancel()
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private func until(_ ready: () -> Bool) async throws {
+        let end = ContinuousClock.now + .seconds(2)
+        while !ready(), .now < end { try await Task.sleep(for: .milliseconds(2)) }
+        XCTAssertTrue(ready())
+    }
+
+    func testLeavingBeforeFirstCodeStopsCamera() throws {
+        let scanner = FakeCamera()
+        let session = try SyncReceiver(scanner: scanner, store: SyncStore(keychain: vault, container: root),
+                                       prompts: testPrompts()) { _ in XCTFail("取消後不再回報") }
+        session.cancel()
+        XCTAssertTrue(scanner.stopped)
+        scanner.receive(try SyncVector.load().header)
+        XCTAssertTrue(vault.reads.isEmpty)
+    }
+
+    func testCancellationDropsQueuedWork() async throws {
+        let a = try SyncVector.load()
+        let b = try SyncVector.load("vector-multi")
+        camera.receive(a.header)
+        camera.receive(a.slices[0])
+        camera.receive(b.header)
+        camera.receive(b.slices[0])
+        XCTAssertEqual(progress.last, 1)
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(checks, 0)
+        XCTAssertFalse(camera.stopped)
+        camera.receive(a.header)
+        camera.receive("SAYIT2D:\(a.sid):0/1:" + Data(count: a.len).url64)
+        receiver.cancel()
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertTrue(rejected.isEmpty)
+    }
+
+    func testSameHeaderAfterRotationDoesNotReviveOldValidation() async throws {
+        let v = try SyncVector.load()
+        var resume: CheckedContinuation<Void, Never>?
+        check = { await withCheckedContinuation { resume = $0 }; return .verified }
+        let h = try v.head(["lan": endpoint])
+        camera.receive(h)
+        try XCTUnwrap(sockets.first).send(v.cipher())
+        try await until { resume != nil }
+        camera.receive(v.slices[0])
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(checks, 1)
+        camera.receive(try v.head(["sid": "01234567"]))
+        camera.receive(h)
+        resume?.resume()
+        try await Task.sleep(for: .milliseconds(25))
+        XCTAssertEqual(vault.writes, 0)
+        XCTAssertFalse(camera.stopped)
+    }
+
+    func testQRCodeClosesPendingConnectionBeforeValidation() async throws {
+        let v = try SyncVector.load()
+        camera.receive(try v.head(["lan": endpoint]))
+        let connection = try XCTUnwrap(sockets.first)
+        check = {
+            XCTAssertTrue(connection.cancelled)
+            return .verified
+        }
+        camera.receive(v.slices[0])
+        try await until { !saved.isEmpty }
+    }
+
+    func testRetryDropsPreviousLanDecode() async throws {
+        let v = try SyncVector.load()
+        camera.receive(try v.head(["lan": endpoint]))
+        try XCTUnwrap(sockets.first).send(v.cipher())
+        receiver.retryLan()
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(checks, 0)
+        XCTAssertFalse(camera.stopped)
+    }
+
+    func testBothValidClaimOnlyOnce() async throws {
+        let v = try SyncVector.load()
+        let header = try v.head(["lan": endpoint])
+        camera.receive(header)
+        camera.receive(header)
+        XCTAssertEqual(sockets.count, 1)
+        let socket = try XCTUnwrap(sockets.first)
+        check = {
+            try? await Task.sleep(for: .milliseconds(50))
+            return .verified
+        }
+        socket.send(try v.cipher())
+        XCTAssertEqual(socket.requests, [4, 3, v.len, v.len - 32])
+        camera.receive(v.slices[0])
+        camera.receive(v.slices[0])
+        try await until { !saved.isEmpty }
+        XCTAssertEqual(checks, 1)
+        XCTAssertEqual(vault.writes, 1)
+        XCTAssertTrue(camera.stopped)
+        camera.receive(header)
+        XCTAssertEqual(sockets.count, 1)
+    }
+
+    func testBadQRDoesNotCancelLan() async throws {
+        let v = try SyncVector.load()
+        camera.receive(try v.head(["lan": endpoint]))
+        let socket = try XCTUnwrap(sockets.first)
+        camera.receive("SAYIT2D:\(v.sid):0/1:" + Data(count: v.len).url64)
+        try await until { rejected == [.invalidData] }
+        XCTAssertFalse(socket.cancelled)
+        XCTAssertEqual(checks, 0)
+        socket.send(try v.cipher())
+        try await until { saved.count == 1 }
+    }
+
+    func testBadLanAndBadQRCanRescan() async throws {
+        let v = try SyncVector.load()
+        camera.receive("SAYIT2H:!")
+        camera.receive(try v.head(["lan": endpoint]))
+        try XCTUnwrap(sockets.first).send(Data(count: v.len))
+        try await until { rejected == [.invalidHeader, .invalidData] }
+        camera.receive("SAYIT2D:\(v.sid):0/1:" + Data(count: v.len).url64)
+        try await until { rejected.count == 3 }
+        camera.receive(v.slices[0])
+        try await until { saved.count == 1 }
+        XCTAssertEqual(checks, 1)
+    }
+
+    func testPermissionAndRetryWithoutRestartingSession() async throws {
+        let v = try SyncVector.load()
+        let header = try v.head(["lan": endpoint, "n": 0])
+        camera.receive(header)
+        let first = try XCTUnwrap(sockets.first)
+        first.update(.waiting(.posix(.ENETDOWN)), .localNetworkDenied)
+        try await until { !deadlines.isEmpty }
+        XCTAssertEqual(statuses.last, .permissionNeeded)
+        XCTAssertGreaterThan(deadlines[0] - .now, .seconds(119))
+        XCTAssertFalse(first.cancelled)
+        camera.receive(header)
+        receiver.retryLan()
+        XCTAssertTrue(first.cancelled)
+        let second = try XCTUnwrap(sockets.last)
+        second.update(.waiting(.posix(.ENETDOWN)), .localNetworkDenied)
+        second.update(.failed(.posix(.EACCES)), .localNetworkDenied)
+        XCTAssertEqual(statuses.last, .denied)
+        receiver.retryLan()
+        let third = try XCTUnwrap(sockets.last)
+        third.update(.waiting(.posix(.ENETDOWN)), .localNetworkDenied)
+        try await Task.sleep(for: .milliseconds(20))
+        let resumed = ContinuousClock.now
+        third.update(.preparing, nil)
+        try await until { deadlines.count > 1 }
+        XCTAssertGreaterThan(deadlines.last! - resumed, .milliseconds(1490))
+        third.send(try v.cipher())
+        try await until { saved.count == 1 }
+        XCTAssertEqual(deadlines.filter { $0 - .now > .seconds(100) }.count, 1)
+    }
+
+    func testQRWhileWaitingForPermission() async throws {
+        let v = try SyncVector.load()
+        camera.receive(try v.head(["lan": endpoint]))
+        let connection = try XCTUnwrap(sockets.first)
+        connection.update(.waiting(.posix(.ENETDOWN)), .localNetworkDenied)
+        camera.receive(v.slices[0])
+        try await until { saved.count == 1 }
+        XCTAssertTrue(connection.cancelled)
+    }
+
+    func testConnectionAndTotalDeadlines() async throws {
+        let v = try SyncVector.load()
+        expireAfter = .milliseconds(1500)
+        camera.receive(try v.head(["lan": endpoint, "n": 0]))
+        let first = try XCTUnwrap(sockets.first)
+        first.update(.waiting(.posix(.ENETUNREACH)), .notAvailable)
+        try await until { first.cancelled }
+        XCTAssertEqual(statuses.last, .failed)
+        deadlines.removeAll()
+        expireAfter = .seconds(5)
+        receiver.retryLan()
+        let second = try XCTUnwrap(sockets.last)
+        second.update(.ready, nil)
+        second.deliver(Data([0]), false)
+        try await until { second.cancelled }
+        XCTAssertEqual(deadlines.count, 1)
+        XCTAssertTrue(deadlines.contains { $0 - .now > .seconds(3) && $0 - .now <= .seconds(5) })
+        XCTAssertEqual(statuses.last, .failed)
+        receiver.retryLan()
+        try XCTUnwrap(sockets.last).send(v.cipher())
+        try await until { saved.count == 1 }
+    }
+
+    func testPermissionExpiresAt120Seconds() async throws {
+        expireAfter = .seconds(120)
+        let v = try SyncVector.load()
+        camera.receive(try v.head(["lan": endpoint]))
+        let socket = try XCTUnwrap(sockets.first)
+        socket.update(.waiting(.posix(.ENETDOWN)), .localNetworkDenied)
+        try await until { expired }
+        XCTAssertTrue(socket.cancelled)
+        XCTAssertTrue(camera.stopped)
+    }
+
+    func testLengthMismatchEofAndBoundedReads() throws {
+        let v = try SyncVector.load()
+        camera.receive(try v.head(["lan": endpoint, "n": 0, "len": 1048576]))
+        for (bytes, eof) in [(Data([0, 1]), true), (Data([0, 0, 0, 1]), false), (Data(), false)] {
+            let socket = try XCTUnwrap(sockets.last)
+            socket.update(.ready, nil)
+            socket.deliver(bytes, eof)
+            XCTAssertTrue(socket.cancelled)
+            XCTAssertEqual(socket.requests, [4])
+            receiver.retryLan()
+        }
+        let reset = try XCTUnwrap(sockets.last)
+        reset.update(.ready, nil)
+        reset.completion?(Data([0]), false, .posix(.ECONNRESET))
+        XCTAssertTrue(reset.cancelled)
+        receiver.retryLan()
+        let socket = try XCTUnwrap(sockets.last)
+        socket.update(.ready, nil)
+        socket.update(.ready, nil)
+        socket.deliver(Data([0, 16, 0, 0]), false)
+        XCTAssertEqual(socket.requests, [4, 65536])
+        socket.deliver(Data([1]), true)
+        XCTAssertEqual(statuses.last, .failed)
+        socket.update(.failed(.posix(.EACCES)), .localNetworkDenied)
+        socket.deliver(Data([1]), false)
+        XCTAssertEqual(statuses.last, .failed)
+        XCTAssertEqual(socket.requests.count, 2)
+        receiver.retryLan()
+        try XCTUnwrap(sockets.last).update(.failed(.posix(.ECONNREFUSED)), nil)
+        XCTAssertEqual(statuses.last, .failed)
+    }
+
+    func testSwitchSessionWhileReadingThenDuringCheck() async throws {
+        let v = try SyncVector.load()
+        camera.receive(try v.head(["lan": endpoint]))
+        let old = try XCTUnwrap(sockets.first)
+        old.update(.ready, nil)
+        camera.receive(try v.head(["sid": "12345678", "lan": endpoint]))
+        XCTAssertTrue(old.cancelled)
+        XCTAssertFalse(camera.stopped)
+        var resume: CheckedContinuation<Void, Never>?
+        check = { await withCheckedContinuation { resume = $0 }; return .verified }
+        try XCTUnwrap(sockets.last).send(v.cipher())
+        try await until { resume != nil }
+        receiver.retryLan()
+        XCTAssertEqual(sockets.count, 2)
+        camera.receive(v.header)
+        resume?.resume()
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(vault.writes, 0)
+        XCTAssertFalse(camera.stopped)
+        check = { .failed("401") }
+        camera.receive(v.slices[0])
+        try await until { failed }
+        XCTAssertEqual(vault.writes, 0)
+        XCTAssertEqual(checks, 2)
+    }
+}

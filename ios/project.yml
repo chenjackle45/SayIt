@@ -19,6 +19,8 @@ targets:
         includes: ["**/*.swift", "**/*.xcassets", "**/*.xcprivacy"]
       - path: Shared
         includes: ["**/*.swift"]
+      - path: ../tests/fixtures/sync-alignment/prompts.json
+        buildPhase: resources
       - path: Keyboard/KeyboardSurface.swift
       - path: Keyboard/Assets.xcassets
     settings:

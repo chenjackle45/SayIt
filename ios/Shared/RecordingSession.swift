@@ -118,7 +118,7 @@ struct RecordingSession {
     }
 
     @discardableResult
-    mutating func begin(id: UUID, documentIdentifier: UUID? = nil, replacesSelection: Bool = false) -> Bool {
+    mutating func begin(id: UUID, source: SyncSource? = nil, documentIdentifier: UUID? = nil, replacesSelection: Bool = false) -> Bool {
         guard canBegin else { return false }
         removeAudio()
         lastError = nil
@@ -126,7 +126,7 @@ struct RecordingSession {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try excludeFromBackup(directory)
-            let file = directory.appendingPathComponent("\(id.uuidString).pcm")
+            let file = directory.appendingPathComponent(source?.pcmName(id) ?? "\(id.uuidString).pcm")
             try Data().write(to: file, options: .completeFileProtectionUnlessOpen)
             audioURL = file
         } catch { lastError = "無法建立錄音檔：\(error.localizedDescription)"; return false }

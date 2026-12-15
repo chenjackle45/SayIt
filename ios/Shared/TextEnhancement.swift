@@ -21,6 +21,7 @@ enum TextEnhancement {
         var headers = ["Content-Type": "application/json"]
         let url: String
         switch provider {
+        case .transcriptionOnly: throw GroqTranscription.Failure(message: "只轉錄")
         case .groq, .openai:
             url = provider == .groq ? "https://api.groq.com/openai/v1/chat/completions" : "https://api.openai.com/v1/chat/completions"
             headers["Authorization"] = "Bearer \(key)"
@@ -74,6 +75,7 @@ enum TextEnhancement {
         }
         let text: String?
         switch provider {
+        case .transcriptionOnly: throw GroqTranscription.Failure(message: "只轉錄")
         case .groq, .openai:
             let choices = json["choices"] as? [[String: Any]]
             text = (choices?.first?["message"] as? [String: Any])?["content"] as? String
@@ -145,6 +147,7 @@ enum TextEnhancement {
         case .failure: return Result(text: original, reason: "無法讀取 Mac 設定")
         }
         do {
+            guard settings.provider != .transcriptionOnly else { return Result(text: original, reason: "只轉錄") }
             guard original.utf16.count >= settings.threshold else { return Result(text: original, reason: "字數未達門檻") }
             // 以下同步檢查緊接 send；不沿用錄音開始時的同意或金鑰。
             let consent = try read(.enhanceConsent)

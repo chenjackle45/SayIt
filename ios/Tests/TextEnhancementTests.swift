@@ -45,7 +45,7 @@ final class TextEnhancementTests: XCTestCase {
 
     func testEveryNewKeychainAccountAndProviderMapping() async throws {
         for (provider, account, title) in [(EnhancementProvider.groq, SharedKeychain.Account.apiKey, "Groq"), (.openai, .openai, "OpenAI"), (.anthropic, .anthropic, "Anthropic"), (.gemini, .gemini, "Google Gemini")] {
-            XCTAssertEqual(provider.keyAccount, account)
+            XCTAssertEqual(try provider.keyAccount, account)
             XCTAssertEqual(provider.displayName, title)
             let query = SharedKeychain.query(account, group: "fixture")
             XCTAssertEqual(query[kSecAttrService as String] as? String, "tw.jackle.sayit.apikey")
@@ -75,6 +75,13 @@ final class TextEnhancementTests: XCTestCase {
             XCTAssertTrue(IosSyncedSettings.needsEnhancementConsent(provider: provider, value: other))
             XCTAssertTrue(IosSyncedSettings.needsEnhancementConsent(provider: provider, value: "declined:\(other)"))
         }
+    }
+
+    func testTranscriptionOnlyHasNoConsentEntry() async {
+        XCTAssertNil(IosSyncedSettings.hasAgreed(provider: .transcriptionOnly, value: nil))
+        XCTAssertNil(IosSyncedSettings.hasAgreed(provider: .transcriptionOnly, value: "groq,,declined:"))
+        XCTAssertEqual(IosSyncedSettings.recordingConsent("groq", provider: .transcriptionOnly, agreed: true), "groq")
+        XCTAssertEqual(IosSyncedSettings.recordingConsent(nil, provider: .transcriptionOnly, agreed: false), "")
     }
 
     // 每家服務各記一筆：Mac 切到別家再切回來，不用重新同意。
@@ -155,6 +162,7 @@ final class TextEnhancementTests: XCTestCase {
             let body = try body(request); let user = "<transcript>\n原文\n</transcript>"
             let expected: [String: Any]
             switch provider {
+            case .transcriptionOnly: return XCTFail("只轉錄不列入服務清單")
             case .groq:
                 XCTAssertEqual(request.url?.absoluteString, "https://api.groq.com/openai/v1/chat/completions")
                 XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer k")

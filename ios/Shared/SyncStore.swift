@@ -1,0 +1,161 @@
+import Foundation
+
+enum SyncSource: Equatable {
+    case iCloud
+    case scan(UUID)
+
+    func pcmName(_ id: UUID) -> String {
+        switch self {
+        case .iCloud: return "\(id).c.pcm"
+        case .scan(let version): return "\(id).s.\(version).pcm"
+        }
+    }
+
+    static func recorded(in file: URL) -> Self? {
+        let parts = file.lastPathComponent.components(separatedBy: ".")
+        if parts.count == 3, parts[1] == "c" { return .iCloud }
+        if parts.count == 4, parts[1] == "s", let version = UUID(uuidString: parts[2]) { return .scan(version) }
+        return nil
+    }
+
+    func needsConfirmation(for file: URL) -> Bool { Self.recorded(in: file) != self }
+}
+
+protocol SyncKeychain {
+    func read(_ account: SharedKeychain.Account) throws -> String?
+    func write(_ value: String, for account: SharedKeychain.Account) throws
+    func delete(_ account: SharedKeychain.Account) throws
+}
+
+extension SharedKeychain: SyncKeychain {}
+
+/// 主 App 是唯一寫入者。切回 iCloud 只改選擇，保留掃碼版本。
+@MainActor struct SyncStore {
+    struct Receipt: Equatable {
+        let unverified: Bool
+        let invalidPair: Bool
+        let retained: [EnhancementProvider]
+        let provider: EnhancementProvider
+    }
+
+    private struct Local: Codable, Equatable {
+        var usesScan: Bool
+        let version: UUID
+        var keys: [String: String]
+    }
+
+    private let keychain: SyncKeychain
+    private let directory: URL?
+
+    init(keychain: SyncKeychain,
+         container: URL? = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: RecordPreferences.group),
+         isMainApp: Bool = Bundle.main.bundleIdentifier == "tw.jackle.sayit") {
+        self.keychain = keychain
+        directory = container?.appendingPathComponent("scan", isDirectory: true)
+        if isMainApp { try? cleanup(keeping: local()?.version) }
+    }
+
+    private func local() throws -> Local? {
+        guard let json = try keychain.read(.scan) else { return nil }
+        guard let item = try? JSONDecoder().decode(Local.self, from: Data(json.utf8)) else { throw SyncError.invalidData }
+        return item
+    }
+
+    private func save(_ item: Local) throws {
+        try keychain.write(String(decoding: JSONEncoder().encode(item), as: UTF8.self), for: .scan)
+    }
+
+    private func cleanup(keeping version: UUID?) throws {
+        guard let directory else { return }
+        for file in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        where file.lastPathComponent != version?.uuidString {
+            try FileManager.default.removeItem(at: file)
+        }
+    }
+
+    private func content(_ item: Local) throws -> SyncContent {
+        guard let directory else { throw CocoaError(.fileNoSuchFile) }
+        let data = try Data(contentsOf: directory.appendingPathComponent(item.version.uuidString))
+        guard let value = try? JSONDecoder().decode(SyncContent.self, from: data),
+              value.snapshot.version == 1, value.dictionary.version == 1 else { throw SyncError.invalidData }
+        return value
+    }
+
+    func source() throws -> SyncSource {
+        guard let item = try local(), item.usesScan else { return .iCloud }
+        return .scan(item.version)
+    }
+
+    func selectScan(_ enabled: Bool) throws {
+        guard var item = try local() else { throw SyncError.invalidData }
+        item.usesScan = enabled
+        try save(item)
+    }
+
+    func setKey(_ value: String?, for provider: EnhancementProvider) throws {
+        let account = try provider.keyAccount
+        if var item = try local(), item.usesScan {
+            item.keys[provider.rawValue] = value
+            try save(item)
+        } else if let value {
+            try keychain.write(value, for: account)
+        } else {
+            try keychain.delete(account)
+        }
+    }
+
+    /// 錄音與重送確認後帶入固定來源，在上傳和整理前分別重讀。
+    func read(_ account: SharedKeychain.Account, expecting expected: SyncSource? = nil) throws -> String? {
+        guard account.synchronizes else { return try keychain.read(account) }
+        guard let item = try local(), item.usesScan else {
+            guard expected == nil || expected == .iCloud else { throw SyncError.sourceChanged }
+            return try keychain.read(account)
+        }
+        guard expected == nil || expected == .scan(item.version) else { throw SyncError.sourceChanged }
+        guard account == .snapshot || account == .dictionary else { return item.keys[account.rawValue] }
+        let value: SyncContent
+        do { value = try content(item) }
+        catch {
+            // 鍵盤拿到舊指標後，主 App 可能已完成新提交並回收舊檔。
+            guard let next = try local(), next.usesScan, next.version != item.version else { throw error }
+            guard expected == nil else { throw SyncError.sourceChanged }
+            value = try content(next)
+        }
+        let encoder = JSONEncoder()
+        let data = try account == .snapshot ? encoder.encode(value.snapshot) : encoder.encode(value.dictionary)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    func apply(_ bundle: SyncBundle, prompts: SyncPrompts, isCurrent: () -> Bool,
+               writeData: (Data, URL, Data.WritingOptions) throws -> Void = { try $0.write(to: $1, options: $2) },
+               validate: (String) async -> GroqKeyValidation.Check) async throws -> Receipt {
+        let old = try local()
+        let key = bundle.keys["groq"]!
+        let check = old?.keys["groq"] == key ? .verified : await validate(key)
+        if case .failed(let reason) = check { throw GroqTranscription.Failure(message: reason) }
+        let previous: SyncContent?
+        do { previous = try old.map(content) }
+        catch CocoaError.fileReadNoSuchFile, SyncError.invalidData { previous = nil }
+        let converted = try prompts.convert(bundle, previous: previous, at: Date())
+        let keys = (old?.keys ?? [:]).merging(bundle.keys) { _, new in new }
+        let version = UUID()
+        guard isCurrent(), try local() == old else { throw SyncError.sourceChanged }
+        guard var directory else { throw CocoaError(.fileNoSuchFile) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try directory.setResourceValues(values)
+        let file = directory.appendingPathComponent(version.uuidString)
+        do {
+            try writeData(JSONEncoder().encode(converted.content), file, [.atomic, .completeFileProtection])
+            try save(Local(usesScan: true, version: version, keys: keys))
+        } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
+        try? cleanup(keeping: version)
+        return Receipt(unverified: check == .rateLimited, invalidPair: converted.invalidPair,
+                       retained: EnhancementProvider.allCases.filter { bundle.keys[$0.rawValue] == nil && keys[$0.rawValue] != nil },
+                       provider: converted.content.snapshot.provider)
+    }
+}
