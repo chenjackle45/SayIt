@@ -130,7 +130,7 @@ founder 12/14 實機用過第 3 版：
 
 ### 6.1 電腦「同步到手機」頁
 - 常態側欄第三項（lucide `Smartphone`），路由 `/sync`，頁標題五語系；不在設定模式側欄。
-- 頁面：說明一句＋「這次會帶過去」（金鑰：Groq、OpenAI；設定 8 項；詞庫 162 筆；預估張數與秒數）＋「顯示同步碼」。
+- 待命頁顯示金鑰、設定與詞庫的數量，列出服務商名稱，並提供「顯示同步碼」按鈕。預估超過 60 片時，提示手機與電腦需連同一個 Wi-Fi。
 - 顯示後：QR 輪播（顯示尺寸依試作，不沿用 `w-60`）、2 分鐘倒數、狀態。警語：「這個碼包含你的金鑰、設定與詞庫，不要截圖或分享；在公共場所注意螢幕不要被旁人看到。如果碼被拍到，請到各服務後台換一把新金鑰。」倒數只是縮短顯示時間，不代表撤銷：已被拍下的碼仍能解開那一輪的資料。
 - 生命週期沿用 `AndroidKeyQrDialog` 的世代識別、絕對截止、隱藏即停；Rust 端自己也封期限。重開、換頁、隱藏、睡眠恢復、取消、晚到結果都不得讓舊工作階段關掉新入口。
 - 第 3 版的「帶到 Android 手機」按鈕與對話框移除；`tests/component/AndroidKeyQrDialog.test.ts`、`tests/unit/androidKeyQr.test.ts`、`tests/unit/icloud-keychain-settings.test.ts:119–150` 一起遷移到新頁與新 store。Android `OnboardingScreen.kt:318,408` 與 `OnboardingKeyImportE2eTest.kt` 的引導、成功文案區分 v1（只金鑰）與 v2（全部）。新 command 註冊、記入 `.claude/rules/ipc.md`、跑 IPC 雙端審查。五語系、shadcn-vue。
@@ -162,7 +162,6 @@ founder 12/14 實機用過第 3 版：
   - Play 服務「需要更新」被當成「沒有 Play 服務」。
   - 門檻滑桿只有 0–30，改成電腦的範圍（正整數）。
   - 鍵盤叫起的 task 從最近使用清單回來會再跳同步頁（排除 `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`）。
-  - 電腦端：入口名額未先回收已完成連線、出錯時未先關舊入口、持鎖壓縮（皆 LOW）。
 
 ## 9. 分段與工期
 
@@ -242,9 +241,8 @@ founder 12/14 實機用過第 3 版：
 - **文案**：選單維持「同步到手機」。Mac 版頁首註明「iPhone 已透過 iCloud 自動同步，不用掃碼」；Windows 版寫「Android 和 iPhone 都用掃碼」。iPhone 版上線前，Windows 頁的 iPhone 說明要照實標示尚未支援，不能先寫成可用。
 - **發版閘（12/15 審查 MED）**：電腦版發版時若 iPhone 掃碼版尚未上架，Windows 頁 `sync.windows.title/detail` 五語系要改成「Android 用掃碼；iPhone 掃碼即將推出」之類的照實說法；發版前必查。
 - 代決（12/15）：「換一個網路」選單在單張碼與輪播狀態也保留（樣張只畫在大詞庫情境）。理由：電腦有多個網路時，選錯網路是 Wi-Fi 連不上的主因之一，單張碼狀態更需要它。要改成只在大詞庫出現，改 `SyncView.vue` 的顯示條件即可。
-- 待清（LOW）：前端已不顯示預估秒數，IPC 欄位 `estimatedSeconds` 兩端無人讀，之後兩端一起刪並更新 `.claude/rules/ipc.md`；§6.1「預估張數與秒數」文字同步改。
 
-## 15. 段 4b：iPhone 掃碼同步（Windows＋iPhone）計畫第 2 版（2026-12-16，計劃閘 R1 NO-GO 收斂）
+## 15. 段 4b：iPhone 掃碼同步（Windows＋iPhone）計畫第 3 版（2026-12-16，計劃閘 R1、R2 NO-GO 收斂）
 
 ### 要解決什麼
 Windows 使用者的 iPhone 沒有 iCloud 路徑可拿金鑰、設定、詞庫。12/15 founder 選 1：iPhone 也掃同一張碼。
@@ -261,6 +259,18 @@ Windows 使用者的 iPhone 沒有 iCloud 路徑可拿金鑰、設定、詞庫�
 9. **權限與隱私**（R1 MED-7）：只主 App 請求相機與區網，更新 XcodeGen `project.yml` 與 Info.plist；`PrivacyInfo.xcprivacy` 核對（無新增 Required Reason API 則不改）；隱私政策中英補上掃碼本機保存與來源切換；送審附專用測試資料與 QR 操作步驟，保留手動設定入口；核對加密出口宣告。
 10. **入口與畫面**：設定頁「從電腦同步」與「資料來源：iCloud（Mac）／掃碼（電腦）」切換；首次設定可選；結果頁單次提交只有成功／失敗兩態。
 11. **測試**：Shared Swift 走 macOS XCTest（不需模擬器）：跨端向量解密解壓、上限、組片亂序重複漏片、雙通道競態、薄轉換與 Mac 快照一致、來源解析與一次生效、合併規則、讀取失敗不回退。真相機、區網權限框、鍵盤跨程序讀取、鎖屏情境列未驗，等 founder 實機。
+
+### 第 3 版補充（計劃閘 R2）
+12. **待重送錄音記住來源**（R2 HIGH-1）：鍵盤保存待重送錄音時，一併寫入不含秘密的「來源＋版本識別」（與 PCM 同目錄的小檔）。重送時若目前生效的來源與錄音記錄的不同，先跳確認「這段錄音是用〈原來源〉錄的，要改用〈目前來源〉送出嗎？」，使用者同意才送；舊版沒有識別的殘留錄音也走同一確認。同一來源只是換了金鑰（例如 401 後更新金鑰）照常可重送。驗收：程序重建、切換來源、同來源換金鑰、上傳成功後整理送出前切換來源。
+13. **補申報既有 Required Reason API**（R2 HIGH-2）：鍵盤讀 `contentModificationDateKey`（`RecordingSession.swift`）→ 鍵盤 `PrivacyInfo.xcprivacy` 加 `NSPrivacyAccessedAPICategoryFileTimestamp`、理由 `C617.1`（App Group 內檔案）；主 App 依實際使用核對。驗收以 Release archive 內 manifest 為準。
+14. **來源選擇與金鑰同一提交**（R2 MED-1）：來源、版本、四把金鑰在同一個本機鑰匙圈項目，一次寫入；切回 iCloud 時保留本機資料（可再切回）；只有確定項目不存在才用舊版預設（iCloud）。
+15. **一致性範圍**（R2 MED-2）：只要求鍵盤實際使用的快照欄位（whisperPrompt、whisperModel、language、transcriptLocale、provider、model、systemPrompt、wrapTranscript、threshold）與 Mac 對同一設定發布的值一致；另做一份 **Mac iOS 快照專屬預期值** fixture（由 `ios_snapshot.rs` 正式路徑產生）。字典採 v2 順序、時間用本機匯入時間，不重現 Mac 排序與截斷。
+16. **保存最小原始設定**（R2 MED-3）：除組好的快照外，另存重建快照所需的最小設定（v2 settings 原樣）；後續掃碼缺某欄位時沿用已存值，首次缺值用 App 預設；服務與模型配對無效時保留原值並在結果頁標出。
+17. **版本檔回收**（R2 MED-4）：提交成功後清掉未被引用的舊版本檔；下次啟動也清一次；讀取失敗不得清除生效版本。
+18. **接收狀態細節**（R2 MED-5）：VisionKit 同時處理新增與更新事件，每次都讀 payload 比對；區網權限等待獨立於 1.5 秒連線期限、上限為工作階段期限，以 `localNetworkDenied` 判斷拒絕，拒絕後持續收 QR；長度前綴與頭碼 `len` 完全相符才配置密文空間。一次性提交權在第一次 Groq 驗證前取得，提交前再核對工作階段。
+19. **同意與揭露**（R2 MED-6）：主 App 與鍵盤同意畫面、雙語隱私政策同步寫明：轉錄服務收到錄音與詞庫的正確寫法、整理服務收到文字、相關詞與自訂整理指示；資料來源可能是 iCloud（Mac）或掃碼（電腦）；修正政策中 iCloud 與本機保存的衝突敘述；核對 App Store 隱私標籤。
+20. **大詞庫畫面**（R2 MED-7）：掃碼來源的詞庫可能到 20,000 筆，主 App 詞庫頁改用延遲建立列表（`LazyVStack`／`List`），補 20,000 筆開頁、搜尋、捲動驗收（macOS 上以單元測試量搜尋時間，畫面列實機未驗）。
+21. **結果頁**（R2 LOW-1）：提交成功／失敗兩態；成功但 Groq 回 429 時另標「已儲存，尚未驗證」。
 
 ### 待實機驗證
 VisionKit 連續收 4／30／60 片（P95 30 秒）、區網權限首次彈窗、鍵盤在鎖屏與重開機後讀本機項目。
