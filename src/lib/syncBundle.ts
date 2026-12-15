@@ -9,9 +9,11 @@
  * theme ← themeMode
  */
 import type { VocabularyEntry } from "../types/vocabulary";
-import { ANDROID_KEY_QR_PROVIDERS, isTransferableKey } from "./androidKeyQr";
 import type { LlmProviderId } from "./modelRegistry";
 import { selectWhisperVocabulary } from "./vocabularySelection";
+
+export const SYNC_PROVIDERS: readonly LlmProviderId[] = ["groq", "openai", "anthropic", "gemini"];
+const TRANSFERABLE_KEY = /^[\x21-\x7E]{1,512}$/;
 
 export interface SyncBundleInput {
   // null 表示讀取失敗，未設定的服務則是空字串或省略。
@@ -45,10 +47,10 @@ export function buildSyncBundle(input: SyncBundleInput) {
 
   const keys: Partial<Record<LlmProviderId, string>> = {};
   const skipped: LlmProviderId[] = [];
-  for (const provider of ANDROID_KEY_QR_PROVIDERS) {
+  for (const provider of SYNC_PROVIDERS) {
     const raw = input.keys[provider];
     const value = raw?.trim();
-    if (value && isTransferableKey(value)) keys[provider] = value;
+    if (value && TRANSFERABLE_KEY.test(value)) keys[provider] = value;
     else if (provider === "groq") {
       if (raw === null) return { error: "GROQ_UNREADABLE" } as const;
       if (!value) return { error: "NO_GROQ" } as const;

@@ -90,6 +90,7 @@ async function render(component: typeof CommandPalette | typeof MainApp = Comman
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: "/records", component: { template: "<input id='original-focus' />" } },
     { path: "/dictionary", component: { template: "<p>詞庫</p>" } },
+    { path: "/sync", component: { template: "<p>同步到手機</p>" } },
     { path: "/settings", redirect: "/settings/general" },
     { path: "/settings/:tab", component: SettingsView, props: true },
   ] });

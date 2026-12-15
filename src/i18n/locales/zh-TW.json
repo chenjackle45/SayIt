@@ -1,5 +1,30 @@
 {
   "sync": {
+    "heading": "先在電腦顯示同步碼",
+    "update": "手機上的 SayIt 請先更新到最新版",
+    "keys": "金鑰",
+    "keysUnit": "把",
+    "settings": "設定",
+    "settingsUnit": "項",
+    "vocab": "詞庫",
+    "vocabUnit": "筆",
+    "estimate": "預估 {n} 張同步碼，掃描約 {seconds} 秒",
+    "notice": "碼含金鑰，請遮好螢幕，別截圖或分享",
+    "display": "顯示同步碼",
+    "privacy": "資料加密後直接傳到手機，不經雲端。",
+    "voice": "使用語音輸入時",
+    "transcription": "轉錄服務會收到錄音和詞庫的正確寫法，不會收到聽錯的寫法。",
+    "enhancement": "整理服務會收到逐字稿、相關詞、這次用到的錯字和正確寫法，以及自訂提示詞。",
+    "loading": "正在準備同步碼…",
+    "waiting": "等待手機掃碼",
+    "open": "在手機點「從電腦同步」，或到設定點「從電腦更新」。",
+    "camera": "點「開始掃碼」，允許使用相機。",
+    "aim": "對準同步碼，保持不動，等手機顯示已收齊。",
+    "remaining": "剩下 {time}",
+    "close": "關閉同步碼",
+    "expired": "同步碼已關閉，請重新顯示",
+    "warning": "這個碼包含你的金鑰、設定與詞庫，不要截圖或分享；在公共場所注意螢幕不要被旁人看到。如果有人拍下同步碼，請到各服務後台更換金鑰。倒數結束不會讓已拍下的碼失效。",
+    "skipped": "{providers} 金鑰讀不到或格式不對，這次會略過，可在手機設定裡手動貼上。",
     "errors": {
       "NO_GROQ": "請先儲存 Groq 金鑰。",
       "GROQ_UNREADABLE": "讀不到 Groq 金鑰，請重新開啟 SayIt 再試。",
@@ -10,7 +35,7 @@
       "PROMPT_TOO_LONG": "自訂提示詞超過 20,000 字元，請縮短後再試。",
       "TOO_LARGE_PLAINTEXT": "壓縮前的同步資料超過 8 MiB。",
       "TOO_LARGE_CIPHERTEXT": "加密後的同步資料超過 1 MiB。",
-      "TOO_MANY_SLICES_NO_LAN": "同步資料有 {len} 位元組，超過 60 張 QR 碼，且目前無法透過 Wi-Fi 傳送。",
+      "TOO_MANY_SLICES_NO_LAN": "詞庫太大：需要 {n} 張碼，超過一次最多 60 張的上限。",
       "SESSION_FAILED": "無法建立同步碼，請再試一次。"
     }
   },
@@ -20,21 +45,6 @@
     "cancel": "取消"
   },
   "settings": {
-    "androidKeyQr": {
-      "button": "帶到 Android 手機",
-      "title": "把金鑰帶到 Android 手機",
-      "description": "在手機 SayIt 首次設定的金鑰頁按「從電腦掃碼帶入」，掃這個 QR 碼。",
-      "loading": "正在讀取金鑰…",
-      "includes": "包含：{providers}",
-      "unreadableOthers": "{providers} 讀不到或格式不對，沒有放進去，可到手機設定頁手動貼上。",
-      "warning": "這個 QR 碼等於你的金鑰，不要截圖或分享。",
-      "countdown": "{seconds} 秒後自動收起",
-      "close": "關閉",
-      "noGroq": "還沒有 Groq 金鑰。先在上方儲存 Groq 金鑰，才能帶到手機。",
-      "groqUnreadable": "讀不到 Groq 金鑰，請重新開啟 SayIt 後再試。",
-      "groqInvalid": "Groq 金鑰格式不對（太長或含特殊字元），請在上方重新貼上後儲存。",
-      "failed": "QR 碼產生失敗，請再試一次。"
-    },
     "iosSync": {
       "promptTooLong": "自訂提示詞太長，iPhone 不會更新。請縮短提示詞。",
       "snapshotFailed": "iPhone 設定發布失敗；保留上次成功的設定，下一次變更時重試。",
@@ -553,6 +563,7 @@
     "nav": {
       "records": "記錄",
       "words": "詞庫",
+      "sync": "同步到手機",
       "preferences": "偏好設定"
     },
     "update": {

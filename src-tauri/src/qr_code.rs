@@ -1,4 +1,4 @@
-//! 把一段文字編成 QR 碼的黑白方格，給設定頁「帶到 Android 手機」畫出來。
+//! 把一段文字編成 QR 碼的黑白方格，給「同步到手機」頁畫出來。
 //! 內容可能含 API 金鑰：這裡不記日誌、不落檔，只回傳方格。
 
 use qrcode::{Color, EcLevel, QrCode};
@@ -31,8 +31,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn encodes_four_keys_sized_payload() {
-        let m = encode_qr_matrix(format!("SAYITKEYS1:{}", "a".repeat(600))).unwrap();
+    fn encodes_full_sync_slice() {
+        let m = encode_qr_matrix(format!("SAYIT2D:01234567:59/60:{}", "a".repeat(934))).unwrap();
         assert_eq!(m.dark.len(), m.size * m.size);
         // 左上角定位圖案第一格一定是黑的
         assert!(m.dark[0]);

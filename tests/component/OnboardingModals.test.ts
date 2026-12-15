@@ -42,6 +42,7 @@ async function render(realSidebar = false) {
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: "/records", component: { template: "<p>記錄</p>" } },
     { path: "/dictionary", component: { template: "<p>詞庫</p>" } },
+    { path: "/sync", component: slot },
     { path: "/settings/:tab", component: { template: "<p>設定</p>" } },
     { path: "/settings", redirect: "/settings/general" },
   ] });
@@ -389,4 +390,19 @@ it.each(["reinitializing", "reinitializeError"])("輔助使用引導在焦點查
     reject(new Error("fixture recovery failure")); await recovering; await flushPromises();
     expect(dialog.textContent).toContain(i18n.global.t("accessibility.reinitializeError"));
   }
+});
+
+it("常態側欄第三項是同步到手機，頁標題一致，進設定後不顯示", async () => {
+  const { wrapper, router } = await render();
+  const link = wrapper.findAll('a')[2];
+  expect(link.attributes("href")).toBe("/sync");
+  expect(link.text()).toBe("同步到手機");
+  expect(link.find(".lucide-smartphone").exists()).toBe(true);
+  const appRouter = (await import("../../src/router")).default;
+  const sync = appRouter.resolve("/sync").matched[0];
+  expect(sync.components?.default).toBe((await import("../../src/views/SyncView.vue")).default);
+  await router.push("/sync");
+  expect(wrapper.getComponent({ name: "SiteHeader" }).props("title")).toBe(link.text());
+  await router.push("/settings/general");
+  expect(wrapper.find('a[href="/sync"]').exists()).toBe(false);
 });

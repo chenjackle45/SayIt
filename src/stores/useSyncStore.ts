@@ -1,8 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { defineStore } from "pinia";
-import { ANDROID_KEY_QR_PROVIDERS } from "../lib/androidKeyQr";
 import { getDatabase } from "../lib/database";
-import { buildSyncBundle, type SyncBundleInput } from "../lib/syncBundle";
+import { buildSyncBundle, SYNC_PROVIDERS, type SyncBundleInput } from "../lib/syncBundle";
 import { useSettingsStore } from "./useSettingsStore";
 import { useVocabularyStore } from "./useVocabularyStore";
 
@@ -20,7 +19,7 @@ export const useSyncStore = defineStore("sync", () => {
     const settings = useSettingsStore();
     if (!settings.isLoaded) return { error: "SETTINGS_UNREADABLE" } as const;
     const keys: SyncBundleInput["keys"] = {};
-    for (const provider of ANDROID_KEY_QR_PROVIDERS) {
+    for (const provider of SYNC_PROVIDERS) {
       keys[provider] = await settings.readApiKeyForRequest(provider).catch(() => null);
     }
 

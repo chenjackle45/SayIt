@@ -116,36 +116,38 @@ describe("macOS 的逐服務金鑰來源與即時重讀", () => {
   });
 });
 
-describe("帶到 Android 手機：prepareAndroidKeyQr", () => {
-  function keychain(values: Record<string, unknown>) {
-    invoke.mockImplementation(async (command: string, args: { provider?: string; text?: string }) => {
-      if (command === "encode_qr_matrix") return { size: 1, dark: [true], text: args.text };
-      return values[args.provider!] ?? { status: "missing" };
-    });
+vi.mock("../../src/stores/useVocabularyStore", () => ({
+  useVocabularyStore: () => ({ fetchTermList: vi.fn(), termList: [] }),
+}));
+vi.mock("../../src/lib/database", () => ({ getDatabase: () => ({ select: async () => [] }) }));
+
+describe("同步到手機：prepareSyncSession", () => {
+  async function syncStore() {
+    const s = await settings();
+    s.isLoaded = true;
+    return (await import("../../src/stores/useSyncStore")).useSyncStore();
   }
 
-  it("只放讀得到且格式可傳的服務，其他的列為略過", async () => {
-    const s = await settings();
-    keychain({
-      groq: { status: "available", value: " gsk_ok " },
-      openai: { status: "error", code: -25308 },
-      anthropic: { status: "available", value: "sk-ant 有空白" },
-      gemini: { status: "available", value: "AIza-ok" },
+  it("送出即時讀到且格式可傳的金鑰，其他的列為略過", async () => {
+    const store = await syncStore();
+    invoke.mockResolvedValueOnce({ status: "available", value: " gsk_ok " })
+      .mockResolvedValueOnce({ status: "error", code: -25308 })
+      .mockResolvedValueOnce({ status: "available", value: "sk-ant 有空白" })
+      .mockResolvedValueOnce({ status: "available", value: "AIza-ok" });
+    expect(await store.prepareSyncSession()).toMatchObject({
+      summary: { providers: ["groq", "gemini"], skipped: ["openai", "anthropic"] },
     });
-    const result = await s.prepareAndroidKeyQr();
-    expect(result).toMatchObject({ status: "ok", providers: ["groq", "gemini"], unreadable: ["openai", "anthropic"] });
-    const text = invoke.mock.calls.find(([command]) => command === "encode_qr_matrix")![1].text as string;
-    expect(JSON.parse(atob(text.slice("SAYITKEYS1:".length).replace(/-/g, "+").replace(/_/g, "/")))).toEqual({ groq: "gsk_ok", gemini: "AIza-ok" });
+    const [, args] = invoke.mock.calls.find(([command]) => command === "create_sync_session")!;
+    expect(JSON.parse(args.json).keys).toEqual({ groq: "gsk_ok", gemini: "AIza-ok" });
   });
 
-  it("Groq 沒有、讀不到、格式不可傳時不產生 QR，各回不同原因", async () => {
-    const s = await settings();
-    keychain({});
-    expect(await s.prepareAndroidKeyQr()).toEqual({ status: "noGroq" });
-    keychain({ groq: { status: "error", code: -25308 } });
-    expect(await s.prepareAndroidKeyQr()).toEqual({ status: "groqUnreadable" });
-    keychain({ groq: { status: "available", value: "gsk_" + "a".repeat(600) } });
-    expect(await s.prepareAndroidKeyQr()).toEqual({ status: "groqInvalid" });
-    expect(invoke.mock.calls.some(([command]) => command === "encode_qr_matrix")).toBe(false);
+  it("Groq 沒有、讀不到、格式不可傳時不建立同步碼，各回不同原因", async () => {
+    const store = await syncStore();
+    expect(await store.prepareSyncSession()).toEqual({ error: "NO_GROQ" });
+    invoke.mockResolvedValueOnce({ status: "error", code: -25308 });
+    expect(await store.prepareSyncSession()).toEqual({ error: "GROQ_UNREADABLE" });
+    invoke.mockResolvedValueOnce({ status: "available", value: "gsk_" + "a".repeat(600) });
+    expect(await store.prepareSyncSession()).toEqual({ error: "GROQ_INVALID" });
+    expect(invoke.mock.calls.some(([command]) => command === "create_sync_session")).toBe(false);
   });
 });

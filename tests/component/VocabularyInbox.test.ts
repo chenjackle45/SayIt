@@ -166,7 +166,7 @@ describe("收件匣元件與真 store", () => {
 
 describe("MainApp 側欄徽章", () => {
   async function renderMain() {
-    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/records", component: { template: "<p>記錄頁</p>" } }, { path: "/dictionary", component: DictionaryView }] });
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/records", component: { template: "<p>記錄頁</p>" } }, { path: "/dictionary", component: DictionaryView }, { path: "/sync", component: { template: "<p>同步到手機</p>" } }] });
     await router.push("/records");
     const slot = { template: "<div><slot /></div>" };
     const wrapper = mount(MainApp, { global: { plugins: [i18n, router], stubs: {

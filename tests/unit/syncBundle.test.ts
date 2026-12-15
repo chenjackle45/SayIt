@@ -226,7 +226,7 @@ it.each([single, multi])("獨立解開 Rust 向量 $sid，逐 byte 比對原文"
   expect(inflateSync(compressed).equals(Buffer.from(vector.json))).toBe(true);
 });
 
-it("五語系都有各種失敗原因，超限訊息寫出上限與無區網時的大小", () => {
+it("五語系都有各種失敗原因，超限訊息寫出實際張數與上限", () => {
   const locales = import.meta.glob("../../src/i18n/locales/*.json", { eager: true, import: "default" });
   expect(Object.keys(locales)).toHaveLength(5);
   for (const locale of Object.values(locales)) {
@@ -237,6 +237,7 @@ it("五語系都有各種失敗原因，超限訊息寫出上限與無區網時�
     expect(errors.PROMPT_TOO_LONG).toContain("20,000");
     expect(errors.TOO_LARGE_PLAINTEXT).toContain("8 MiB");
     expect(errors.TOO_LARGE_CIPHERTEXT).toContain("1 MiB");
-    expect(errors.TOO_MANY_SLICES_NO_LAN).toMatch(/\{len\}.*60.*Wi-Fi/);
+    expect(errors.TOO_MANY_SLICES_NO_LAN).toMatch(/\{n\}.*60/);
+    expect(errors.TOO_MANY_SLICES_NO_LAN).not.toMatch(/Wi-Fi|下一版|next version|次のバージョン|다음 버전/i);
   }
 });

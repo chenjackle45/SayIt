@@ -1,5 +1,30 @@
 {
   "sync": {
+    "heading": "先在电脑上显示同步码",
+    "update": "请先将手机上的 SayIt 更新到最新版",
+    "keys": "密钥",
+    "keysUnit": "个",
+    "settings": "设置",
+    "settingsUnit": "项",
+    "vocab": "词库",
+    "vocabUnit": "条",
+    "estimate": "预计 {n} 张同步码，扫描约需 {seconds} 秒",
+    "notice": "同步码包含密钥，请遮挡屏幕，不要截图或分享",
+    "display": "显示同步码",
+    "privacy": "数据加密后直接传到手机，不经过云端。",
+    "voice": "使用语音输入时",
+    "transcription": "转写服务会收到录音和词库中的正确写法，不会收到识别错误的写法。",
+    "enhancement": "整理服务会收到转写原文、相关词、本次用到的错字及正确写法，还有自定义提示词。",
+    "loading": "正在准备同步码…",
+    "waiting": "等待手机扫码",
+    "open": "在手机上点“从电脑同步”，或在设置中点“从电脑更新”。",
+    "camera": "点“开始扫码”，允许使用相机。",
+    "aim": "对准同步码，保持不动，直到手机提示已收齐。",
+    "remaining": "剩余 {time}",
+    "close": "关闭同步码",
+    "expired": "同步码已关闭，请重新显示",
+    "warning": "同步码包含你的密钥、设置和词库，请勿截图或分享。在公共场所请遮挡屏幕。如果有人拍下同步码，请到各服务后台更换密钥。倒计时结束后，已拍下的同步码仍然有效。",
+    "skipped": "{providers} 密钥无法读取或格式错误，本次将跳过，可在手机设置中手动粘贴。",
     "errors": {
       "NO_GROQ": "请先保存 Groq 密钥。",
       "GROQ_UNREADABLE": "无法读取 Groq 密钥，请重新打开 SayIt 再试。",
@@ -10,7 +35,7 @@
       "PROMPT_TOO_LONG": "自定义提示词超过 20,000 个字符，请缩短后重试。",
       "TOO_LARGE_PLAINTEXT": "压缩前的同步数据超过 8 MiB。",
       "TOO_LARGE_CIPHERTEXT": "加密后的同步数据超过 1 MiB。",
-      "TOO_MANY_SLICES_NO_LAN": "同步数据有 {len} 字节，超过 60 张二维码，且当前无法通过 Wi-Fi 发送。",
+      "TOO_MANY_SLICES_NO_LAN": "词库太大：需要 {n} 张二维码，超过一次最多 60 张的上限。",
       "SESSION_FAILED": "无法生成同步码，请重试。"
     }
   },
@@ -20,21 +45,6 @@
     "cancel": "取消"
   },
   "settings": {
-    "androidKeyQr": {
-      "button": "带到 Android 手机",
-      "title": "把密钥带到 Android 手机",
-      "description": "在手机 SayIt 首次设置的密钥页点“從電腦掃碼帶入”，扫这个二维码。",
-      "loading": "正在读取密钥…",
-      "includes": "包含：{providers}",
-      "unreadableOthers": "{providers} 读不到或格式不对，没有放进去，可到手机设置页手动粘贴。",
-      "warning": "这个二维码等于你的密钥，不要截图或分享。",
-      "countdown": "{seconds} 秒后自动收起",
-      "close": "关闭",
-      "noGroq": "还没有 Groq 密钥。先在上方保存 Groq 密钥，才能带到手机。",
-      "groqUnreadable": "读不到 Groq 密钥，请重新打开 SayIt 后再试。",
-      "groqInvalid": "Groq 密钥格式不对（太长或含特殊字符），请在上方重新粘贴后保存。",
-      "failed": "二维码生成失败，请再试一次。"
-    },
     "iosSync": {
       "promptTooLong": "自定义提示词太长，iPhone 不会更新。请缩短提示词。",
       "snapshotFailed": "iPhone 设置发布失败；保留上次成功的设置，下次更改时重试。",
@@ -553,6 +563,7 @@
     "nav": {
       "records": "记录",
       "words": "词库",
+      "sync": "同步到手机",
       "preferences": "偏好设置"
     },
     "update": {

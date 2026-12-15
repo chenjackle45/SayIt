@@ -1,5 +1,30 @@
 {
   "sync": {
+    "heading": "Show the sync code on your computer",
+    "update": "Update SayIt on your phone to the latest version first.",
+    "keys": "Keys",
+    "keysUnit": "",
+    "settings": "Settings",
+    "settingsUnit": "",
+    "vocab": "Words",
+    "vocabUnit": "",
+    "estimate": "Estimated scan time for {n} codes: about {seconds}s",
+    "notice": "The code contains your keys. Shield your screen and don’t screenshot or share it.",
+    "display": "Show sync code",
+    "privacy": "Encrypted data goes directly to your phone, bypassing the cloud.",
+    "voice": "When you use voice input",
+    "transcription": "The transcription service receives the recording and correct spellings from your dictionary. It doesn’t receive misheard spellings.",
+    "enhancement": "The editing service receives the transcript, related words, matched errors and their corrections, and your custom prompt.",
+    "loading": "Preparing sync code…",
+    "waiting": "Waiting for your phone to scan",
+    "open": "Tap “Sync from computer” on your phone or “Update from computer” in Settings.",
+    "camera": "Tap “Start scanning” and allow camera access.",
+    "aim": "Hold steady over the code until your phone confirms it has all the pieces.",
+    "remaining": "{time} left",
+    "close": "Close sync code",
+    "expired": "Sync code closed. Show it again to continue.",
+    "warning": "The code contains your keys, settings and dictionary. Don’t screenshot or share it. Shield your screen in public. If anyone photographs the code, replace your keys in each service’s console. Photos remain usable after the countdown ends.",
+    "skipped": "Skipped {providers} because the keys were unreadable or invalid. Paste them manually in your phone settings.",
     "errors": {
       "NO_GROQ": "Save a Groq key first.",
       "GROQ_UNREADABLE": "Could not read the Groq key. Restart SayIt and try again.",
@@ -10,7 +35,7 @@
       "PROMPT_TOO_LONG": "Shorten the custom prompt to 20,000 characters or fewer.",
       "TOO_LARGE_PLAINTEXT": "Sync data exceeds 8 MiB before compression.",
       "TOO_LARGE_CIPHERTEXT": "Encrypted sync data exceeds 1 MiB.",
-      "TOO_MANY_SLICES_NO_LAN": "Sync data ({len} bytes) needs more than 60 QR codes, and Wi-Fi transfer is unavailable.",
+      "TOO_MANY_SLICES_NO_LAN": "The dictionary is too large. It requires {n} codes, exceeding the limit of 60 per sync.",
       "SESSION_FAILED": "Could not create the sync code. Try again."
     }
   },
@@ -20,21 +45,6 @@
     "cancel": "Cancel"
   },
   "settings": {
-    "androidKeyQr": {
-      "button": "Send to Android phone",
-      "title": "Send your keys to an Android phone",
-      "description": "In SayIt on your phone, tap “從電腦掃碼帶入” (scan from computer) on the key step of first-time setup, then scan this QR code.",
-      "loading": "Reading keys…",
-      "includes": "Includes: {providers}",
-      "unreadableOthers": "Couldn't read {providers}, or the format isn't valid, so it wasn't included — paste it manually in the phone's settings.",
-      "warning": "This QR code is your API key. Don't screenshot or share it.",
-      "countdown": "Closes automatically in {seconds}s",
-      "close": "Close",
-      "noGroq": "No Groq key yet. Save a Groq key above first.",
-      "groqUnreadable": "Couldn't read the Groq key. Restart SayIt and try again.",
-      "groqInvalid": "The Groq key format isn't valid (too long or has special characters). Paste it again above and save.",
-      "failed": "Couldn't create the QR code. Please try again."
-    },
     "iosSync": {
       "promptTooLong": "Your custom prompt is too long. Shorten it to update iPhone settings.",
       "snapshotFailed": "Could not publish iPhone settings. The previous settings remain; changes will trigger another attempt.",
@@ -553,6 +563,7 @@
     "nav": {
       "records": "Records",
       "words": "Words",
+      "sync": "Sync to phone",
       "preferences": "Preferences"
     },
     "update": {
