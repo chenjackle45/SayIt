@@ -11,15 +11,19 @@ import javax.crypto.spec.SecretKeySpec
 object SyncCrypto {
     private const val MAX_PLAIN_BYTES = 8 * 1024 * 1024
 
+    internal class InvalidCiphertext(message: String) : IllegalArgumentException(message)
+
     fun open(header: SyncHeader, ciphertext: ByteArray): String {
-        require(ciphertext.size == header.len && ciphertext.size >= 16) { "GCM 驗證失敗，密文長度不符" }
+        if (ciphertext.size != header.len || ciphertext.size < 16) {
+            throw InvalidCiphertext("GCM 驗證失敗，密文長度不符")
+        }
         val compressed = try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(header.k, "AES"), GCMParameterSpec(128, header.nonce))
             cipher.updateAAD("SAYIT2".toByteArray())
             cipher.doFinal(ciphertext)
         } catch (_: GeneralSecurityException) {
-            throw IllegalArgumentException("GCM 驗證失敗，請重新收集切片")
+            throw InvalidCiphertext("GCM 驗證失敗，請重新收集切片")
         }
 
         // 頭碼自帶 k，任何人都能做出 GCM 合法但內容壞掉的包；解壓與解碼錯誤一律轉成同一種例外。

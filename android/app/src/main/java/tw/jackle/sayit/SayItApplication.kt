@@ -34,9 +34,8 @@ class SayItApplication : Application() {
     /** 鍵盤服務建立時取一個錄音器；自動化測試換成假的。 */
     internal var recorderFactory: () -> PcmRecorder = { AudioRecorder() }
 
-    /** 掃電腦版金鑰 QR 的元件；E2E 測試換成假的。 */
-    internal var keyQrScannerFactory: (android.content.Context) -> tw.jackle.sayit.core.sync.KeyQrScanner =
-        { tw.jackle.sayit.core.sync.GmsKeyQrScanner(it) }
+    /** E2E 用文字序列替代相機，沿用同一套重組、驗證與匯入流程。 */
+    internal var testScanFrames: List<String>? = null
 
     val recordingsDir: File
         get() = File(filesDir, "recordings")

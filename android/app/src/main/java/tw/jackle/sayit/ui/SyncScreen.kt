@@ -1,0 +1,240 @@
+package tw.jackle.sayit.ui
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.google.android.gms.common.GoogleApiAvailability
+import kotlinx.coroutines.launch
+import tw.jackle.sayit.core.api.KeyValidationResult
+import tw.jackle.sayit.core.sync.DesktopKeyImportOutcome
+import tw.jackle.sayit.ui.theme.AppPrimaryButton
+import tw.jackle.sayit.ui.theme.AppTitle
+import tw.jackle.sayit.ui.theme.LocalSayItColors
+
+internal fun DesktopKeyImportOutcome.otherServicesNote() = buildList {
+    if (savedOthers.isNotEmpty()) add("另外帶入：" + savedOthers.joinToString("、") { it.displayName })
+    if (failedOthers.isNotEmpty()) add("沒存成功：" + failedOthers.joinToString("、") { it.displayName } + "，可到設定頁手動貼上")
+}.joinToString("\n")
+
+internal fun DesktopKeyImportOutcome.completionMessage(): String {
+    val message = if (groq is KeyValidationResult.SavedUnverified) {
+        "Groq 暫時無法驗證（429）。金鑰已儲存但未驗證。"
+    } else {
+        "Groq 金鑰已通過驗證。"
+    }
+    return "已帶入金鑰 ${1 + savedOthers.size} 把（設定與詞庫下一版）\n$message\n${otherServicesNote()}".trimEnd()
+}
+
+@Composable
+private fun SyncPanel(
+    title: String,
+    description: String,
+    onBack: (() -> Unit)? = null,
+    success: Boolean = false,
+    actions: @Composable () -> Unit,
+    illustration: @Composable () -> Unit = {},
+) {
+    val c = LocalSayItColors.current
+    Column(
+        Modifier.fillMaxSize().background(c.background).systemBarsPadding().padding(22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
+                if (onBack != null) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = c.ink) }
+                }
+                if (success) {
+                    Icon(
+                        Icons.Default.Check, null,
+                        Modifier.align(Alignment.CenterHorizontally).padding(top = 36.dp, bottom = 26.dp)
+                            .size(112.dp).background(c.goodBackground, CircleShape).padding(18.dp),
+                        tint = c.good,
+                    )
+                }
+                AppTitle(title, 29f)
+                Spacer(Modifier.height(12.dp))
+                Text(description, color = c.secondary, fontSize = 15.sp, lineHeight = 25.sp)
+                Box(Modifier.fillMaxWidth().heightIn(min = 160.dp).weight(1f), contentAlignment = Alignment.Center) {
+                    illustration()
+                }
+            }
+        }
+        actions()
+    }
+}
+
+@Composable
+internal fun SyncIntro(onStart: () -> Unit, onManual: () -> Unit) {
+    val c = LocalSayItColors.current
+    SyncPanel("從電腦帶入設定", "掃描電腦上的同步碼，帶入金鑰（設定與詞庫下一版）。", actions = {
+        Text("先在電腦按「顯示同步碼」", color = c.secondary, modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp))
+        AppPrimaryButton("從電腦同步（推薦）", modifier = Modifier.height(54.dp), onClick = onStart)
+        TextButton(onClick = onManual) { Text("手動輸入金鑰", color = c.secondary) }
+    }) { SyncDrawing(lesson = false) }
+}
+
+@Composable
+internal fun SyncScreen(
+    controller: AppController,
+    onBack: () -> Unit,
+    onManual: () -> Unit,
+    onComplete: (DesktopKeyImportOutcome) -> Unit,
+) {
+    val c = LocalSayItColors.current
+    val context = LocalContext.current
+    val playServicesStatus = remember { GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) }
+    val scope = rememberCoroutineScope()
+    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    var scan by remember {
+        mutableStateOf(SyncScan(controller.hasSeenSyncTutorial, granted, playServicesStatus, controller.testScanFrames))
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        scan.permissionResult(allowed, (context as Activity).shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
+    }
+    val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        scan.permissionResult(allowed, shouldShowRationale = false)
+    }
+    var result by remember { mutableStateOf<DesktopKeyImportOutcome?>(null) }
+    BackHandler(onBack = onBack)
+
+    fun receive(text: String) {
+        scope.launch {
+            val keys = scan.accept(text) ?: return@launch
+            result = controller.importDesktopKeys(keys)
+            scan.page = ScanPage.Result
+        }
+    }
+
+    when (scan.page) {
+        ScanPage.NoPlayServices -> SyncPanel("無法掃碼", scan.hint, onBack, actions = {
+            AppPrimaryButton("手動貼上金鑰", onClick = onManual)
+        })
+        ScanPage.Tutorial -> {
+            var replay by remember { mutableIntStateOf(0) }
+            SyncPanel("用手機對準同步碼", "點「開始掃碼」，允許使用相機，再對準電腦上的碼，保持不動。", onBack, actions = {
+                AppPrimaryButton("開始掃碼", modifier = Modifier.height(54.dp)) {
+                    controller.markSyncTutorialSeen()
+                    scan.page = scan.startPage
+                }
+                TextButton(onClick = { replay++ }) { Text("重播教學", color = c.secondary) }
+            }) { key(replay) { SyncDrawing(lesson = true) } }
+        }
+        ScanPage.Permission -> SyncPanel("允許使用相機", "SayIt 需要相機來掃描電腦上的碼。掃完就會關閉，不會保存照片。", onBack, actions = {
+            AppPrimaryButton("允許使用相機") { permission.launch(Manifest.permission.CAMERA) }
+            TextButton(onClick = { scan.page = ScanPage.Denied }) { Text("不允許", color = c.secondary) }
+        }) {
+            Icon(Icons.Default.CameraAlt, null, Modifier.size(112.dp).background(c.card, CircleShape).padding(25.dp), tint = c.ink)
+        }
+        ScanPage.Denied -> SyncPanel("沒有相機權限，無法掃碼", "你可以重新允許相機，或只貼上 Groq 金鑰。", onBack, actions = {
+            AppPrimaryButton("重新允許") { permission.launch(Manifest.permission.CAMERA) }
+            TextButton(onClick = onManual) { Text("手動貼上金鑰", color = c.secondary) }
+        })
+        ScanPage.PermanentlyDenied -> SyncPanel("沒有相機權限，無法掃碼", "請到系統設定允許相機，或手動貼上金鑰。", onBack, actions = {
+            AppPrimaryButton("前往系統設定") {
+                settings.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+            }
+            TextButton(onClick = onManual) { Text("手動貼上金鑰", color = c.secondary) }
+        })
+        ScanPage.Scanning -> Box(Modifier.fillMaxSize().background(Color.Black)) {
+            var status by remember { mutableStateOf("") }
+            val frames = scan.testFrames
+            if (frames == null) SyncCamera(::receive) { status = it }
+            else LaunchedEffect(Unit) { frames.forEach(::receive) }
+            Column(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).systemBarsPadding().padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("掃描同步碼", color = Color.White, fontSize = 29.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold)
+                Text("對準電腦上的碼，保持一兩秒", color = Color.White, modifier = Modifier.padding(top = 12.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.sizeIn(maxWidth = 226.dp, maxHeight = 226.dp).aspectRatio(1f)) {
+                        val stroke = 4.dp.toPx()
+                        val radius = 16.dp.toPx()
+                        repeat(4) {
+                            rotate(90f * it) {
+                                drawArc(Color.White, 180f, 90f, false, Offset.Zero, Size(radius * 2, radius * 2), style = Stroke(stroke))
+                                drawLine(Color.White, Offset(radius, 0f), Offset(40.dp.toPx(), 0f), stroke)
+                                drawLine(Color.White, Offset(0f, radius), Offset(0f, 40.dp.toPx()), stroke)
+                            }
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (scan.total > 0) {
+                        CircularProgressIndicator(
+                            progress = { scan.received.toFloat() / scan.total },
+                            modifier = Modifier.size(36.dp), color = Color.White, trackColor = Color.White.copy(alpha = 0.25f),
+                        )
+                        Text("已收到 ${scan.received}／${scan.total}", fontSize = 18.sp, color = Color.White)
+                    }
+                }
+                Text(status.ifEmpty { scan.hint }, color = Color.White)
+                TextButton(onClick = onBack) { Text("取消", color = Color.White) }
+                TextButton(onClick = onManual) { Text("手動貼上金鑰", color = Color.White) }
+            }
+        }
+        ScanPage.Verifying -> SyncPanel("可以移開手機了", "已收齊，正在驗證 Groq 金鑰。", actions = {}) {
+            Icon(Icons.Default.Key, null, Modifier.size(112.dp).background(c.card, CircleShape).padding(25.dp), tint = c.ink)
+        }
+        ScanPage.Failed -> SyncPanel("同步包讀取失敗", scan.hint, onBack, actions = {
+            AppPrimaryButton("重新掃碼") { scan = SyncScan(seen = true, granted, playServicesStatus, controller.testScanFrames) }
+            TextButton(onClick = onManual) { Text("手動貼上金鑰", color = c.secondary) }
+        })
+        ScanPage.Result -> {
+            val outcome = checkNotNull(result)
+            val groq = outcome.groq
+            if (groq is KeyValidationResult.Failed) {
+                SyncPanel("Groq 金鑰驗證失敗", groq.reason + "\n這次沒有儲存任何資料。請在電腦確認金鑰後，再重新掃碼。", onBack, actions = {
+                    AppPrimaryButton("重新掃碼") { scan = SyncScan(seen = true, granted, playServicesStatus, controller.testScanFrames) }
+                    TextButton(onClick = onManual) { Text("手動貼上金鑰", color = c.secondary) }
+                })
+            } else {
+                SyncPanel(
+                    if (outcome.failedOthers.isEmpty()) "同步完成" else "同步沒有完成",
+                    outcome.completionMessage(),
+                    success = outcome.failedOthers.isEmpty(),
+                    actions = {
+                        AppPrimaryButton(if (controller.state.value.onboardingCompleted) "回到設定" else "繼續首次設定") { onComplete(outcome) }
+                        if (groq is KeyValidationResult.SavedUnverified) {
+                            TextButton(onClick = onManual) { Text("手動貼上金鑰", color = c.secondary) }
+                        }
+                    },
+                )
+            }
+        }
+    }
+}

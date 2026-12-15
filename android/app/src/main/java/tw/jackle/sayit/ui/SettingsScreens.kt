@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
@@ -120,6 +121,7 @@ private fun SectionHeader(title: String) {
 
 @Composable
 fun SettingsOverviewScreen(
+    controller: AppController,
     state: AppUiState,
     onBack: () -> Unit,
     onOpenTranscription: () -> Unit,
@@ -129,12 +131,33 @@ fun SettingsOverviewScreen(
     onOpenAbout: () -> Unit,
 ) {
     val c = LocalSayItColors.current
+    var syncing by remember { mutableStateOf(false) }
+    if (syncing) {
+        SyncScreen(
+            controller = controller,
+            onBack = { syncing = false },
+            onManual = {
+                syncing = false
+                onOpenTranscription()
+            },
+            onComplete = { syncing = false },
+        )
+        return
+    }
     val keyWarn = state.keyStatuses[EnhancementProvider.GROQ] != "已設定" ||
         (state.enhancementEnabled && state.keyStatuses[state.enhancementProvider] != "已設定")
     val kbWarn = !state.keyboardEnabled || !state.hasMicPermission
 
     SettingsPageShell(title = "設定", backLabel = "返回", onBack = onBack) {
         AppPanel {
+            AppRow(
+                title = "從電腦更新",
+                subtitle = "先在電腦按「顯示同步碼」",
+                icon = Icons.Default.PhoneAndroid,
+                chevron = true,
+                onClick = { syncing = true },
+            )
+            HorizontalDivider(color = c.line)
             AppRow(
                 title = "轉錄與整理",
                 subtitle = if (state.enhancementEnabled) {

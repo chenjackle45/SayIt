@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
                         }
                         composable("settings") {
                             SettingsOverviewScreen(
+                                controller = controller,
                                 state = state,
                                 onBack = { nav.popBackStack() },
                                 onOpenTranscription = { nav.navigate("settings/transcription") },

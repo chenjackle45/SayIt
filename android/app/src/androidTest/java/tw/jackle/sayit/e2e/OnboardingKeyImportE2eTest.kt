@@ -24,16 +24,19 @@ import tw.jackle.sayit.MainActivity
 import tw.jackle.sayit.SayItApplication
 import tw.jackle.sayit.core.api.GroqKeyValidator
 import tw.jackle.sayit.core.storage.KeyReadResult
-import tw.jackle.sayit.core.sync.GmsKeyQrScanner
-import tw.jackle.sayit.core.sync.KeyQrScanner
-import tw.jackle.sayit.core.sync.ScanOutcome
 import tw.jackle.sayit.core.text.EnhancementProvider
+import java.io.ByteArrayOutputStream
 import java.util.Base64
+import java.util.zip.DeflaterOutputStream
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+import kotlin.random.Random
 
 /**
- * 端到端：首次設定的金鑰頁「從電腦掃碼帶入」。
+ * 端到端：首次設定的金鑰頁「從電腦同步（推薦）」。
  * 相機換成假的掃碼結果、Groq 驗證換成假的 HTTP 狀態；畫面、儲存、跳頁都是真的。
- * 規格：docs/plan-android-desktop-sync.md §5
+ * 規格：docs/plan-android-full-sync.md §13
  */
 @RunWith(AndroidJUnit4::class)
 class OnboardingKeyImportE2eTest {
@@ -46,7 +49,7 @@ class OnboardingKeyImportE2eTest {
     private var prepared = false
 
     @Volatile private var groqStatus = 200
-    @Volatile private var nextScan: ScanOutcome = ScanOutcome.Canceled
+    private var originalTutorialSeen = false
 
     private val fakeGroqModels = Interceptor { chain ->
         Response.Builder()
@@ -58,23 +61,20 @@ class OnboardingKeyImportE2eTest {
             .build()
     }
 
-    private val fakeScanner = object : KeyQrScanner {
-        override fun isSupported() = true
-        override fun prepare() = Unit
-        override fun scan(onResult: (ScanOutcome) -> Unit) = onResult(nextScan)
-    }
-
     @Before
     fun setUp() {
         // 這組測試會刪掉四家金鑰：裝置上有不是測試假值的金鑰就拒絕執行，免得刪掉開發者自己的金鑰
         // 要在改任何裝置狀態（含授權）之前檢查
         checkOnlyTestKeys(app)
         instrumentation.uiAutomation.grantRuntimePermission(PACKAGE, Manifest.permission.RECORD_AUDIO)
+        instrumentation.uiAutomation.grantRuntimePermission(PACKAGE, Manifest.permission.CAMERA)
+        originalTutorialSeen = app.preferences.syncTutorialSeen
+        app.preferences.syncTutorialSeen = false
         originalOnboarding = app.preferences.onboardingCompleted
         app.preferences.onboardingCompleted = false
         EnhancementProvider.entries.forEach { app.vault.deleteKey(it) }
         app.keyValidator = GroqKeyValidator(OkHttpClient.Builder().addInterceptor(fakeGroqModels).build())
-        app.keyQrScannerFactory = { fakeScanner }
+        app.testScanFrames = emptyList()
         prepared = true
     }
 
@@ -84,49 +84,58 @@ class OnboardingKeyImportE2eTest {
         if (!prepared) return
         EnhancementProvider.entries.forEach { app.vault.deleteKey(it) }
         app.keyValidator = GroqKeyValidator()
-        app.keyQrScannerFactory = { GmsKeyQrScanner(it) }
+        app.testScanFrames = null
+        app.preferences.syncTutorialSeen = originalTutorialSeen
         app.preferences.onboardingCompleted = originalOnboarding
     }
 
-    // 1. Groq 驗證失敗：什麼都不存，留在金鑰頁並顯示原因
+    // 1. Groq 驗證失敗：什麼都不存，顯示原因並允許重掃
     @Test
     fun groqRejectedSavesNothing() {
         groqStatus = 401
         scanFromKeyStep(FOUR_KEYS)
         assertNotNull(device.wait(Until.findObject(By.textContains("這把 Groq 金鑰無效")), TIMEOUT_MS))
-        assertNotNull(device.findObject(By.text(SCAN_BUTTON)))
+        find("重新掃碼")
         assertNothingSaved()
+        groqStatus = 200
+        find("重新掃碼").click()
+        find("繼續首次設定")
+        assertSaved(FOUR_KEYS)
     }
 
-    // 2. Groq 429：四家都存，按「下一步」前進
+    // 2. Groq 429：四家都存，按「繼續首次設定」前進
     @Test
     fun groqRateLimitedSavesAllFour() {
         groqStatus = 429
         scanFromKeyStep(FOUR_KEYS)
         assertNotNull(device.wait(Until.findObject(By.textContains("429")), TIMEOUT_MS))
         assertSaved(FOUR_KEYS)
-        find("下一步").click()
+        find("繼續首次設定").click()
         assertNotNull(device.wait(Until.findObject(By.textContains("點中間麥克風說話")), TIMEOUT_MS))
     }
 
-    // 3. Groq 通過：四家都存，直接跳到試說頁，並列出另外帶入的服務與詞庫提示
+    // 3. Groq 通過：四家都存，按繼續後到試說頁，並列出另外帶入的服務與詞庫提示
     @Test
     fun groqVerifiedSavesAllAndAdvances() {
         groqStatus = 200
         scanFromKeyStep(FOUR_KEYS)
+        assertNotNull(device.wait(Until.findObject(By.textContains("已帶入金鑰 4 把（設定與詞庫下一版）")), TIMEOUT_MS))
+        find("繼續首次設定").click()
         assertNotNull(device.wait(Until.findObject(By.textContains("點中間麥克風說話")), TIMEOUT_MS))
         assertNotNull(device.findObject(By.textContains("另外帶入：")))
         assertNotNull(device.findObject(By.textContains("匯入桌面版 JSON")))
         assertSaved(FOUR_KEYS)
     }
 
-    // 4. 取消掃碼：留在金鑰頁、說明可再掃或手動貼上，不存任何東西
+    // 4. 取消掃碼：回金鑰頁可再掃或手動貼上，不存任何東西
     @Test
     fun canceledScanShowsReason() {
         openKeyStep()
-        nextScan = ScanOutcome.Canceled
+        startScan()
+        find("取消").click()
+        find("手動輸入金鑰")
         find(SCAN_BUTTON).click()
-        assertNotNull(device.wait(Until.findObject(By.textContains("已取消掃碼")), TIMEOUT_MS))
+        find("掃描同步碼")
         assertNothingSaved()
     }
 
@@ -134,8 +143,8 @@ class OnboardingKeyImportE2eTest {
     @Test
     fun foreignQrRejected() {
         openKeyStep()
-        nextScan = ScanOutcome.Scanned("https://example.com")
-        find(SCAN_BUTTON).click()
+        app.testScanFrames = listOf("https://example.com")
+        startScan()
         assertNotNull(device.wait(Until.findObject(By.textContains("不是 SayIt 電腦版")), TIMEOUT_MS))
         assertNothingSaved()
     }
@@ -146,6 +155,7 @@ class OnboardingKeyImportE2eTest {
         groqStatus = 429
         scanFromKeyStep(FOUR_KEYS)
         assertNotNull(device.wait(Until.findObject(By.textContains("429")), TIMEOUT_MS))
+        find("手動貼上金鑰").click()
         scrollToBottom()
         (device.wait(Until.findObject(By.clazz("android.widget.EditText")), TIMEOUT_MS) ?: error("找不到貼上欄")).text = "gsk_manual_e2e_fake"
         assertNotNull(device.wait(Until.findObject(By.text("驗證並儲存")), TIMEOUT_MS))
@@ -162,6 +172,7 @@ class OnboardingKeyImportE2eTest {
             val cm = app.getSystemService(android.content.ClipboardManager::class.java)
             cm.setPrimaryClip(android.content.ClipData.newPlainText("key", "gsk_clipboard_e2e_fake"))
         }
+        find("手動貼上金鑰").click()
         scrollToBottom()
         find("從剪貼簿貼上").click()
         groqStatus = 200
@@ -172,9 +183,49 @@ class OnboardingKeyImportE2eTest {
 
     private fun scanFromKeyStep(keys: Map<EnhancementProvider, String>) {
         openKeyStep()
-        val json = keys.entries.joinToString(",", "{", "}") { "\"${it.key.id}\":\"${it.value}\"" }
-        nextScan = ScanOutcome.Scanned("SAYITKEYS1:" + Base64.getUrlEncoder().withoutPadding().encodeToString(json.toByteArray()))
+        app.testScanFrames = syncFrames(keys)
+        startScan()
+    }
+
+    private fun startScan() {
         find(SCAN_BUTTON).click()
+        find("開始掃碼").click()
+    }
+
+    @Test
+    fun updateFromSettingsSkipsViewedTutorial() {
+        app.preferences.onboardingCompleted = true
+        app.preferences.syncTutorialSeen = true
+        app.testScanFrames = syncFrames(FOUR_KEYS)
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        (device.wait(Until.findObject(By.desc("設定")), TIMEOUT_MS) ?: error("找不到設定")).click()
+        find("從電腦更新").click()
+        find("回到設定").click()
+        find("從電腦更新")
+        assertSaved(FOUR_KEYS)
+    }
+
+    private fun syncFrames(keys: Map<EnhancementProvider, String>): List<String> {
+        fun encode(bytes: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        val json = keys.entries.joinToString(",", "{", "}") { "\"${it.key.id}\":\"${it.value}\"" }
+        val prompt = encode(Random(42).nextBytes(1400))
+        val bundle = """{"v":2,"keys":$json,"settings":{"customPrompt":"$prompt"},"vocab":[]}"""
+        val compressed = ByteArrayOutputStream()
+        DeflaterOutputStream(compressed).use { it.write(bundle.toByteArray()) }
+        val key = Random.nextBytes(32)
+        val nonce = Random.nextBytes(12)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
+        cipher.updateAAD("SAYIT2".toByteArray())
+        val bytes = cipher.doFinal(compressed.toByteArray())
+        val n = (bytes.size + 699) / 700
+        check(n > 1)
+        val header = """{"sid":"cafefeed","n":$n,"len":${bytes.size},"k":"${encode(key)}","nonce":"${encode(nonce)}"}"""
+        val slices = List(n) { i ->
+            val piece = bytes.copyOfRange(i * 700, minOf(bytes.size, (i + 1) * 700))
+            "SAYIT2D:cafefeed:$i/$n:${encode(piece)}"
+        }
+        return listOf(slices.last(), "SAYIT2H:" + encode(header.toByteArray())) + slices
     }
 
     private fun openKeyStep() {
@@ -229,7 +280,7 @@ class OnboardingKeyImportE2eTest {
 
         private const val PACKAGE = "tw.jackle.sayit"
         private const val TIMEOUT_MS = 10_000L
-        private const val SCAN_BUTTON = "從電腦掃碼帶入"
+        private const val SCAN_BUTTON = "從電腦同步（推薦）"
         private val FOUR_KEYS = mapOf(
             EnhancementProvider.GROQ to "gsk_e2e_fake_never_sent",
             EnhancementProvider.OPENAI to "sk-e2e-fake",
