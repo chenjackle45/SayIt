@@ -240,3 +240,6 @@ founder 12/14 實機用過第 3 版：
 - **一張碼優先（選 A）**：同步頁預設只顯示頭碼；手機掃到後走 Wi-Fi。約 10 秒沒有手機透過 Wi-Fi 連進來就自動改輪播，另有「手機連不上？改用多張碼」按鈕可立即切換；手機 Wi-Fi 失敗時提示到電腦切換、相機持續掃。`n=0` 仍只能走 Wi-Fi。樣張 `docs/demos/sync-tutorial/single-qr.html`。
 - **iPhone 掃碼（選 1）**：照 12/10 四平台方案，Windows＋iPhone 也走掃碼。電腦端不改（同一張碼、同一協定、同一份 fixture）；iPhone 新增相機掃碼、Wi-Fi 接收、解密解壓、寫入金鑰／設定／詞庫，排在 Android 之後（段 4b），要送 App Store 審核。
 - **文案**：選單維持「同步到手機」。Mac 版頁首註明「iPhone 已透過 iCloud 自動同步，不用掃碼」；Windows 版寫「Android 和 iPhone 都用掃碼」。iPhone 版上線前，Windows 頁的 iPhone 說明要照實標示尚未支援，不能先寫成可用。
+- **發版閘（12/15 審查 MED）**：電腦版發版時若 iPhone 掃碼版尚未上架，Windows 頁 `sync.windows.title/detail` 五語系要改成「Android 用掃碼；iPhone 掃碼即將推出」之類的照實說法；發版前必查。
+- 代決（12/15）：「換一個網路」選單在單張碼與輪播狀態也保留（樣張只畫在大詞庫情境）。理由：電腦有多個網路時，選錯網路是 Wi-Fi 連不上的主因之一，單張碼狀態更需要它。要改成只在大詞庫出現，改 `SyncView.vue` 的顯示條件即可。
+- 待清（LOW）：前端已不顯示預估秒數，IPC 欄位 `estimatedSeconds` 兩端無人讀，之後兩端一起刪並更新 `.claude/rules/ipc.md`；§6.1「預估張數與秒數」文字同步改。

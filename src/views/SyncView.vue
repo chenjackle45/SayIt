@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { invoke } from "@tauri-apps/api/core";
-import { BookOpen, KeyRound, LockKeyhole, QrCode, SlidersHorizontal, TriangleAlert } from "lucide-vue-next";
+import { BookOpen, Cloud, KeyRound, LockKeyhole, QrCode, SlidersHorizontal, Smartphone, TriangleAlert, Wifi } from "lucide-vue-next";
 import { onBeforeUnmount, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -10,6 +12,7 @@ import { listenToEvent, MAIN_WINDOW_VISIBILITY, SYNC_SENT } from "@/composables/
 import type { MainWindowVisibilityPayload, SyncSentPayload } from "@/types/events";
 import { useSyncStore } from "@/stores/useSyncStore";
 
+const SINGLE_QR_MS = 10_000;
 const FPS = 5;
 const SLICES_PER_HEADER = 4;
 const QUIET_ZONE = 4;
@@ -19,13 +22,13 @@ const PROVIDERS: Record<string, string> = {
 
 const { t } = useI18n();
 const store = useSyncStore();
+const platform = navigator.userAgent.includes("Macintosh") ? "mac" : "windows";
 const summary = shallowRef<Awaited<ReturnType<typeof store.prepareSyncSession>>["summary"]>();
-const estimate = ref("");
 const error = ref("");
 const phase = ref("idle");
 let hasSeenSummary = false;
 const seconds = ref(0);
-const sent = ref(false);
+const rotating = ref(false);
 const candidates = shallowRef<string[]>([]);
 const host = ref<string | null>(null);
 const wifiOnly = ref(false);
@@ -43,24 +46,36 @@ async function encodeFrame(text: string) {
   return { size: size + 2 * QUIET_ZONE, path };
 }
 
-function close() {
+function stopDisplay() {
   generation++;
   clearInterval(timer);
-  if (sid) void store.closeSyncSession(sid);
-  sid = undefined;
-  sent.value = false;
   frame.value = undefined;
-  phase.value = "idle";
   summary.value = undefined;
 }
 
+function closeEntrance() {
+  if (sid) void store.closeSyncSession(sid);
+  sid = undefined;
+}
+
+function close() {
+  stopDisplay();
+  closeEntrance();
+  phase.value = "idle";
+}
+
 function play(frames: Awaited<ReturnType<typeof encodeFrame>>[], deadline: number) {
-  let tick = 0;
+  const rotateAt = Date.now() + SINGLE_QR_MS;
+  rotating.value = !host.value;
+  // 有區網時，等待期間已顯示頭碼，切換的第一幀直接接第一片。
+  let tick = host.value ? 1 : 0;
   let slice = 0;
   function advance() {
-    seconds.value = Math.ceil((deadline - Date.now()) / 1000);
+    const now = Date.now();
+    seconds.value = Math.ceil((deadline - now) / 1000);
     if (seconds.value <= 0) return close();
-    frame.value = frames.length === 1 || tick++ % (SLICES_PER_HEADER + 1) === 0
+    if (!wifiOnly.value && now >= rotateAt) rotating.value = true;
+    frame.value = !rotating.value || tick++ % (SLICES_PER_HEADER + 1) === 0
       ? frames[0]
       : frames[1 + slice++ % (frames.length - 1)];
   }
@@ -69,6 +84,7 @@ function play(frames: Awaited<ReturnType<typeof encodeFrame>>[], deadline: numbe
 }
 
 async function prepare(preferred?: string) {
+  if (phase.value === "sent") close();
   if (phase.value !== "idle") return;
   const display = hasSeenSummary;
   const current = generation;
@@ -90,8 +106,7 @@ async function prepare(preferred?: string) {
     phase.value = "idle";
     hasSeenSummary = true;
     summary.value = result.summary;
-    const n = result.n;
-    estimate.value = n > 60 ? t("sync.wifiOnly") : t("sync.estimate", { n, seconds: Math.ceil(n / 4) });
+    wifiOnly.value = result.n > 60;
     return;
   }
 
@@ -112,7 +127,6 @@ async function prepare(preferred?: string) {
   candidates.value = session.candidates;
   host.value = session.host;
   wifiOnly.value = session.n === 0;
-  estimate.value = t("sync.estimate", { n: session.n, seconds: session.estimatedSeconds });
   play(frames, session.expiresAt);
 }
 
@@ -130,6 +144,8 @@ function setVisible(visible: boolean) {
     }
   } else if (phase.value === "display") {
     close();
+  } else if (phase.value === "sent") {
+    closeEntrance();
   } else if (phase.value === "summary") {
     generation++;
     phase.value = "paused";
@@ -142,7 +158,11 @@ function onVisibilityChange() {
 
 const unlisten = listenToEvent<MainWindowVisibilityPayload>(MAIN_WINDOW_VISIBILITY, ({ payload }) => setVisible(payload));
 const unlistenSent = listenToEvent<SyncSentPayload>(SYNC_SENT, ({ payload }) => {
-  if (payload.sid === sid) sent.value = true;
+  if (payload.sid !== sid) return;
+  // 寫完不代表手機已收齊，保留同一入口供重試，期限仍由 Rust 控制。
+  stopDisplay();
+  hasSeenSummary = false;
+  phase.value = "sent";
 });
 document.addEventListener("visibilitychange", onVisibilityChange);
 onBeforeUnmount(() => {
@@ -156,7 +176,12 @@ void prepare();
 
 <template>
   <section class="flex min-h-full flex-col items-center justify-center px-4 py-5 text-center text-sm">
-    <template v-if="frame">
+    <template v-if="phase === 'sent'">
+      <h2 role="status" class="mb-2 text-2xl font-semibold">{{ t("sync.sent") }}</h2>
+      <p class="mb-5">{{ t("sync.confirm") }}</p>
+      <Button @click="prepare()">{{ t("sync.back") }}</Button>
+    </template>
+    <template v-else-if="frame">
       <div class="flex w-full flex-wrap items-center justify-center gap-[18px]">
         <div class="w-[360px] shrink-0">
           <svg
@@ -167,19 +192,22 @@ void prepare();
             <path :d="frame.path" fill="black" shape-rendering="crispEdges" />
           </svg>
           <div class="mt-2 flex flex-wrap justify-center gap-x-3 text-[13px] tabular-nums">
-            <span>{{ host ? (wifiOnly ? "Wi-Fi" : "QR + Wi-Fi") : "QR" }}</span>
-            <span v-if="!wifiOnly">{{ estimate }}</span>
+            <span>{{ t(rotating ? "sync.loop" : "sync.single") }}</span>
             <span>{{ t("sync.remaining", { time: Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') }) }}</span>
           </div>
         </div>
         <div class="w-[212px] text-left">
-          <h2 role="status" class="text-lg font-semibold">{{ t(sent ? "sync.sent" : "sync.waiting") }}</h2>
-          <p v-if="wifiOnly" class="mt-2 font-medium">{{ t("sync.wifiOnly") }}</p>
-          <ol class="my-4 list-decimal space-y-3 pl-5 text-muted-foreground">
-            <li>{{ t("sync.open") }}</li>
-            <li>{{ t("sync.camera") }}</li>
-            <li>{{ t("sync.aim") }}</li>
-          </ol>
+          <h2 role="status" class="text-[21px] font-semibold">{{ t(rotating ? "sync.rotating" : "sync.waiting") }}</h2>
+          <Badge variant="secondary" class="mt-3.5 gap-1.5 px-3 py-1 text-[13px]">
+            <Wifi v-if="host" /><QrCode v-else />
+            {{ rotating ? t(host ? "sync.multiWifi" : "sync.multi") : "Wi-Fi" }}
+          </Badge>
+          <p class="mb-4 mt-2 leading-relaxed text-muted-foreground">
+            {{ t(wifiOnly ? "sync.wifiOnly" : rotating ? "sync.aim" : "sync.guide") }}
+          </p>
+          <Button v-if="!rotating && !wifiOnly" variant="outline" class="mb-4 h-auto max-w-full whitespace-normal px-3 text-link" @click="rotating = true">
+            {{ t("sync.fallback") }}
+          </Button>
           <div v-if="candidates.length >= 2" class="mb-4 space-y-2">
             <Label for="sync-network">{{ t("sync.changeNetwork") }}</Label>
             <Select :model-value="host" @update:model-value="changeNetwork">
@@ -199,11 +227,18 @@ void prepare();
       </p>
     </template>
     <template v-else>
+      <Card class="mb-[22px] w-full flex-row items-center gap-[13px] border-0 bg-accent px-[18px] py-3.5 text-left shadow-none">
+        <component :is="platform === 'mac' ? Cloud : Smartphone" class="size-[30px] shrink-0 text-muted-foreground" />
+        <div>
+          <strong class="text-base">{{ t(`sync.${platform}.title`) }}</strong>
+          <p class="mt-0.5 text-[13px] text-muted-foreground">{{ t(`sync.${platform}.detail`) }}</p>
+        </div>
+      </Card>
       <p v-if="phase !== 'idle'" role="status">{{ t("sync.loading") }}</p>
       <p v-else-if="error" role="alert" class="mb-5 max-w-md text-destructive">{{ error }}</p>
       <h2 v-else-if="!summary" class="mb-6 text-2xl font-semibold">{{ t("sync.expired") }}</h2>
       <template v-else>
-        <h2 class="mb-2 text-2xl font-semibold tracking-tight">{{ t("sync.heading") }}</h2>
+        <h2 class="mb-2 text-2xl font-semibold tracking-tight">{{ t(`sync.${platform}.heading`) }}</h2>
         <p>{{ t("sync.update") }}</p>
         <div class="mt-[22px] flex w-full max-w-[410px] divide-x">
           <div
@@ -222,7 +257,7 @@ void prepare();
         <div class="my-5 grid w-full max-w-[398px] grid-cols-2 gap-x-6 gap-y-2 border-y px-5 py-4 font-medium">
           <span v-for="id in summary.providers" :key="id">{{ PROVIDERS[id] }}</span>
         </div>
-        <p class="mb-1.5 text-muted-foreground">{{ estimate }}</p>
+        <p v-if="wifiOnly" class="mb-1.5 text-muted-foreground">{{ t("sync.wifiOnly") }}</p>
         <p class="mb-2.5 text-[13px] font-semibold text-destructive">{{ t("sync.notice") }}</p>
       </template>
       <Button v-if="phase === 'idle'" class="h-11 min-w-[215px] text-base" @click="prepare()">

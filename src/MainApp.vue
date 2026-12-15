@@ -74,7 +74,10 @@ const { t } = useI18n();
 const navItems = computed(() => [
   { path: "/records", label: t("mainApp.nav.records"), icon: markRaw(AudioLines) },
   { path: "/dictionary", label: t("mainApp.nav.words"), icon: markRaw(BookOpen) },
-  { path: "/sync", label: t("mainApp.nav.sync"), icon: markRaw(Smartphone) },
+  {
+    path: "/sync", label: t("mainApp.nav.sync"), icon: markRaw(Smartphone),
+    subtitle: t(navigator.userAgent.includes("Macintosh") ? "sync.mac.subtitle" : "sync.windows.subtitle"),
+  },
 ]);
 
 // 設定分類：順序照拍板 demo，各設定放哪一頁照計畫功能去向表
@@ -412,11 +415,12 @@ onUnmounted(() => {
               <SidebarMenuItem v-for="item in navItems" :key="item.path">
                 <SidebarMenuButton
                   as-child
+                  :size="item.subtitle ? 'lg' : 'default'"
                   :is-active="route.path.startsWith(item.path)"
                 >
                   <RouterLink :to="item.path">
                     <component :is="item.icon" />
-                    <span>{{ item.label }}</span>
+                    <span>{{ item.label }}<small v-if="item.subtitle" class="block text-xs text-muted-foreground">{{ item.subtitle }}</small></span>
                   </RouterLink>
                 </SidebarMenuButton>
                 <SidebarMenuBadge v-if="item.path === '/dictionary' && vocabularyStore.inboxCount > 0" data-testid="vocabulary-inbox-count">
