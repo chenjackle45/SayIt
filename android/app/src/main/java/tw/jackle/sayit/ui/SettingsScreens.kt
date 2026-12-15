@@ -19,19 +19,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Laptop
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -64,6 +67,7 @@ import tw.jackle.sayit.core.text.ModelCatalog
 import tw.jackle.sayit.core.text.PromptPreset
 import tw.jackle.sayit.core.text.TranscriptLanguage
 import tw.jackle.sayit.core.text.WhisperModel
+import tw.jackle.sayit.ui.theme.AppFieldShape
 import tw.jackle.sayit.ui.theme.AppPanel
 import tw.jackle.sayit.ui.theme.AppPrimaryButton
 import tw.jackle.sayit.ui.theme.AppRow
@@ -71,6 +75,7 @@ import tw.jackle.sayit.ui.theme.AppSegments
 import tw.jackle.sayit.ui.theme.AppTitle
 import tw.jackle.sayit.ui.theme.LocalSayItColors
 import tw.jackle.sayit.ui.theme.SayItUrls
+import tw.jackle.sayit.ui.theme.appFieldColors
 
 @Composable
 private fun SettingsPageShell(
@@ -100,8 +105,9 @@ private fun SettingsPageShell(
             Spacer(Modifier.width(6.dp))
             Text(backLabel, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
-        AppTitle(title, sizeSp = 28f)
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
+        AppTitle(title)
+        Spacer(Modifier.height(18.dp))
         content()
         Spacer(Modifier.height(24.dp))
     }
@@ -172,17 +178,24 @@ internal fun SettingsOverviewScreen(
 
     SettingsPageShell(title = "設定", backLabel = "返回", onBack = onBack) {
         SyncReminder(controller, session::start)
-        state.enhancementWarning?.let { Text(it, color = c.warning) }
-        state.thresholdNotice?.let { Text(it, color = c.warning) }
+        listOfNotNull(state.enhancementWarning, state.thresholdNotice).forEach { notice ->
+            Text(
+                notice, color = c.warning, fontSize = 14.sp, lineHeight = 20.sp,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                    .background(c.warningBackground, RoundedCornerShape(16.dp)).padding(14.dp),
+            )
+        }
         AppPanel {
             AppRow(
                 title = "從電腦更新",
                 subtitle = "先在電腦按「顯示同步碼」",
-                icon = Icons.Default.PhoneAndroid,
+                icon = Icons.Default.Laptop,
                 chevron = true,
                 onClick = session::start,
             )
-            HorizontalDivider(color = c.line)
+        }
+        Spacer(Modifier.height(16.dp))
+        AppPanel {
             AppRow(
                 title = "轉錄與整理",
                 subtitle = if (state.enhancementEnabled) {
@@ -195,7 +208,7 @@ internal fun SettingsOverviewScreen(
                 warning = keyWarn,
                 onClick = onOpenTranscription,
             )
-            HorizontalDivider(color = c.line)
+            HorizontalDivider(Modifier.padding(start = 16.dp), color = c.line)
             AppRow(
                 title = "鍵盤",
                 subtitle = if (kbWarn) "有項目需要處理" else "啟用狀態、麥克風、觸覺回饋、測試框",
@@ -204,7 +217,7 @@ internal fun SettingsOverviewScreen(
                 warning = kbWarn,
                 onClick = onOpenKeyboard,
             )
-            HorizontalDivider(color = c.line)
+            HorizontalDivider(Modifier.padding(start = 16.dp), color = c.line)
             AppRow(
                 title = "隱私",
                 subtitle = "傳送同意、本機保存、刪除記錄",
@@ -212,7 +225,7 @@ internal fun SettingsOverviewScreen(
                 chevron = true,
                 onClick = onOpenPrivacy,
             )
-            HorizontalDivider(color = c.line)
+            HorizontalDivider(Modifier.padding(start = 16.dp), color = c.line)
             AppRow(
                 title = "一般",
                 subtitle = "外觀：${state.appearance.title}",
@@ -220,7 +233,7 @@ internal fun SettingsOverviewScreen(
                 chevron = true,
                 onClick = onOpenGeneral,
             )
-            HorizontalDivider(color = c.line)
+            HorizontalDivider(Modifier.padding(start = 16.dp), color = c.line)
             AppRow(
                 title = "關於",
                 subtitle = "版本 ${BuildConfig.VERSION_NAME}",
@@ -239,7 +252,6 @@ fun TranscriptionSettingsScreen(
     onBack: () -> Unit,
 ) {
     val c = LocalSayItColors.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var selectedKeyProvider by remember { mutableStateOf(EnhancementProvider.GROQ) }
@@ -267,6 +279,8 @@ fun TranscriptionSettingsScreen(
             HorizontalDivider(color = c.line)
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
+                    shape = AppFieldShape,
+                    colors = appFieldColors(),
                     value = keyInput,
                     onValueChange = { keyInput = it },
                     label = { Text("貼上 ${selectedKeyProvider.displayName} 金鑰") },
@@ -276,14 +290,7 @@ fun TranscriptionSettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (selectedKeyProvider == EnhancementProvider.GROQ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { openUrl(context, SayItUrls.GROQ_KEYS) }, modifier = Modifier.weight(1f)) {
-                            Text("申請 Groq ↗")
-                        }
-                        OutlinedButton(onClick = { openUrl(context, SayItUrls.GROQ_TUTORIAL) }, modifier = Modifier.weight(1f)) {
-                            Text("圖文教學")
-                        }
-                    }
+                    GroqLinks()
                 }
                 AppPrimaryButton(
                     title = if (validating) "驗證中…" else if (selectedKeyProvider == EnhancementProvider.GROQ) "驗證並儲存 Groq 金鑰" else "儲存 ${selectedKeyProvider.displayName} 金鑰",
@@ -401,6 +408,8 @@ fun TranscriptionSettingsScreen(
                 if (state.promptPreset == PromptPreset.CUSTOM) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                         OutlinedTextField(
+                            shape = AppFieldShape,
+                            colors = appFieldColors(),
                             value = customPromptDraft,
                             onValueChange = { customPromptDraft = it },
                             label = { Text("自訂整理指示（System Prompt）") },
@@ -408,7 +417,7 @@ fun TranscriptionSettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(8.dp))
-                        OutlinedButton(onClick = {
+                        TextButton(onClick = {
                             controller.setCustomPrompt(customPromptDraft)
                             controller.showMessage("已儲存自訂整理指示")
                         }) { Text("儲存自訂指示") }
@@ -432,6 +441,8 @@ fun TranscriptionSettingsScreen(
                                 draft = (value!! - 1).toString()
                             }) { Text("−") }
                             OutlinedTextField(
+                                shape = AppFieldShape,
+                                colors = appFieldColors(),
                                 value = draft,
                                 onValueChange = { draft = it },
                                 modifier = Modifier.weight(1f),
@@ -445,7 +456,7 @@ fun TranscriptionSettingsScreen(
                             }) { Text("＋") }
                         }
                         if (value == null) Text("請輸入 1 到 2147483647 的整數", color = c.warning)
-                        OutlinedButton(enabled = value != null, onClick = {
+                        TextButton(enabled = value != null, onClick = {
                             controller.setShortTextThreshold(value!!)
                         }) { Text("儲存門檻") }
                     }
@@ -489,7 +500,8 @@ fun KeyboardSettingsScreen(
         AppPanel {
             AppRow(
                 title = "系統鍵盤啟用狀態",
-                subtitle = if (state.keyboardEnabled) "已在系統設定啟用 SayIt 語音鍵盤" else "尚未啟用——點此前往系統設定",
+                icon = Icons.Default.Keyboard,
+                subtitle = if (state.keyboardEnabled) "已在系統設定啟用 SayIt 語音鍵盤" else "尚未啟用，前往系統設定",
                 chevron = true,
                 warning = !state.keyboardEnabled,
                 onClick = { ImeEnvironmentHelper.openImeSettings(context) },
@@ -497,14 +509,16 @@ fun KeyboardSettingsScreen(
             HorizontalDivider(color = c.line)
             AppRow(
                 title = "切換目前輸入法",
-                subtitle = if (state.keyboardSelected) "目前作用中鍵盤為 SayIt" else "點此開啟輸入法切換器並選擇 SayIt",
+                icon = Icons.Default.Tune,
+                subtitle = if (state.keyboardSelected) "目前作用中鍵盤為 SayIt" else "選擇 SayIt 語音鍵盤",
                 chevron = true,
                 onClick = { ImeEnvironmentHelper.showInputMethodPicker(context) },
             )
             HorizontalDivider(color = c.line)
             AppRow(
                 title = "麥克風權限",
-                subtitle = if (state.hasMicPermission) "已允許" else "未允許——點此請求權限",
+                icon = Icons.Default.Mic,
+                subtitle = if (state.hasMicPermission) "已允許" else "未允許，點此授權",
                 chevron = !state.hasMicPermission,
                 warning = !state.hasMicPermission,
                 onClick = { if (!state.hasMicPermission) micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
@@ -512,6 +526,7 @@ fun KeyboardSettingsScreen(
             HorizontalDivider(color = c.line)
             AppRow(
                 title = "觸覺回饋",
+                icon = Icons.Default.Vibration,
                 subtitle = "按鍵與開始／停止錄音時輕輕震動",
                 trailing = { Switch(checked = state.hapticFeedback, onCheckedChange = controller::setHapticFeedback) },
             )
@@ -519,6 +534,8 @@ fun KeyboardSettingsScreen(
 
         SectionHeader("鍵盤測試區")
         OutlinedTextField(
+            shape = AppFieldShape,
+            colors = appFieldColors(),
             value = testText,
             onValueChange = { testText = it },
             placeholder = { Text("點這裡叫出 SayIt 鍵盤試試說話或打字…") },
@@ -601,6 +618,7 @@ fun PrivacySettingsScreen(
         AppPanel {
             AppRow(
                 title = "隱私權政策 ↗",
+                icon = Icons.AutoMirrored.Filled.OpenInNew,
                 chevron = true,
                 onClick = { openUrl(context, SayItUrls.PRIVACY) },
             )
@@ -653,11 +671,17 @@ fun AboutSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     SettingsPageShell(title = "關於", onBack = onBack) {
         AppPanel {
-            AppRow(title = "版本", subtitle = "${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）")
+            AppRow(title = "版本", icon = Icons.Default.Info, subtitle = "${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）")
             HorizontalDivider(color = c.line)
-            AppRow(title = "開源專案（GitHub） ↗", chevron = true, onClick = { openUrl(context, SayItUrls.GITHUB) })
+            AppRow(
+                title = "開源專案（GitHub） ↗", icon = Icons.AutoMirrored.Filled.OpenInNew, chevron = true,
+                onClick = { openUrl(context, SayItUrls.GITHUB) },
+            )
             HorizontalDivider(color = c.line)
-            AppRow(title = "回報問題 ↗", chevron = true, onClick = { openUrl(context, SayItUrls.ISSUES) })
+            AppRow(
+                title = "回報問題 ↗", icon = Icons.AutoMirrored.Filled.OpenInNew, chevron = true,
+                onClick = { openUrl(context, SayItUrls.ISSUES) },
+            )
         }
     }
 }

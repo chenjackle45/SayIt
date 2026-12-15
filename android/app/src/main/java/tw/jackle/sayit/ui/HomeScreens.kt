@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,8 +24,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -40,7 +43,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -64,6 +66,7 @@ import tw.jackle.sayit.core.storage.RecordRetention
 import tw.jackle.sayit.core.storage.VocabularySource
 import tw.jackle.sayit.core.text.EnhancementProvider
 import tw.jackle.sayit.ui.theme.AppEmpty
+import tw.jackle.sayit.ui.theme.AppFieldShape
 import tw.jackle.sayit.ui.theme.AppPanel
 import tw.jackle.sayit.ui.theme.AppPrimaryButton
 import tw.jackle.sayit.ui.theme.AppRow
@@ -71,6 +74,7 @@ import tw.jackle.sayit.ui.theme.AppSeal
 import tw.jackle.sayit.ui.theme.AppSegments
 import tw.jackle.sayit.ui.theme.AppTitle
 import tw.jackle.sayit.ui.theme.LocalSayItColors
+import tw.jackle.sayit.ui.theme.appFieldColors
 import tw.jackle.sayit.ui.theme.formatDurationMs
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -97,11 +101,11 @@ fun HomeScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                 AppSeal(size = 40.dp)
                 Spacer(Modifier.width(10.dp))
-                AppTitle(if (tab == 0) "記錄" else "詞庫", sizeSp = 30f)
+                AppTitle(if (tab == 0) "記錄" else "詞庫")
                 Spacer(Modifier.weight(1f))
                 Surface(
                     shape = CircleShape,
@@ -114,11 +118,12 @@ fun HomeScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             AppSegments(listOf("記錄", "詞庫"), tab, onSelect = { tab = it })
+            Spacer(Modifier.height(16.dp))
+            SyncReminder(controller, onSync)
         }
 
-        SyncReminder(controller, onSync)
         if (tab == 0) {
             RecordsTab(
                 state = state,
@@ -145,11 +150,11 @@ private fun RecordsTab(
     var showStats by remember { mutableStateOf(false) }
 
     val reminders = buildList {
-        if (!state.keyboardEnabled) add("keyboard" to "SayIt 鍵盤還沒啟用——到設定開啟")
-        if (!state.hasMicPermission) add("keyboard" to "麥克風尚未允許——語音錄音用不了")
-        if (state.keyStatuses[EnhancementProvider.GROQ] != "已設定") add("key" to "尚未設定 Groq 金鑰——轉不了文字")
+        if (!state.keyboardEnabled) add("keyboard" to "SayIt 鍵盤還沒啟用")
+        if (!state.hasMicPermission) add("keyboard" to "麥克風尚未允許")
+        if (state.keyStatuses[EnhancementProvider.GROQ] != "已設定") add("key" to "尚未設定 Groq 金鑰")
         if (state.enhancementEnabled && state.keyStatuses[state.enhancementProvider] != "已設定") {
-            add("key" to "AI 整理服務（${state.enhancementProvider.displayName}）未設金鑰——會先跳過整理")
+            add("key" to "${state.enhancementProvider.displayName} 未設金鑰，會略過整理")
         }
     }
 
@@ -157,7 +162,7 @@ private fun RecordsTab(
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
     LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp),
@@ -182,7 +187,7 @@ private fun RecordsTab(
                         Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = c.warning)
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(first.second, color = c.warning, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(first.second, color = c.warning, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                             if (reminders.size > 1) {
                                 Text("另有 ${reminders.size - 1} 項待處理", color = c.warning, fontSize = 12.5.sp)
                             }
@@ -199,7 +204,7 @@ private fun RecordsTab(
                 Text(
                     text = "今天 ${stats.todayCount} 句・${stats.todayCharacters} 字 · 本週 ${stats.weekCharacters} 字 · 省下 ${formatDurationMs(stats.savedMs)}",
                     color = c.secondary,
-                    fontSize = 13.5.sp,
+                    fontSize = 14.5.sp,
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = { showStats = !showStats }) {
@@ -239,15 +244,11 @@ private fun RecordsTab(
             }
         } else {
             items(state.records, key = { it.id }) { record ->
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = c.card,
-                    border = BorderStroke(1.dp, c.line),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenRecord(record.id) },
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                AppPanel {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clickable { onOpenRecord(record.id) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = "${dayFormat.format(Date(record.createdAtMs))} ${timeFormat.format(Date(record.createdAtMs))}",
@@ -264,7 +265,7 @@ private fun RecordsTab(
                                 Text(
                                     text = if (record.wasEnhanced) "已整理" else "原文",
                                     color = if (record.wasEnhanced) c.good else c.secondary,
-                                    fontSize = 12.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
@@ -338,6 +339,7 @@ fun RecordDetailScreen(
             .background(c.background)
             .statusBarsPadding()
             .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(onClick = onBack).padding(vertical = 8.dp)) {
@@ -357,12 +359,7 @@ fun RecordDetailScreen(
             Text("原文 · 沒有整理", color = c.secondary, fontSize = 13.sp)
         }
         Spacer(Modifier.height(12.dp))
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = c.card,
-            border = BorderStroke(1.dp, c.line),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        AppPanel {
             Text(
                 text = text,
                 color = c.ink,
@@ -449,7 +446,7 @@ private fun DictionaryTab(
     }
 
     LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp),
@@ -457,9 +454,11 @@ private fun DictionaryTab(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
+                    shape = AppFieldShape,
+                    colors = appFieldColors(),
                     value = newTerm,
                     onValueChange = { newTerm = it },
-                    placeholder = { Text("新增專有名詞、人名、術語…") },
+                    placeholder = { Text("新增人名或術語…") },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
@@ -484,6 +483,8 @@ private fun DictionaryTab(
 
         item {
             OutlinedTextField(
+                shape = AppFieldShape,
+                colors = appFieldColors(),
                 value = query,
                 onValueChange = { query = it },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
@@ -498,15 +499,13 @@ private fun DictionaryTab(
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
-                    modifier = Modifier.weight(1f),
-                ) { Text("匯入桌面版 JSON") }
-                OutlinedButton(
+            Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) }) {
+                    Text("匯入桌面版 JSON")
+                }
+                TextButton(
                     onClick = { exportLauncher.launch("sayit-dictionary.json") },
                     enabled = state.vocabulary.isNotEmpty(),
-                    modifier = Modifier.weight(1f),
                 ) { Text("匯出 JSON") }
             }
         }
@@ -516,7 +515,7 @@ private fun DictionaryTab(
                 AppEmpty(
                     icon = Icons.Default.Book,
                     title = if (state.vocabulary.isEmpty()) "詞庫還是空的" else "找不到符合的詞",
-                    subtitle = "加入常用人名、公司名或術語，轉錄與 AI 整理會優先採用正確拼寫。",
+                    subtitle = "加入常用詞，讓轉錄和整理更準確。",
                 )
             }
         } else {

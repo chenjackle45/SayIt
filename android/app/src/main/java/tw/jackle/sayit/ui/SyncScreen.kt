@@ -14,11 +14,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,6 +34,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -43,6 +46,7 @@ import tw.jackle.sayit.core.sync.SyncResult
 import tw.jackle.sayit.core.sync.SyncRunState
 import tw.jackle.sayit.core.sync.SyncStep
 import tw.jackle.sayit.core.text.EnhancementProvider
+import tw.jackle.sayit.ui.theme.AppPanel
 import tw.jackle.sayit.ui.theme.AppPrimaryButton
 import tw.jackle.sayit.ui.theme.AppTitle
 import tw.jackle.sayit.ui.theme.LocalSayItColors
@@ -87,41 +91,48 @@ internal fun SyncResult.completionMessage(fromSettings: Boolean): String {
 }
 
 @Composable
+private fun SyncLayout(
+    actions: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = LocalSayItColors.current
+    Column(
+        Modifier.fillMaxSize().background(c.background).systemBarsPadding()
+            .padding(horizontal = 22.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
+                content = content,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        actions()
+    }
+}
+
+@Composable
 private fun SyncPanel(
     title: String,
     description: String,
     onBack: (() -> Unit)? = null,
-    success: Boolean = false,
     actions: @Composable () -> Unit,
     illustration: @Composable () -> Unit = {},
 ) {
     val c = LocalSayItColors.current
-    Column(
-        Modifier.fillMaxSize().background(c.background).systemBarsPadding().padding(22.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
-                if (onBack != null) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = c.ink) }
-                }
-                if (success) {
-                    Icon(
-                        Icons.Default.Check, null,
-                        Modifier.align(Alignment.CenterHorizontally).padding(top = 36.dp, bottom = 26.dp)
-                            .size(112.dp).background(c.goodBackground, CircleShape).padding(18.dp),
-                        tint = c.good,
-                    )
-                }
-                AppTitle(title, 29f)
-                Spacer(Modifier.height(12.dp))
-                Text(description, color = c.secondary, fontSize = 15.sp, lineHeight = 25.sp)
-                Box(Modifier.fillMaxWidth().heightIn(min = 160.dp).weight(1f), contentAlignment = Alignment.Center) {
-                    illustration()
-                }
-            }
+    SyncLayout(actions) {
+        if (onBack != null) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = c.ink) }
         }
-        actions()
+        AppTitle(title, 29f)
+        Spacer(Modifier.height(12.dp))
+        Text(description, color = c.secondary, fontSize = 15.sp, lineHeight = 25.sp)
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            illustration()
+        }
+        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -137,10 +148,16 @@ internal fun SyncReminder(controller: AppController, onRescan: () -> Unit) {
     val message = syncReminderText(pending) ?: return
     val c = LocalSayItColors.current
     var expanded by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().background(c.card).padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text(message, color = c.warning, fontSize = 14.sp)
-        Row {
-            TextButton(onClick = onRescan) { Text("重新掃碼") }
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 12.dp)
+            .background(c.warningBackground, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp),
+    ) {
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Default.ErrorOutline, null, tint = c.warning)
+            Text(message, color = c.warning, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onRescan) { Text("重新掃碼", color = c.warning, fontWeight = FontWeight.Bold) }
             Box {
                 TextButton(onClick = { expanded = true }) { Text("保留手機上的金鑰") }
                 DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
@@ -159,12 +176,23 @@ internal fun SyncReminder(controller: AppController, onRescan: () -> Unit) {
 @Composable
 internal fun SyncIntro(controller: AppController, onStart: () -> Unit, onManual: () -> Unit) {
     val c = LocalSayItColors.current
-    SyncPanel("從電腦帶入設定", "掃描電腦上的同步碼，帶入金鑰、設定與詞庫。", actions = {
-        SyncReminder(controller, onStart)
-        Text("先在電腦按「顯示同步碼」", color = c.secondary, modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp))
-        AppPrimaryButton("從電腦同步（推薦）", modifier = Modifier.height(54.dp), onClick = onStart)
+    SyncLayout(actions = {
+        AppPrimaryButton("從電腦同步（推薦）", onClick = onStart)
         TextButton(onClick = onManual) { Text("手動輸入金鑰", color = c.secondary) }
-    }) { SyncDrawing(lesson = false) }
+    }) {
+        SyncReminder(controller, onStart)
+        OnboardingSteps(3)
+        AppTitle("從電腦帶入設定", 29f)
+        Spacer(Modifier.height(12.dp))
+        Text("掃碼帶入金鑰、設定與詞庫。", color = c.secondary, fontSize = 16.sp)
+        Spacer(Modifier.height(12.dp))
+        Text("先在電腦按「顯示同步碼」", color = c.ink, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            SyncDrawing(lesson = false)
+        }
+        Spacer(Modifier.weight(1f))
+    }
 }
 
 @Composable
@@ -202,15 +230,15 @@ internal fun SyncScreen(
         })
         ScanPage.Tutorial -> {
             var replay by remember { mutableIntStateOf(0) }
-            SyncPanel("用手機對準同步碼", "點「開始掃碼」，允許使用相機，再對準電腦上的碼，保持不動。", onBack, actions = {
-                AppPrimaryButton("開始掃碼", modifier = Modifier.height(54.dp)) {
+            SyncPanel("用手機對準同步碼", "允許使用相機後，對準電腦上的碼，保持不動。", onBack, actions = {
+                AppPrimaryButton("開始掃碼") {
                     controller.markSyncTutorialSeen()
                     scan.page = scan.startPage
                 }
                 TextButton(onClick = { replay++ }) { Text("重播教學", color = c.secondary) }
             }) { key(replay) { SyncDrawing(lesson = true) } }
         }
-        ScanPage.Permission -> SyncPanel("允許使用相機", "SayIt 需要相機來掃描電腦上的碼。掃完就會關閉，不會保存照片。", onBack, actions = {
+        ScanPage.Permission -> SyncPanel("允許使用相機", "相機只用來掃碼，掃完就關閉，不保存照片。", onBack, actions = {
             AppPrimaryButton("允許使用相機") { permission.launch(Manifest.permission.CAMERA) }
             TextButton(onClick = { scan.page = ScanPage.Denied }) { Text("不允許", color = c.secondary) }
         }) {
@@ -231,14 +259,24 @@ internal fun SyncScreen(
             val frames = controller.testScanFrames
             if (frames == null) SyncCamera(::receive) { status = it }
             else LaunchedEffect(Unit) { frames.forEach(::receive) }
-            Column(
-                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).systemBarsPadding().padding(22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text("掃描同步碼", color = Color.White, fontSize = 29.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold)
-                Text("請保持對準電腦上的碼", color = Color.White, modifier = Modifier.padding(top = 12.dp))
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.sizeIn(maxWidth = 226.dp, maxHeight = 226.dp).aspectRatio(1f)) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).systemBarsPadding()) {
+                val finderSize = minOf(226.dp, maxHeight * 0.4f, maxWidth - 44.dp)
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
+                        .padding(horizontal = 22.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        "掃描同步碼", color = Color.White, fontSize = 25.sp, lineHeight = 34.sp,
+                        fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "請保持對準電腦上的碼",
+                        color = Color.White, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Canvas(Modifier.size(finderSize)) {
                         val stroke = 4.dp.toPx()
                         val radius = 16.dp.toPx()
                         repeat(4) {
@@ -249,29 +287,36 @@ internal fun SyncScreen(
                             }
                         }
                     }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    scan.progressText?.let { progress ->
-                        CircularProgressIndicator(
-                            progress = { scan.received.toFloat() / scan.total },
-                            modifier = Modifier.size(36.dp), color = Color.White, trackColor = Color.White.copy(alpha = 0.25f),
+                    Spacer(Modifier.weight(1f))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        scan.progressText?.let { progress ->
+                            CircularProgressIndicator(
+                                progress = { scan.received.toFloat() / scan.total },
+                                modifier = Modifier.size(36.dp), color = Color.White, trackColor = Color.White.copy(alpha = 0.25f),
+                            )
+                            Text(progress, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        }
+                    }
+                    if (scan.canRetryLan) {
+                        Text("連不上電腦", color = Color.White, fontSize = 18.sp)
+                        Text(
+                            "請手機與電腦連同一個 Wi-Fi，電腦同步頁可換網路。",
+                            color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp),
                         )
-                        Text(progress, fontSize = 18.sp, color = Color.White)
+                        AppPrimaryButton("重試連線") { scan.retryLan(session.viewModelScope, controller.sync::importBundle) }
+                    } else {
+                        Text(status.ifEmpty { scan.hint }, color = Color.White, textAlign = TextAlign.Center)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        TextButton(onClick = onBack) { Text("取消", color = Color.White) }
+                        TextButton(onClick = onManual) { Text("手動貼上金鑰", color = Color.White) }
                     }
                 }
-                if (scan.canRetryLan) {
-                    Text("連不上電腦", color = Color.White, fontSize = 18.sp)
-                    Text("請手機與電腦連同一個 Wi-Fi，電腦同步頁可換網路。", color = Color.White)
-                    AppPrimaryButton("重試連線") { scan.retryLan(session.viewModelScope, controller.sync::importBundle) }
-                } else {
-                    Text(status.ifEmpty { scan.hint }, color = Color.White)
-                }
-                TextButton(onClick = onBack) { Text("取消", color = Color.White) }
-                TextButton(onClick = onManual) { Text("手動貼上金鑰", color = Color.White) }
             }
         }
         ScanPage.Verifying -> SyncPanel("可以移開手機了", "${scan.receipt}，正在驗證 Groq 金鑰。", actions = {}) {
-            Icon(Icons.Default.Key, null, Modifier.size(112.dp).background(c.card, CircleShape).padding(25.dp), tint = c.ink)
+            Icon(Icons.Default.Key, null, tint = c.secondary)
+            CircularProgressIndicator()
         }
         ScanPage.Failed -> SyncPanel("同步包讀取失敗", scan.hint, onBack, actions = {
             AppPrimaryButton("重新掃碼", onClick = session::start)
@@ -283,15 +328,7 @@ internal fun SyncScreen(
             val fromSettings = controller.state.value.onboardingCompleted
             val success = outcome.failedStep == null
             val rejected = outcome.groq is KeyValidationResult.Failed
-            SyncPanel(
-                title = when {
-                    success -> "同步完成"
-                    rejected -> "Groq 金鑰驗證失敗"
-                    else -> "同步沒有完成"
-                },
-                description = scan.withReceipt(outcome.completionMessage(fromSettings), "\n"),
-                onBack = if (success) null else onBack,
-                success = success,
+            SyncLayout(
                 actions = {
                     if (success) {
                         AppPrimaryButton(if (fromSettings) "回到設定" else "繼續首次設定") { onComplete(outcome) }
@@ -302,7 +339,33 @@ internal fun SyncScreen(
                         TextButton(onClick = onManual) { Text("手動貼上金鑰", color = c.secondary) }
                     }
                 },
-            )
+            ) {
+                if (success) {
+                    Icon(
+                        Icons.Default.Check, null,
+                        Modifier.align(Alignment.CenterHorizontally).padding(top = 36.dp, bottom = 24.dp)
+                            .size(108.dp).background(c.goodBackground, CircleShape).padding(26.dp),
+                        tint = c.good,
+                    )
+                } else {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = c.ink) }
+                }
+                AppTitle(
+                    when {
+                        success -> "同步完成"
+                        rejected -> "Groq 金鑰驗證失敗"
+                        else -> "同步沒有完成"
+                    },
+                    29f,
+                )
+                Spacer(Modifier.height(16.dp))
+                AppPanel {
+                    Text(
+                        scan.withReceipt(outcome.completionMessage(fromSettings), "\n"),
+                        color = c.ink, fontSize = 15.sp, lineHeight = 25.sp, modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
         }
     }
 }

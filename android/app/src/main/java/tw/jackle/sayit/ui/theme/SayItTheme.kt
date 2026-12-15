@@ -25,6 +25,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -40,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -154,8 +157,24 @@ fun SayItTheme(
         )
     }
     CompositionLocalProvider(LocalSayItColors provides colors) {
-        MaterialTheme(colorScheme = m3Scheme, content = content)
+        MaterialTheme(colorScheme = m3Scheme) {
+            ProvideTextStyle(TextStyle(fontFamily = FontFamily.SansSerif), content)
+        }
     }
+}
+
+internal val AppFieldShape = RoundedCornerShape(14.dp)
+
+@Composable
+internal fun appFieldColors() = with(LocalSayItColors.current) {
+    OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = field,
+        unfocusedContainerColor = field,
+        disabledContainerColor = field,
+        errorContainerColor = field,
+        unfocusedBorderColor = fieldLine,
+        disabledBorderColor = fieldLine,
+    )
 }
 
 @Composable
@@ -171,11 +190,12 @@ fun AppSeal(size: Dp = 40.dp) {
 }
 
 @Composable
-fun AppTitle(text: String, sizeSp: Float = 30f, align: TextAlign = TextAlign.Start) {
+fun AppTitle(text: String, sizeSp: Float = 32f, align: TextAlign = TextAlign.Start) {
     Text(
         text = text,
         color = LocalSayItColors.current.ink,
         fontSize = sizeSp.sp,
+        lineHeight = (sizeSp * 1.25f).sp,
         fontWeight = FontWeight.SemiBold,
         fontFamily = FontFamily.Serif,
         textAlign = align,
@@ -215,7 +235,7 @@ fun AppRow(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .heightIn(min = 58.dp)
+            .heightIn(min = 60.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         if (icon != null) {
@@ -223,7 +243,7 @@ fun AppRow(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (warning) c.warning else c.secondary,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(24.dp),
             )
             Spacer(Modifier.width(12.dp))
         }
@@ -231,15 +251,15 @@ fun AppRow(
             Text(
                 text = title,
                 color = if (destructive) c.danger else c.ink,
-                fontSize = 15.5.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             if (subtitle.isNotEmpty()) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = subtitle,
                     color = if (warning) c.warning else c.secondary,
-                    fontSize = 13.sp,
+                    fontSize = 13.5.sp,
                     lineHeight = 18.sp,
                 )
             }
@@ -264,7 +284,6 @@ fun AppRow(
 fun AppPrimaryButton(
     title: String,
     enabled: Boolean = true,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val c = LocalSayItColors.current
@@ -278,11 +297,9 @@ fun AppPrimaryButton(
             disabledContainerColor = c.ink.copy(alpha = 0.4f),
             disabledContentColor = c.inverse.copy(alpha = 0.7f),
         ),
-        modifier = modifier
-            .fillMaxWidth()
-            .height(52.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
     ) {
-        Text(text = title, fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold)
+        Text(text = title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 
@@ -309,7 +326,7 @@ fun AppSegments(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(11.dp))
                     .background(if (selected) c.ink else Color.Transparent)
                     .clickable { onSelect(idx) },
@@ -317,7 +334,8 @@ fun AppSegments(
                 Text(
                     text = title,
                     color = if (selected) c.inverse else c.secondary,
-                    fontSize = 15.sp,
+                    fontSize = 16.sp,
+                    textAlign = TextAlign.Center,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -336,12 +354,12 @@ fun AppEmpty(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 28.dp, horizontal = 16.dp),
+            .padding(20.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = c.secondary, modifier = Modifier.size(36.dp))
-        Spacer(Modifier.height(10.dp))
+        Icon(icon, contentDescription = null, tint = c.secondary, modifier = Modifier.size(34.dp))
+        Spacer(Modifier.height(6.dp))
         Text(title, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         Text(subtitle, color = c.secondary, fontSize = 14.sp, textAlign = TextAlign.Center)
     }
 }

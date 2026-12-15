@@ -4,6 +4,14 @@ import android.Manifest
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.view.ViewGroup
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.core.view.descendants
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -19,6 +27,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -230,7 +239,6 @@ class OnboardingKeyImportE2eTest {
         find("貼上 Groq 金鑰")
         scenario!!.recreate()
         find("貼上 Groq 金鑰")
-        scrollToBottom()
         val keyField = By.clazz("android.widget.EditText")
         val field = device.findObject(keyField)
         val invalidKey = "gsk_全形"
@@ -238,23 +246,35 @@ class OnboardingKeyImportE2eTest {
         // 密碼欄只讀得到遮罩，等完整字數出現再按，避免點到尚未更新的按鈕。
         assertTrue("金鑰欄未收到完整輸入", field.wait(Until.textMatches(".{${invalidKey.length}}"), TIMEOUT_MS))
         find("驗證並儲存").click()
-        // 驗證後才新增的提示在捲動區底部，按鈕本身固定在區外。
         device.waitForIdle()
-        scrollToBottom()
         find("金鑰格式不對，請重新複製")
         assertNothingSaved()
         app.preferences.syncTutorialSeen = true
         requestKeyboardRescan()
         find("取消").click()
         find("貼上 Groq 金鑰")
-        scrollToBottom()
+        find("從剪貼簿貼上")
         assertTrue(!device.hasObject(By.text("金鑰格式不對，請重新複製")))
         assertTrue(device.findObject(keyField).text.isNullOrEmpty())
         find("驗證並儲存").click()
         device.waitForIdle()
-        scrollToBottom()
         find("驗證並儲存")
+        find("從剪貼簿貼上")
         assertTrue(!device.hasObject(By.text("請先貼上 Groq 金鑰")))
+        scrollToBottom()
+        find("到 Groq 申請 ↗")
+        find("看圖文教學")
+        scenario!!.onActivity { activity ->
+            val root = activity.findViewById<ViewGroup>(android.R.id.content).descendants
+                .filterIsInstance<RootForTest>().first()
+            val label = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).single {
+                it.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == "到 Groq 申請 ↗"
+            }
+            val results = mutableListOf<TextLayoutResult>()
+            assertTrue(label.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results))
+            assertEquals(1, results.single().lineCount)
+            assertFalse("申請連結被擠扁", results.single().didOverflowHeight)
+        }
         assertNothingSaved()
     }
 
@@ -284,7 +304,6 @@ class OnboardingKeyImportE2eTest {
         assertNotNull(device.wait(Until.findObject(By.textContains("已儲存但未驗證")), TIMEOUT_MS))
         find("手動貼上金鑰").click()
         find("貼上 Groq 金鑰")
-        scrollToBottom()
         (device.wait(Until.findObject(By.clazz("android.widget.EditText")), TIMEOUT_MS) ?: error("找不到貼上欄")).text = "gsk_manual_e2e_fake"
         assertNotNull(device.wait(Until.findObject(By.text("驗證並儲存")), TIMEOUT_MS))
         assertNotNull(device.wait(Until.gone(By.textContains("429")), TIMEOUT_MS))
@@ -304,7 +323,6 @@ class OnboardingKeyImportE2eTest {
         device.wait(Until.gone(By.pkg("com.android.systemui").res(java.util.regex.Pattern.compile(".*clipboard.*"))), TIMEOUT_MS)
         find("手動貼上金鑰").click()
         find("貼上 Groq 金鑰")
-        scrollToBottom()
         find("從剪貼簿貼上").click()
         groqStatus = 200
         find("驗證並儲存").click()
@@ -455,6 +473,32 @@ class OnboardingKeyImportE2eTest {
         // App 已在前景時，鍵盤的重掃請求也必須開到掃描畫面，不能重現上一次的 Done。
         requestKeyboardRescan()
         find("掃描同步碼")
+    }
+
+    @Test
+    fun welcomeTextFitsWithoutClipping() {
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        find("開始設定（約 1 分鐘）")
+        scenario!!.onActivity { activity ->
+            val root = activity.findViewById<ViewGroup>(android.R.id.content).descendants
+                .filterIsInstance<RootForTest>().first()
+            val nodes = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+            for (text in listOf(
+                "在任何 App 點一下說話，SayIt 就把文字打進去。",
+                "錄音直送你的 Groq 帳號，\nSayIt 沒有伺服器。",
+                "說好話，\n打好字",
+            )) {
+                val label = nodes.single {
+                    it.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == text
+                }
+                val results = mutableListOf<TextLayoutResult>()
+                assertTrue(label.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results))
+                val layout = results.single()
+                // 語意重建可能誤報寬度溢位，分別檢查文字框高度與可見範圍。
+                assertFalse("文字被擠扁：$text", layout.didOverflowHeight)
+                assertEquals("首屏裁切：$text", layout.size.height, label.boundsInRoot.height.toInt())
+            }
+        }
     }
 
     @Test
@@ -665,6 +709,7 @@ class OnboardingKeyImportE2eTest {
         device.waitForIdle()
         find("下一步").click()
         find(SCAN_BUTTON)
+        find("步驟 3／3")
     }
 
     private fun assertSaved(keys: Map<EnhancementProvider, String>) {
