@@ -1161,8 +1161,7 @@ export const useSettingsStore = defineStore("settings", () => {
 
   async function loadAutoStartStatus() {
     try {
-      const { isEnabled } = await import("@tauri-apps/plugin-autostart");
-      isAutoStartEnabled.value = await isEnabled();
+      isAutoStartEnabled.value = await invoke<boolean>("get_auto_start_enabled");
     } catch (err) {
       console.error(
         "[useSettingsStore] loadAutoStartStatus failed:",
@@ -1173,15 +1172,9 @@ export const useSettingsStore = defineStore("settings", () => {
 
   async function toggleAutoStart() {
     try {
-      if (isAutoStartEnabled.value) {
-        const { disable } = await import("@tauri-apps/plugin-autostart");
-        await disable();
-        isAutoStartEnabled.value = false;
-      } else {
-        const { enable } = await import("@tauri-apps/plugin-autostart");
-        await enable();
-        isAutoStartEnabled.value = true;
-      }
+      const nextEnabled = !isAutoStartEnabled.value;
+      await invoke("set_auto_start_enabled", { enabled: nextEnabled });
+      isAutoStartEnabled.value = nextEnabled;
     } catch (err) {
       console.error(
         "[useSettingsStore] toggleAutoStart failed:",
@@ -1693,8 +1686,7 @@ export const useSettingsStore = defineStore("settings", () => {
       const hasInitAutoStart = await store.get<boolean>("hasInitAutoStart");
 
       if (!hasInitAutoStart) {
-        const { enable } = await import("@tauri-apps/plugin-autostart");
-        await enable();
+        await invoke("set_auto_start_enabled", { enabled: true });
         await store.set("hasInitAutoStart", true);
         await store.save();
         isAutoStartEnabled.value = true;

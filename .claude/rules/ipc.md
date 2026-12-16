@@ -30,6 +30,8 @@ paths:
 | `get_os_theme` | `lib.rs` | lib/theme.ts | — | `Option<String>`（`"dark"` \| `"light"`，非 Windows 回 `null`） |
 | `update_tray_recent` | `lib.rs` | useHistoryStore（主視窗） | `items: { id, text }[]`（最近 5 筆成功記錄，整理後優先）, `labels: { recentHint, openMain, quit }` | `Result<(), String>`（重建選單列選單；點最近某句＝以記錄 ID 找回完整文字寫剪貼簿） |
 | `set_dock_icon_hidden` | `lib.rs` | useSettingsStore | `hidden: bool` | `Result<(), String>`（macOS 切換啟用策略 Accessory／Regular，其他平台不做事；gh-82） |
+| `get_auto_start_enabled` | `plugins/autostart.rs` | useSettingsStore | `app: AppHandle` | `Result<bool, String>`（macOS 13+ `.app` 打包改讀 `SMAppService.mainApp`，偵測到舊版 LaunchAgent plist 時自動遷移並移除舊檔；macOS < 13／dev／Windows 沿用 `tauri-plugin-autostart`） |
+| `set_auto_start_enabled` | `plugins/autostart.rs` | useSettingsStore | `app: AppHandle, enabled: bool` | `Result<(), String>`（macOS 13+ `.app` 打包改寫 `SMAppService.mainApp` 並清理殘留舊 plist；macOS < 13／dev／Windows 沿用 `tauri-plugin-autostart`） |
 | `reassert_hud_topmost` | `lib.rs` | useVoiceFlowStore | `app: AppHandle` | `Result<(), String>`（Windows：HUD 每次顯示後 `SetWindowPos(HWND_TOPMOST)` 不搶焦點重排；前端只在 Windows 呼叫；其他平台不做事；gh-88） |
 | `paste_text` | `plugins/clipboard_paste.rs` | useVoiceFlowStore | `text: String` | `Result<(), ClipboardError>` |
 | `copy_to_clipboard` | `plugins/clipboard_paste.rs` | HistoryView | `text: String` | `Result<(), ClipboardError>` |
