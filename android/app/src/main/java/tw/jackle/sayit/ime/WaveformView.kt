@@ -14,19 +14,12 @@ import kotlin.math.exp
 import kotlin.math.sin
 
 /**
- * 14 根左右對稱原地起伏的聲波條，數學模型與 iOS KeyboardPresentation.waveBars 一致。
+ * 至多 14 根左右對稱原地起伏的聲波條，數學模型與 iOS KeyboardPresentation.waveBars 一致。
  */
 class WaveformView(context: Context) : View(context) {
-    private val barCount = 14
+    var barCount = 14
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
-    private val envelope = DoubleArray(barCount) { idx ->
-        val mid = (barCount - 1) / 2.0
-        val dist = abs(idx - mid)
-        val x = dist / mid
-        (0.3 + 0.7 * (1.0 - x * x)) * (0.8 + 0.2 * cos(dist * 1.9))
-    }
-
     private var targetLevel = 0.22
     private var currentLevel = 0.22
     private var animating = false
@@ -80,21 +73,23 @@ class WaveformView(context: Context) : View(context) {
         val barWidth = 3f * density
         val gap = (width - barCount * barWidth) / (barCount - 1)
         val maxH = height.toFloat().coerceAtLeast(8f * density)
-        val minH = 4f * density
         val radius = barWidth / 2f
         val reduceMotion = isReduceMotionEnabled()
         val timeSec = SystemClock.uptimeMillis() / 1000.0
         val mid = (barCount - 1) / 2.0
 
         for (i in 0 until barCount) {
+            val dist = abs(i - mid)
+            val x = dist / mid
+            val envelope = (0.3 + 0.7 * (1.0 - x * x)) * (0.8 + 0.2 * cos(dist * 1.9))
             val factor = if (reduceMotion || !animating) {
-                envelope[i] * currentLevel
+                envelope * currentLevel
             } else {
-                val dist = abs(i - mid)
                 val freq = 1.6 + 1.1 * abs(sin(dist * 2.3))
                 val phase = dist * 1.7
-                envelope[i] * currentLevel * (0.72 + 0.28 * sin(2.0 * PI * freq * timeSec + phase))
+                envelope * currentLevel * (0.72 + 0.28 * sin(2.0 * PI * freq * timeSec + phase))
             }
+            val minH = (5 + 5 * envelope).toFloat() * density
             val barH = (minH + (maxH - minH) * factor.toFloat()).coerceIn(minH, maxH)
             val left = i * (barWidth + gap)
             val top = (height - barH) / 2f

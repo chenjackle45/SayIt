@@ -6,6 +6,7 @@ import Darwin
 final class KeyboardViewController: UIInputViewController {
     private let capture = WebAudioCapture()
     private let keychain = SharedKeychain()
+    private var voiceComma: VoiceComma?
     private var recording = RecordingSession()
     private let surface = KeyboardSurface()
     private let monitor = NWPathMonitor()
@@ -136,6 +137,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         ticker?.invalidate(); ticker = nil
+        voiceComma = nil
         surface.stopRepeating()
         invalidate(reason: .keyboardHidden)
         super.viewWillDisappear(animated)
@@ -169,7 +171,7 @@ final class KeyboardViewController: UIInputViewController {
             globe: showsGlobe, selectedText: textDocumentProxy.selectedText,
             replacesSelection: recording.replacesSelection,
             enhancementNotice: enhancementNotice, pendingDuration: recording.pendingDuration,
-            canBeginRecording: recording.canBegin)
+            canBeginRecording: recording.canBegin, isEnhancing: enhancementTask != nil)
         if let began = recordingBegan { surface.updateTime(Int(Date().timeIntervalSince(began))) }
     }
 
@@ -190,16 +192,26 @@ final class KeyboardViewController: UIInputViewController {
         }
         notice = nil
         switch action {
+        case .period:
+            let proxy = textDocumentProxy
+            revalidateVoiceComma()
+            let replace = voiceComma != nil
+            voiceComma = nil
+            if replace { proxy.deleteBackward() }
+            proxy.insertText("。")
         case .text(let text):
+            voiceComma = nil
             textDocumentProxy.insertText(text)
             if isShifted { isShifted = false; render() }
-        case .delete: textDocumentProxy.deleteBackward()
+        case .delete: voiceComma = nil; textDocumentProxy.deleteBackward()
         case .word:
+            voiceComma = nil
             let count = KeyboardPresentation.previousWordDeleteCount(context: textDocumentProxy.documentContextBeforeInput,
                                                                       selectedText: textDocumentProxy.selectedText)
             for _ in 0..<count { textDocumentProxy.deleteBackward() }
-        case .cursor(let offset): textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+        case .cursor(let offset): voiceComma = nil; textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
         case .returnKey:
+            voiceComma = nil
             #if SAYIT_EXPERIMENT
             experiment.measureReturn { self.textDocumentProxy.insertText("\n") }
             #else
@@ -426,9 +438,20 @@ final class KeyboardViewController: UIInputViewController {
 
     private func insertResult() {
         recording.insertResult { text in
-            self.textDocumentProxy.insertText(text)
+            let proxy = self.textDocumentProxy
+            let document = proxy.documentIdentifier
+            let previous = proxy.documentContextBeforeInput
+            proxy.insertText(text)
+            self.voiceComma = VoiceComma(document: document, text: text, previous: previous,
+                                         after: proxy.documentContextBeforeInput)
             UserDefaults(suiteName: RecordPreferences.group)?.set(UUID().uuidString, forKey: "lastVoiceInsertionID")
         }
+    }
+
+    private func revalidateVoiceComma() {
+        let proxy = textDocumentProxy
+        voiceComma = voiceComma?.revalidated(document: proxy.documentIdentifier,
+            before: proxy.documentContextBeforeInput, selected: proxy.selectedText)
     }
 
     override func textWillChange(_ textInput: UITextInput?) {
@@ -439,6 +462,7 @@ final class KeyboardViewController: UIInputViewController {
     }
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        revalidateVoiceComma()
         recording.observe(.text)
         recording.observe(.document(textDocumentProxy.documentIdentifier))
         surface.updateReturnTitle(KeyboardPresentation.returnTitle(rawValue: textDocumentProxy.returnKeyType?.rawValue))
@@ -454,6 +478,7 @@ final class KeyboardViewController: UIInputViewController {
     }
     override func selectionDidChange(_ textInput: UITextInput?) {
         super.selectionDidChange(textInput)
+        revalidateVoiceComma()
         recording.observe(.selection)
         recording.observe(.document(textDocumentProxy.documentIdentifier))
         surface.updateReturnTitle(KeyboardPresentation.returnTitle(rawValue: textDocumentProxy.returnKeyType?.rawValue))

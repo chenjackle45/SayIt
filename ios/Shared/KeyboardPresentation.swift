@@ -110,3 +110,44 @@ enum KeyboardPresentation {
         }
     }
 }
+
+/// 僅保存最近一次語音尾逗號，手動輸入和長按候選不建立記號。
+struct VoiceComma {
+    private let document: UUID
+    private let suffix: String
+
+    init?(document: UUID, text: String, previous: String?, after: String?) {
+        guard text.hasSuffix("，"), let previous, let after, after != previous,
+              after.hasSuffix(previous.suffix(20) + text) else { return nil }
+        self.document = document
+        // 首次確認插入邊界後，宿主回呼可能只保留游標前的短片段。
+        suffix = String(after.suffix(20))
+    }
+
+    func revalidated(document: UUID, before: String?, selected: String?) -> Self? {
+        guard self.document == document, selected?.isEmpty != false,
+              before?.hasSuffix(suffix) == true else { return nil }
+        return self
+    }
+}
+
+extension KeyboardPresentation {
+    static let punctuation = ["。", "？", "！", "、"]
+
+    static func candidate(at point: CGPoint, key: CGRect, menu: CGRect) -> String? {
+        if key.contains(point) { return "。" }
+        guard menu.contains(point) else { return nil }
+        return punctuation[Int((point.x - menu.minX) / (menu.width / CGFloat(punctuation.count)))]
+    }
+
+    static func fitsCaption(width: CGFloat, icon: CGFloat, text: CGFloat) -> Bool {
+        icon + ceil(text) + 2 * KeyboardTokens.Layout.capsuleGap <= width
+    }
+
+    static func recordingFit(width: CGFloat, send: CGFloat, arrow: CGFloat) -> (bars: Int, arrow: Bool) {
+        typealias L = KeyboardTokens.Layout
+        let remaining = width - 2 * L.capsuleGap - send - arrow - L.sendGap
+        let count = Int((remaining + L.waveGap) / (L.waveWidth + L.waveGap))
+        return (min(L.waveCount, max(5, count)), count >= 5)
+    }
+}

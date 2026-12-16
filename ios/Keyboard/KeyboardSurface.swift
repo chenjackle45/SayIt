@@ -37,6 +37,7 @@ final class KeyboardKey: UIButton {
     private let capsule: Bool
     private let outlined: Bool
     private let cardAction: Bool
+    var fitCapsule: ((CGFloat) -> Void)?
     private var progress: UIView?
 
     init(_ title: String, symbol: String? = nil, primary: Bool = false,
@@ -164,6 +165,7 @@ final class KeyboardKey: UIButton {
             sweep.layer.add(animation, forKey: "sweep")
         }
         if capsule {
+            fitCapsule?(cap.bounds.width)
             cap.layer.shadowPath = UIBezierPath(roundedRect: cap.bounds.insetBy(dx: -L.capsuleShadowSpread, dy: -L.capsuleShadowSpread), cornerRadius: L.capsuleRadius).cgPath
         }
     }
@@ -244,7 +246,7 @@ final class KeyboardSurface: UIView {
     private typealias L = KeyboardTokens.Layout
     private typealias F = KeyboardTokens.Font
     enum Action {
-        case text(String), delete, word, cursor(Int), returnKey, microphone, cancel, insert
+        case text(String), period, delete, word, cursor(Int), returnKey, microphone, cancel, insert
         case respeakSelection, retry
         case mode(KeyboardPresentation.Mode), tab(Bool), shift, characters(Int)
         case typing, acceptConsent, dismissConsent, hideKeyboard
@@ -257,6 +259,7 @@ final class KeyboardSurface: UIView {
     private let stack = UIStackView()
     private var timeLabels: [UILabel] = []
     private var busyLabel: UILabel?
+    private var busyTitle = "轉文字中"
     private var waveHeights: [NSLayoutConstraint] = []
     private var level: Double = 0
     private var targetLevel: Double = 0
@@ -296,16 +299,99 @@ final class KeyboardSurface: UIView {
         ])
     }
     required init?(coder: NSCoder) { fatalError("僅以程式建立鍵盤") }
-    func stopRepeating() { keys.forEach { $0.stopRepeating() } }
+    private weak var periodKey: KeyboardKey?
+    private weak var voiceHint: UILabel?
+    private var candidates: UIStackView? {
+        didSet { voiceHint?.alpha = candidates == nil ? 1 : 0 }
+    }
+
+    func stopRepeating() {
+        periodKey?.cancelTracking(with: nil)
+        periodKey?.isEnabled = false
+        periodKey?.gestureRecognizers?.forEach { $0.isEnabled = false }
+        candidates?.removeFromSuperview()
+        candidates = nil
+        keys.forEach { $0.stopRepeating() }
+    }
+
+    // 全形標點有不對稱留白，以字形輪廓對準反白格。
+    private final class CandidateLabel: UILabel {
+        override func drawText(in rect: CGRect) {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text!, attributes: [
+                .font: font!, .foregroundColor: isHighlighted ? highlightedTextColor! : textColor!,
+            ]))
+            let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+            let context = UIGraphicsGetCurrentContext()!
+            context.textMatrix = .identity
+            context.translateBy(x: rect.midX - ink.midX, y: rect.midY + ink.midY)
+            context.scaleBy(x: 1, y: -1)
+            context.textPosition = .zero
+            CTLineDraw(line, context)
+        }
+    }
+
+    @objc private func holdPeriod(_ gesture: UILongPressGestureRecognizer) {
+        guard let key = periodKey, key.isEnabled else { return }
+        let frame = key.convert(key.bounds, to: self)
+        switch gesture.state {
+        case .began:
+            let menu = UIStackView(arrangedSubviews: KeyboardPresentation.punctuation.map { mark in
+                let item = CandidateLabel()
+                item.text = mark
+                item.font = .systemFont(ofSize: F.round)
+                item.textColor = KeyboardColors.uiColor(KeyboardTokens.light.primaryInk)
+                item.highlightedTextColor = KeyboardColors.uiColor(KeyboardTokens.light.primary)
+                item.layer.cornerRadius = 7
+                item.clipsToBounds = true
+                return item
+            })
+            menu.distribution = .fillEqually
+            menu.isLayoutMarginsRelativeArrangement = true
+            menu.layoutMargins = UIEdgeInsets(top: 3, left: 3, bottom: 3, right: 3)
+            menu.spacing = 6
+            menu.backgroundColor = KeyboardColors.uiColor(KeyboardTokens.light.primary)
+            menu.layer.cornerRadius = 10
+            menu.layer.borderColor = KeyboardColors.uiColor(KeyboardTokens.dark.function).cgColor
+            menu.layer.borderWidth = 0.5
+            menu.layer.shadowOpacity = 0.24
+            menu.layer.shadowRadius = 6
+            menu.layer.shadowOffset = CGSize(width: 0, height: 3)
+            let width = min(bounds.width, L.touchHeight * CGFloat(menu.arrangedSubviews.count))
+            let x = min(max(0, frame.midX - width / (2 * CGFloat(menu.arrangedSubviews.count))), bounds.width - width)
+            let capTop = frame.minY - L.roundY + L.capsuleInsetY
+            menu.frame = CGRect(x: x, y: max(0, capTop - L.touchHeight - 6), width: width, height: L.touchHeight)
+            addSubview(menu)
+            candidates = menu
+            fallthrough
+        case .changed:
+            guard let menu = candidates else { return }
+            let mark = KeyboardPresentation.candidate(at: gesture.location(in: self), key: frame, menu: menu.frame)
+            for case let item as UILabel in menu.arrangedSubviews {
+                item.isHighlighted = item.text == mark
+                item.backgroundColor = item.isHighlighted ? KeyboardColors.uiColor(KeyboardTokens.light.primaryInk) : .clear
+            }
+        case .ended, .cancelled, .failed:
+            guard let menu = candidates else { return }
+            menu.removeFromSuperview()
+            candidates = nil
+            if gesture.state == .ended, let mark = KeyboardPresentation.candidate(
+                at: gesture.location(in: self), key: frame, menu: menu.frame) {
+                onAction?(.text(mark))
+            }
+        default: break
+        }
+    }
 
     func render(mode: KeyboardPresentation.Mode, isFix: Bool, page: Int, shifted: Bool,
                 state: RecordingSession.State, issue: KeyboardEnvironmentIssue?, prompt: SpeechRequest.Prompt?,
                 notice: String?, returnTitle: String, globe: Bool,
                 selectedText: String? = nil, replacesSelection: Bool = false,
                 enhancementNotice: String? = nil,
-                pendingDuration: Int? = nil, canBeginRecording: Bool = true) {
+                pendingDuration: Int? = nil, canBeginRecording: Bool = true, isEnhancing: Bool = false) {
         stopRepeating()
         self.canBeginRecording = canBeginRecording
+        busyTitle = isEnhancing ? "整理中" : "轉文字中"
+        waveHeights = []
         keys = []; timeLabels = []; busyLabel = nil; returnKey = nil; respeakKey = nil
         pendingTitle = replacesSelection ? "取代選取" : "插入"
         self.isFix = isFix; self.page = page; isShifted = shifted
@@ -447,7 +533,7 @@ final class KeyboardSurface: UIView {
     func updateTime(_ seconds: Int) {
         let text = KeyboardPresentation.recordingTime(seconds: seconds)
         timeLabels.forEach { $0.text = text }
-        busyLabel?.text = "轉文字中…（\(text) 的錄音）"
+        busyLabel?.text = "\(busyTitle)…（\(text) 的錄音）"
     }
     func updateReturnTitle(_ title: String) { returnKey?.updateReturn(title) }
     func updateSelection(_ selectedText: String?) {
@@ -606,12 +692,13 @@ final class KeyboardSurface: UIView {
             let text: String
             switch state {
             case .recording: text = "再點一下送出"
-            case .transcribing: text = notice ?? "轉文字中…"
+            case .transcribing: text = notice ?? "\(busyTitle)…"
             case .inserted: text = "已插入"
             case .error(let failure): text = failure.message
             default: text = badge == .pending ? "結果放在頂列，點一下插入" : notice ?? "點一下開始說話"
             }
             let caption = label(text, size: F.hint)
+            voiceHint = caption
             if state == .transcribing { busyLabel = caption }
             caption.numberOfLines = 2
             if case .error = state { caption.textColor = KeyboardColors.warning; caption.font = .systemFont(ofSize: F.warning) }
@@ -640,68 +727,109 @@ final class KeyboardSurface: UIView {
                            radius: (L.roundSize - 2 * L.roundInset) / 2, insetX: L.roundInset, insetY: L.roundInset) {
                 active || error ? .cancel : .text("，")
             }
-            place(left, in: main, x: L.roundSide, y: L.roundY, width: L.roundSize, height: L.roundSize)
+            if !active && !error { left.accessibilityLabel = "逗號" }
+            let period = key("", radius: (L.roundSize - 2 * L.roundInset) / 2,
+                             insetX: L.roundInset, insetY: L.roundInset) { .period }
+            // 與 Android 共用 24 單位畫布的左下重心，跟隨鍵帽的深淺色。
+            let glyph = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { context in
+                context.cgContext.setLineWidth(4)
+                context.cgContext.strokeEllipse(in: CGRect(x: 5.5, y: 8.5, width: 10, height: 10))
+            }
+            let icon = UIImageView(image: glyph.withRenderingMode(.alwaysTemplate))
+            icon.translatesAutoresizingMaskIntoConstraints = false
+            period.cap.addSubview(icon)
+            NSLayoutConstraint.activate([icon.centerXAnchor.constraint(equalTo: period.cap.centerXAnchor),
+                                         icon.centerYAnchor.constraint(equalTo: period.cap.centerYAnchor)])
+            periodKey = period
+            period.accessibilityLabel = "句號"
+            period.isEnabled = !active && !error
+            period.alpha = period.isEnabled ? 1 : 0.4
+            if period.isEnabled {
+                let hold = UILongPressGestureRecognizer(target: self, action: #selector(holdPeriod(_:)))
+                hold.minimumPressDuration = 0.4
+                period.addGestureRecognizer(hold)
+                period.accessibilityCustomActions = ["問號", "驚嘆號", "頓號"].enumerated().map { index, name in
+                    UIAccessibilityCustomAction(name: "輸入" + name) { [weak self, weak period] _ in
+                        guard let period, period.isEnabled, self?.periodKey === period else { return false }
+                        self?.onAction?(.text(KeyboardPresentation.punctuation[index + 1]))
+                        return true
+                    }
+                }
+            }
             let right = key("刪除", symbol: "delete.left", function: true,
                             radius: (L.roundSize - 2 * L.roundInset) / 2,
                             insetX: L.roundInset, insetY: L.roundInset, repeats: true) { .delete }
-            right.translatesAutoresizingMaskIntoConstraints = false; main.addSubview(right)
-            NSLayoutConstraint.activate([right.trailingAnchor.constraint(equalTo: main.trailingAnchor, constant: -L.roundSide),
-                right.topAnchor.constraint(equalTo: main.topAnchor, constant: L.roundY),
-                right.widthAnchor.constraint(equalToConstant: L.roundSize), right.heightAnchor.constraint(equalToConstant: L.roundSize)])
-            let mic = key(state == .recording ? "送出" : retry ? "重試" : error ? "重錄" : "開始錄音",
+            let mic = key(state == .recording ? "送出" : retry ? "重試" : error ? "重錄" : "開始說話",
                           symbol: error ? nil : "mic", primary: true, radius: L.capsuleRadius,
                           insetX: 0, insetY: L.capsuleInsetY, iconSize: L.capsuleIcon, capsule: true) { retry ? .retry : .microphone }
             mic.isEnabled = canBeginRecording || state == .recording || retry
             mic.alpha = mic.isEnabled ? 1 : 0.5
-            mic.translatesAutoresizingMaskIntoConstraints = false; main.addSubview(mic)
-            // 寬度用 required：defaultHigh 會輸給按鍵內部的內容壓縮，實機被壓成葉子形（2026-11-30 實機截圖）。
-            // 窄螢幕時改由左右間距讓步。
-            // 寬度 999 仍高於按鍵內容壓縮，左右間距 required 避免窄版面（iPad 浮動 320pt）蓋住圓鍵；
-            // 再加「寬 ≥ 高」防止被壓成葉子形。
-            let width = mic.widthAnchor.constraint(equalToConstant: L.capsuleWidth); width.priority = UILayoutPriority(999)
-            let leading = mic.leadingAnchor.constraint(greaterThanOrEqualTo: left.trailingAnchor, constant: L.headerGap)
-            let trailing = mic.trailingAnchor.constraint(lessThanOrEqualTo: right.leadingAnchor, constant: -L.headerGap)
-            NSLayoutConstraint.activate([mic.centerXAnchor.constraint(equalTo: main.centerXAnchor), mic.topAnchor.constraint(equalTo: main.topAnchor),
-                mic.heightAnchor.constraint(equalToConstant: L.mainHeight), width, leading, trailing,
-                mic.widthAnchor.constraint(greaterThanOrEqualTo: mic.heightAnchor)])
+            let buttons = row([left, period, mic, right], height: L.mainHeight)
+            buttons.alignment = .center
+            buttons.spacing = L.headerGap
+            buttons.translatesAutoresizingMaskIntoConstraints = false
+            main.addSubview(buttons)
+            for button in [left, period, right] {
+                button.widthAnchor.constraint(equalToConstant: L.roundSize).isActive = true
+                button.heightAnchor.constraint(equalToConstant: L.roundSize).isActive = true
+            }
+            let width = mic.widthAnchor.constraint(equalToConstant: L.capsuleWidth)
+            width.priority = UILayoutPriority(999)
+            NSLayoutConstraint.activate([
+                buttons.centerXAnchor.constraint(equalTo: main.centerXAnchor),
+                buttons.topAnchor.constraint(equalTo: main.topAnchor),
+                buttons.leadingAnchor.constraint(greaterThanOrEqualTo: main.leadingAnchor, constant: L.roundSide),
+                mic.heightAnchor.constraint(equalToConstant: L.mainHeight), width,
+            ])
             if state == .recording {
                 mic.cap.subviews.forEach { $0.isHidden = true }
                 let wave = UIStackView(); wave.alignment = .center; wave.spacing = L.waveGap
-                // 原地固定波形：輪廓不動，整排依當下音量（updateLevel）一起放大縮小；還沒收到音量前是最低高度。
-                let envelope = KeyboardPresentation.waveEnvelope(count: L.waveCount)
-                waveHeights = []
-                for index in 0..<L.waveCount {
-                    let bar = UIView(); bar.backgroundColor = KeyboardColors.value(\.capsuleInk); bar.layer.cornerRadius = L.waveRadius
-                    let barWidth = bar.widthAnchor.constraint(equalToConstant: L.waveWidth)
-                    barWidth.priority = .defaultHigh; barWidth.isActive = true
-                    let barHeight = bar.heightAnchor.constraint(equalToConstant: KeyboardSurface.waveBarHeight(CGFloat(level * envelope[index])))
-                    barHeight.isActive = true; waveHeights.append(barHeight)
-                    wave.addArrangedSubview(bar)
-                }
                 // 紅色方塊會被當成「結束、不要了」；實際上再點一下是送去轉文字，所以直接寫「送出」。
                 let arrow = UIImageView(image: UIImage(systemName: "arrow.up",
                     withConfiguration: UIImage.SymbolConfiguration(pointSize: F.function, weight: .bold)))
                 arrow.tintColor = KeyboardColors.value(\.capsuleInk)
                 let send = label("送出", size: F.function); send.textColor = KeyboardColors.value(\.capsuleInk)
                 send.font = .systemFont(ofSize: F.function, weight: UIFont.Weight(rawValue: F.semibold))
-                let sendGroup = UIStackView(arrangedSubviews: [send, arrow]); sendGroup.alignment = .center; sendGroup.spacing = L.sendGap
+                let sendGroup = UIStackView(arrangedSubviews: [arrow, send]); sendGroup.alignment = .center; sendGroup.spacing = L.sendGap
                 sendGroup.setContentCompressionResistancePriority(.required, for: .horizontal)
                 let group = UIStackView(arrangedSubviews: [wave, sendGroup]); group.alignment = .center; group.spacing = L.capsuleGap
                 group.isUserInteractionEnabled = false; group.translatesAutoresizingMaskIntoConstraints = false; mic.cap.addSubview(group)
-                // 在窄鍵盤按比例縮小波形，「送出」仍完整可見。
-                group.widthAnchor.constraint(lessThanOrEqualTo: mic.cap.widthAnchor, constant: -L.capsuleGap).isActive = true
-                wave.distribution = .fillEqually
+                send.setContentCompressionResistancePriority(.required, for: .horizontal)
+                let textWidth = ceil(send.intrinsicContentSize.width)
+                let arrowWidth = ceil(arrow.intrinsicContentSize.width)
+                mic.fitCapsule = { [weak self] width in
+                    guard let self else { return }
+                    let fit = KeyboardPresentation.recordingFit(width: width, send: textWidth, arrow: arrowWidth)
+                    arrow.isHidden = !fit.arrow
+                    guard wave.arrangedSubviews.count != fit.bars else { return }
+                    wave.arrangedSubviews.forEach { $0.removeFromSuperview() }
+                    self.waveHeights = KeyboardPresentation.waveEnvelope(count: fit.bars).map { factor in
+                        let bar = UIView()
+                        bar.backgroundColor = KeyboardColors.value(\.capsuleInk)
+                        bar.layer.cornerRadius = L.waveRadius
+                        wave.addArrangedSubview(bar)
+                        bar.widthAnchor.constraint(equalToConstant: L.waveWidth).isActive = true
+                        let height = bar.heightAnchor.constraint(equalToConstant: KeyboardSurface.waveBarHeight(CGFloat(self.level * factor)))
+                        height.isActive = true
+                        return height
+                    }
+                }
                 NSLayoutConstraint.activate([group.centerXAnchor.constraint(equalTo: mic.cap.centerXAnchor), group.centerYAnchor.constraint(equalTo: mic.cap.centerYAnchor)])
             } else if state == .transcribing {
                 mic.cap.subviews.forEach { $0.isHidden = true }
                 let spinner = UIActivityIndicatorView(style: .medium); spinner.color = KeyboardColors.value(\.capsuleInk)
-                let group = UIStackView(arrangedSubviews: [spinner, label("轉文字中", size: F.function)])
-                group.arrangedSubviews.compactMap { $0 as? UILabel }.forEach { $0.textColor = KeyboardColors.value(\.capsuleInk) }
+                let title = label(busyTitle, size: F.function)
+                title.textColor = KeyboardColors.value(\.capsuleInk)
+                let group = UIStackView(arrangedSubviews: [spinner, title])
+                mic.fitCapsule = { width in
+                    title.isHidden = !KeyboardPresentation.fitsCaption(width: width, icon: spinner.intrinsicContentSize.width,
+                                                                     text: title.intrinsicContentSize.width)
+                }
                 group.spacing = L.capsuleGap; group.alignment = .center; group.isUserInteractionEnabled = false
                 group.translatesAutoresizingMaskIntoConstraints = false; mic.cap.addSubview(group)
                 NSLayoutConstraint.activate([group.centerXAnchor.constraint(equalTo: mic.cap.centerXAnchor), group.centerYAnchor.constraint(equalTo: mic.cap.centerYAnchor)])
                 mic.showTranscribingProgress()
-                spinner.startAnimating(); mic.isEnabled = false; mic.accessibilityLabel = "轉文字中"
+                spinner.startAnimating(); mic.isEnabled = false; mic.accessibilityLabel = busyTitle
             }
             stack.addArrangedSubview(main)
             stack.addArrangedSubview(spacer(L.bottomY - L.mainY - L.mainHeight))

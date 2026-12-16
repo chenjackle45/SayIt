@@ -3,6 +3,7 @@ package tw.jackle.sayit.ime
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -83,6 +84,7 @@ interface KeyboardCallbacks {
     fun onConsentDecline(prompt: ConsentPrompt)
     fun onConsentAudioOnly(provider: EnhancementProvider)
     fun onEnvironmentAction(issue: EnvironmentIssue)
+    fun onPeriod()
     fun onCommitText(text: String)
     fun onBackspace()
     fun onDeletePreviousWord()
@@ -134,6 +136,9 @@ class SayItKeyboardView(
     private val leftRoundBtn = FrameLayout(context)
     private val commaIcon = ImageView(context)
     private val cancelLabel = TextView(context)
+    private val period = ImageView(context)
+    private val micIcon = ImageView(context)
+    private val arrow = context.getDrawable(R.drawable.ic_kb_send)!!
     private val centerCapsule = LinearLayout(context)
     private val capsuleSpinner = ProgressBar(context, null, android.R.attr.progressBarStyleSmall)
     private val waveformView = WaveformView(context)
@@ -149,6 +154,51 @@ class SayItKeyboardView(
     private val typingContainer = LinearLayout(context)
     private val typingTabRow = LinearLayout(context)
     private val typingKeysContainer = LinearLayout(context)
+
+    private var candidates: LinearLayout? = null
+    private val finger = PointF()
+    private val periodBounds = Rect()
+    private val showCandidates = Runnable {
+        val key = periodBounds
+        key.set(0, 0, period.width, period.height)
+        offsetDescendantRectToMyCoords(period, key)
+        val visible = Rect()
+        if (!getLocalVisibleRect(visible)) return@Runnable cancelPeriod()
+        val w = minOf(touchSize * punctuation.size, visible.width())
+        // 膠囊和句號同層，以最高的膠囊為基準，上下都留出淨空。
+        val gap = ceil(6 * resources.displayMetrics.density).toInt()
+        val top = key.top + centerCapsule.top - period.top - gap
+        val bottom = key.top + centerCapsule.bottom - period.top + gap
+        val h = minOf(touchSize, maxOf(top - visible.top, visible.bottom - bottom))
+        val x = (key.centerX() - w / (2 * punctuation.size)).coerceIn(visible.left, visible.right - w)
+        val y = if (top - h >= visible.top) top - h else bottom
+        val menu = LinearLayout(context)
+        menu.background = rounded(KeyboardPalette.Light.primary, dp(10), KeyboardPalette.Dark.function, 1)
+        menu.elevation = dp(6).toFloat()
+        val inset = dp(3)
+        for (mark in punctuation) {
+            val item = if (mark == "。") ImageView(context).apply {
+                setImageResource(R.drawable.ic_kb_period)
+                scaleType = ImageView.ScaleType.CENTER
+            } else TextView(context).apply {
+                text = mark
+                gravity = Gravity.CENTER
+                textSize = 20f
+                centerMark(mark)
+            }
+            item.background = rounded(Color.TRANSPARENT, dp(7))
+            menu.addView(item, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { setMargins(inset, inset, inset, inset) })
+        }
+        menu.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        menu.layout(x, y, x + w, y + h)
+        overlay.add(menu)
+        candidates = menu
+        voiceHintLabel.visibility = INVISIBLE
+        val toggle = Rect(0, 0, modeToggle.width, modeToggle.height)
+        offsetDescendantRectToMyCoords(modeToggle, toggle)
+        if (toggle.intersects(x, y, x + w, y + h)) modeToggle.visibility = INVISIBLE
+        highlight(menu)
+    }
 
     init {
         orientation = VERTICAL
@@ -234,19 +284,21 @@ class SayItKeyboardView(
             typingContainer.visibility = VISIBLE
             renderTypingPanel(state)
         }
+        if (!period.isEnabled || !period.isShown) cancelPeriod()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val available = width - voiceContainer.paddingLeft - voiceContainer.paddingRight
-        // 留給兩側各六分之一，膠囊只取扣掉圓鈕與兩個間距後的餘寬。
         val diameter = (available / 6).coerceIn(touchSize, dp(58))
-        for (button in listOf(leftRoundBtn, rightRoundBtn)) {
+        for (button in listOf(leftRoundBtn, period, rightRoundBtn)) {
             button.layoutParams.width = diameter
             button.layoutParams.height = diameter
         }
         val gap = (leftRoundBtn.layoutParams as LayoutParams).marginEnd
-        centerCapsule.layoutParams.width = minOf(dp(224), available - 2 * (diameter + gap))
+        val capsuleWidth = minOf(dp(200), available - 3 * (diameter + gap))
+        centerCapsule.layoutParams.width = capsuleWidth
+        fitCapsule(capsuleWidth - centerCapsule.paddingLeft - centerCapsule.paddingRight)
         val metrics = resources.displayMetrics
         val screen = metrics.heightPixels
         // 高度上限只用在直向；橫向時螢幕很矮，套四成會把下面幾排鍵擠到要捲動，維持原本高度。
@@ -361,6 +413,100 @@ class SayItKeyboardView(
         headerRow.addView(modeToggle)
     }
 
+    private fun fitCapsule(width: Int) {
+        val textWidth = ceil(capsuleText.paint.measureText(capsuleText.text.toString())).toInt()
+        val gap = capsuleText.compoundDrawablePadding
+        if (waveformView.visibility == VISIBLE) {
+            val waveGap = (waveformView.layoutParams as LayoutParams).marginEnd
+            val fit = recordingFit(width - textWidth - waveGap, arrow.intrinsicWidth + gap, resources.displayMetrics.density)
+            waveformView.barCount = fit.bars
+            val icon = if (fit.arrow) arrow else null
+            if (capsuleText.compoundDrawables[0] !== icon) {
+                capsuleText.setCompoundDrawablesWithIntrinsicBounds(icon, null, null, null)
+            }
+            capsuleText.visibility = VISIBLE
+        } else {
+            val icon = if (micIcon.visibility == VISIBLE) micIcon else capsuleSpinner
+            val fits = fitsCaption(width, icon.layoutParams.width, gap, textWidth)
+            capsuleText.visibility = if (fits) VISIBLE else GONE
+            (icon.layoutParams as LayoutParams).marginEnd = if (fits) gap else 0
+        }
+    }
+
+    private fun TextView.centerMark(label: String) {
+        includeFontPadding = false
+        val ink = Rect()
+        paint.getTextBounds(label, 0, 1, ink)
+        val dx = (paint.measureText(label) / 2 - ink.exactCenterX()).roundToInt()
+        val dy = ((paint.ascent() + paint.descent()) / 2 - ink.exactCenterY()).roundToInt()
+        setPadding(dx, dy, -dx, -dy)
+    }
+
+    private fun isOnPeriod() = finger.x >= 0 && finger.x < period.width && finger.y >= 0 && finger.y < period.height
+
+    private fun highlight(menu: LinearLayout): String? {
+        val mark = candidateAt(finger.x + periodBounds.left - menu.left, finger.y + periodBounds.top - menu.top,
+            menu.width, menu.height, isOnPeriod())
+        punctuation.forEachIndexed { index, symbol ->
+            val item = menu.getChildAt(index)
+            val selected = symbol == mark
+            (item.background as GradientDrawable).setColor(if (selected) KeyboardPalette.Light.primaryInk else Color.TRANSPARENT)
+            val ink = if (selected) KeyboardPalette.Light.primary else KeyboardPalette.Light.primaryInk
+            if (item is ImageView) item.setColorFilter(ink) else (item as TextView).setTextColor(ink)
+        }
+        return mark
+    }
+
+    fun cancelPeriod() {
+        modeToggle.visibility = VISIBLE
+        voiceHintLabel.visibility = VISIBLE
+        handler.removeCallbacks(showCandidates)
+        candidates?.let { overlay.remove(it) }
+        candidates = null
+        period.isPressed = false
+        period.parent?.requestDisallowInterceptTouchEvent(false)
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelPeriod()
+        super.onDetachedFromWindow()
+    }
+
+    private fun buildPeriod() {
+        period.setImageResource(R.drawable.ic_kb_period)
+        period.scaleType = ImageView.ScaleType.CENTER
+        period.contentDescription = "句號"
+        period.layoutParams = LayoutParams(0, 0).apply { marginEnd = dp(10) }
+        period.setOnClickListener { if (period.isEnabled) callbacks.onPeriod() }
+        for ((index, name) in listOf("問號", "驚嘆號", "頓號").withIndex()) {
+            ViewCompat.addAccessibilityAction(period, "輸入$name") { view, _ ->
+                if (view.isEnabled) callbacks.onCommitText(punctuation[index + 1])
+                view.isEnabled
+            }
+        }
+        period.setOnTouchListener { view, event ->
+            finger.set(event.x, event.y)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    view.isPressed = true
+                    view.parent.requestDisallowInterceptTouchEvent(true)
+                    handler.postAtTime(showCandidates, event.downTime + 400)
+                }
+                MotionEvent.ACTION_MOVE -> candidates?.let { highlight(it) }
+                MotionEvent.ACTION_CANCEL -> cancelPeriod()
+                MotionEvent.ACTION_UP -> if (view.isPressed) {
+                    val menu = candidates
+                    val mark = menu?.let { highlight(it) }
+                    cancelPeriod()
+                    if (menu == null) {
+                        if (isOnPeriod()) view.performClick()
+                    } else if (mark != null) callbacks.onCommitText(mark)
+                }
+            }
+            true
+        }
+    }
+
     private fun buildVoicePanel() {
         voiceContainer.orientation = VERTICAL
         voiceContainer.setPadding(dp(6), 0, dp(6), 0)
@@ -398,21 +544,24 @@ class SayItKeyboardView(
             }
         }
 
+        buildPeriod()
+        micIcon.setImageResource(R.drawable.ic_kb_mic)
         centerCapsule.orientation = HORIZONTAL
         centerCapsule.gravity = Gravity.CENTER
-        centerCapsule.setPadding(dp(14), 0, dp(14), 0)
         centerCapsule.elevation = dp(3).toFloat()
         centerCapsule.layoutParams = LayoutParams(0, dp(70))
         centerCapsule.setOnClickListener { callbacks.onMicCapsuleTap() }
 
         capsuleSpinner.visibility = GONE
-        capsuleSpinner.layoutParams = LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(8) }
+        capsuleSpinner.layoutParams = LayoutParams(dp(22), dp(22))
         waveformView.visibility = GONE
-        waveformView.layoutParams = LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(8) }
+        waveformView.layoutParams = LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(12) }
         capsuleText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
         capsuleText.setTypeface(null, Typeface.BOLD)
         capsuleText.gravity = Gravity.CENTER
         capsuleText.compoundDrawablePadding = dp(8)
+        capsuleText.isSingleLine = true
+        centerCapsule.addView(micIcon, LayoutParams(micIcon.drawable.intrinsicWidth, micIcon.drawable.intrinsicHeight))
         centerCapsule.addView(capsuleSpinner)
         centerCapsule.addView(waveformView)
         centerCapsule.addView(capsuleText)
@@ -424,6 +573,7 @@ class SayItKeyboardView(
         attachRepeatableClick(rightRoundBtn) { callbacks.onBackspace() }
 
         voiceMainRow.addView(leftRoundBtn)
+        voiceMainRow.addView(period)
         voiceMainRow.addView(centerCapsule)
         voiceMainRow.addView(rightRoundBtn)
 
@@ -504,6 +654,9 @@ class SayItKeyboardView(
         keepKey.setTextColor(p.ink)
         voiceHintLabel.setTextColor(p.hint)
         leftRoundBtn.background = rounded(p.function, dp(29), p.line, 1)
+        period.background = rounded(p.function, dp(29), p.line, 1)
+        period.setColorFilter(p.functionInk)
+        micIcon.setColorFilter(p.capsuleInk)
         commaIcon.setColorFilter(p.functionInk)
         cancelLabel.setTextColor(p.functionInk)
         rightRoundBtn.background = rounded(p.function, dp(29), p.line, 1)
@@ -524,6 +677,8 @@ class SayItKeyboardView(
         voiceReturnBtn.alpha = modeToggle.alpha
         commaIcon.visibility = if (busy) GONE else VISIBLE
         cancelLabel.visibility = if (busy) VISIBLE else GONE
+        period.isEnabled = !busy && state.sessionState !is SessionState.Error
+        period.alpha = if (period.isEnabled) 1f else 0.4f
         leftRoundBtn.contentDescription = if (busy) null else "逗號"
         for (button in listOf(voiceToggleBtn, typingToggleBtn)) {
             val selected = (button === voiceToggleBtn) == voiceSelected
@@ -598,6 +753,8 @@ class SayItKeyboardView(
         voiceMainRow.visibility = VISIBLE
         recordingTime.visibility = if (state.sessionState == SessionState.Recording) VISIBLE else GONE
 
+        micIcon.visibility = GONE
+        centerCapsule.isEnabled = state.sessionState != SessionState.Transcribing
         when (state.sessionState) {
             SessionState.Recording -> {
                 recordingTime.text = "●  ${RecordingSession.formatRecordingTime(state.elapsedSeconds)}"
@@ -606,7 +763,6 @@ class SayItKeyboardView(
                 } else {
                     "說完按「送出」"
                 }
-                capsuleText.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_kb_send, 0, 0, 0)
                 centerCapsule.background = rounded(palette.recording, dp(35))
                 capsuleSpinner.visibility = GONE
                 waveformView.visibility = VISIBLE
@@ -636,12 +792,16 @@ class SayItKeyboardView(
                 waveformView.visibility = GONE
                 waveformView.setAnimating(false)
                 capsuleText.setTextColor(palette.capsuleInk)
-                capsuleText.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_kb_mic, 0, 0, 0)
+                micIcon.visibility = VISIBLE
+                capsuleText.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
                 capsuleText.text = "開始說話"
                 rightRoundBtn.isEnabled = true
                 rightRoundBtn.alpha = 1f
             }
         }
+        val inset = dp(if (state.sessionState == SessionState.Recording) 14 else 10)
+        centerCapsule.setPadding(inset, 0, inset, 0)
+        centerCapsule.contentDescription = capsuleText.text.toString().removeSuffix("…")
     }
 
     private fun showVoiceCard() {
@@ -993,12 +1153,7 @@ class SayItKeyboardView(
             background = keyBackground(bg)
             // 全形標點的字面留白不對稱，只移動筆畫，不改變鍵帽和輸出。
             if (label.length == 1 && !label.first().isLetterOrDigit()) {
-                includeFontPadding = false
-                val ink = Rect()
-                paint.getTextBounds(label, 0, 1, ink)
-                val dx = (paint.measureText(label) / 2 - ink.exactCenterX()).roundToInt()
-                val dy = ((paint.ascent() + paint.descent()) / 2 - ink.exactCenterY()).roundToInt()
-                setPadding(dx, dy, -dx, -dy)
+                centerMark(label)
             }
             setTextColor(fg)
             compoundDrawableTintList = ColorStateList.valueOf(fg)

@@ -102,8 +102,13 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         return view
     }
 
+    private var voiceComma: VoiceComma? = null
+    private var composing = false
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        voiceComma = null
+        composing = false
         val newToken = buildDocumentToken(info)
         if (currentDocToken != null && currentDocToken != newToken) {
             session.observeInputChange(InputChangeKind.DOCUMENT_CHANGED, newToken)
@@ -117,6 +122,8 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        keyboardView?.cancelPeriod()
+        voiceComma = null
         super.onFinishInputView(finishingInput)
         if (session.state == SessionState.Recording) {
             stopRecording(RecordingEndReason.KEYBOARD_HIDDEN)
@@ -137,6 +144,8 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         candidatesEnd: Int,
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        composing = candidatesStart >= 0 && candidatesEnd >= 0
+        if (newSelStart != voiceComma?.cursor || newSelEnd != newSelStart || composing) voiceComma = null
         // 游標有沒有動由 RecordingSession.receive() 比對開始與當下的選取範圍判斷（通知可能晚到）
         refreshUi()
     }
@@ -296,7 +305,29 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         }
     }
 
+    override fun onPeriod() {
+        val mark = voiceComma
+        val ic = currentInputConnection ?: return
+        if (mark == null || !mark.matches(currentInputEditorInfo,
+                ic.getTextBeforeCursor(mark.text.length, 0)?.toString(), currentAbsoluteSelection(), composing)) {
+            onCommitText("。")
+            return
+        }
+        voiceComma = null
+        haptic()
+        ic.beginBatchEdit()
+        try {
+            ic.deleteSurroundingText(1, 0)
+            ic.commitText("。", 1)
+        } finally {
+            ic.endBatchEdit()
+        }
+        session.observeInputChange(InputChangeKind.KEY_PRESSED)
+        refreshUi()
+    }
+
     override fun onCommitText(text: String) {
+        voiceComma = null
         haptic()
         currentInputConnection?.commitText(text, 1)
         session.observeInputChange(InputChangeKind.KEY_PRESSED)
@@ -307,6 +338,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
     }
 
     override fun onBackspace() {
+        voiceComma = null
         haptic()
         val ic = currentInputConnection ?: return
         val selected = ic.getSelectedText(0)
@@ -320,6 +352,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
     }
 
     override fun onDeletePreviousWord() {
+        voiceComma = null
         haptic()
         val ic = currentInputConnection ?: return
         val selected = ic.getSelectedText(0)
@@ -337,6 +370,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
     }
 
     override fun onMoveCursor(delta: Int) {
+        voiceComma = null
         haptic()
         val keyCode = if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
         sendDownUpKeyEvents(keyCode)
@@ -352,6 +386,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
     }
 
     override fun onImeAction() {
+        voiceComma = null
         haptic()
         val ic = currentInputConnection ?: return
         val info = currentInputEditorInfo
@@ -615,7 +650,11 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
      */
     private fun commitVoiceResult(text: String): Boolean {
         val ic = currentInputConnection ?: return false
-        if (!ic.commitText(text, 1)) return false
+        val editor = currentInputEditorInfo
+        val selection = currentAbsoluteSelection()
+        val accepted = ic.commitText(text, 1)
+        voiceComma = createVoiceComma(editor, text, selection, accepted)
+        if (!accepted) return false
         app.preferences.lastVoiceInsertionId = UUID.randomUUID().toString()
         return true
     }

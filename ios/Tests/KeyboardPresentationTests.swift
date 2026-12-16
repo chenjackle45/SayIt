@@ -1,6 +1,83 @@
 import XCTest
 
 final class KeyboardPresentationTests: XCTestCase {
+    func testVoiceCommaSurvivesCallbacksButNotCursorMovement() throws {
+        let id = UUID()
+        let mark = try XCTUnwrap(VoiceComma(document: id, text: "甲，", previous: "前", after: "前甲，"))
+        var pending = mark.revalidated(document: id, before: "前甲，", selected: nil)
+        pending = pending?.revalidated(document: id, before: "前甲，", selected: "")
+        XCTAssertNotNil(pending?.revalidated(document: id, before: "前甲，", selected: nil))
+        // 宿主若省略游標回呼，短按仍要重驗。已失效的記號移回原處也不復活。
+        XCTAssertNil(pending?.revalidated(document: id, before: "別處甲，", selected: nil))
+        pending = pending?.revalidated(document: id, before: "前", selected: nil)
+        XCTAssertNil(pending?.revalidated(document: id, before: "前甲，", selected: nil))
+        XCTAssertNil(mark.revalidated(document: UUID(), before: "前甲，", selected: nil))
+        XCTAssertNil(mark.revalidated(document: id, before: "前甲，", selected: "字"))
+        XCTAssertNil(mark.revalidated(document: id, before: nil, selected: nil))
+    }
+
+    func testVoiceCommaRequiresConfirmedInsertion() throws {
+        let id = UUID()
+        XCTAssertNil(VoiceComma(document: id, text: "甲,", previous: "", after: "甲,"))
+        XCTAssertNil(VoiceComma(document: id, text: "，甲", previous: "", after: "，甲"))
+        XCTAssertNil(VoiceComma(document: id, text: "甲，", previous: nil, after: "甲，"))
+        XCTAssertNil(VoiceComma(document: id, text: "甲，", previous: "前", after: nil))
+        XCTAssertNil(VoiceComma(document: id, text: "甲，", previous: "前", after: "別處甲，"))
+        let prefix = String(repeating: "字", count: 20)
+        let text = prefix + "語音，"
+        XCTAssertNil(VoiceComma(document: id, text: text, previous: prefix, after: "乙" + prefix.dropFirst() + text))
+        let repeated = String(repeating: "甲，", count: 11)
+        XCTAssertNil(VoiceComma(document: id, text: "甲，", previous: repeated, after: repeated))
+        XCTAssertNil(VoiceComma(document: id, text: text, previous: prefix, after: String(text.suffix(20))))
+        let mark = try XCTUnwrap(VoiceComma(document: id, text: text, previous: "舊" + prefix, after: prefix + text))
+        XCTAssertNotNil(mark.revalidated(document: id, before: String(text.suffix(20)), selected: nil))
+        XCTAssertNil(mark.revalidated(document: id, before: String(text.suffix(19)), selected: nil))
+    }
+
+    func testCandidateUsesDisplayedFrames() {
+        let key = CGRect(x: 78, y: 103, width: 56, height: 56)
+        let menu = CGRect(x: 18, y: 59, width: 176, height: 44)
+        func hit(_ x: CGFloat, _ y: CGFloat) -> String? {
+            KeyboardPresentation.candidate(at: CGPoint(x: x, y: y), key: key, menu: menu)
+        }
+        for (index, mark) in ["。", "？", "！", "、"].enumerated() {
+            XCTAssertEqual(hit(18 + CGFloat(index) * 44, 59), mark)
+        }
+        XCTAssertEqual(hit(61.5, 90), "。")
+        XCTAssertEqual(hit(106, 103), "。")
+        XCTAssertNil(hit(17, 60))
+        XCTAssertNil(hit(194, 60))
+        XCTAssertNil(hit(106, 58))
+        XCTAssertNil(hit(106, 159))
+    }
+
+    func testHighlightFollowsFingerBeforeRelease() {
+        let key = CGRect(x: 78, y: 103, width: 56, height: 56)
+        let menu = CGRect(x: 84, y: 47, width: 176, height: 44)
+        let path = [CGPoint(x: 106, y: 131), CGPoint(x: 106, y: 75), CGPoint(x: 150, y: 75),
+                    CGPoint(x: 194, y: 75), CGPoint(x: 194, y: 94), CGPoint(x: 106, y: 131)]
+        XCTAssertEqual(path.map { KeyboardPresentation.candidate(at: $0, key: key, menu: menu) },
+                       ["。", "。", "？", "！", nil, "。"])
+    }
+
+    func testCaptionFitsOnlyWithSpinnerGapAndPadding() {
+        XCTAssertTrue(KeyboardPresentation.fitsCaption(width: 100, icon: 20, text: 60))
+        XCTAssertFalse(KeyboardPresentation.fitsCaption(width: 100, icon: 20, text: 60.1))
+        XCTAssertFalse(KeyboardPresentation.fitsCaption(width: 100.5, icon: 20, text: 60.1))
+    }
+
+    func testRecordingUsesMeasuredSendAndArrow() {
+        func fit(_ width: CGFloat) -> (bars: Int, arrow: Bool) {
+            KeyboardPresentation.recordingFit(width: width, send: 31, arrow: 18)
+        }
+        XCTAssertEqual(fit(200).bars, 14)
+        XCTAssertEqual(fit(124).bars, 9)
+        XCTAssertEqual(fit(100).bars, 5)
+        XCTAssertTrue(fit(100).arrow)
+        XCTAssertEqual(fit(99).bars, 5)
+        XCTAssertFalse(fit(99).arrow)
+    }
+
     func testEveryReturnTypeAndFallback() {
         let expected = ["換行", "前往", "Google", "加入", "下一個", "路由", "搜尋", "傳送", "Yahoo", "完成", "緊急電話", "繼續"]
         for (raw, title) in expected.enumerated() {
@@ -206,6 +283,8 @@ final class KeyboardSurfaceTests: XCTestCase {
             .readyToInsert(automatically: false), .inserted, .error(.timeout)]
         for state in states {
             let surface = surface(width: 393, state: state)
+            let period = try XCTUnwrap(descendants(surface, of: KeyboardKey.self).first { $0.accessibilityLabel == "句號" })
+            XCTAssertEqual(period.isEnabled, [.idle, .inserted, .readyToInsert(automatically: false)].contains(state))
             let tracks = descendants(surface, of: UIView.self).filter { $0.accessibilityIdentifier == "transcribingProgress" }
             XCTAssertEqual(tracks.count, state == .transcribing ? 1 : 0)
             if state == .transcribing {
@@ -267,7 +346,7 @@ final class KeyboardSurfaceTests: XCTestCase {
         }
     }
 
-    func testErrorActionsKeepRetryCenteredAtPhoneAndTabletSizes() throws {
+    func testErrorActionsKeepRetryBetweenPeriodAndDelete() throws {
         for width: CGFloat in [320, 393, 768, 1024] {
             for failure in RecordingSession.Failure.allCases {
                 let surface = surface(width: width, state: .error(failure))
@@ -288,8 +367,11 @@ final class KeyboardSurfaceTests: XCTestCase {
                 let delete = try XCTUnwrap(keys.first { $0.accessibilityLabel == "刪除" })
                 XCTAssertEqual(abandon.frame.width, 56, accuracy: 0.5)
                 XCTAssertEqual(delete.frame.width, 56, accuracy: 0.5)
-                XCTAssertGreaterThan(retry.frame.width, 2 * abandon.frame.width)
-                XCTAssertEqual(retry.convert(retry.bounds, to: surface).midX, width / 2, accuracy: 0.5)
+                let period = try XCTUnwrap(keys.first { $0.accessibilityLabel == "句號" })
+                XCTAssertFalse(period.isEnabled)
+                XCTAssertGreaterThanOrEqual(retry.frame.width, 100)
+                XCTAssertEqual(retry.frame.minX, period.frame.maxX + 8)
+                XCTAssertEqual(retry.frame.maxX + 8, delete.frame.minX)
             }
         }
     }
@@ -335,13 +417,155 @@ final class KeyboardSurfaceTests: XCTestCase {
         XCTAssertGreaterThan(deletes, 1, "更新 Return 不應停止原本的長按計時器")
     }
 
+    func testPeriodHoldCommitsOnlyAtEndAndCancelsOnRender() throws {
+        let view = surface()
+        var output: [String] = []
+        view.onAction = {
+            if case .text(let mark) = $0 { output.append(mark) }
+            if case .period = $0 { XCTFail("長按不應觸發短按取代") }
+        }
+        let hold = PeriodPress()
+        func dispatch(_ state: UIGestureRecognizer.State) {
+            hold.state = state
+            view.perform(NSSelectorFromString("holdPeriod:"), with: hold)
+        }
+        let hint = try XCTUnwrap(descendants(view, of: UILabel.self).first { $0.text == "點一下開始說話" })
+        let key = try XCTUnwrap(descendants(view, of: KeyboardKey.self).first { $0.accessibilityLabel == "句號" })
+        let icon = try XCTUnwrap(descendants(key.cap, of: UIImageView.self).first)
+        XCTAssertEqual(icon.image?.size, CGSize(width: 24, height: 24))
+        XCTAssertEqual(icon.image?.renderingMode, .alwaysTemplate)
+        let frame = key.convert(key.bounds, to: view)
+        hold.point = CGPoint(x: frame.midX, y: frame.midY)
+        dispatch(.began)
+        let menu = try XCTUnwrap(view.subviews.last as? UIStackView)
+        XCTAssertTrue(view.bounds.contains(menu.frame))
+        XCTAssertEqual(menu.arrangedSubviews.count, 4)
+        XCTAssertEqual(menu.frame.minX + menu.bounds.width / 8, frame.midX, accuracy: 0.5)
+        let mic = try XCTUnwrap(descendants(view, of: KeyboardKey.self).first { $0.accessibilityLabel == "開始說話" })
+        XCTAssertGreaterThanOrEqual(mic.cap.convert(mic.cap.bounds, to: view).minY - menu.frame.maxY, 6)
+        XCTAssertEqual(menu.backgroundColor, KeyboardColors.uiColor(KeyboardTokens.light.primary))
+        XCTAssertGreaterThan(menu.layer.shadowOpacity, 0)
+        XCTAssertGreaterThan(menu.layer.borderWidth, 0)
+        menu.layoutIfNeeded()
+        XCTAssertEqual(menu.arrangedSubviews.first?.frame, CGRect(x: 3, y: 3, width: 38, height: 38))
+        XCTAssertEqual(hint.alpha, 0)
+        let items = menu.arrangedSubviews.compactMap { $0 as? UILabel }
+        XCTAssertEqual(items.filter(\.isHighlighted).map(\.text), ["。"])
+        // 只畫字形，避開反白底色，以不透明像素檢查實際重心。
+        for item in items {
+            let side = Int(item.bounds.width) * 3
+            let bitmap = try XCTUnwrap(CGContext(data: nil, width: side, height: side, bitsPerComponent: 8,
+                bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            bitmap.scaleBy(x: 3, y: 3)
+            UIGraphicsPushContext(bitmap)
+            item.drawText(in: item.bounds)
+            UIGraphicsPopContext()
+            let bytes = try XCTUnwrap(bitmap.data).assumingMemoryBound(to: UInt8.self)
+            let pixels = (0..<(side * side)).filter { bytes[$0 * 4 + 3] > 32 }
+            for axis in [pixels.map { $0 % side }, pixels.map { $0 / side }] {
+                XCTAssertEqual(try XCTUnwrap(axis.min()) + XCTUnwrap(axis.max()), side - 1, accuracy: 3)
+            }
+        }
+        for (point, expected) in [(CGPoint(x: menu.frame.maxX - 10, y: menu.frame.midY), ["、"]),
+                                  (.zero, []), (hold.point, ["。"]),
+                                  (CGPoint(x: menu.frame.minX + menu.bounds.width * 0.375, y: menu.frame.midY), ["？"])] {
+            hold.point = point
+            dispatch(.changed)
+            XCTAssertEqual(items.filter(\.isHighlighted).compactMap(\.text), expected)
+            XCTAssertEqual(items.filter { $0.backgroundColor == KeyboardColors.uiColor(KeyboardTokens.light.primaryInk) }.compactMap(\.text), expected)
+        }
+        XCTAssertTrue(output.isEmpty)
+        dispatch(.ended)
+        XCTAssertEqual(output, ["？"])
+        XCTAssertEqual(hint.alpha, 1)
+        dispatch(.began)
+        hold.point = CGPoint(x: 106, y: 131)
+        dispatch(.ended)
+        XCTAssertEqual(output, ["？", "。"])
+        dispatch(.began)
+        dispatch(.cancelled)
+        XCTAssertEqual(hint.alpha, 1)
+        dispatch(.began)
+        view.render(mode: .voice, isFix: false, page: 0, shifted: false, state: .recording,
+                    issue: nil, prompt: nil, notice: nil, returnTitle: "換行", globe: true)
+        dispatch(.ended)
+        XCTAssertEqual(output, ["？", "。"])
+    }
+
+    func testEnhancingKeepsAccessibleNameAndDisablesSend() throws {
+        let view = surface()
+        view.render(mode: .voice, isFix: false, page: 0, shifted: false, state: .transcribing,
+                    issue: nil, prompt: nil, notice: nil, returnTitle: "換行", globe: true, isEnhancing: true)
+        view.updateTime(7)
+        view.layoutIfNeeded()
+        let capsule = try XCTUnwrap(descendants(view, of: KeyboardKey.self).first { $0.accessibilityLabel == "整理中" })
+        XCTAssertFalse(capsule.isEnabled)
+        XCTAssertTrue(descendants(view, of: UILabel.self).contains { $0.text == "整理中…（0:07 的錄音）" })
+    }
+
+    func testVoiceRowWidthsAndActions() throws {
+        let states: [(RecordingSession.State, String)] = [(.idle, "開始說話"), (.recording, "送出"), (.transcribing, "轉文字中")]
+        for width: CGFloat in [320, 375, 393, 768] {
+            for (state, name) in states {
+                let view = surface(width: width, state: state)
+                view.layoutIfNeeded()
+                let keys = descendants(view, of: KeyboardKey.self)
+                let period = try XCTUnwrap(keys.first { $0.accessibilityLabel == "句號" })
+                let capsule = try XCTUnwrap(keys.first { $0.accessibilityLabel == name })
+                XCTAssertEqual(capsule.bounds.width, min(200, width - 220))
+                let delete = try XCTUnwrap(keys.first { $0.accessibilityLabel == "刪除" })
+                XCTAssertEqual(delete.frame.minX, capsule.frame.maxX + 8)
+                XCTAssertEqual(delete.convert(delete.bounds, to: view).maxX, width - max(14, (width - 392) / 2))
+                XCTAssertEqual(period.isEnabled, state == .idle)
+                XCTAssertEqual(period.alpha < 1, state != .idle)
+                if state == .idle {
+                    XCTAssertEqual(period.accessibilityCustomActions?.map(\.name), ["輸入問號", "輸入驚嘆號", "輸入頓號"])
+                    XCTAssertEqual((period.gestureRecognizers?.first as? UILongPressGestureRecognizer)?.minimumPressDuration, 0.4)
+                    var taps = 0
+                    view.onAction = { if case .period = $0 { taps += 1 } }
+                    period.sendActions(for: .touchUpInside)
+                    XCTAssertEqual(taps, 1)
+                } else {
+                    XCTAssertNil(period.accessibilityCustomActions)
+                    let title = try XCTUnwrap(descendants(capsule, of: UILabel.self).first { $0.text == name })
+                    if state == .recording {
+                        let wave = try XCTUnwrap(descendants(capsule, of: UIStackView.self).first { $0.arrangedSubviews.count >= 5 })
+                        let sendGroup = try XCTUnwrap(title.superview as? UIStackView)
+                        XCTAssertTrue(sendGroup.arrangedSubviews.first is UIImageView)
+                        let bars = wave.arrangedSubviews
+                        XCTAssertGreaterThanOrEqual(wave.bounds.width, CGFloat(bars.count * 5 - 2))
+                        XCTAssertLessThanOrEqual(wave.convert(wave.bounds, to: capsule).maxX, title.convert(title.bounds, to: capsule).minX)
+                        for (a, b) in zip(bars, bars.dropFirst()) { XCTAssertGreaterThanOrEqual(b.frame.minX - a.frame.maxX, 2) }
+                        XCTAssertFalse(title.isHidden)
+                    } else {
+                        let spinner = try XCTUnwrap(descendants(capsule, of: UIActivityIndicatorView.self).first)
+                        XCTAssertEqual(title.isHidden, spinner.intrinsicContentSize.width + ceil(title.intrinsicContentSize.width) + 20 > capsule.bounds.width)
+                        XCTAssertFalse(capsule.isEnabled)
+                    }
+                    if !title.isHidden {
+                        XCTAssertGreaterThanOrEqual(title.bounds.width + 0.5, title.intrinsicContentSize.width)
+                        XCTAssertTrue(capsule.bounds.contains(title.convert(title.bounds, to: capsule)))
+                    }
+                }
+                let image = UIGraphicsImageRenderer(bounds: view.bounds).image { view.layer.render(in: $0.cgContext) }
+                let attachment = XCTAttachment(image: image)
+                attachment.name = "\(Int(width))-\(name)"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
+        }
+    }
+
     func testVoiceCirclesCapsuleAndBottomMatchSample() throws {
         let surface = surface(width: 393)
         let keys = descendants(surface, of: KeyboardKey.self)
-        let left = try XCTUnwrap(keys.first { $0.accessibilityLabel == "，" })
+        let left = try XCTUnwrap(keys.first { $0.accessibilityLabel == "逗號" })
         let right = try XCTUnwrap(keys.first { $0.accessibilityLabel == "刪除" })
-        let mic = try XCTUnwrap(keys.first { $0.accessibilityLabel == "開始錄音" })
-        for key in [left, right] {
+        let mic = try XCTUnwrap(keys.first { $0.accessibilityLabel == "開始說話" })
+        let period = try XCTUnwrap(keys.first { $0.accessibilityLabel == "句號" })
+        XCTAssertEqual(period.frame.minX, left.frame.maxX + 8)
+        XCTAssertEqual(mic.frame.minX, period.frame.maxX + 8)
+        for key in [left, period, right] {
             XCTAssertEqual(key.frame.size, CGSize(width: 56, height: 56))
             XCTAssertEqual(key.cap.frame.size, CGSize(width: 52, height: 52))
             XCTAssertEqual(key.cap.layer.cornerRadius, 26)
@@ -349,8 +573,8 @@ final class KeyboardSurfaceTests: XCTestCase {
         }
         XCTAssertEqual(left.convert(left.bounds, to: surface).minX, 14, accuracy: 0.1)
         XCTAssertEqual(right.convert(right.bounds, to: surface).minX, 323, accuracy: 0.1)
-        XCTAssertEqual(mic.frame.size, CGSize(width: 200, height: 76))
-        XCTAssertEqual(mic.cap.frame.size, CGSize(width: 200, height: 68))
+        XCTAssertEqual(mic.frame.size, CGSize(width: 173, height: 76))
+        XCTAssertEqual(mic.cap.frame.size, CGSize(width: 173, height: 68))
         XCTAssertEqual(mic.convert(mic.bounds, to: surface).minY, 93, accuracy: 0.1)
         let space = try XCTUnwrap(keys.first { $0.accessibilityLabel == "空白" })
         XCTAssertEqual(space.convert(space.bounds, to: surface).minY, 201, accuracy: 0.1)
@@ -476,6 +700,16 @@ final class KeyboardSurfaceTests: XCTestCase {
         XCTAssertEqual(actions, ["插入", "放棄"])
         XCTAssertTrue(keys.contains { $0.accessibilityLabel == "先用打字" })
     }
+}
+
+private final class PeriodPress: UILongPressGestureRecognizer {
+    var point = CGPoint.zero
+    private var phase: UIGestureRecognizer.State = .possible
+    override var state: UIGestureRecognizer.State {
+        get { phase }
+        set { phase = newValue }
+    }
+    override func location(in view: UIView?) -> CGPoint { point }
 }
 
 private final class BeganLongPress: UILongPressGestureRecognizer {
