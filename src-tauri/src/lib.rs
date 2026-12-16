@@ -720,6 +720,8 @@ pub fn run() {
             get_os_theme,
             update_tray_recent,
             set_dock_icon_hidden,
+            plugins::autostart::get_auto_start_enabled,
+            plugins::autostart::set_auto_start_enabled,
             plugins::audio_control::mute_system_audio,
             plugins::audio_control::restore_system_audio,
             plugins::clipboard_paste::capture_target_window,

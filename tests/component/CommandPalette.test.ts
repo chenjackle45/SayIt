@@ -42,7 +42,6 @@ vi.mock("@tauri-apps/plugin-store", () => ({ load: async () => ({
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => state.invoke(...args) }));
 vi.mock("@tauri-apps/api/event", () => ({ emit: vi.fn(), emitTo: vi.fn(), listen: vi.fn(async () => () => {}) }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ show: vi.fn(), setFocus: vi.fn() }) }));
-vi.mock("@tauri-apps/plugin-autostart", () => ({ isEnabled: async () => false }));
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 vi.mock("../../src/lib/sentry", () => ({ captureError: vi.fn() }));
 vi.mock("../../src/composables/useCrossWindowSettingsSync", () => ({ useCrossWindowSettingsSync: vi.fn() }));
