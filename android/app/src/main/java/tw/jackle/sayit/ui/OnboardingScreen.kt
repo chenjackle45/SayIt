@@ -8,15 +8,12 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,14 +25,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -53,13 +51,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -158,11 +157,14 @@ internal fun OnboardingScreen(
         }
     }
 
+    val hasKey = state.keyStatuses[EnhancementProvider.GROQ] == "已設定"
+    var replacingKey by rememberSaveable { mutableStateOf(false) }
+    val showSavedKey = hasKey && !replacingKey && apiKey.isBlank()
     val titles = listOf(
         "說好話，\n打好字",
         "啟用 SayIt 語音鍵盤",
-        "允許使用麥克風",
-        "貼上 Groq 金鑰",
+        if (state.hasMicPermission) "麥克風已就緒" else "允許使用麥克風",
+        if (showSavedKey) "Groq 金鑰" else "貼上 Groq 金鑰",
         "試著說一句話",
     )
 
@@ -173,7 +175,7 @@ internal fun OnboardingScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
-            .padding(horizontal = if (step == 0) 28.dp else 24.dp, vertical = 16.dp),
+            .padding(horizontal = if (step == 0) 28.dp else 20.dp, vertical = 16.dp),
     ) {
         Column(
             horizontalAlignment = if (step == 0) Alignment.CenterHorizontally else Alignment.Start,
@@ -184,30 +186,36 @@ internal fun OnboardingScreen(
         ) {
             SyncReminder(controller, session::start)
             if (step == 0) {
-                Spacer(Modifier.height(24.dp))
-                AppSeal(size = 132.dp)
-                Spacer(Modifier.height(34.dp))
+                Spacer(Modifier.height(50.dp))
+                AppSeal(size = 96.dp)
+                Spacer(Modifier.height(18.dp))
             } else if (step in 1..3) {
                 OnboardingSteps(step)
             }
 
-            AppTitle(
-                text = titles[step],
-                sizeSp = if (step == 0) 38f else 29f,
-                align = if (step == 0) TextAlign.Center else TextAlign.Start,
-            )
+            if (step == 0) {
+                // 讓字型收窄全形逗號的留白，保留標題原文與換行。
+                ProvideTextStyle(TextStyle(fontFeatureSettings = "halt")) {
+                    AppTitle(titles[step], 38f, TextAlign.Center)
+                }
+            } else {
+                AppTitle(titles[step], 29f)
+            }
             Spacer(Modifier.height(14.dp))
 
             when (step) {
                 0 -> {
                     Text(
-                        text = "在任何 App 點一下說話，SayIt 就把文字打進去。",
+                        text = "在任何 App 開口說話，\nSayIt 就幫你打字。",
                         color = c.secondary,
-                        fontSize = 17.sp,
-                        lineHeight = 26.sp,
+                        fontSize = 16.sp,
+                        lineHeight = 24.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         textAlign = TextAlign.Center,
                     )
+                    Spacer(Modifier.height(16.dp))
                     Text(
+                        lineHeight = 20.sp,
                         text = "錄音直送你的 Groq 帳號，\nSayIt 沒有伺服器。",
                         color = c.secondary,
                         fontSize = 13.sp,
@@ -217,71 +225,54 @@ internal fun OnboardingScreen(
 
                 1 -> {
                     Text(
-                        text = "在「螢幕鍵盤」打開 SayIt，再回到這裡。",
-                        color = c.secondary,
-                        fontSize = 16.sp,
-                        lineHeight = 24.sp,
+                        text = if (state.keyboardEnabled) "輸入文字時，隨時可以切換鍵盤。"
+                            else "在「螢幕鍵盤」打開 SayIt，再回到這裡。",
+                        color = c.secondary, fontSize = 16.sp, lineHeight = 24.sp,
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(18.dp))
                     AppPanel {
                         AppRow(
                             title = "SayIt 語音鍵盤",
-                            subtitle = if (state.keyboardEnabled) "已啟用" else "尚未啟用",
-                            icon = if (state.keyboardEnabled) Icons.Default.CheckCircle else Icons.Default.Keyboard,
+                            subtitle = when {
+                                !state.keyboardEnabled -> "尚未啟用"
+                                state.keyboardSelected -> "已啟用 · 目前使用中"
+                                else -> "已啟用 · 尚未選用"
+                            },
+                            icon = if (state.keyboardEnabled) Icons.Rounded.CheckCircle else Icons.Rounded.Keyboard,
                             warning = !state.keyboardEnabled,
                         )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    if (state.keyboardEnabled) {
-                        TextButton(
-                            onClick = { ImeEnvironmentHelper.showInputMethodPicker(context) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(if (state.keyboardSelected) "目前已是 SayIt 鍵盤 ✓" else "切換為 SayIt 鍵盤")
+                        if (state.keyboardEnabled) {
+                            SetupAction(if (state.keyboardSelected) "切換鍵盤" else "切換為 SayIt 鍵盤") {
+                                ImeEnvironmentHelper.showInputMethodPicker(context)
+                            }
                         }
                     }
                 }
 
                 2 -> {
                     Text(
-                        text = "點一下開始錄音，再點一下停止。",
-                        color = c.secondary,
-                        fontSize = 16.sp,
-                        lineHeight = 24.sp,
+                        text = "點麥克風開始錄音，說完按「送出」。",
+                        color = c.secondary, fontSize = 16.sp, lineHeight = 24.sp,
                     )
-                    Spacer(Modifier.height(28.dp))
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(132.dp)
-                            .align(Alignment.CenterHorizontally)
-                            .clip(CircleShape)
-                            .background(if (state.hasMicPermission) c.goodBackground else c.card),
-                    ) {
-                        Icon(
-                            imageVector = if (state.hasMicPermission) Icons.Default.CheckCircle else Icons.Default.Mic,
-                            contentDescription = null,
-                            tint = if (state.hasMicPermission) c.good else c.ink,
-                            modifier = Modifier.size(56.dp),
+                    Spacer(Modifier.height(18.dp))
+                    AppPanel {
+                        AppRow(
+                            title = "麥克風權限",
+                            subtitle = if (state.hasMicPermission) "已允許 · 可以開始錄音" else "語音輸入需要麥克風",
+                            icon = if (state.hasMicPermission) Icons.Rounded.CheckCircle else Icons.Rounded.Mic,
+                            warning = !state.hasMicPermission,
                         )
                     }
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        text = if (state.hasMicPermission) "已允許使用麥克風" else "語音輸入需要麥克風",
-                        color = if (state.hasMicPermission) c.good else c.secondary,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    )
                 }
 
-                3 -> {
-                    Text(
-                        text = "錄音直接送到你的 Groq 帳號轉文字。",
-                        color = c.secondary,
-                        fontSize = 16.sp,
-                        lineHeight = 24.sp,
-                    )
-                    Spacer(Modifier.height(16.dp))
+                3 -> if (showSavedKey) {
+                    AppPanel {
+                        AppRow(title = "已儲存 Groq 金鑰", subtitle = "可以直接進入下一步", icon = Icons.Rounded.CheckCircle)
+                        SetupAction("更換金鑰") { replacingKey = true }
+                    }
+                } else {
+                    Text("錄音直送你的 Groq 帳號轉文字。", color = c.secondary, fontSize = 15.sp)
+                    Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         shape = AppFieldShape,
                         colors = appFieldColors(),
@@ -301,9 +292,6 @@ internal fun OnboardingScreen(
                     if (keyResult is KeyValidationResult.SavedUnverified) {
                         Text((keyResult as KeyValidationResult.SavedUnverified).message, color = c.warning, fontSize = 14.sp)
                     }
-                    if (state.keyStatuses[EnhancementProvider.GROQ] == "已設定") {
-                        Text("已儲存 Groq 金鑰。", color = c.good, fontSize = 14.sp)
-                    }
                     TextButton(
                         enabled = !savingKey,
                         onClick = {
@@ -312,56 +300,43 @@ internal fun OnboardingScreen(
                             if (clip.isNotBlank()) setManualKey(clip.trim())
                         },
                     ) { Text("從剪貼簿貼上") }
-                    Spacer(Modifier.height(12.dp))
-                    AppPanel {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("還沒有金鑰？", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "用 Google 登入 Groq，按 Create API Key，複製 gsk_ 開頭的金鑰。",
-                                color = c.secondary, fontSize = 14.sp, lineHeight = 21.sp,
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            GroqLinks()
-                        }
-                    }
-                    TextButton(enabled = !savingKey, onClick = { manual = false }) {
-                        Text("返回從電腦同步")
-                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "還沒有金鑰？登入 Groq，按 Create API Key，複製 gsk_ 開頭的金鑰。",
+                        color = c.secondary, fontSize = 14.sp, lineHeight = 20.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    GroqLinks()
                 }
 
                 4 -> {
-                    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("點輸入框", "切到 SayIt", "點中間麥克風說話").forEach { instruction ->
-                            Box(
-                                modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp)
-                                    .background(c.card, RoundedCornerShape(10.dp)).padding(8.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    instruction, color = c.ink, fontSize = 13.5.sp, lineHeight = 18.sp,
-                                    fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                                )
-                            }
+                    listOf("點輸入框", "切到 SayIt", "點中間麥克風說話，說完按「送出」").forEachIndexed { index, instruction ->
+                        Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("0${index + 1}", color = c.secondary, fontSize = 13.sp, modifier = Modifier.width(30.dp))
+                            Text(instruction, color = c.ink, fontSize = 14.sp, lineHeight = 20.sp)
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(16.dp))
                     OutlinedTextField(
                         shape = AppFieldShape,
                         colors = appFieldColors(),
                         value = testText,
                         onValueChange = { testText = it },
-                        placeholder = { Text("在這裡點一下並用語音說一句話…") },
+                        placeholder = { Text("點這裡，試說一句話…") },
                         minLines = 5,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp),
                     )
-                    TextButton(
-                        onClick = { ImeEnvironmentHelper.showInputMethodPicker(context) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("開啟鍵盤切換器（選 SayIt）") }
+                    Spacer(Modifier.height(10.dp))
+                    SetupAction("開啟鍵盤切換器（選 SayIt）") {
+                        ImeEnvironmentHelper.showInputMethodPicker(context)
+                    }
                     if (trialSucceeded) {
                         Spacer(Modifier.height(10.dp))
-                        Text("✓ 成功收到 SayIt 語音文字！", color = c.good, fontWeight = FontWeight.SemiBold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = c.good)
+                            Spacer(Modifier.width(6.dp))
+                            Text("成功收到 SayIt 語音文字！", color = c.good, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                     if (othersNote.isNotEmpty()) {
                         Spacer(Modifier.height(10.dp))
@@ -372,7 +347,7 @@ internal fun OnboardingScreen(
         }
 
         Spacer(Modifier.height(12.dp))
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().heightIn(min = 104.dp)) {
             when (step) {
                 0 -> {
                     AppPrimaryButton("開始設定（約 1 分鐘）") { step = 1 }
@@ -403,7 +378,7 @@ internal fun OnboardingScreen(
                     }
                 }
                 3 -> {
-                    if (state.keyStatuses[EnhancementProvider.GROQ] == "已設定" && apiKey.isBlank()) {
+                    if (hasKey && apiKey.isBlank()) {
                         AppPrimaryButton("下一步", enabled = !savingKey) {
                             baselineInsertionId = state.lastVoiceInsertionId
                             step = 4
@@ -435,10 +410,15 @@ internal fun OnboardingScreen(
                             }
                         }
                     }
-                    TextButton(enabled = !savingKey, onClick = {
-                        baselineInsertionId = state.lastVoiceInsertionId
-                        step = 4
-                    }) { Text("稍後再設", color = c.secondary) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(enabled = !savingKey, onClick = { manual = false }) {
+                            Text("返回從電腦同步", color = c.secondary)
+                        }
+                        TextButton(enabled = !savingKey, onClick = {
+                            baselineInsertionId = state.lastVoiceInsertionId
+                            step = 4
+                        }) { Text("稍後再設", color = c.secondary) }
+                    }
                 }
                 4 -> {
                     AppPrimaryButton("完成", enabled = trialSucceeded || testText.isNotBlank()) {
@@ -454,12 +434,21 @@ internal fun OnboardingScreen(
 }
 
 @Composable
+private fun SetupAction(title: String, onClick: () -> Unit) {
+    val c = LocalSayItColors.current
+    Box(Modifier.background(c.secondaryBackground, AppFieldShape)) {
+        AppRow(title = title, chevron = true, onClick = onClick)
+    }
+}
+
+@Composable
 internal fun OnboardingSteps(step: Int) {
     val c = LocalSayItColors.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.heightIn(min = 44.dp),
+        modifier = Modifier.padding(top = (LocalConfiguration.current.screenHeightDp / 3 - 150).coerceAtLeast(0).dp)
+            .heightIn(min = 44.dp),
     ) {
         for (i in 1..3) {
             Box(
@@ -478,27 +467,19 @@ internal fun OnboardingSteps(step: Int) {
 internal fun GroqLinks() {
     val c = LocalSayItColors.current
     val context = LocalContext.current
-    TextButton(
-        onClick = { openUrl(context, SayItUrls.GROQ_KEYS) },
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, c.line),
-        colors = ButtonDefaults.textButtonColors(containerColor = c.secondaryBackground),
-        modifier = Modifier.fillMaxWidth(),
+    Row(
+        modifier = Modifier.fillMaxWidth().background(c.secondaryBackground, AppFieldShape),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            "到 Groq 申請 ↗",
-            modifier = Modifier.fillMaxWidth(),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        TextButton(onClick = { openUrl(context, SayItUrls.GROQ_KEYS) }, modifier = Modifier.weight(1f)) {
+            Text("到 Groq 申請", fontSize = 14.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
+        }
+        TextButton(onClick = { openUrl(context, SayItUrls.GROQ_TUTORIAL) }, modifier = Modifier.weight(1f)) {
+            Text("看圖文教學", color = c.secondary)
+        }
     }
-    TextButton(
-        onClick = { openUrl(context, SayItUrls.GROQ_TUTORIAL) },
-        modifier = Modifier.fillMaxWidth(),
-    ) { Text("看圖文教學", color = c.secondary) }
 }
 
 fun openUrl(context: Context, url: String) {

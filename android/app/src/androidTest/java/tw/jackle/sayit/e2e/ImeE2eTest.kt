@@ -1,10 +1,26 @@
 package tw.jackle.sayit.e2e
 
 import android.Manifest
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.view.inspector.WindowInspector
+import android.widget.ImageView
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.children
+import androidx.core.view.descendants
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -13,6 +29,7 @@ import androidx.test.uiautomator.Until
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -23,6 +40,11 @@ import tw.jackle.sayit.SayItApplication
 import tw.jackle.sayit.core.api.GroqTranscriptionClient
 import tw.jackle.sayit.core.audio.AudioRecorder
 import tw.jackle.sayit.core.text.EnhancementProvider
+import tw.jackle.sayit.ime.WaveformView
+import tw.jackle.sayit.ime.KeyboardPalette
+import tw.jackle.sayit.ime.SayItKeyboardView
+import tw.jackle.sayit.ime.KeyboardMode
+import tw.jackle.sayit.ime.KeyboardUiState
 import tw.jackle.sayit.testhost.ImeTestHostActivity
 import java.io.FileInputStream
 import java.util.concurrent.CountDownLatch
@@ -98,6 +120,242 @@ class ImeE2eTest {
     }
 
     @Test
+    @SdkSuppress(minSdkVersion = 29)
+    fun keyboardLayoutFitsWindowAndUsesVectorIcons() {
+        for (palette in listOf(KeyboardPalette.Light, KeyboardPalette.Dark)) {
+            assertTrue(ColorUtils.calculateContrast(palette.tabInk, palette.tabOn) >= 4.5)
+            assertTrue(ColorUtils.calculateContrast(palette.tabOn, palette.panel) < 2)
+            val track = ColorUtils.compositeColors(palette.toggleTrack, palette.panel)
+            assertTrue(ColorUtils.calculateContrast(palette.toggleThumb, track) >= 3)
+            assertTrue(ColorUtils.calculateContrast(palette.toggleOn, palette.toggleThumb) >= 4.5)
+            assertTrue(ColorUtils.calculateContrast(palette.recording, palette.panel) >= 4.5)
+            assertTrue(ColorUtils.calculateContrast(palette.capsuleInk, palette.recording) >= 4.5)
+            assertTrue(ColorUtils.calculateContrast(palette.functionInk, palette.function) >= 4.5)
+        }
+        assertTrue(ColorUtils.calculateContrast(KeyboardPalette.Dark.function, KeyboardPalette.Dark.panel) >= 1.5)
+        openKeyboard()
+        // UiAutomator.visibleBounds 會先裁切，量原始 View 才能抓到半顆按鈕。
+        fun bounds(view: View): Rect {
+            val xy = IntArray(2)
+            view.getLocationOnScreen(xy)
+            return Rect(xy[0], xy[1], xy[0] + view.width, xy[1] + view.height)
+        }
+
+        // 取實際繪出的前景筆畫，避免只量到外框或 drawable 的透明留白。
+        fun inkBounds(view: View, ink: Int): Rect {
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            val result = Rect()
+            for (y in 0 until bitmap.height) for (x in 0 until bitmap.width) {
+                val pixel = bitmap.getPixel(x, y)
+                if (Color.alpha(pixel) > 160 && (Color.red(pixel) > 128) == (Color.red(ink) > 128)) {
+                    result.union(x, y, x + 1, y + 1)
+                }
+            }
+            assertTrue("沒有找到筆畫", !result.isEmpty)
+            return result
+        }
+
+        val screenHeight = device.displayHeight
+        val editor = host { it.editor }
+        val glyph = Regex("[🌐🎙✕⇧⬆⌫◀▶]|[\\x{1F000}-\\x{1FAFF}]")
+        val centers = mutableMapOf<String, Float>()
+        for (page in listOf(MIC, "q", "Q", "1", DELETE_WORD, STOP)) {
+            when (page) {
+                "q" -> key(TYPING).click()
+                "Q" -> device.findObject(By.desc("Shift")).click()
+                "1" -> key("123").click()
+                DELETE_WORD -> key(FIX_TAB).click()
+                STOP -> {
+                    key("語音").click()
+                    key(MIC).click()
+                    awaitRun(1).emit(bytes(FakeGroq.B_BYTE))
+                }
+            }
+            key(page)
+            device.waitForIdle()
+            instrumentation.runOnMainSync {
+                val keyboard = WindowInspector.getGlobalWindowViews()
+                    .filterIsInstance<ViewGroup>().flatMap { it.descendants }
+                    .filterIsInstance<SayItKeyboardView>().single { it.isShown }
+                val labels = keyboard.descendants.filterIsInstance<TextView>().toList()
+                labels.forEach { assertTrue("字元圖示：${it.text}", !glyph.containsMatchIn(it.text)) }
+                val visible = keyboard.descendants.filter { it.isShown }.toList()
+                val density = keyboard.resources.displayMetrics.density
+                val minimum = 48 * density
+                val window = bounds(keyboard)
+                if (screenHeight < 700 * density) {
+                    assertTrue("$page 總高超過四成：$window", screenHeight - window.top <= screenHeight * 0.4f)
+                }
+                if (screenHeight >= 640 * density - 1) {
+                    val total = screenHeight - window.top
+                    assertTrue("$page 鍵盤 $total / $screenHeight", total <= screenHeight * 0.45f)
+                    assertTrue("輸入欄被遮住", bounds(editor).top + editor.lineHeight <= window.top)
+                }
+                assertTrue(window.intersect(bounds(keyboard.rootView)))
+                for (mode in listOf("語音", TYPING)) {
+                    val toggle = labels.single { it.text.toString() == mode }
+                    assertTrue(toggle.isShown)
+                    assertEquals(page != STOP, toggle.isEnabled)
+                    assertEquals(page == STOP, (toggle.parent as View).alpha < 1f)
+                    assertEquals(if (page == MIC || page == STOP) mode == "語音" else mode == TYPING, toggle.isSelected)
+                    assertEquals(toggle.isSelected, toggle.typeface?.isBold == true)
+                    assertEquals(toggle.isSelected, toggle.background != null)
+                    assertTrue(window.contains(bounds(toggle)))
+                    assertTrue(toggle.width >= minimum && toggle.height >= minimum)
+                }
+                for (name in listOf("切換輸入法", "刪除")) {
+                    val button = visible.single { it.contentDescription == name }
+                    assertTrue(button.isClickable)
+                    assertTrue(button.width >= minimum && button.height >= minimum)
+                    assertTrue(window.contains(bounds(button)))
+                }
+                if (page == "q" || page == "Q") {
+                    val shift = visible.single { it.contentDescription == "Shift" } as ImageView
+                    assertEquals(page == "Q", shift.isSelected)
+                    val pitch = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").map { row ->
+                        val keys = labels.filter { it.isShown && it.text.length == 1 && it.text.first().lowercaseChar() in row }
+                        assertEquals(row.length, keys.size)
+                        keys.sumOf { it.width }.toFloat() / row.length
+                    }
+                    assertEquals(pitch[0], pitch[1], density)
+                    assertEquals(pitch[0], pitch[2], density)
+                    val firstRow = labels.filter { it.isShown && it.text.length == 1 && it.text.first().lowercaseChar() in "qwertyuiop" }
+                    firstRow.zipWithNext { a, b -> assertEquals(bounds(a).right, bounds(b).left) }
+                    for (key in firstRow) {
+                        val cap = (key.background as InsetDrawable).drawable!!.bounds
+                        assertTrue(cap.width() >= key.width - 2 * Math.round(density))
+                        assertTrue(key.height >= 44 * density)
+                    }
+                    val globe = visible.single { it.contentDescription == "切換輸入法" } as ImageView
+                    assertEquals(page == "Q", shift.colorFilter != globe.colorFilter)
+                }
+                if (page != MIC && page != STOP) {
+                    val punctuation = labels.filter { it.isShown && it.text.toString() in listOf("，", "。", "、", "「", "」", ".") }
+                    for (mark in punctuation) {
+                        assertTrue(mark.textSize > 18 * density)
+                        assertTrue(mark.paddingBottom != mark.paddingTop)
+                    }
+                    val marks = labels.filter { it.isShown && it.text.length == 1 && !it.text.first().isLetterOrDigit() }
+                    assertEquals(when (page) { "1" -> 19; DELETE_WORD -> 8; else -> 1 }, marks.size)
+                    for (mark in marks) {
+                        val ink = inkBounds(mark, mark.currentTextColor)
+                        assertEquals("${mark.text} 水平", mark.width / 2f, ink.exactCenterX(), 2 * density + 1) // +1：像素取整
+                        assertEquals("${mark.text} 垂直", mark.height / 2f, ink.exactCenterY(), 2 * density + 1) // +1：像素取整
+                    }
+                    if (page == DELETE_WORD) {
+                        val hint = labels.single { it.isShown && it.text.toString() == "先選取要改的字" }
+                        assertTrue(!hint.isEnabled && hint.alpha == 1f)
+                        val title = labels.single { it.isShown && it.text.toString() == RESPEAK }
+                        assertTrue(!title.isEnabled && !title.isClickable)
+                        assertTrue(title.compoundDrawablesRelative[0]!!.alpha < 255)
+                        assertTrue(title.parent == hint.parent && (title.parent as View).alpha < 1f)
+                        assertTrue(bounds(title).bottom <= bounds(hint).top)
+                        // 主副標都要完整落在鍵帽可見範圍內（背景上下各內縮 3dp）
+                        val cap = title.parent as View
+                        assertTrue("主標頂端被裁", title.top >= 3 * density - 1)
+                        assertTrue("副標底部被裁：${hint.bottom} > ${cap.height - 3 * density}", hint.bottom <= cap.height - 3 * density + 1)
+                        // LinearLayout 空間不夠時會把最後一個子元件壓扁，邊界在框內但字被裁，所以也要比高度
+                        val needTitle = maxOf(title.layout.height, 18 * density.toInt())
+                        assertTrue("主標被壓扁：${title.height} < $needTitle（列高 ${cap.height}）", title.height >= needTitle)
+                        assertTrue("副標被壓扁：${hint.height} < ${hint.layout.height}（列高 ${cap.height}，主標高 ${title.height} layout ${title.layout.height} min ${title.minHeight} icon ${title.compoundDrawablesRelative[0]!!.bounds.height()} top ${title.top} pad ${title.paddingTop}/${title.paddingBottom}，列 pad ${cap.paddingTop}/${cap.paddingBottom}）", hint.height >= hint.layout.height)
+                        val titleX = bounds(title).left + inkBounds(title, title.currentTextColor).exactCenterX()
+                        val hintX = bounds(hint).left + inkBounds(hint, hint.currentTextColor).exactCenterX()
+                        assertEquals("重講主副標筆畫中心", titleX, hintX, 2 * density + 1) // +1：像素取整
+                        assertTrue(hint.textSize >= 12 * density - 1)
+                        assertTrue(labels.filter { it.isShown && it.text.toString() in listOf(DELETE_WORD, "游標", "刪除") }
+                            .none { it.typeface?.isBold == true })
+                        for (key in labels.filter { it.isShown && it.compoundDrawablesRelative.any { icon -> icon != null } }) {
+                            val icon = key.compoundDrawablesRelative.filterNotNull().single()
+                            val group = key.paint.measureText(key.text.toString()) + icon.bounds.width() + key.compoundDrawablePadding
+                            assertEquals(5 * density, key.compoundDrawablePadding.toFloat(), 1f)
+                            assertEquals(key.width / 2f, key.paddingLeft + group / 2, 2f)
+                        }
+                    }
+                    val selected = when (page) {
+                        "1" -> "123"
+                        DELETE_WORD -> FIX_TAB
+                        else -> "ABC"
+                    }
+                    for (name in listOf("ABC", "123", FIX_TAB)) {
+                        val tab = labels.single { it.isShown && it.text.toString() == name }
+                        assertTrue(window.contains(bounds(tab)))
+                        assertTrue(tab.width >= 56 * density && tab.height >= minimum)
+                        assertEquals(bounds(labels.single { it.text.toString() == TYPING }).centerY(), bounds(tab).centerY())
+                        assertEquals(12 * density, tab.paddingLeft.toFloat(), 1f)
+                        val x = bounds(tab).exactCenterX()
+                        assertEquals(centers.getOrPut(name) { x }, x, 0f)
+                        assertEquals(name == selected, tab.isSelected)
+                        if (tab.isSelected) {
+                            val cap = (tab.background as InsetDrawable).drawable!!.bounds
+                            assertEquals(34 * density, cap.height().toFloat(), 2f)
+                            assertTrue(cap.width() >= tab.paint.measureText(name) + 24 * density)
+                            assertEquals(1, tab.lineCount)
+                        }
+                    }
+                    return@runOnMainSync
+                }
+                val mic = labels.single { it.isShown && it.text.toString() == page }
+                assertTrue(mic.compoundDrawablesRelative[0] != null)
+                if (page == MIC) {
+                    val idleHint = labels.single { it.isShown && it.text.toString() == "說完再按送出" }
+                    if (screenHeight < 700 * density) {
+                        assertTrue((idleHint.parent as View).height <= 23 * density)
+                    }
+                }
+                assertEquals(1, mic.lineCount)
+                val space = labels.single { it.isShown && it.text.toString() == "空白" }
+                val action = (space.parent as ViewGroup).getChildAt(2)
+                if (screenHeight < 700 * density) {
+                    assertTrue(action.height <= 49 * density)
+                }
+                assertEquals(page == MIC, action.isEnabled)
+                assertEquals(page == STOP, action.alpha < 1f)
+                if (page == STOP) {
+                    val wave = visible.filterIsInstance<WaveformView>().single()
+                    assertTrue(bounds(wave).right <= bounds(mic).left)
+                    assertTrue(inkBounds(wave, mic.currentTextColor).height() > 10 * density)
+                    assertTrue(mic.layout.getEllipsisCount(0) == 0)
+                    assertTrue(mic.width >= mic.paint.measureText(STOP) + mic.compoundPaddingLeft + mic.compoundPaddingRight)
+                    val time = labels.single { it.isShown && it.text.startsWith("●") }
+                    val hint = labels.single { it.isShown && it.text.toString() == "說完按「送出」" }
+                    assertEquals(time.parent, hint.parent)
+                    assertTrue(window.contains(bounds(time)))
+                    val cancel = labels.single { it.isShown && it.text.toString() == CANCEL }
+                    assertTrue(cancel.compoundDrawablesRelative.all { it == null })
+                }
+                val fill = ((mic.parent as View).background as GradientDrawable).color!!
+                assertTrue(fill.defaultColor != fill.getColorForState(intArrayOf(android.R.attr.state_pressed), fill.defaultColor))
+                val row = mic.parent.parent as ViewGroup
+                val buttons = row.children.map {
+                    assertTrue(it.isShown && it.alpha > 0f)
+                    val visibleRect = Rect()
+                    assertTrue(it.getLocalVisibleRect(visibleRect))
+                    assertEquals(Rect(0, 0, it.width, it.height), visibleRect)
+                    bounds(it)
+                }.toList()
+                assertEquals(3, buttons.size)
+                if (page == MIC) {
+                    val left = row.getChildAt(0)
+                    val right = row.getChildAt(2)
+                    val commaY = bounds(left).top + inkBounds(left, space.currentTextColor).exactCenterY()
+                    val deleteY = bounds(right).top + inkBounds(right, space.currentTextColor).exactCenterY()
+                    assertEquals("逗號與刪除筆畫中心", deleteY, commaY, 2 * density)
+                }
+                buttons.forEachIndexed { index, button ->
+                    assertTrue("$button 超出 $window", window.contains(button))
+                    assertTrue("$button 觸控區太小", button.width() >= minimum && button.height() >= minimum)
+                    buttons.take(index).forEach { other ->
+                        assertTrue("$button 與 $other 重疊", !Rect.intersects(button, other))
+                    }
+                }
+            }
+        }
+        key(CANCEL).click()
+        key(MIC)
+    }
+
+    @Test
     fun interruptedSyncVisibleBeforeOpeningAppAndDoesNotBlockRecording() {
         check(app.syncFiles.pendingServices.value == emptySet<EnhancementProvider>())
         val originalTutorial = app.preferences.syncTutorialSeen
@@ -128,6 +386,67 @@ class ImeE2eTest {
         }
     }
 
+    @Test
+    fun adjacentKeysCommitOnBothSidesOfBoundary() {
+        openKeyboard()
+        key(TYPING).click()
+        val q = key("q").visibleBounds
+        val w = key("w").visibleBounds
+        assertEquals(q.right, w.left)
+        repeat(3) {
+            // 每下間隔約等於快速打字（120ms）；UiAutomator 無間隔連點會被系統合併或吞掉
+            device.click(q.right - 1, q.centerY()); SystemClock.sleep(120)
+            device.click(w.left, w.centerY()); SystemClock.sleep(120)
+        }
+        waitUntil("連續點擊相鄰鍵的邊緣（q=$q w=$w 目前：${text()}）") { text() == "qwqwqw" }
+    }
+
+    @Test
+    fun typingPageShowsTransientBannerOverTabs() {
+        openKeyboard()
+        key(TYPING).click()
+        key("ABC")
+        val banner = "沒有插入成功，回到輸入框後再點一次"
+        fun renderBanner(text: String?) = instrumentation.runOnMainSync {
+            WindowInspector.getGlobalWindowViews().filterIsInstance<ViewGroup>().flatMap { it.descendants }
+                .filterIsInstance<SayItKeyboardView>().single { it.isShown }
+                .render(KeyboardUiState(mode = KeyboardMode.TYPING, transientBanner = text))
+        }
+        renderBanner(banner)
+        assertTrue("打字頁要看得到暫時提示", device.wait(Until.hasObject(By.text(banner)), TIMEOUT_MS))
+        renderBanner(null)
+        assertTrue("提示消失後分頁要回來", device.wait(Until.hasObject(By.text("ABC")), TIMEOUT_MS))
+        assertFalse(device.hasObject(By.text(banner)))
+    }
+
+    @Test
+    fun landscapeTypingPageShowsAllRowsWithoutScrolling() {
+        if (android.os.Build.VERSION.SDK_INT < 29) return
+        device.setOrientationLeft()
+        try {
+            openKeyboard()
+            key(TYPING).click()
+            key("ABC")
+            device.waitForIdle()
+            instrumentation.runOnMainSync {
+                val keyboard = WindowInspector.getGlobalWindowViews().filterIsInstance<ViewGroup>()
+                    .flatMap { it.descendants }.filterIsInstance<SayItKeyboardView>().single { it.isShown }
+                val rows = keyboard.descendants.filterIsInstance<ScrollView>().single()
+                assertFalse("橫向時打字頁不該要捲動才看得到底列", rows.canScrollVertically(1))
+            }
+        } finally {
+            device.setOrientationNatural()
+            device.unfreezeRotation()
+        }
+    }
+
+    @Test
+    fun commaIconStillCommitsFullWidthPunctuation() {
+        openKeyboard()
+        (device.wait(Until.findObject(By.desc("逗號")), TIMEOUT_MS) ?: error("缺少逗號")).click()
+        waitUntil("逗號應輸出全形") { text() == "，" }
+    }
+
     // 1. 普通口述：自動插入一次、錄音檔清掉
     @Test
     fun ordinaryDictationInsertsOnce() {
@@ -150,6 +469,18 @@ class ImeE2eTest {
         host { it.editor.setSelection(5) }
         key(STOP).click()
         val insert = key(INSERT_PREFIX, prefix = true)
+        val density = app.resources.displayMetrics.density
+        if (device.displayHeight < 700 * density) {
+            assertTrue(device.displayHeight - key("語音").visibleBounds.top <= device.displayHeight * 0.4f)
+        }
+        if (device.displayHeight < 700 * density && android.os.Build.VERSION.SDK_INT >= 29) {
+            instrumentation.runOnMainSync {
+                val keyboard = WindowInspector.getGlobalWindowViews().filterIsInstance<ViewGroup>()
+                    .flatMap { it.descendants }.filterIsInstance<SayItKeyboardView>().single { it.isShown }
+                val rows = keyboard.descendants.filterIsInstance<ScrollView>().single()
+                assertTrue("待插入列出現後仍能捲到底列", rows.canScrollVertically(1))
+            }
+        }
         assertEquals("hello world", text())
         assertEquals(emptyList<String>(), commits())
         insert.click()
@@ -175,6 +506,7 @@ class ImeE2eTest {
         openKeyboard()
         setText("hello world", 0, 5)
         openCorrectionPage()
+        key("錄完後，點頂列取代選取文字")
         key(RESPEAK).click()
         val run = awaitRun(1)
         run.emit(bytes(FakeGroq.B_BYTE))
@@ -200,6 +532,9 @@ class ImeE2eTest {
         FakeGroq.holdResponse = hold
         key(STOP).click()
         waitUntil("轉錄請求要送出") { FakeGroq.uploadedPcm.size == 1 }
+        assertTrue(!key(TYPING).isEnabled && !key("語音").isEnabled)
+        val action = device.findObject(By.text(java.util.regex.Pattern.compile("完成|換行|下一個")))
+        assertTrue(!action.isEnabled)
         host { it.editor.setSelection(6, 11) }
         hold.countDown()
         val insert = key(INSERT_PREFIX, prefix = true)
@@ -294,6 +629,77 @@ class ImeE2eTest {
         assertEquals(1, FakeGroq.uploadedPcm.size)
     }
 
+    @Test
+    fun unauthorizedOpensKeySettingsAndKeepsRecording() {
+        openKeyboard()
+        FakeGroq.statusQueue += 401
+        recordOnce(FakeGroq.B_BYTE)
+        val title = key("需要更新 Groq 金鑰").visibleBounds
+        val detail = key("錄音已保留。更新金鑰後，回到鍵盤按「重送」。").visibleBounds
+        val density = app.resources.displayMetrics.density
+        assertEquals(6 * density, (detail.top - title.bottom).toFloat(), 1f)
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            instrumentation.runOnMainSync {
+                val body = WindowInspector.getGlobalWindowViews().filterIsInstance<ViewGroup>()
+                    .flatMap { it.descendants }.filterIsInstance<TextView>()
+                    .single { it.isShown && it.text.startsWith("錄音已保留。") }
+                assertEquals("說明頂端不應額外留白", 0, body.totalPaddingTop)
+                val keyboard = WindowInspector.getGlobalWindowViews().filterIsInstance<ViewGroup>()
+                    .flatMap { it.descendants }.filterIsInstance<SayItKeyboardView>().single { it.isShown }
+                val labels = keyboard.descendants.filterIsInstance<TextView>().filter { it.isShown }
+                val space = labels.single { it.text.toString() == "空白" }
+                val action = (space.parent as ViewGroup).getChildAt(2) as TextView
+                val primary = labels.single { it.text.toString() == "前往設定" }
+                assertTrue(action.currentTextColor != primary.currentTextColor)
+                val cap = (action.background as InsetDrawable).drawable as GradientDrawable
+                assertTrue(cap.color!!.defaultColor != (primary.background as GradientDrawable).color!!.defaultColor)
+                val card = body.parent as ViewGroup
+                assertTrue(card.getChildAt(2).top - body.bottom in 0..(16 * density).toInt())
+                assertTrue(card.getChildAt(2).bottom <= card.height - card.paddingBottom)
+                assertTrue(body.layout.height <= body.height)
+            }
+        }
+        if (device.displayHeight < 700 * density) {
+            assertTrue(device.displayHeight - key("語音").visibleBounds.top <= device.displayHeight * 0.4f)
+        }
+        if (device.displayHeight >= 640 * density - 1) {
+            assertTrue(device.displayHeight - key("語音").visibleBounds.top <= device.displayHeight * 0.45f)
+        }
+        key("放棄錄音")
+        assertNull(device.findObject(By.text(RETRY)))
+        key("前往設定").click()
+        key("轉錄與整理")
+        key("目前金鑰驗證失敗，請更換")
+        assertNull(device.findObject(By.text("已設定")))
+        key("驗證並儲存 Groq 金鑰")
+        assertEquals(1, pcmCount())
+        device.pressBack()
+        device.waitForIdle()
+        device.pressBack()
+        device.waitForIdle()
+        host { it.showKeyboard() }
+        key(RETRY).click()
+        key(INSERT_PREFIX, prefix = true)
+        assertEquals(2, FakeGroq.uploadedPcm.size)
+        assertArrayEquals(FakeGroq.uploadedPcm.first(), FakeGroq.uploadedPcm.last())
+    }
+
+    @Test
+    fun pendingRecordingExplainsWhySelectionCannotBeRespoken() {
+        openKeyboard()
+        FakeGroq.statusQueue += 503
+        recordOnce(FakeGroq.B_BYTE)
+        key(RETRY)
+        setText("hello", 0, 5)
+        openCorrectionPage()
+        assertEquals(0 to 5, selection())
+        assertTrue(!key(RESPEAK).isEnabled)
+        key(RESPEAK).click()
+        key(DELETE_WORD)
+        key("請先重送或放棄錄音")
+        assertNull(device.findObject(By.text("先選取要改的字")))
+    }
+
     // 8. 轉錄失敗：錄音留著；重送上傳同一段聲音，成功後點了才插入
     @Test
     fun transcriptionFailureKeepsAudioAndRetrySucceeds() {
@@ -384,14 +790,14 @@ class ImeE2eTest {
         private const val TEST_KEY = "gsk_e2e_fake_key_never_sent"
         private const val TIMEOUT_MS = 10_000L
 
-        private const val MIC = "🎙 開始說話"
-        private const val STOP = "停止"
+        private const val MIC = "開始說話"
+        private const val STOP = "送出"
         private const val CANCEL = "取消"
         private const val RETRY = "重送"
         private const val INSERT_PREFIX = "點此插入："
         private const val TYPING = "打字"
         private const val FIX_TAB = "修正"
         private const val DELETE_WORD = "刪前一詞"
-        private const val RESPEAK = "🎙 重講選取文字"
+        private const val RESPEAK = "重講選取文字"
     }
 }

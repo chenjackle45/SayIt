@@ -1,0 +1,6 @@
+<!-- Google Material Symbols · backspace-rounded · Apache-2.0 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF000000" android:pathData="m 14 13.4 l 1.9 1.9 q .275 .275 .7 .275 t .7 -.275 t .275 -.7 t -.275 -.7 L 15.4 12 l 1.9 -1.9 q .275 -.275 .275 -.7 t -.275 -.7 t -.7 -.275 t -.7 .275 L 14 10.6 l -1.9 -1.9 q -.275 -.275 -.7 -.275 t -.7 .275 t -.275 .7 t .275 .7 l 1.9 1.9 l -1.9 1.9 q -.275 .275 -.275 .7 t .275 .7 t .7 .275 t .7 -.275 z M 9 20 q -.475 0 -.9 -.213 t -.7 -.587 l -4.5 -6 q -.4 -.525 -.4 -1.2 t .4 -1.2 l 4.5 -6 q .275 -.375 .7 -.587 T 9 4 h 11 q .825 0 1.413 .588 T 22 6 v 12 q 0 .825 -.587 1.413 T 20 20 z" />
+</vector>

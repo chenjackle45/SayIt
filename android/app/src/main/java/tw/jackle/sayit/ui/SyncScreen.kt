@@ -17,11 +17,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -98,7 +97,7 @@ private fun SyncLayout(
     val c = LocalSayItColors.current
     Column(
         Modifier.fillMaxSize().background(c.background).systemBarsPadding()
-            .padding(horizontal = 22.dp, vertical = 16.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
@@ -123,7 +122,7 @@ private fun SyncPanel(
     val c = LocalSayItColors.current
     SyncLayout(actions) {
         if (onBack != null) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = c.ink) }
+            SettingsBack("返回", onBack)
         }
         AppTitle(title, 29f)
         Spacer(Modifier.height(12.dp))
@@ -153,7 +152,7 @@ internal fun SyncReminder(controller: AppController, onRescan: () -> Unit) {
             .background(c.warningBackground, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp),
     ) {
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Default.ErrorOutline, null, tint = c.warning)
+            Icon(Icons.Rounded.ErrorOutline, null, tint = c.warning)
             Text(message, color = c.warning, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -242,7 +241,7 @@ internal fun SyncScreen(
             AppPrimaryButton("允許使用相機") { permission.launch(Manifest.permission.CAMERA) }
             TextButton(onClick = { scan.page = ScanPage.Denied }) { Text("不允許", color = c.secondary) }
         }) {
-            Icon(Icons.Default.CameraAlt, null, Modifier.size(112.dp).background(c.card, CircleShape).padding(25.dp), tint = c.ink)
+            Icon(Icons.Rounded.CameraAlt, null, Modifier.size(112.dp).background(c.card, CircleShape).padding(25.dp), tint = c.ink)
         }
         ScanPage.Denied -> SyncPanel("沒有相機權限，無法掃碼", "你可以重新允許相機，或只貼上 Groq 金鑰。", onBack, actions = {
             AppPrimaryButton("重新允許") { permission.launch(Manifest.permission.CAMERA) }
@@ -315,7 +314,7 @@ internal fun SyncScreen(
             }
         }
         ScanPage.Verifying -> SyncPanel("可以移開手機了", "${scan.receipt}，正在驗證 Groq 金鑰。", actions = {}) {
-            Icon(Icons.Default.Key, null, tint = c.secondary)
+            Icon(Icons.Rounded.Key, null, tint = c.secondary)
             CircularProgressIndicator()
         }
         ScanPage.Failed -> SyncPanel("同步包讀取失敗", scan.hint, onBack, actions = {
@@ -342,13 +341,13 @@ internal fun SyncScreen(
             ) {
                 if (success) {
                     Icon(
-                        Icons.Default.Check, null,
+                        Icons.Rounded.Check, null,
                         Modifier.align(Alignment.CenterHorizontally).padding(top = 36.dp, bottom = 24.dp)
                             .size(108.dp).background(c.goodBackground, CircleShape).padding(26.dp),
                         tint = c.good,
                     )
                 } else {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = c.ink) }
+                    SettingsBack("返回", onBack)
                 }
                 AppTitle(
                     when {

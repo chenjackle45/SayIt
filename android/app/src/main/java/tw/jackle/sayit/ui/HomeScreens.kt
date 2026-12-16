@@ -29,16 +29,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Book
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Book
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -86,7 +87,7 @@ fun HomeScreen(
     controller: AppController,
     onOpenSettings: () -> Unit,
     onSync: () -> Unit,
-    onOpenKeyboardSettings: () -> Unit,
+    onOpenKeyboardSettings: (Boolean) -> Unit,
     onOpenTranscriptionSettings: () -> Unit,
     onOpenPrivacySettings: () -> Unit,
     onOpenRecord: (String) -> Unit,
@@ -105,16 +106,16 @@ fun HomeScreen(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                 AppSeal(size = 40.dp)
                 Spacer(Modifier.width(10.dp))
-                AppTitle(if (tab == 0) "記錄" else "詞庫")
+                AppTitle("SayIt", 28f)
                 Spacer(Modifier.weight(1f))
                 Surface(
                     shape = CircleShape,
                     color = c.card,
                     border = BorderStroke(1.dp, c.line),
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "設定", tint = c.ink)
+                        Icon(Icons.Rounded.Settings, contentDescription = "設定", tint = c.ink)
                     }
                 }
             }
@@ -141,7 +142,7 @@ fun HomeScreen(
 @Composable
 private fun RecordsTab(
     state: AppUiState,
-    onOpenKeyboardSettings: () -> Unit,
+    onOpenKeyboardSettings: (Boolean) -> Unit,
     onOpenTranscriptionSettings: () -> Unit,
     onOpenPrivacySettings: () -> Unit,
     onOpenRecord: (String) -> Unit,
@@ -176,7 +177,7 @@ private fun RecordsTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            if (first.first == "keyboard") onOpenKeyboardSettings()
+                            if (first.first == "keyboard") onOpenKeyboardSettings(false)
                             else onOpenTranscriptionSettings()
                         },
                 ) {
@@ -184,7 +185,7 @@ private fun RecordsTab(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(14.dp),
                     ) {
-                        Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = c.warning)
+                        Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = c.warning)
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(first.second, color = c.warning, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
@@ -198,37 +199,39 @@ private fun RecordsTab(
             }
         }
 
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                val stats = state.statistics
-                Text(
-                    text = "今天 ${stats.todayCount} 句・${stats.todayCharacters} 字 · 本週 ${stats.weekCharacters} 字 · 省下 ${formatDurationMs(stats.savedMs)}",
-                    color = c.secondary,
-                    fontSize = 14.5.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = { showStats = !showStats }) {
-                    Icon(Icons.Default.Info, contentDescription = "累計統計", tint = c.secondary)
+        if (state.statistics.count > 0) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    val stats = state.statistics
+                    Text(
+                        text = "今天 ${stats.todayCount} 句・${stats.todayCharacters} 字 · 本週 ${stats.weekCharacters} 字 · 省下 ${formatDurationMs(stats.savedMs)}",
+                        color = c.secondary,
+                        fontSize = 14.5.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { showStats = !showStats }) {
+                        Icon(Icons.Rounded.Info, contentDescription = "累計統計", tint = c.secondary)
+                    }
                 }
             }
-        }
 
-        if (showStats) {
-            item {
-                val s = state.statistics
-                AppPanel {
-                    AppRow(title = "累計統計")
-                    StatRow("總口述時間", formatDurationMs(s.recordMs))
-                    StatRow("口述總字數", "${s.characters} 字")
-                    StatRow("估算節省時間", formatDurationMs(s.savedMs))
-                    StatRow("總使用次數", "${s.count} 次")
-                    StatRow("平均每次字數", "${if (s.count == 0) 0 else s.characters / s.count} 字")
-                    Text(
-                        "依每分鐘打 40 字估算，扣掉說話時間",
-                        color = c.secondary,
-                        fontSize = 12.5.sp,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    )
+            if (showStats) {
+                item {
+                    val s = state.statistics
+                    AppPanel {
+                        AppRow(title = "累計統計")
+                        StatRow("總口述時間", formatDurationMs(s.recordMs))
+                        StatRow("口述總字數", "${s.characters} 字")
+                        StatRow("估算節省時間", formatDurationMs(s.savedMs))
+                        StatRow("總使用次數", "${s.count} 次")
+                        StatRow("平均每次字數", "${s.characters / s.count} 字")
+                        Text(
+                            "依每分鐘打 40 字估算，扣掉說話時間",
+                            color = c.secondary,
+                            fontSize = 12.5.sp,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        )
+                    }
                 }
             }
         }
@@ -236,11 +239,18 @@ private fun RecordsTab(
         if (state.records.isEmpty()) {
             item {
                 val savingOn = state.savesRecords && state.retention != RecordRetention.NONE
-                AppEmpty(
-                    icon = if (savingOn) Icons.Default.History else Icons.Default.Lock,
-                    title = if (savingOn) "還沒有記錄" else "本機保存已關閉",
-                    subtitle = if (savingOn) "切換到 SayIt 鍵盤說一句話，說完的文字會出現在這裡" else "新的口述不會留下記錄。",
-                )
+                AppPanel {
+                    AppEmpty(
+                        icon = if (savingOn) Icons.Rounded.Mic else Icons.Rounded.Lock,
+                        title = if (savingOn) "說出第一句話" else "本機保存已關閉",
+                        subtitle = if (savingOn) "到測試區，試著說一句話。\n點 SayIt 麥克風，說完按「送出」。" else "新的口述不會留下記錄。",
+                    )
+                    if (savingOn) {
+                        Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                            AppPrimaryButton("前往鍵盤測試區") { onOpenKeyboardSettings(true) }
+                        }
+                    }
+                }
             }
         } else {
             items(state.records, key = { it.id }) { record ->
@@ -292,7 +302,7 @@ private fun RecordsTab(
                     .clickable(onClick = onOpenPrivacySettings)
                     .padding(vertical = 14.dp),
             ) {
-                Icon(Icons.Default.Lock, contentDescription = null, tint = c.secondary, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.Lock, contentDescription = null, tint = c.secondary, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = "記錄存在這支手機 · ${if (state.savesRecords && state.retention != RecordRetention.NONE) "保留${state.retention.title}" else "目前沒有保存"}",
@@ -342,8 +352,8 @@ fun RecordDetailScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(onClick = onBack).padding(vertical = 8.dp)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = c.ink)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(onClick = onBack).heightIn(min = 48.dp)) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = c.ink)
             Spacer(Modifier.width(6.dp))
             Text("記錄", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
@@ -462,60 +472,57 @@ private fun DictionaryTab(
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
+                val canAdd = newTerm.isNotBlank()
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = c.ink,
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clickable {
-                            if (newTerm.isNotBlank()) {
-                                controller.addVocabularyTerm(newTerm)
-                                newTerm = ""
-                            }
-                        },
+                    shape = AppFieldShape,
+                    color = if (canAdd) c.ink else c.mutedSurface,
+                    modifier = Modifier.size(56.dp).clickable(enabled = canAdd) {
+                        controller.addVocabularyTerm(newTerm)
+                        newTerm = ""
+                    },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Add, contentDescription = "新增詞條", tint = c.inverse)
+                        Icon(Icons.Rounded.Add, contentDescription = "新增詞條", tint = if (canAdd) c.inverse else c.secondary)
                     }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) }) {
+                    Icon(Icons.Rounded.FileDownload, null, Modifier.size(18.dp), tint = c.secondary)
+                    Spacer(Modifier.width(4.dp))
+                    Text("匯入桌面版 JSON", color = c.secondary, fontSize = 13.sp)
+                }
+                if (state.vocabulary.isNotEmpty()) {
+                    TextButton(onClick = { exportLauncher.launch("sayit-dictionary.json") }) { Text("匯出 JSON") }
                 }
             }
         }
 
-        item {
-            OutlinedTextField(
-                shape = AppFieldShape,
-                colors = appFieldColors(),
-                value = query,
-                onValueChange = { query = it },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                placeholder = { Text("搜尋詞庫（共 ${state.vocabulary.size} 個詞）") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        if (state.vocabulary.isNotEmpty()) {
+            item {
+                OutlinedTextField(
+                    shape = AppFieldShape,
+                    colors = appFieldColors(),
+                    value = query,
+                    onValueChange = { query = it },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    placeholder = { Text("搜尋詞庫（共 ${state.vocabulary.size} 個詞）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
-        item {
-            AppSegments(listOf("全部", "手動", "自動學的"), filter, onSelect = { filter = it })
-        }
-
-        item {
-            Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) }) {
-                    Text("匯入桌面版 JSON")
-                }
-                TextButton(
-                    onClick = { exportLauncher.launch("sayit-dictionary.json") },
-                    enabled = state.vocabulary.isNotEmpty(),
-                ) { Text("匯出 JSON") }
+            item {
+                AppSegments(listOf("全部", "手動", "自動學的"), filter, onSelect = { filter = it })
             }
         }
 
         if (filtered.isEmpty()) {
             item {
                 AppEmpty(
-                    icon = Icons.Default.Book,
-                    title = if (state.vocabulary.isEmpty()) "詞庫還是空的" else "找不到符合的詞",
-                    subtitle = "加入常用詞，讓轉錄和整理更準確。",
+                    icon = Icons.Rounded.Book,
+                    title = if (state.vocabulary.isEmpty()) "先加入一個常用詞" else "找不到符合的詞",
+                    subtitle = "試試人名、公司名，或常被聽錯的術語。",
                 )
             }
         } else {
@@ -534,7 +541,7 @@ private fun DictionaryTab(
                                 Text(entry.source.label, color = c.secondary, fontSize = 12.5.sp)
                             }
                             IconButton(onClick = { controller.removeVocabularyTerm(entry.term) }) {
-                                Icon(Icons.Default.Delete, contentDescription = "刪除", tint = c.secondary)
+                                Icon(Icons.Rounded.Delete, contentDescription = "刪除", tint = c.secondary)
                             }
                         }
                     }

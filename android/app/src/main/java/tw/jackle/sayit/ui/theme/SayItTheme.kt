@@ -1,7 +1,6 @@
 package tw.jackle.sayit.ui.theme
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -40,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -59,6 +57,7 @@ import tw.jackle.sayit.core.storage.AppearanceMode
 data class SayItColors(
     val background: Color,
     val secondaryBackground: Color,
+    val mutedSurface: Color,
     val card: Color,
     val ink: Color,
     val secondary: Color,
@@ -74,9 +73,10 @@ data class SayItColors(
     val isDark: Boolean,
 )
 
-private val LightSayItColors = SayItColors(
+internal val LightSayItColors = SayItColors(
     background = Color(0xFFF3F0E8),
     secondaryBackground = Color(0xFFEBE6DA),
+    mutedSurface = Color(0xFFDFDACF),
     card = Color(0xFFFBFAF6),
     ink = Color(0xFF1B1A18),
     secondary = Color(0xFF55524B),
@@ -88,13 +88,14 @@ private val LightSayItColors = SayItColors(
     warningBackground = Color(0xFFF4E3DC),
     danger = Color(0xFFA8321F),
     field = Color(0xFFFFFFFF),
-    fieldLine = Color(0xFFC9C3B3),
+    fieldLine = Color(0xFF898376),
     isDark = false,
 )
 
-private val DarkSayItColors = SayItColors(
+internal val DarkSayItColors = SayItColors(
     background = Color(0xFF121110),
     secondaryBackground = Color(0xFF1C1B19),
+    mutedSurface = Color(0xFF393733),
     card = Color(0xFF1F1E1C),
     ink = Color(0xFFF2F0EA),
     secondary = Color(0xFFBDBAB1),
@@ -106,7 +107,7 @@ private val DarkSayItColors = SayItColors(
     warningBackground = Color(0xFF3A1F19),
     danger = Color(0xFFFF9B88),
     field = Color(0xFF171615),
-    fieldLine = Color(0xFF46433E),
+    fieldLine = Color(0xFF817E76),
     isDark = true,
 )
 
@@ -140,6 +141,8 @@ fun SayItTheme(
             surface = colors.card,
             onSurface = colors.ink,
             surfaceVariant = colors.secondaryBackground,
+            surfaceContainerHighest = colors.mutedSurface,
+            outline = colors.secondary,
             onSurfaceVariant = colors.secondary,
             error = colors.danger,
         )
@@ -152,6 +155,8 @@ fun SayItTheme(
             surface = colors.card,
             onSurface = colors.ink,
             surfaceVariant = colors.secondaryBackground,
+            surfaceContainerHighest = colors.mutedSurface,
+            outline = colors.secondary,
             onSurfaceVariant = colors.secondary,
             error = colors.danger,
         )
@@ -179,13 +184,12 @@ internal fun appFieldColors() = with(LocalSayItColors.current) {
 
 @Composable
 fun AppSeal(size: Dp = 40.dp) {
-    Image(
-        painter = painterResource(id = R.drawable.app_seal),
+    val c = LocalSayItColors.current
+    Icon(
+        painter = painterResource(R.drawable.ic_kb_brand),
         contentDescription = "言字印章",
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(size * 0.23f)),
+        tint = c.inverse,
+        modifier = Modifier.size(size).background(c.ink, RoundedCornerShape(size * 0.27f)),
     )
 }
 
@@ -271,7 +275,7 @@ fun AppRow(
         if (chevron) {
             Spacer(Modifier.width(6.dp))
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
                 tint = c.secondary,
                 modifier = Modifier.size(20.dp),
@@ -294,12 +298,12 @@ fun AppPrimaryButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = c.ink,
             contentColor = c.inverse,
-            disabledContainerColor = c.ink.copy(alpha = 0.4f),
-            disabledContentColor = c.inverse.copy(alpha = 0.7f),
+            disabledContainerColor = c.mutedSurface,
+            disabledContentColor = c.secondary,
         ),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
     ) {
-        Text(text = title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text(text = title, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 
@@ -315,9 +319,9 @@ fun AppSegments(
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(AppFieldShape)
             .background(c.secondaryBackground)
-            .border(1.dp, c.line, RoundedCornerShape(14.dp))
+            .border(1.dp, c.line, AppFieldShape)
             .padding(3.dp),
     ) {
         titles.forEachIndexed { idx, title ->
@@ -326,7 +330,7 @@ fun AppSegments(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(11.dp))
                     .background(if (selected) c.ink else Color.Transparent)
                     .clickable { onSelect(idx) },
@@ -356,11 +360,11 @@ fun AppEmpty(
             .fillMaxWidth()
             .padding(20.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = c.secondary, modifier = Modifier.size(34.dp))
-        Spacer(Modifier.height(6.dp))
-        Text(title, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(6.dp))
-        Text(subtitle, color = c.secondary, fontSize = 14.sp, textAlign = TextAlign.Center)
+        Icon(icon, null, Modifier.size(60.dp).background(c.mutedSurface, RoundedCornerShape(20.dp)).padding(16.dp), tint = c.ink)
+        Spacer(Modifier.height(16.dp))
+        AppTitle(title, 22f, TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(subtitle, color = c.secondary, fontSize = 14.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
     }
 }
 

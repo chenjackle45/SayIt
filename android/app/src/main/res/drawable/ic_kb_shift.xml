@@ -1,0 +1,6 @@
+<!-- Google Material Symbols · shift-rounded · Apache-2.0 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF000000" android:pathData="M 8 20 v -7 H 5.1 q -.65 0 -.912 -.562 t .137 -1.063 l 6.9 -8.425 q .3 -.375 .775 -.375 t .775 .375 l 6.9 8.425 q .4 .5 .138 1.063 T 18.9 13 H 16 v 7 q 0 .425 -.288 .713 T 15 21 H 9 q -.425 0 -.712 -.288 T 8 20" />
+</vector>

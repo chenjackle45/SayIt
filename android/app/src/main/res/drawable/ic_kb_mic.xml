@@ -1,0 +1,6 @@
+<!-- Google Material Symbols · mic · Apache-2.0 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF000000" android:pathData="M 9.875 13.125 Q 9 12.25 9 11 V 5 q 0 -1.25 .875 -2.125 T 12 2 t 2.125 .875 T 15 5 v 6 q 0 1.25 -.875 2.125 T 12 14 t -2.125 -.875 M 11 20 v -2.075 q -2.3 -.325 -3.937 -1.95 t -1.988 -3.95 q -.05 -.425 .225 -.725 T 6 11 t .713 .288 T 7.1 12 q .35 1.75 1.738 2.875 T 12 16 q 1.8 0 3.175 -1.137 T 16.9 12 q .1 -.425 .388 -.712 T 18 11 t .7 .3 t .225 .725 q -.35 2.275 -1.975 3.925 T 13 17.925 V 20 q 0 .425 -.288 .713 T 12 21 t -.712 -.288 T 11 20 m 1.713 -8.287 Q 13 11.425 13 11 V 5 q 0 -.425 -.288 -.712 T 12 4 t -.712 .288 T 11 5 v 6 q 0 .425 .288 .713 T 12 12 t .713 -.288" />
+</vector>

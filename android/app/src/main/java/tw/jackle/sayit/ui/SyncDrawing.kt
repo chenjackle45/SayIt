@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -31,7 +31,7 @@ import tw.jackle.sayit.ui.theme.LocalSayItColors
 @Composable
 internal fun SyncDrawing(lesson: Boolean) {
     val c = LocalSayItColors.current
-    val qr = rememberVectorPainter(Icons.Default.QrCode2)
+    val qr = rememberVectorPainter(Icons.Rounded.QrCode2)
     val time = remember { Animatable(0f) }
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
     LaunchedEffect(lesson) {
@@ -45,20 +45,18 @@ internal fun SyncDrawing(lesson: Boolean) {
                 paint.textSize = font
                 drawContext.canvas.nativeCanvas.drawText(text, x, y, paint)
             }
+            if (!lesson) drawContext.transform.translate(15f, 0f)
             drawRoundRect(c.card, Offset(30f, 24f), Size(160f, 94f), CornerRadius(6f))
             drawRoundRect(c.ink, Offset(30f, 24f), Size(160f, 94f), CornerRadius(6f), style = Stroke(2f))
-            drawLine(c.ink, Offset(90f, 24f), Offset(90f, 113f))
             drawRoundRect(c.card, Offset(17f, 113f), Size(186f, 8f), CornerRadius(4f))
             drawRoundRect(c.ink, Offset(17f, 113f), Size(186f, 8f), CornerRadius(4f), style = Stroke(2f))
-            label("SayIt", 59f, 46f, 11f, c.ink)
-            drawRoundRect(c.ink, Offset(38f, 71f), Size(50f, 17f), CornerRadius(3f))
-            label("同步到手機", 63f, 83f, 9f, c.inverse)
+            label("同步到手機", 69f, 75f, 11f, c.secondary)
             if (!lesson) {
-                drawRoundRect(Color(0xff0066cc), Offset(97f, 59f), Size(80f, 24f), CornerRadius(5f))
-                label("顯示同步碼", 137f, 75f, 11f, Color.White)
+                drawRoundRect(c.ink, Offset(110f, 59f), Size(74f, 24f), CornerRadius(5f))
+                label("顯示同步碼", 147f, 75f, 12f, c.inverse)
                 return@scale
             }
-            translate(107f, 41f) {
+            translate(117f, 41f) {
                 drawRect(Color.White, size = Size(60f, 60f))
                 with(qr) { draw(Size(60f, 60f)) }
             }
@@ -75,12 +73,12 @@ internal fun SyncDrawing(lesson: Boolean) {
                     }
                     t < 0.61f -> {
                         label("相機", 28f, 43f, 11f, c.ink)
-                        label("允許", 28f, 59f, 11f, Color(0xff0066cc))
+                        label("允許", 28f, 59f, 11f, c.ink)
                     }
                     else -> {
                         drawRect(Color.White, Offset(7f, 28f), Size(42f, 42f))
                         if (t >= 0.83f) translate(8f, 29f) { with(qr) { draw(Size(40f, 40f)) } }
-                        drawRect(Color(0xffcf5834), Offset(7f, 28f), Size(42f, 42f), style = Stroke(2f))
+                        drawRect(if (t >= 0.83f) c.good else c.secondary, Offset(7f, 28f), Size(42f, 42f), style = Stroke(2f))
                     }
                 }
             }

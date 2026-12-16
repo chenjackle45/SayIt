@@ -199,6 +199,17 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         refreshUi()
     }
 
+    override fun onUpdateGroqKey() {
+        haptic()
+        startActivity(Intent(this, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_GROQ_SETTINGS
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        })
+        // 清掉錯誤卡，保留同一段錄音，回鍵盤時顯示待重送。
+        session.preserve()
+        refreshUi()
+    }
+
     override fun onRetryPendingTap() {
         haptic()
         val issue = currentEnvironmentIssue()

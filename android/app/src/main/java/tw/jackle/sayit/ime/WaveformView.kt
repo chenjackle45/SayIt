@@ -27,8 +27,8 @@ class WaveformView(context: Context) : View(context) {
         (0.3 + 0.7 * (1.0 - x * x)) * (0.8 + 0.2 * cos(dist * 1.9))
     }
 
-    private var targetLevel = 0.08
-    private var currentLevel = 0.08
+    private var targetLevel = 0.22
+    private var currentLevel = 0.22
     private var animating = false
     private var lastFrameMs = 0L
 
@@ -51,7 +51,7 @@ class WaveformView(context: Context) : View(context) {
     }
 
     fun updateLevel(level: Double) {
-        targetLevel = level.coerceIn(0.08, 1.0)
+        targetLevel = level.coerceIn(0.22, 1.0)
     }
 
     fun setAnimating(active: Boolean) {
@@ -62,8 +62,8 @@ class WaveformView(context: Context) : View(context) {
             postOnAnimation(frameRunnable)
         } else {
             removeCallbacks(frameRunnable)
-            targetLevel = 0.08
-            currentLevel = 0.08
+            targetLevel = 0.22
+            currentLevel = 0.22
             invalidate()
         }
     }
@@ -78,9 +78,7 @@ class WaveformView(context: Context) : View(context) {
         super.onDraw(canvas)
         val density = resources.displayMetrics.density
         val barWidth = 3f * density
-        val gap = 3.5f * density
-        val totalWidth = barCount * barWidth + (barCount - 1) * gap
-        val startX = (width - totalWidth) / 2f
+        val gap = (width - barCount * barWidth) / (barCount - 1)
         val maxH = height.toFloat().coerceAtLeast(8f * density)
         val minH = 4f * density
         val radius = barWidth / 2f
@@ -98,7 +96,7 @@ class WaveformView(context: Context) : View(context) {
                 envelope[i] * currentLevel * (0.72 + 0.28 * sin(2.0 * PI * freq * timeSec + phase))
             }
             val barH = (minH + (maxH - minH) * factor.toFloat()).coerceIn(minH, maxH)
-            val left = startX + i * (barWidth + gap)
+            val left = i * (barWidth + gap)
             val top = (height - barH) / 2f
             rect.set(left, top, left + barWidth, top + barH)
             canvas.drawRoundRect(rect, radius, radius, paint)

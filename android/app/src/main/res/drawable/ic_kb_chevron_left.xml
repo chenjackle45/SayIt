@@ -1,0 +1,8 @@
+<!-- Google Material Symbols · chevron-right-rounded · Apache-2.0 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <group android:scaleX="-1" android:pivotX="12">
+        <path android:fillColor="#FF000000" android:pathData="M 12.6 12 L 8.7 8.1 q -.275 -.275 -.275 -.7 t .275 -.7 t .7 -.275 t .7 .275 l 4.6 4.6 q .15 .15 .213 .325 t .062 .375 t -.062 .375 t -.213 .325 l -4.6 4.6 q -.275 .275 -.7 .275 t -.7 -.275 t -.275 -.7 t .275 -.7 z" />
+    </group>
+</vector>

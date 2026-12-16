@@ -41,18 +41,24 @@ class MainActivity : ComponentActivity() {
 
     private var syncRequested by mutableStateOf(false)
 
+    private var keySettingsRequested by mutableStateOf(false)
+
     companion object {
+        const val ACTION_GROQ_SETTINGS = "tw.jackle.sayit.GROQ_SETTINGS"
         const val ACTION_SYNC = "tw.jackle.sayit.SYNC"
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (requestsSync(intent.action, intent.flags)) syncRequested = true
+        if (intent.action == ACTION_GROQ_SETTINGS) keySettingsRequested = true
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         syncRequested = savedInstanceState == null && requestsSync(intent.action, intent.flags)
+        keySettingsRequested = savedInstanceState == null && intent.action == ACTION_GROQ_SETTINGS &&
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
         enableEdgeToEdge()
         val app = application as SayItApplication
         controller = app.controller
@@ -69,88 +75,105 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            LaunchedEffect(keySettingsRequested) {
+                if (keySettingsRequested) {
+                    nav.navigate("settings/transcription?rejected=true") { launchSingleTop = true }
+                    keySettingsRequested = false
+                }
+            }
+
             SayItTheme(appearance = state.appearance) {
-                if (!state.onboardingCompleted) {
-                    OnboardingScreen(
-                        state = state,
-                        controller = controller,
-                        session = session,
-                    )
-                } else {
-                    NavHost(navController = nav, startDestination = "home") {
-                        composable("home") {
+                NavHost(navController = nav, startDestination = "home") {
+                    composable("home") {
+                        if (!state.onboardingCompleted) {
+                            OnboardingScreen(state = state, controller = controller, session = session)
+                        } else {
                             HomeScreen(
                                 state = state,
                                 controller = controller,
                                 onOpenSettings = { nav.navigate("settings") },
                                 onSync = { syncRequested = true },
-                                onOpenKeyboardSettings = { nav.navigate("settings/keyboard") },
+                                onOpenKeyboardSettings = { trial -> nav.navigate("settings/keyboard?trial=$trial") },
                                 onOpenTranscriptionSettings = { nav.navigate("settings/transcription") },
                                 onOpenPrivacySettings = { nav.navigate("settings/privacy") },
                                 onOpenRecord = { id -> nav.navigate("record/$id") },
                             )
                         }
-                        composable(
-                            route = "record/{id}",
-                            arguments = listOf(navArgument("id") { type = NavType.StringType }),
-                        ) { entry ->
-                            val id = entry.arguments?.getString("id")
-                            val record = state.records.firstOrNull { it.id == id }
-                            if (record != null) {
-                                RecordDetailScreen(
-                                    record = record,
-                                    onBack = { nav.popBackStack() },
-                                    onDelete = {
-                                        controller.deleteRecord(record.id)
-                                        nav.popBackStack()
-                                    },
-                                )
-                            }
-                        }
-                        composable("settings") {
-                            SettingsOverviewScreen(
-                                session = session,
-                                controller = controller,
-                                state = state,
+                    }
+                    composable(
+                        route = "record/{id}",
+                        arguments = listOf(navArgument("id") { type = NavType.StringType }),
+                    ) { entry ->
+                        val id = entry.arguments?.getString("id")
+                        val record = state.records.firstOrNull { it.id == id }
+                        if (record != null) {
+                            RecordDetailScreen(
+                                record = record,
                                 onBack = { nav.popBackStack() },
-                                onOpenTranscription = { nav.navigate("settings/transcription") },
-                                onOpenKeyboard = { nav.navigate("settings/keyboard") },
-                                onOpenPrivacy = { nav.navigate("settings/privacy") },
-                                onOpenGeneral = { nav.navigate("settings/general") },
-                                onOpenAbout = { nav.navigate("settings/about") },
+                                onDelete = {
+                                    controller.deleteRecord(record.id)
+                                    nav.popBackStack()
+                                },
                             )
                         }
-                        composable("settings/transcription") {
-                            TranscriptionSettingsScreen(
-                                state = state,
-                                controller = controller,
-                                onBack = { nav.popBackStack() },
-                            )
-                        }
-                        composable("settings/keyboard") {
-                            KeyboardSettingsScreen(
-                                state = state,
-                                controller = controller,
-                                onBack = { nav.popBackStack() },
-                            )
-                        }
-                        composable("settings/privacy") {
-                            PrivacySettingsScreen(
-                                state = state,
-                                controller = controller,
-                                onBack = { nav.popBackStack() },
-                            )
-                        }
-                        composable("settings/general") {
-                            GeneralSettingsScreen(
-                                state = state,
-                                controller = controller,
-                                onBack = { nav.popBackStack() },
-                            )
-                        }
-                        composable("settings/about") {
-                            AboutSettingsScreen(onBack = { nav.popBackStack() })
-                        }
+                    }
+                    composable("settings") {
+                        SettingsOverviewScreen(
+                            session = session,
+                            controller = controller,
+                            state = state,
+                            onBack = { nav.popBackStack() },
+                            onOpenTranscription = { nav.navigate("settings/transcription") },
+                            onOpenKeyboard = { nav.navigate("settings/keyboard") },
+                            onOpenPrivacy = { nav.navigate("settings/privacy") },
+                            onOpenGeneral = { nav.navigate("settings/general") },
+                            onOpenAbout = { nav.navigate("settings/about") },
+                        )
+                    }
+                    composable(
+                        route = "settings/transcription?rejected={rejected}",
+                        arguments = listOf(navArgument("rejected") {
+                            type = NavType.BoolType
+                            defaultValue = false
+                        }),
+                    ) { entry ->
+                        TranscriptionSettingsScreen(
+                            groqRejected = entry.arguments!!.getBoolean("rejected"),
+                            state = state,
+                            controller = controller,
+                            onBack = { nav.popBackStack() },
+                        )
+                    }
+                    composable(
+                        route = "settings/keyboard?trial={trial}",
+                        arguments = listOf(navArgument("trial") {
+                            type = NavType.BoolType
+                            defaultValue = false
+                        }),
+                    ) { entry ->
+                        KeyboardSettingsScreen(
+                            focusTrial = entry.arguments!!.getBoolean("trial"),
+                            state = state,
+                            controller = controller,
+                            onBack = { nav.popBackStack() },
+                        )
+                    }
+                    composable("settings/privacy") {
+                        PrivacySettingsScreen(
+                            state = state,
+                            controller = controller,
+                            onBack = { nav.popBackStack() },
+                        )
+                    }
+                    composable("settings/general") {
+                        GeneralSettingsScreen(
+                            state = state,
+                            controller = controller,
+                            onBack = { nav.popBackStack() },
+                        )
+                    }
+                    composable("settings/about") {
+                        AboutSettingsScreen(onBack = { nav.popBackStack() })
                     }
                 }
 

@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.view.ViewGroup
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -19,6 +21,9 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -34,6 +39,10 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import tw.jackle.sayit.ui.AppUiState
+import tw.jackle.sayit.ui.HomeScreen
+import tw.jackle.sayit.ui.KeyboardSettingsScreen
+import tw.jackle.sayit.ui.theme.SayItTheme
 import tw.jackle.sayit.MainActivity
 import tw.jackle.sayit.SayItApplication
 import tw.jackle.sayit.core.api.GroqKeyValidator
@@ -233,10 +242,51 @@ class OnboardingKeyImportE2eTest {
     }
 
     @Test
+    fun keyboardCanReopenGroqSettingsDuringSetup() {
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        find("開始設定（約 1 分鐘）")
+        repeat(2) {
+            scenario!!.onActivity { activity ->
+                activity.startActivity(Intent(activity, MainActivity::class.java).apply {
+                    action = MainActivity.ACTION_GROQ_SETTINGS
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                })
+            }
+            find("轉錄與整理")
+            find("未設定")
+            find("驗證並儲存 Groq 金鑰")
+            find("切換服務商").click()
+            find("OpenAI · 未設定").click()
+            find("儲存 OpenAI 金鑰")
+            device.pressBack()
+            find("開始設定（約 1 分鐘）")
+        }
+    }
+
+    @Test
     fun manualModeSurvivesRecreationAndKeyboardClearsValidation() {
         openKeyStep()
+        val introTop = find("步驟 3／3").visibleBounds.top
         find("手動輸入金鑰").click()
         find("貼上 Groq 金鑰")
+        assertEquals(introTop, find("步驟 3／3").visibleBounds.top)
+        find("返回從電腦同步")
+        device.waitForIdle()
+        scenario!!.onActivity { activity ->
+            val root = activity.findViewById<ViewGroup>(android.R.id.content).descendants
+                .filterIsInstance<RootForTest>().first()
+            val nodes = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+            val scroll = nodes.single { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
+            val bottom = scroll.boundsInRoot.bottom
+            val labels = nodes.filter { it.config.contains(SemanticsProperties.Text) }
+            assertTrue(labels.isNotEmpty())
+            for (label in labels) {
+                // boundsInRoot 已裁切，改用原始座標和高度，底部固定操作也在界線以下。
+                val top = label.positionInRoot.y
+                assertTrue("首屏文字遭截斷：${label.config[SemanticsProperties.Text]}",
+                    top >= bottom || top + label.size.height <= bottom)
+            }
+        }
         scenario!!.recreate()
         find("貼上 Groq 金鑰")
         val keyField = By.clazz("android.widget.EditText")
@@ -262,17 +312,18 @@ class OnboardingKeyImportE2eTest {
         find("從剪貼簿貼上")
         assertTrue(!device.hasObject(By.text("請先貼上 Groq 金鑰")))
         scrollToBottom()
-        find("到 Groq 申請 ↗")
+        find("到 Groq 申請")
         find("看圖文教學")
         scenario!!.onActivity { activity ->
             val root = activity.findViewById<ViewGroup>(android.R.id.content).descendants
                 .filterIsInstance<RootForTest>().first()
             val label = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).single {
-                it.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == "到 Groq 申請 ↗"
+                it.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == "到 Groq 申請"
             }
             val results = mutableListOf<TextLayoutResult>()
             assertTrue(label.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results))
             assertEquals(1, results.single().lineCount)
+            // hasVisualOverflow 在這版 Compose 的語意版面會誤報寬度溢出，改看高度與行數
             assertFalse("申請連結被擠扁", results.single().didOverflowHeight)
         }
         assertNothingSaved()
@@ -303,6 +354,18 @@ class OnboardingKeyImportE2eTest {
         scanFromKeyStep(FOUR_KEYS)
         assertNotNull(device.wait(Until.findObject(By.textContains("已儲存但未驗證")), TIMEOUT_MS))
         find("手動貼上金鑰").click()
+        find("Groq 金鑰")
+        find("已儲存 Groq 金鑰")
+        assertFalse(device.hasObject(By.clazz("android.widget.EditText")))
+        scenario!!.onActivity { activity ->
+            val root = activity.findViewById<ViewGroup>(android.R.id.content).descendants.filterIsInstance<RootForTest>().first()
+            val action = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true).single {
+                it.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == "更換金鑰"
+            }
+            val density = app.resources.displayMetrics.density
+            assertTrue(action.size.height >= 48 * density && action.size.width >= 240 * density)
+        }
+        find("更換金鑰").click()
         find("貼上 Groq 金鑰")
         (device.wait(Until.findObject(By.clazz("android.widget.EditText")), TIMEOUT_MS) ?: error("找不到貼上欄")).text = "gsk_manual_e2e_fake"
         assertNotNull(device.wait(Until.findObject(By.text("驗證並儲存")), TIMEOUT_MS))
@@ -322,6 +385,10 @@ class OnboardingKeyImportE2eTest {
         assertNotNull(device.wait(Until.findObject(By.textContains("已儲存但未驗證")), TIMEOUT_MS))
         device.wait(Until.gone(By.pkg("com.android.systemui").res(java.util.regex.Pattern.compile(".*clipboard.*"))), TIMEOUT_MS)
         find("手動貼上金鑰").click()
+        find("Groq 金鑰")
+        find("已儲存 Groq 金鑰")
+        assertFalse(device.hasObject(By.clazz("android.widget.EditText")))
+        find("更換金鑰").click()
         find("貼上 Groq 金鑰")
         find("從剪貼簿貼上").click()
         groqStatus = 200
@@ -387,6 +454,7 @@ class OnboardingKeyImportE2eTest {
             scenario = ActivityScenario.launch(MainActivity::class.java)
             (device.wait(Until.findObject(By.desc("設定")), TIMEOUT_MS) ?: error("找不到設定")).click()
             find("短文字門檻同步值超過上限，已調整為 2147483647 字")
+            find("需要設定金鑰")
             assertNotNull(device.wait(Until.findObject(By.textContains("整理尚不可用")), TIMEOUT_MS))
             find("轉錄與整理").click()
             find("API 金鑰（AndroidKeyStore 加密儲存）")
@@ -402,9 +470,9 @@ class OnboardingKeyImportE2eTest {
             assertEquals(Int.MAX_VALUE, app.preferences.effectiveThreshold)
             scrollToBottom()
             val input = device.findObject(By.clazz("android.widget.EditText").text(Int.MAX_VALUE.toString()))
-            find("＋").click()
+            device.findObject(By.desc("增加字數")).click()
             assertEquals(Int.MAX_VALUE.toString(), input.text)
-            find("−").click()
+            device.findObject(By.desc("減少字數")).click()
             assertTrue(input.wait(Until.textEquals((Int.MAX_VALUE - 1).toString()), TIMEOUT_MS))
             find("儲存門檻").click()
             find("短文字門檻：未滿 2147483646 字不送 AI 整理")
@@ -416,17 +484,17 @@ class OnboardingKeyImportE2eTest {
             find("儲存門檻").click()
             device.waitForIdle()
             assertEquals(Int.MAX_VALUE - 1, app.preferences.effectiveThreshold)
-            find("＋").click()
+            device.findObject(By.desc("增加字數")).click()
             assertEquals("0", input.text)
-            find("−").click()
+            device.findObject(By.desc("減少字數")).click()
             assertEquals("0", input.text)
             input.text = "1"
             assertTrue(input.wait(Until.textEquals("1"), TIMEOUT_MS))
-            find("−").click()
+            device.findObject(By.desc("減少字數")).click()
             assertEquals("1", input.text)
             input.text = "179"
             assertTrue(input.wait(Until.textEquals("179"), TIMEOUT_MS))
-            find("＋").click()
+            device.findObject(By.desc("增加字數")).click()
             assertTrue(input.wait(Until.textEquals("180"), TIMEOUT_MS))
             find("儲存門檻").click()
             find("短文字門檻：未滿 180 字不送 AI 整理")
@@ -450,6 +518,152 @@ class OnboardingKeyImportE2eTest {
             }
             edit.apply()
         }
+    }
+
+    @Test
+    fun rejectedKeyStaysOpenUntilReplacementSucceeds() {
+        app.vault.saveKey(EnhancementProvider.GROQ, FOUR_KEYS.getValue(EnhancementProvider.GROQ))
+        scenario = ActivityScenario.launch(Intent(app, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_GROQ_SETTINGS
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        })
+        val warning = "目前金鑰驗證失敗，請更換"
+        find(warning)
+        val input = By.clazz("android.widget.EditText")
+        val replacement = "gsk_manual_e2e_fake"
+        val field = device.findObject(input)
+        field.text = replacement
+        assertTrue(field.wait(Until.textMatches(".{${replacement.length}}"), TIMEOUT_MS))
+        groqStatus = 401
+        find("驗證並儲存 Groq 金鑰").click()
+        find("這把 Groq 金鑰無效（HTTP 401），請確認是否複製完整")
+        find("好").click()
+        find(warning)
+        val release = CountDownLatch(1)
+        app.keyValidator = GroqKeyValidator(OkHttpClient.Builder().addInterceptor {
+            release.await(15, TimeUnit.SECONDS)
+            it.proceed(it.request())
+        }.addInterceptor(fakeGroqModels).build())
+        groqStatus = 200
+        try {
+            find("驗證並儲存 Groq 金鑰").click()
+            find("驗證中…")
+            assertFalse(device.hasObject(By.clazz("android.widget.EditText").enabled(true)))
+            assertFalse(device.hasObject(By.text("刪除 Groq 金鑰")))
+            find("切換服務商").click()
+            assertFalse(device.hasObject(By.text("OpenAI · 未設定")))
+        } finally {
+            release.countDown()
+        }
+        find("Groq 金鑰驗證通過並已儲存")
+        find("好").click()
+        find("更換金鑰")
+        assertFalse(device.hasObject(By.text(warning)))
+        assertSaved(mapOf(EnhancementProvider.GROQ to replacement))
+    }
+
+    @Test
+    fun savedKeyStaysCollapsedUntilReplacement() {
+        app.preferences.onboardingCompleted = true
+        app.vault.saveKey(EnhancementProvider.GROQ, FOUR_KEYS.getValue(EnhancementProvider.GROQ))
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        device.wait(Until.findObject(By.desc("設定")), TIMEOUT_MS)!!.click()
+        find("轉錄與整理").click()
+        find("已設定")
+        val replace = find("更換金鑰").visibleBounds
+        val delete = find("刪除 Groq 金鑰")
+        assertTrue(delete.visibleBounds.centerY() - replace.centerY() <= 60 * app.resources.displayMetrics.density)
+        delete.click()
+        find("刪除 Groq 金鑰？")
+        find("取消").click()
+        assertSaved(mapOf(EnhancementProvider.GROQ to FOUR_KEYS.getValue(EnhancementProvider.GROQ)))
+        assertFalse(device.hasObject(By.text("貼上 Groq 金鑰")))
+        find("更換金鑰").click()
+        find("驗證並儲存 Groq 金鑰")
+        device.findObject(By.clazz("android.widget.EditText")).text = "gsk_manual_e2e_fake"
+        find("切換服務商").click()
+        find("OpenAI · 未設定").click()
+        find("儲存 OpenAI 金鑰")
+        assertTrue(device.findObject(By.clazz("android.widget.EditText")).text.isNullOrEmpty())
+        find("切換服務商").click()
+        find("Groq · 已設定").click()
+        find("更換金鑰")
+    }
+
+    @Test
+    fun openingKeyboardSettingsNormallyKeepsPermissionRowsVisible() {
+        app.preferences.onboardingCompleted = true
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        device.wait(Until.findObject(By.desc("設定")), TIMEOUT_MS)!!.click()
+        find("鍵盤").click()
+        find("系統鍵盤啟用狀態")
+        device.waitForIdle()
+        find("系統鍵盤啟用狀態")
+        assertFalse(device.hasObject(By.clazz("android.widget.EditText").focused(true)))
+    }
+
+    @Test
+    fun emptyHomeFocusesOnFirstDictationAndAddingWords() {
+        // 直接給空畫面，不清除裝置既有的記錄或詞條。
+        val trial = mutableStateOf(false)
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        scenario!!.onActivity { activity ->
+            activity.setContent {
+                val empty = AppUiState(keyboardEnabled = true, hasMicPermission = true, enhancementEnabled = false,
+                    keyStatuses = mapOf(EnhancementProvider.GROQ to "已設定"))
+                SayItTheme(empty.appearance) {
+                    if (trial.value) {
+                        KeyboardSettingsScreen(true, empty, app.controller) { trial.value = false }
+                    } else {
+                        HomeScreen(empty, app.controller, {}, {}, { trial.value = it }, {}, {}, {})
+                    }
+                }
+            }
+        }
+        find("說出第一句話")
+        assertFalse(device.hasObject(By.desc("累計統計")))
+        find("前往鍵盤測試區").click()
+        val focused = By.clazz("android.widget.EditText").focused(true)
+        assertTrue(device.wait(Until.hasObject(focused), TIMEOUT_MS))
+        device.waitForIdle()
+        assertTrue(device.findObject(focused).visibleBounds.height() >= 44 * app.resources.displayMetrics.density)
+        scenario!!.onActivity { trial.value = false }
+        find("詞庫").click()
+        val importBounds = find("匯入桌面版 JSON").visibleBounds
+        val add = By.desc("新增詞條")
+        assertTrue(device.hasObject(add))
+        val gap = importBounds.top - device.findObject(add).visibleBounds.bottom
+        assertTrue("匯入與新增距離 $gap px，上限 ${32 * app.resources.displayMetrics.density}（含 48dp 觸控區上緣留白）", gap <= 32 * app.resources.displayMetrics.density)
+        // UiAutomator 的 isEnabled 在這版 Compose 不可靠，改看行為：空白時按新增，詞庫仍是空的
+        device.findObject(add).click()
+        device.waitForIdle()
+        find("先加入一個常用詞")
+        val field = device.findObject(By.clazz("android.widget.EditText"))
+        field.text = "   "
+        device.waitForIdle()
+        device.findObject(add).click()
+        device.waitForIdle()
+        find("先加入一個常用詞")
+        assertEquals("   ", field.text)
+        // 只在沒有詞庫檔的測試裝置建立測試資料，避免覆寫既有檔案。
+        val fixture = app.filesDir.resolve("vocabulary.json")
+        check(!fixture.exists() && !app.filesDir.resolve("vocabulary.json.tmp").exists())
+        val term = "SayItE2e"
+        try {
+            field.text = term
+            assertTrue(field.wait(Until.textEquals(term), TIMEOUT_MS))
+            device.findObject(add).click()
+            find("新增人名或術語…")
+            runBlocking {
+                withTimeout(TIMEOUT_MS) { app.controller.state.first { state -> state.vocabulary.any { it.term == term } } }
+            }
+        } finally {
+            if (app.vocabularyStore.list().singleOrNull()?.term == term) fixture.delete()
+            app.controller.reloadDataAsync()
+        }
+        assertFalse(device.hasObject(By.textContains("搜尋詞庫")))
+        assertFalse(device.hasObject(By.text("自動學的")))
+        assertFalse(device.hasObject(By.text("匯出 JSON")))
     }
 
     @Test
@@ -484,7 +698,7 @@ class OnboardingKeyImportE2eTest {
                 .filterIsInstance<RootForTest>().first()
             val nodes = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
             for (text in listOf(
-                "在任何 App 點一下說話，SayIt 就把文字打進去。",
+                "在任何 App 開口說話，\nSayIt 就幫你打字。",
                 "錄音直送你的 Groq 帳號，\nSayIt 沒有伺服器。",
                 "說好話，\n打好字",
             )) {
@@ -704,12 +918,27 @@ class OnboardingKeyImportE2eTest {
         find("開始設定（約 1 分鐘）").click()
         // 第 1 步：鍵盤已啟用時是「下一步」，沒啟用時是「先略過」
         val step1 = device.wait(Until.findObject(By.text("下一步")), 3_000L) ?: find("先略過")
+        val firstTop = find("步驟 1／3").visibleBounds.top
+        val state = app.controller.state.value
+        if (state.keyboardEnabled) {
+            find("輸入文字時，隨時可以切換鍵盤。")
+            find(if (state.keyboardSelected) "已啟用 · 目前使用中" else "已啟用 · 尚未選用")
+            find(if (state.keyboardSelected) "切換鍵盤" else "切換為 SayIt 鍵盤")
+        } else {
+            find("尚未啟用")
+        }
         step1.click()
-        // 第 2 步：麥克風已授權，只有「下一步」
+        find("麥克風已就緒")
+        val status = find("已允許 · 可以開始錄音").visibleBounds
+        val stepTop = find("步驟 2／3").visibleBounds.top
+        assertEquals(firstTop, stepTop)
+        val gap = find("下一步").visibleBounds.top - status.bottom
+        assertTrue("進度與內容過於靠上", stepTop * 2 >= gap)
+        find("點麥克風開始錄音，說完按「送出」。")
         device.waitForIdle()
         find("下一步").click()
         find(SCAN_BUTTON)
-        find("步驟 3／3")
+        assertEquals(firstTop, find("步驟 3／3").visibleBounds.top)
     }
 
     private fun assertSaved(keys: Map<EnhancementProvider, String>) {
