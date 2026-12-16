@@ -1,0 +1,71 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "tests/fixtures/sync-alignment/**"
+      - "scripts/prepare-android-opencc.mjs"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "src/lib/enhanceMessages.ts"
+      - "src/lib/enhancer.ts"
+      - "src/lib/vocabularySelection.ts"
+      - "src/lib/vocabularyMatching.ts"
+      - "src/lib/transcriptTextTransforms.ts"
+      - "src/lib/llmProvider.ts"
+      - "src/i18n/prompts.ts"
+      - "src/stores/useVocabularyStore.ts"
+      - "src/stores/useVoiceFlowStore.ts"
+      - "src-tauri/src/plugins/transcription/**"
+      - ".github/workflows/android.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "tests/fixtures/sync-alignment/**"
+      - "scripts/prepare-android-opencc.mjs"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "src/lib/enhanceMessages.ts"
+      - "src/lib/enhancer.ts"
+      - "src/lib/vocabularySelection.ts"
+      - "src/lib/vocabularyMatching.ts"
+      - "src/lib/transcriptTextTransforms.ts"
+      - "src/lib/llmProvider.ts"
+      - "src/i18n/prompts.ts"
+      - "src/stores/useVocabularyStore.ts"
+      - "src/stores/useVoiceFlowStore.ts"
+      - "src-tauri/src/plugins/transcription/**"
+      - ".github/workflows/android.yml"
+
+jobs:
+  unit-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+
+      - uses: pnpm/action-setup@v4
+
+      # 繁簡字表由 node_modules 的 opencc-js 編譯（lockfile 鎖版本），不進 git
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare OpenCC assets
+        run: node scripts/prepare-android-opencc.mjs
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests
+        working-directory: android
+        run: ./gradlew testDebugUnitTest
