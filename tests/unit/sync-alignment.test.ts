@@ -19,4 +19,5 @@ it("桌機固定時間、最近 300 筆原文算出的 wr 與完整同步包一�
 it("強制轉繁關閉時，從原始逐字稿比對四家送出訊息與 Whisper 最終 prompt", () => {
   for (const input of Object.values(cases)) expect(input.forceTraditional).toBe(false);
   expect(buildDesktopOutputs()).toStrictEqual(expected);
-});
+  // CI（ubuntu）上約 7.5 秒，超過預設 5 秒上限
+}, 30_000);
