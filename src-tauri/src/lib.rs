@@ -10,6 +10,9 @@ mod plugins;
 #[cfg(any(target_os = "macos", test))]
 mod api_key;
 mod ios_snapshot;
+mod qr_code;
+mod sync_bundle;
+mod sync_lan;
 
 #[cfg(all(target_os = "macos", any(sayit_keychain_exp, test)))]
 mod keychain_probe;
@@ -560,9 +563,63 @@ fn get_hud_target_position(app: tauri::AppHandle) -> Result<HudTargetPosition, S
     })
 }
 
+fn notify_main_window_visibility(app: &AppHandle, visible: bool) {
+    use tauri::Emitter;
+    let _ = app.emit_to("main-window", "main-window:visibility", visible);
+}
+
+// macOS 最小化不一定改變視窗尺寸，切換到別的 App 也會失焦，兩者都不能用來判斷隱藏。
+#[cfg(target_os = "macos")]
+fn observe_main_window_visibility(
+    window: *mut objc::runtime::Object,
+    notify: impl Fn(bool) + Send + Sync + 'static,
+) -> Result<(), &'static str> {
+    use objc::runtime::{Class, Object, Sel};
+    use std::sync::OnceLock;
+
+    extern "C" {
+        static NSWindowWillMiniaturizeNotification: *mut Object;
+        static NSWindowDidDeminiaturizeNotification: *mut Object;
+        static NSApplicationDidHideNotification: *mut Object;
+        static NSApplicationDidUnhideNotification: *mut Object;
+    }
+
+    static NOTIFY: OnceLock<Box<dyn Fn(bool) + Send + Sync>> = OnceLock::new();
+    extern "C" fn changed(_: &Class, action: Sel, _: *mut Object) {
+        if let Some(notify) = NOTIFY.get() {
+            notify(action == sel!(shown:));
+        }
+    }
+
+    let mut observer = objc::declare::ClassDecl::new("SayItVisibilityObserver", class!(NSObject))
+        .ok_or("無法建立主視窗監聽器")?;
+    // setup 只註冊一次。以常駐的 class 接收通知，兩個 selector 都只帶一個 NSNotification。
+    unsafe {
+        let callback = changed as extern "C" fn(&Class, Sel, *mut Object);
+        observer.add_class_method(sel!(hidden:), callback);
+        observer.add_class_method(sel!(shown:), callback);
+        let observer = observer.register();
+        let _ = NOTIFY.set(Box::new(notify));
+        let center: *mut Object = msg_send![class!(NSNotificationCenter), defaultCenter];
+        let app = std::ptr::null_mut::<Object>();
+        for (name, source, action) in [
+            (NSWindowWillMiniaturizeNotification, window, sel!(hidden:)),
+            (NSWindowDidDeminiaturizeNotification, window, sel!(shown:)),
+            (NSApplicationDidHideNotification, app, sel!(hidden:)),
+            (NSApplicationDidUnhideNotification, app, sel!(shown:)),
+        ] {
+            let _: () =
+                msg_send![center, addObserver:observer selector:action name:name object:source];
+        }
+    }
+    Ok(())
+}
+
 fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main-window") {
-        let _ = window.show();
+        if window.show().is_ok() {
+            notify_main_window_visibility(app, true);
+        }
         let _ = window.set_focus();
     }
 }
@@ -640,9 +697,14 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(plugins::hotkey_listener::init())
+        .manage(sync_lan::SyncLan::default())
         .invoke_handler(tauri::generate_handler![
             request_app_restart,
             ios_snapshot::build_ios_snapshot,
+            qr_code::encode_qr_matrix,
+            sync_bundle::estimate_sync_session,
+            sync_bundle::create_sync_session,
+            sync_lan::close_sync_session,
             #[cfg(target_os = "macos")]
             api_key::get_api_key,
             #[cfg(target_os = "macos")]
@@ -842,6 +904,14 @@ pub fn run() {
                 });
             }
 
+            #[cfg(target_os = "macos")]
+            if let Some(window) = app.get_webview_window("main-window") {
+                let handle = app.handle().clone();
+                observe_main_window_visibility(window.ns_window()?.cast(), move |visible| {
+                    notify_main_window_visibility(&handle, visible);
+                })?;
+            }
+
             let open_dashboard_item =
                 MenuItem::with_id(app, "open-dashboard", "開啟 Dashboard", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit SayIt", true, None::<&str>)?;
@@ -886,11 +956,20 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if window.label() == "main-window" {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = window.hide();
-                    log::info!("[main-window] Close requested → hidden (not destroyed)");
-                }
+                let visible = match event {
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        let _ = window.hide();
+                        log::info!("[main-window] Close requested → hidden (not destroyed)");
+                        false
+                    }
+                    // Windows 最小化與還原會送 WM_SIZE，正常縮放不應關碼。
+                    #[cfg(target_os = "windows")]
+                    tauri::WindowEvent::Resized(_) => matches!(window.is_minimized(), Ok(false)),
+                    tauri::WindowEvent::Focused(true) => true,
+                    _ => return,
+                };
+                notify_main_window_visibility(window.app_handle(), visible);
             }
         })
         .build(tauri::generate_context!())
@@ -988,6 +1067,40 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn main_window_notifications_ignore_hud_and_report_hide_and_restore() {
+        use objc::runtime::Object;
+        let (sender, receiver) = std::sync::mpsc::channel();
+        // 使用兩個替身當通知來源，不開真視窗。
+        unsafe {
+            let window: *mut Object = msg_send![class!(NSObject), new];
+            let hud: *mut Object = msg_send![class!(NSObject), new];
+            observe_main_window_visibility(window, move |visible| {
+                let _ = sender.send(visible);
+            })
+            .unwrap();
+            let center: *mut Object = msg_send![class!(NSNotificationCenter), defaultCenter];
+            for (name, source) in [
+                (c"NSWindowWillMiniaturizeNotification", hud),
+                (c"NSWindowWillMiniaturizeNotification", window),
+                (c"NSWindowDidDeminiaturizeNotification", window),
+                (c"NSApplicationDidHideNotification", hud),
+                (c"NSApplicationDidUnhideNotification", hud),
+            ] {
+                let name: *mut Object =
+                    msg_send![class!(NSString), stringWithUTF8String:name.as_ptr()];
+                let _: () = msg_send![center, postNotificationName:name object:source];
+            }
+            assert_eq!(
+                receiver.try_iter().collect::<Vec<_>>(),
+                [false, true, false, true]
+            );
+            let _: () = msg_send![window, release];
+            let _: () = msg_send![hud, release];
+        }
+    }
 
     #[test]
     fn tray_title_collapses_whitespace_truncates_and_escapes_ampersand() {

@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>同步到手機 · SayIt</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{
+ --paper:white;--ink:#1d1d1f;--muted:#555f70;--side:#f5f5f7;--line:#dfe3ea;
+ --blue:#0066cc;--link:#005ebd;--wash:#e0edff;--sky:#eef3fa;--haze:#d5e6ff;
+ --cream:#f3f0e8;--card:#fbfaf6;--type:#1b1a18;--sub:#55524b;--inverse:#fbfaf6;
+ --good:#355a29;--ok:#e7ecdf;--bad:#6f1d0f;--alert:#f4e3dc;--hair:#1b1a1824;
+ font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",system-ui,sans-serif
+}
+.dark{
+ color-scheme:dark;--paper:#161618;--ink:#f5f5f7;--muted:#b4bbca;--side:#1c1c1e;--line:#393b41;
+ --blue:#0a6cff;--link:#80bbff;--wash:#153458;--sky:#10151d;--haze:#203651;
+ --cream:#121110;--card:#1f1e1c;--type:#f2f0ea;--sub:#bdbab1;--inverse:#1b1a18;
+ --good:#b9dca6;--ok:#243020;--bad:#ffb4a3;--alert:#3a1f19;--hair:#ffffff24
+}
+body{margin:0;color:var(--ink);background:radial-gradient(ellipse at 35% 45%,var(--haze),transparent 67%),var(--sky);min-height:100vh}
+button{font:inherit;font-weight:550;color:inherit;background:none;cursor:pointer;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px}
+button:hover:enabled{background-color:var(--wash);color:var(--link)}
+button:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+button:disabled{cursor:default}
+button:active:enabled{filter:brightness(.9)}
+svg{display:block;flex:none}
+.icon{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+h1,h2,h3,p{margin:0}
+header{background:var(--paper);border-bottom:1px solid var(--line)}
+.bar,.row,.brand,.tools,.player,.modes,.steps,.extra,.choice{display:flex;align-items:center}
+.bar,main{width:min(1216px,92%);margin:auto}
+.bar{min-height:78px;justify-content:space-between;gap:18px}
+.brand{font-size:21px;letter-spacing:-.6px;gap:10px;font-weight:700}
+.seal{display:grid;place-items:center;background:var(--ink);color:var(--paper);font:600 23px/1 "Songti TC",serif;width:36px;height:36px;border-radius:10px}
+h1{font-size:17px;letter-spacing:0;border-left:1px solid var(--line);padding-left:17px;margin-left:7px}
+.tools{gap:18px;font-size:13px}
+.modes,.player{gap:3px}
+.modes{padding:3px;background:var(--side);border-radius:11px;color:var(--muted);border:1px solid var(--line)}
+.modes button{padding:6px 13px;border-radius:8px}
+.modes [aria-pressed=true]{text-decoration:underline 2px var(--link);text-underline-offset:4px;color:var(--ink);background:var(--paper);box-shadow:0 1px 4px #0002}
+#motion{gap:9px;min-height:36px}
+#motion:after{content:"";width:16px;height:16px;background:white;border-radius:18px;border:2px solid #747c88;border-right-width:16px}
+#motion[aria-pressed=true]:after{border-color:var(--blue);border-width:2px 2px 2px 16px}
+#theme,.player button{width:38px;height:38px;border:1px solid var(--line);background:var(--paper)}
+.player button:disabled{color:var(--muted);background:var(--side)}
+.player{gap:7px}
+.cta{background:var(--blue);color:white;box-shadow:0 2px 4px #0049a51c;font-weight:600}
+#play{width:145px;color:var(--muted)}
+.cta:hover:enabled{background:#0054ad;color:white}
+#play .icon{fill:currentColor;stroke:none;width:16px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 318px;align-items:center;gap:clamp(26px,4vw,70px);padding:34px 0;min-height:calc(100svh - 244px)}
+.mac{background:var(--paper);border:1px solid #80879955;box-shadow:0 22px 50px -16px #25395638,0 4px 12px #22355510;border-radius:17px;display:grid;grid-template-columns:13rem 1fr;padding:6px;min-height:570px}
+aside{padding:14px 9px;border-radius:11px;background:var(--side);display:flex;flex-direction:column;gap:4px}
+.lights{width:12px;height:12px;border-radius:50%;background:#ff5f57;box-shadow:20px 0 #febc2e,40px 0 #28c840;margin:0 7px 18px}
+aside .brand{margin:0 9px 15px;font-size:17px}
+aside .seal{width:27px;height:27px;font-size:17px;border-radius:7px}
+.row{gap:10px;padding:9px 11px;border-radius:8px;font-weight:500}
+.row:last-child{margin-top:auto}
+.current{background:var(--wash);color:var(--link);font-weight:600}
+.desktop{display:flex;flex-direction:column;min-width:0}
+h2{font-size:17px;padding:15px 23px}
+.pane{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:0 24px 34px}
+#idle.expired> :is(.counts,.services,p){display:none}
+#idle.expired h3{margin-bottom:24px}
+#idle h3{font-size:clamp(22px,2.2vw,30px);margin:0 0 8px}
+.services{width:min(398px,100%);display:grid;grid-template-columns:1fr 1fr;gap:9px 26px;padding:17px 22px;border-block:1px solid var(--line);margin:20px 0;font-weight:550}
+#display{position:relative}
+.mac .cta:focus{outline:3px solid var(--link);outline-offset:4px}
+.cue #display:after{content:"";position:absolute;right:8px;bottom:-13px;width:22px;height:29px;background:white;clip-path:polygon(0 0,100% 58%,60% 62%,83% 94%,63% 100%,41% 69%,12% 96%);filter:drop-shadow(0 2px 3px #0006)}
+:root:not(.reduced).pressed #display{transform:scale(.95)}
+.pressed #display{background:#004f9f}
+#jump{display:none}
+#large button{margin-top:20px}
+#network{font:inherit;background:var(--paper);border:1px solid var(--line);border-radius:8px}
+h3{font-size:clamp(21px,2vw,26px);letter-spacing:-.04em;line-height:1.35;margin:15px 0 23px;text-wrap:balance}
+.counts{display:flex;width:min(410px,100%);margin-top:22px}
+.counts div{flex:1;font-size:13px}
+.counts div+div{border-left:1px solid var(--line)}
+.counts span,.privacy,.inline{display:flex;align-items:center;justify-content:center;gap:6px}
+.counts span,.privacy,.hint{color:var(--muted)}
+.counts .icon,.privacy .icon{width:16px;height:16px}
+.counts b{font-size:24px;font-weight:600;margin-right:4px}
+.cta{height:44px;min-width:215px;font-size:16px}
+.privacy{margin-top:10px;font-size:13px}
+.notice{color:var(--bad);font-size:13px;font-weight:600;margin-bottom:10px}
+.voice{max-width:420px;text-align:left;color:var(--muted);font-size:13px;line-height:1.65;margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.voice strong{display:block;color:var(--ink);margin-bottom:3px}
+#idle .hint{margin-bottom:6px}
+.reduced #estimate:before{content:"示意圖 · "}
+.stage:has(#codes:not([hidden])) .beforeCode,.desktop:has(#manualNote:not([hidden])) > :not(#manualNote,h2){display:none}
+.screen .beforeCode{font-weight:600;color:var(--type);margin:8px 0 12px}
+.screen .fill svg.devices{max-height:100%;min-height:0}
+#codes{gap:12px;padding:0 12px 16px}
+.pair{width:100%;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:18px}
+.frames{flex:1 1 300px;min-width:min(300px,100%);max-width:clamp(300px,100svh - 370px,480px)}
+#codes .qr{width:100%;border:1px solid var(--line);border-radius:16px;margin-bottom:8px}
+.guide{width:212px;text-align:left}
+.guide strong{display:block;font-size:18px;text-wrap:balance}
+.guide .badge{margin:14px 0 6px}
+.guide .hint{margin-top:8px}
+#codes .warning{max-width:100%}
+.inline{flex-wrap:wrap;font-size:13px;gap:12px}
+#timer{font-variant-numeric:tabular-nums}
+.badge{display:inline-flex;align-items:center;gap:6px;background:var(--wash);color:var(--link);padding:5px 12px;border-radius:22px;font-weight:550;font-size:13px}
+.warning{display:flex;align-items:flex-start;text-align:left;gap:9px;max-width:442px;background:var(--alert);color:var(--bad);padding:11px 14px;border-radius:12px;font-size:13px;line-height:1.6}
+#network{color:var(--link);font-size:13px;padding:4px 8px}
+#large p{font-size:16px;line-height:1.9;color:var(--muted)}
+#large>.icon,.round{width:95px;height:95px;padding:25px;border-radius:50%;color:var(--bad);background:var(--alert)}
+.phone{position:relative;background:var(--cream);color:var(--type);height:636px;border:7px solid #111214;border-radius:44px;box-shadow:0 0 0 2px #656668,0 0 0 3px #292a2c,0 24px 42px -14px #14203166,0 4px 9px #0002;overflow:hidden}
+.phone:before,.phone:after{content:"";position:absolute;left:50%;transform:translateX(-50%);border-radius:10px;z-index:2}
+.phone:before{top:10px;background:#121213;width:12px;height:12px;box-shadow:inset 0 0 0 3px #08090a}
+.phone:after{bottom:8px;background:currentColor;width:98px;height:4px}
+.status{position:absolute;inset:7px 23px auto;display:flex;align-items:center;gap:5px;font-size:13px;font-weight:650;z-index:1}
+.status svg{width:16px;height:16px}
+.status svg:first-of-type{margin-left:auto}
+.screen{height:100%;padding:52px 22px 29px;display:flex;flex-direction:column;align-items:stretch}
+.screen .settingsTitle{font-size:32px}
+.screen a{color:var(--link);margin-top:12px;align-self:flex-start}
+.back{align-self:flex-start;width:42px;height:42px;margin:-14px 0 12px -10px}
+.back .icon{transform:rotate(180deg);width:24px;height:24px}
+.screen h3{font:600 29px/1.35 "Songti TC","Noto Serif TC",serif;letter-spacing:0;margin:0 0 12px}
+.screen p{font-size:15px;line-height:1.7;color:var(--sub);text-wrap:pretty}
+.fill{display:grid;place-items:center;flex:1;min-height:0}
+.devices{width:100%}.fill:has(.devices){margin:0 -10px}
+.primary{height:54px;border-radius:16px;background:var(--type);color:var(--inverse);font-size:17px;font-weight:600}
+.phone button:hover:enabled{background:var(--type);color:var(--inverse);opacity:.88}
+.text{color:var(--sub);height:44px;margin-top:6px;font-size:14px}
+.round{align-self:center;background:var(--card);color:var(--type);width:112px;height:112px}
+.round .icon{width:100%;height:100%}
+.panel{border-radius:20px;border:1px solid var(--hair);background:var(--card);margin:22px 0 auto;padding:0 16px}
+.choice{gap:12px;min-height:60px;font-size:16px}
+.choice+.choice{border-top:1px solid var(--hair)}
+.choice b{margin-left:auto}
+.choice small{font-size:13.5px;font-weight:400;color:var(--sub);display:block;margin-top:4px}
+.phone button.choice:hover:enabled{color:var(--type);background:var(--cream);opacity:1}
+.phone label{margin-top:22px;font-weight:600}
+.phone input:focus{outline:3px solid var(--link);outline-offset:3px}
+.phone input{min-width:0;font:inherit;color:inherit;padding:14px;border:1px solid var(--sub);background:var(--card);border-radius:12px;margin-top:8px}
+#idle:not([hidden]) .cta{box-shadow:0 4px 12px #0066cc30}
+.cue #idle #display{box-shadow:0 0 0 8px var(--wash)}
+.stage:has(#idle:not([hidden])) .phone [data-go=teach]{background:transparent;color:var(--type);border:1px solid var(--hair)}
+button.choice{padding:16px;text-align:left;justify-content:start}
+.choice .end{margin-left:auto}
+.positive{color:var(--good)}
+.uncertain{color:var(--bad)}
+.phone .warning{font-size:14px;margin:10px 0 0}
+.scan{background:#151619;color:white}
+.scan .screen{text-align:center;background:radial-gradient(ellipse at center,#787f88 0%,#272a30 55%,#111214 82%)}
+.scan p,.scan .text{color:white}
+.scan button:focus-visible{outline-color:white}
+#announcement{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.scan h3{text-wrap:balance;margin-top:14px}
+.finder{position:relative;width:226px;height:226px;margin:auto;display:grid;place-items:center}
+.stage:has(#codes[hidden]) .finder .qr{display:none}
+.finder .qr{width:84%;border-radius:8px;box-shadow:0 0 30px #ffffff30}
+.finder>svg:last-child{position:absolute;inset:0;width:100%}
+.ring{display:flex;justify-content:center;align-items:center;gap:10px;font-size:18px;font-weight:600;margin-bottom:24px}
+.ring svg:not(.icon){width:36px;height:36px;transform:rotate(-90deg)}
+#arc{transition:stroke-dashoffset .18s linear}
+.success{background:var(--ok);color:var(--good);margin:36px auto 26px}
+
+/* 出碼前示範電腦操作，出碼後只示範手機操作。 */
+.stage:has(#codes[hidden]) .intro .show,.stage:has(#codes[hidden]) .intro .handset,
+.intro .prompt,.intro .permit,.press,.still,.reduced .lesson .devices,.reduced .lesson~[data-go=teach]{display:none}
+.stage:has(#codes[hidden]) .intro .press{display:block}
+.reduced .screen:has(.lesson)>p{display:none}
+.reduced .still{display:block}
+.still ol{display:grid;gap:12px;padding:0;list-style-position:inside;font-weight:600}
+.still li{background:var(--card);padding:12px;border-radius:12px}
+.still svg{display:inline-block;vertical-align:middle;margin-right:8px}
+.lesson .handset{animation:aim 4.8s cubic-bezier(.2,.75,.25,1) both}
+.lesson .read{animation:read 4.8s both}
+.lesson .prompt{animation:tap 4.8s both}
+.lesson .permit{animation:permit 4.8s both}
+@keyframes tap{0%,25%{opacity:1}31%,to{opacity:0}}
+@keyframes permit{0%,26%,61%,to{opacity:0}32%,55%{opacity:1}}
+@keyframes aim{0%,61%{transform:translateX(67px)}83%,to{transform:none}}
+@keyframes read{0%,80%{opacity:0}87%,to{opacity:1}}
+.paused *{animation-play-state:paused!important}
+.reduced *{animation:none!important;transition:none!important}
+nav{padding:18px 24px;background:var(--paper);border-radius:18px;border:1px solid var(--line);box-shadow:0 5px 15px #35496908;margin-bottom:22px}
+.steps,.extra{gap:10px}
+.steps{justify-content:space-between}
+.steps button[hidden]+span{display:none}
+.steps button:has(~ [aria-pressed=true]) i{font-size:0;color:var(--good);background:var(--ok)}
+.steps button:has(~ [aria-pressed=true]) i:before{content:"✓";font-size:13px}
+.steps button{padding:7px 12px;white-space:nowrap}
+.steps i{font-size:12px;width:23px;height:23px;display:grid;place-items:center;background:var(--side);color:var(--muted);border-radius:50%;font-style:normal}
+.steps span{background:var(--line);height:1px;flex:1}
+nav button[aria-pressed=true]{color:var(--link);background:var(--wash)}
+.steps [aria-pressed=true] i{color:white;background:var(--blue)}
+.extra{flex-wrap:wrap;border-top:1px solid var(--line);margin-top:12px;padding-top:14px;color:var(--muted);font-size:13px}
+.extra button{background:var(--side);padding:6px 13px;border-radius:9px}
+.extra strong{padding:0 10px}
+@media(max-width:1080px){
+ .bar,main{width:96%}.tools{gap:9px}.bar{gap:8px}.stage{gap:21px}.mac{grid-template-columns:155px 1fr}
+ .steps{gap:2px}.steps button{padding:7px}.pane{padding-inline:13px}
+}
+@media(max-width:940px){
+ header{position:sticky;top:0;z-index:3}html{scroll-padding-top:166px}
+ .bar{flex-wrap:wrap;padding:12px 0}
+ #jump{display:flex;min-height:42px;color:var(--link);background:var(--wash);margin:10px auto 0;padding:0 22px}
+ .stage{grid-template-columns:1fr;justify-items:center;padding:23px 0;gap:30px}
+ .mac{width:100%}.phone{width:318px}.steps,.extra{flex-wrap:wrap;justify-content:center}.steps span{display:none}
+}
+@media(max-width:650px){
+ .bar,main{width:calc(100% - 24px)}.bar{row-gap:13px}.tools{display:contents}
+ .brand{font-size:18px;gap:7px}h1{font-size:15px;padding-left:12px;margin-left:4px}
+ .player{width:100%;justify-content:center}#play{width:auto;flex:1}
+ .modes button{padding:5px 9px}#motion{font-size:12px}
+ .mac{display:block;min-height:0}aside{flex-direction:row;align-items:center;padding:9px 6px;justify-content:space-around}
+ aside .brand{margin:0;font-size:14px}.lights,aside .seal,.row:last-child,h2{display:none}
+ .row{gap:4px;padding:7px 5px;font-size:12px}.row .icon{width:15px}
+ .pane{padding:25px 9px}.services{padding:14px 6px;gap:9px 16px;font-size:13px}
+ .counts{margin-top:17px}.counts b{font-size:21px}
+ .privacy{font-size:12px}h3{font-size:20px}nav{padding:12px}.steps button{font-size:13px}
+ .guide{flex:1 0 204px;text-align:center}.guide .badge{margin:5px 0}
+ .phone{max-width:97%}.extra{gap:7px}.extra strong{width:100%;text-align:center}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+ <path id="wave" d="M3 10v4m4-9v14m5-17v20m5-15v10m4-7v4"/>
+ <path id="book" d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15"/>
+ <path id="mobile" d="M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M12 18h.01"/>
+ <path id="sliders" d="M4 3v8m0 4v6M12 3v3m0 4v11M20 3v11m0 4v3M1 12h6m2-4h6m2 8h6"/>
+ <path id="key" d="M15 10h.01M9 13a6.8 6.8 0 1 1 3 3l-3 3H6v3H2v-4Z"/>
+ <path id="wifi" d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0m-4 4h.01"/>
+ <path id="warn" d="M10.4 4Q12 1 13.6 4L22 19q1 2-1 2H3q-2 0-1-2ZM12 9v4m0 4h.01"/>
+ <path id="qrIcon" d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zm11 0v3h3v4m4-7v2m0 5h-.01"/>
+ <path id="moon" d="M21 14A9 9 0 0 1 10 3a9.3 9.3 0 1 0 11 11Z"/>
+ <g id="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></g>
+ <path id="camera" d="M3 6h4l2-3h6l2 3h4q2 0 2 2v10q0 2-2 2H3q-2 0-2-2V8q0-2 2-2M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/>
+ <path id="arrow" d="m9 6 6 6-6 6"/>
+ <path id="playIcon" d="M5 4Q5 1 8 3L21 11Q23 12 21 13L8 21Q5 23 5 20Z"/>
+ <path id="pause" d="M5 3h5v18H5zM14 3h5v18h-5z"/>
+ <path id="replay" d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/>
+ <g id="sample" fill="currentColor">
+  <path d="M0 0h7v7H0zM14 0h7v7h-7zM0 14h7v7H0z"/>
+  <path fill="white" d="M1 1h5v5H1zM15 1h5v5h-5zM1 15h5v5H1z"/>
+  <path d="M2 2h3v3H2zM16 2h3v3h-3zM2 16h3v3H2zM8 0h2v2H9v2H8zM11 1h2v2h-2zM10 4h3v2h-1v2h-2zM8 6h1v2H8zM0 8h3v1H0zM4 8h3v2H6v1H4zM1 10h2v3H0v-1h1zM5 12h4v2H8v-1H5zM8 9h4v2H8zM13 9h2V8h3v2h-2v2h-3zM19 8h2v4h-1v-2h-1zM10 12h2v3h-2zM8 16h2v2H8zM11 16h3v3h-1v2h-2zM8 19h2v2H8zM14 13h4v4h-4zM19 13h2v3h-2zM16 18h3v-1h2v4h-1v-2h-2v2h-3v-1h1z"/>
+ </g>
+</defs>
+</svg>
+<header><div class="bar">
+ <div class="brand"><span class="seal">言</span>SayIt<h1>同步到手機</h1></div>
+ <div class="tools">
+  <button id="theme" aria-label="暗色模式" title="暗色模式" aria-pressed="false"><svg viewBox="0 0 24 24" class="icon"><use href="#moon"/></svg></button>
+  <div class="modes"><button id="first">首次使用</button><button id="again">再次使用</button></div>
+  <button id="motion">減少動態效果</button>
+ </div>
+ <div class="player">
+  <button id="play"></button>
+  <button id="restart" aria-label="從頭播放" title="從頭播放"><svg viewBox="0 0 24 24" class="icon"><use href="#replay"/></svg></button>
+  <button id="prev" aria-label="上一步" title="上一步"><svg viewBox="0 0 24 24" class="icon" style="transform:rotate(180deg)"><use href="#arrow"/></svg></button>
+  <button id="next" aria-label="下一步" title="下一步"><svg viewBox="0 0 24 24" class="icon"><use href="#arrow"/></svg></button>
+ </div>
+</div></header>
+<main>
+<div class="stage">
+ <section class="mac" aria-label="電腦">
+  <aside>
+   <div class="lights"></div>
+   <div class="brand"><span class="seal">言</span>SayIt</div>
+   <div class="row"><svg viewBox="0 0 24 24" class="icon"><use href="#wave"/></svg>紀錄</div>
+   <div class="row"><svg viewBox="0 0 24 24" class="icon"><use href="#book"/></svg>詞庫</div>
+   <div class="row current"><svg viewBox="0 0 24 24" class="icon"><use href="#mobile"/></svg>同步到手機</div>
+   <div class="row"><svg viewBox="0 0 24 24" class="icon"><use href="#sliders"/></svg>設定</div>
+  </aside>
+  <div class="desktop">
+   <h2>同步到手機</h2>
+   <div id="manualNote" class="pane" hidden><h3>請在手機繼續設定</h3><p>手動設定只能帶入 Groq 金鑰，不會同步其他設定與詞庫。</p></div>
+   <div class="pane" id="idle">
+    <h3 id="heading">先在電腦顯示同步碼</h3>
+    <p>手機上的 SayIt 請先更新到最新版</p>
+    <div class="counts">
+     <div><span><svg viewBox="0 0 24 24" class="icon"><use href="#key"/></svg>金鑰</span><b>4</b>把</div>
+     <div><span><svg viewBox="0 0 24 24" class="icon"><use href="#sliders"/></svg>設定</span><b>9</b>項</div>
+     <div><span><svg viewBox="0 0 24 24" class="icon"><use href="#book"/></svg>詞庫</span><b>162</b>筆</div>
+    </div>
+    <div class="services"><span>Groq</span><span>OpenAI</span><span>Anthropic</span><span>Gemini</span></div>
+    <p class="hint">預估 4 張同步碼，掃描約 1 秒</p>
+    <div class="notice">碼含金鑰，請遮好螢幕，別截圖或分享</div>
+    <button class="cta" id="display"><svg viewBox="0 0 24 24" class="icon"><use href="#qrIcon"/></svg>顯示同步碼</button>
+    <p class="privacy"><svg viewBox="0 0 24 24" class="icon"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>資料加密後直接傳到手機，不經雲端。</p>
+    <div class="voice"><strong>使用語音輸入時</strong>轉錄服務會收到錄音和詞庫的正確寫法，不會收到聽錯的寫法。<br>整理服務會收到逐字稿、相關詞、這次用到的錯字和正確寫法，以及自訂提示詞。</div>
+   </div>
+   <div class="pane" id="codes" hidden>
+    <div class="pair">
+     <div class="frames">
+      <svg class="qr" viewBox="0 0 49 49" aria-label="同步碼示意圖" role="img"><rect width="49" height="49" fill="white"/><path id="pattern" shape-rendering="crispEdges"/></svg>
+      <div class="inline"><span id="estimate"></span><span id="timer"></span></div>
+      <button id="jump">到手機操作 ↓</button>
+     </div>
+     <div class="guide">
+      <strong id="transfer"></strong>
+      <span class="badge"><svg viewBox="0 0 24 24" class="icon"><use href="#wifi"/></svg><span id="transport"></span></span>
+      <p class="hint"></p>
+     </div>
+    </div>
+    <div class="warning"><svg viewBox="0 0 24 24" class="icon"><use href="#warn"/></svg>這個碼包含你的金鑰、設定與詞庫，不要截圖或分享；在公共場所注意螢幕不要被旁人看到。如果有人拍下同步碼，請到各服務後台更換金鑰。倒數結束不會讓已拍下的碼失效。</div>
+    <label id="networks">手機連不上？換一個網路
+     <select id="network"><option>Wi-Fi · 192.168.1.8</option><option>乙太網路 · 10.0.0.5</option></select>
+    </label>
+   </div>
+   <div class="pane" id="large" hidden>
+    <svg viewBox="0 0 24 24" class="icon"><use href="#warn"/></svg>
+    <h3>詞庫太大，無法只靠掃碼同步</h3>
+    <p>這次需要 64 張碼，超過 60 張上限。<br>電腦目前沒有連上區域網路。<br>請讓兩台裝置連上同一個 Wi-Fi，再試一次。</p>
+    <div class="notice">碼含金鑰，請遮好螢幕，別截圖或分享</div>
+    <button class="cta" id="retry">重試連線</button>
+   </div>
+  </div>
+ </section>
+ <section class="phone" aria-label="Android 手機">
+  <div class="status">9:41<svg viewBox="0 0 24 24" class="icon"><use href="#wifi"/></svg><svg viewBox="0 0 16 16" fill="currentColor"><path d="M1 14 15 1v13Z"/></svg><svg width="18" viewBox="0 0 22 16" fill="currentColor"><rect y="3" width="19" height="10" rx="2"/><path d="M20 6h2v4h-2z"/></svg></div>
+  <div class="screen" tabindex="-1"></div>
+  <div id="announcement" role="status"></div>
+ </section>
+</div>
+<nav aria-label="切換同步狀態">
+ <div class="steps">
+  <button data-state="start"><i>1</i>待命</button><span></span>
+  <button data-state="code"><i>2</i>顯示同步碼</button><span></span>
+  <button data-state="teach"><i>3</i>掃碼教學</button><span></span>
+  <button data-state="allow"><i>4</i>相機權限</button><span></span>
+  <button data-state="scan"><i>5</i>掃描中</button><span></span>
+  <button data-state="verify"><i>6</i>驗證金鑰</button><span></span>
+  <button data-state="done"><i>7</i>完成</button>
+ </div>
+ <div class="extra">
+  <strong>其他情境</strong>
+  <button data-state="multi">多張網卡</button>
+  <button data-state="wifi">Wi-Fi 已傳出</button>
+  <button data-state="big">詞庫太大、沒有區網</button>
+  <button data-state="limited">暫時無法驗證</button>
+  <button data-state="invalid">驗證失敗</button>
+  <button data-state="legacy">舊版碼</button>
+  <button data-state="fail">部分失敗</button>
+  <button data-state="settings">手機設定</button>
+  <button data-state="reminder">未完成提醒</button>
+ </div>
+</nav>
+</main>
+<template id="drawing">
+ <svg class="devices" viewBox="22 48 250 154" aria-hidden="true">
+  <g class="laptop" stroke="currentColor" stroke-width="2" fill="var(--card)">
+   <rect x="52" y="72" width="160" height="94" rx="6" fill="var(--cream)"/>
+   <rect x="57" y="77" width="150" height="84" rx="2" stroke-width="1"/>
+   <path d="M39 161h186q0 8-12 8H51q-12 0-12-8Z"/>
+   <path d="M116 162h32v2h-32ZM112 77v84" stroke-width="1"/>
+   <g stroke="none" fill="currentColor">
+    <text x="64" y="94" font-size="11" font-weight="700">SayIt</text>
+    <path opacity=".22" d="M64 101h25v3H64zm0 9h25v3H64z"/>
+    <g class="select">
+     <rect x="60" y="119" width="50" height="17" rx="3" fill="var(--type)"/>
+     <text x="85" y="131" text-anchor="middle" fill="var(--inverse)" font-size="9">同步到手機</text>
+    </g>
+    <g class="press">
+     <rect x="119" y="107" width="80" height="24" rx="5" fill="#0066cc"/>
+     <text x="159" y="123" text-anchor="middle" font-size="11" fill="white">顯示同步碼</text>
+     <path d="M180 125l14 9-6 1 4 7-4 2-4-7-4 4Z" fill="white" stroke="#222" stroke-width="1"/>
+    </g>
+    <g class="show"><rect x="129" y="89" width="60" height="60" fill="white"/><use href="#sample" color="#222" transform="translate(134 94) scale(2.38)"/></g>
+   </g>
+  </g>
+  <g transform="translate(197 89) rotate(7 28 45)"><g class="handset">
+   <rect width="56" height="98" rx="9" fill="currentColor"/>
+   <rect x="3" y="3" width="50" height="92" rx="7" fill="var(--card)"/>
+   <circle cx="28" cy="8" r="2" fill="currentColor"/>
+   <path d="M18 90h20" stroke="currentColor" stroke-width="2"/>
+   <g class="prompt"><rect x="5" y="22" width="46" height="55" rx="4" fill="var(--card)"/><rect x="6" y="41" width="44" height="17" rx="4" fill="var(--type)"/><text x="28" y="53" font-size="10" text-anchor="middle" fill="var(--inverse)">開始掃碼</text></g>
+   <g class="permit"><rect x="5" y="22" width="46" height="55" rx="4" fill="var(--card)"/><text x="28" y="43" font-size="11" text-anchor="middle" fill="currentColor">相機</text><text x="28" y="59" font-size="11" text-anchor="middle" fill="var(--link)">允許</text></g>
+   <g class="read"><rect x="8" y="29" width="40" height="40" fill="white"/><use href="#sample" color="#222" transform="translate(11 32) scale(1.62)"/></g>
+   <path stroke="#cf5834" stroke-width="3" stroke-linecap="round" fill="none" d="M7 36v-8h8m26 0h8v8M7 62v8h8m26 0h8v-8"/>
+  </g></g>
+ </svg>
+</template>
+<script>
+const $ = selector => document.querySelector(selector);
+const root = document.documentElement;
+const screenView = $('.screen');
+const icon = name => '<svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><use href="#'+name+'"/></svg>';
+const drawing = $('#drawing').innerHTML;
+const back = target => '<button class="back" aria-label="返回" data-go="'+target+'">'+icon('arrow')+'</button>';
+const firstStep = '<p class="beforeCode"></p>';
+const intro = '<h3>從電腦帶入設定</h3><p>掃描電腦上的同步碼，帶入金鑰、設定和詞庫。</p><div class="fill intro">'+drawing+'</div>'+firstStep+
+ '<button class="primary" data-go="teach">從電腦同步（推薦）</button><button class="text" data-go="manual">手動輸入金鑰</button>';
+const lesson = back('code')+'<h3>用手機對準同步碼</h3><p>點「開始掃碼」，允許使用相機，再對準電腦上的碼，保持不動。</p><div class="fill lesson">'+
+ drawing.replace('translate(197 89) rotate(7 28 45)','translate(131 70)')+
+ '<div class="still"><p>實際同步時，電腦會自動換碼。保持對準，等手機顯示已收齊。</p><ol><li>'+icon('mobile')+'點「開始掃碼」</li><li>'+icon('camera')+'允許使用相機</li><li>'+icon('qrIcon')+'對準同步碼，保持不動</li></ol></div></div>'+
+ '<button class="primary" data-go="allow">開始掃碼</button><button class="text" data-go="teach">'+icon('replay')+'重播教學</button>';
+const permission = back('teach')+'<h3>允許使用相機</h3><p>SayIt 需要相機來掃描電腦上的碼。掃完就會關閉，不會保存照片。</p>'+
+ '<div class="fill"><div class="round">'+icon('camera')+'</div></div><button class="primary" data-go="scan">允許使用相機</button><button class="text" data-go="denied">不允許</button>';
+const denied = back('teach')+'<h3>沒有相機權限，無法掃碼</h3><p>你可以重新允許相機，或只貼上 Groq 金鑰。</p><div class="fill"></div><button class="primary" data-go="allow">重新允許</button><button class="text" data-go="manual">手動貼上金鑰</button>';
+const manual = '<h3>貼上 Groq 金鑰</h3><p>這是示範，請只貼上測試文字。手動設定只能帶入 Groq 金鑰，不會同步其他設定與詞庫。</p><label for="keyInput">Groq 金鑰</label><input id="keyInput" type="password" required autocomplete="off" placeholder="貼上測試金鑰"><a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">還沒有金鑰？到 Groq 申請</a><div class="fill"></div><button class="primary" data-go="setup">繼續首次設定</button>';
+const setup = '<h3>試著說一句話</h3><p>點下方輸入框，切換到 SayIt 鍵盤，再點麥克風說話。</p><label for="trial">試用語音輸入</label><input id="trial" placeholder="在這裡試試語音輸入">';
+const verify = '<h3>可以移開手機了</h3><p>已收齊，正在驗證 Groq 金鑰。</p><div class="fill"><div class="round">'+icon('key')+'</div></div>';
+const success = '<svg class="round success" viewBox="0 0 64 64"><path d="M9 33 25 49 55 16" stroke="currentColor" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>';
+const done = success+'<h3>同步完成</h3><p>已同步：金鑰 4 把、設定 9 項、詞庫 <span id="words"></span></p>';
+const failure = '<h3>同步沒有完成</h3><p>請重新掃碼同步一次。</p><div class="panel">'+
+ '<div class="choice">'+icon('key')+'金鑰<b class="positive">已儲存</b></div>'+
+ '<div class="choice">'+icon('sliders')+'設定<b class="uncertain">無法確認是否已更新</b></div>'+
+ '<div class="choice">'+icon('book')+'詞庫<b>這次未匯入</b></div></div>'+
+ '<button class="primary" data-go="scan">重新掃碼</button><button class="text" data-go="reminder">回到設定</button>';
+const scanner = '<h3 id="scanTitle"></h3><p id="scanHint"></p>'+
+ '<div class="finder"><svg class="qr" viewBox="0 0 49 49"><rect width="49" height="49" fill="white"/><use href="#pattern"/></svg>'+
+ '<svg viewBox="0 0 226 226"><path d="M2 42V18Q2 2 18 2H42M184 2H208Q224 2 224 18V42M2 184V208Q2 224 18 224H42M184 224H208Q224 224 224 208V184" fill="none" stroke="white" stroke-width="4"/></svg></div>';
+const progress = '<div class="ring" role="progressbar" aria-label="已收到的同步碼" aria-valuemax="4"><svg viewBox="0 0 40 40" fill="none" stroke-width="4"><circle cx="20" cy="20" r="17" stroke="#ffffff40"/><circle id="arc" cx="20" cy="20" r="17" stroke="white" pathLength="4" stroke-dasharray="4"/></svg><span id="count"></span></div>';
+const cancel = '<button class="text" data-go="code">取消</button>';
+const connecting = '<h3>正在連線到電腦</h3><p>已掃描連線碼，正在透過 Wi-Fi 連線。</p><div class="fill"><div class="round">'+icon('wifi')+'</div></div>'+cancel;
+const settings = firstStep+'<button class="panel choice" data-go="scan">'+icon('mobile')+'<span>從電腦更新<small id="last"></small></span><span class="end">'+icon('arrow')+'</span></button>';
+
+// 每張示意碼保留三個定位框，資料區按片號換圖。
+function makeCode(seed){
+ let path = '';
+ for(let y=0;y<41;y++) for(let x=0;x<41;x++){
+  const a=Math.min(x,40-x), b=Math.min(y,40-y);
+  const distance=Math.max(Math.abs(a-3),Math.abs(b-3));
+  seed=seed*16807%2147483647;
+  const dark=a<8 && b<8 && (x<8 || y<8) ? distance===3 || distance<2 : seed%2;
+  if(dark) path+='M'+(x+4)+' '+(y+4)+'h1v1h-1Z';
+ }
+ return path;
+}
+const patterns=[1,3,5,7,9].map(makeCode);
+const initial=['start','code','teach','allow','scan','verify','done'];
+const returning=['start','code','scan','verify','done'];
+const duration={start:1800,code:1500,teach:6000,allow:2200,scan:1500,link:1800,connecting:1700,retrying:1700,wifi:1800,verify:1700};
+let state, repeat=false, canRescan=false, incomplete=false, playing=false, paused=false, elapsed=0, last;
+let deadline=0, large=false, sent=false;
+const flow=()=>repeat || canRescan ? returning : initial;
+const preference=matchMedia('(prefers-reduced-motion: reduce)');
+
+const hasReceived=()=>['wifi','verify','done','limited','legacy'].includes(state) || state==='scan' && elapsed>=1000;
+const canContinue=()=>paused || (deadline || hasReceived()) && duration[state];
+function controls(){
+ const resume=state==='teach'?'接著示範下一步':'繼續播放';
+ $('#play').innerHTML=playing ? icon('pause')+'暫停' : icon('playIcon')+(canContinue()?resume:'播放完整流程');
+ $('#restart').hidden=!playing && !canContinue();
+ $('#prev').disabled=state==='start';
+ $('#next').disabled=['done','limited','legacy','setup','manual'].includes(state);
+ root.classList.toggle('paused',paused);
+ root.classList.toggle('cue',state==='start' && (playing || paused));
+ root.classList.remove('pressed');
+ if(state==='scan' && elapsed<1000) $('#scanHint').textContent=playing?'對準電腦上的碼，保持一兩秒':'示範暫停';
+}
+
+function update(){
+ const age=Date.now()+120000-deadline;
+ const frame=root.classList.contains('reduced') || large ? 0 : Math.floor(age/200)%5;
+ const pattern=patterns[(frame+$('#network').selectedIndex)%5];
+ if($('#pattern').getAttribute('d')!==pattern) $('#pattern').setAttribute('d',pattern);
+ const seconds=120-Math.floor(age/1000);
+ const time='剩下 '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+ if($('#timer').textContent!==time) $('#timer').textContent=time;
+ if(state==='scan'){
+  const count=Math.min(4,Math.floor(elapsed/250));
+  const message='已收到 '+count+'／4';
+  if($('#count').textContent!==message){
+   $('#arc').style.strokeDashoffset=4-count;
+   $('#count').textContent=message;
+   $('.ring').setAttribute('aria-valuenow',count);
+   if(count===4){
+    $('#scanTitle').textContent='可以移開手機了';
+    $('#scanHint').textContent='已透過掃碼收到';
+    $('#announcement').textContent='可以移開手機了，已透過掃碼收到';
+   }
+  }
+ }
+}
+function issue(){
+ sent=false;
+ deadline=Date.now()+120000;
+ $('#pattern').setAttribute('d',patterns[$('#network').selectedIndex]);
+ $('#codes').hidden=false;
+ $('#idle').hidden=$('#large').hidden=true;
+ $('#transport').textContent=large?'先掃碼，再透過 Wi-Fi 傳送':'先掃碼，連到同一個 Wi-Fi 時會自動加速';
+ $('#estimate').textContent=large?'1 張連線碼 · 須使用 Wi-Fi':'約 4 張、1 秒';
+}
+function closeCode(){
+ deadline=0;
+ $('#codes').hidden=true;
+ $('#idle').hidden=false;
+ $('#idle').classList.add('expired');
+ $('#heading').textContent='同步碼已關閉';
+ if(hasReceived()) return;
+ $('#announcement').textContent=$('#heading').textContent='同步碼已關閉，請重新顯示';
+ playing=paused=false;
+ controls();
+ if(['scan','link'].includes(state)) $('#scanHint').textContent='同步碼已關閉，請在電腦重新顯示';
+ if(['connecting','retrying','offline'].includes(state)) show('code');
+}
+function show(target,auto){
+ const focusPhone=screenView.contains(document.activeElement);
+ const from=state;
+ if(large && target==='scan') target='link';
+ if(target==='code' && ['scan','link','connecting','offline','retrying'].includes(state)) canRescan=true;
+ if(['settings','reminder'].includes(target)) repeat=true;
+ if(['fail','reminder'].includes(target)) incomplete=true;
+ if(['done','limited'].includes(target)){
+  incomplete=false;
+  last='剛剛';
+ }
+ state=target;
+ playing=!!auto && !!duration[state];
+ paused=!playing && state==='scan';
+ elapsed=paused?500:0;
+ if(state==='wifi') sent=true;
+ $('#transfer').textContent=sent?'已送出，請看手機確認結果':'等待手機掃碼';
+ $('.guide .badge').hidden=sent;
+ $('.guide .hint').textContent=sent?'手機顯示完成後就可以關掉這頁':repeat?'在手機設定點「從電腦更新」':'在手機點「從電腦同步」';
+ $('#manualNote').hidden=!(state==='manual' || state==='setup' && from==='manual');
+ $('#jump').hidden=!['code','multi'].includes(state);
+ const scanning=['scan','link','wifi'].includes(state);
+ $('.phone').classList.toggle('scan',scanning);
+ const alert=incomplete?'<div class="warning">'+icon('warn')+'上次同步沒有完成，請重新掃碼</div>':'';
+ const finish='<div class="fill"></div>'+(repeat?'<button class="primary" data-go="settings">回到設定</button>':'<button class="primary" data-go="setup">繼續首次設定</button>');
+ const pages={
+  teach:lesson,allow:permission,denied,manual:back(from)+manual,setup,verify,fail:failure,
+  done:done+'<p>Groq 金鑰已通過驗證。</p>'+finish,
+  limited:done+'<p>Groq 暫時無法驗證。金鑰已儲存但未驗證。</p>'+finish,
+  legacy:success+'<h3>已匯入 4 把金鑰</h3><p>舊版碼只帶入金鑰，設定與詞庫沒有變更。</p>'+finish,
+  invalid:'<h3>Groq 金鑰驗證失敗</h3><p>這次沒有儲存任何資料。請在電腦確認金鑰後，再重新掃碼。</p><div class="fill"></div><button class="primary" data-go="scan">重新掃碼</button>',
+  scan:scanner+progress+cancel,
+  link:scanner+'<div class="ring">掃描 1 張連線碼</div>'+cancel,
+  connecting,retrying:connecting,
+  offline:'<h3>連不上電腦</h3><p>請讓兩台裝置連上同一個 Wi-Fi，再按「重試連線」。</p><div class="fill"></div><button class="primary" data-go="retrying">重試連線</button>'+cancel,
+  wifi:scanner+'<div class="ring">'+icon('wifi')+'已透過 Wi-Fi 收到</div>'
+ };
+ const content=pages[state] || (repeat?'<h3 class="settingsTitle">設定</h3>'+alert+settings:alert+intro);
+ screenView.innerHTML=content;
+ if($('.beforeCode')) $('.beforeCode').textContent=state==='big'?'先在電腦按「重試連線」':'先在電腦按「顯示同步碼」';
+ if($('#words')) $('#words').textContent=large?'20,000 筆':'162 筆';
+ if(scanning) $('#scanTitle').textContent=state==='wifi'?'可以移開手機了':'掃描同步碼';
+ if(state==='link') $('#scanHint').textContent='對準電腦上的連線碼，保持不動';
+ $('#announcement').textContent=({
+  verify:screenView.innerText,done:screenView.innerText,limited:screenView.innerText,
+  legacy:screenView.innerText,invalid:screenView.innerText,
+  fail:'同步沒有完成，請重新掃碼同步一次',offline:'連不上電腦，請重試連線',
+  wifi:'可以移開手機了，已透過 Wi-Fi 收到',code:deadline?'同步碼已顯示，請到手機操作':$('#heading').textContent
+ })[state] || screenView.querySelector('h3').textContent;
+ if($('.intro')){
+  if(canRescan) $('.primary').dataset.go='scan';
+  if(incomplete) $('.primary').textContent='重新掃碼';
+ }
+ for(const action of screenView.querySelectorAll('[data-go]')){
+  action.onclick=()=>{
+   const next=action.dataset.go;
+   if(state==='manual' && next==='setup' && !$('.phone input').reportValidity()) return;
+   if(next==='teach' && state==='teach'){
+    paused=false;
+    controls();
+    elapsed=0;
+    $('.lesson').replaceWith($('.lesson').cloneNode(true));
+   }else if(['teach','scan','allow','retrying'].includes(next) && Date.now()>=deadline){
+    if(deadline) closeCode();
+    const button=$('.mac .pane:not([hidden]) .cta');
+    button.focus();
+    $('#announcement').textContent='請先在電腦按「'+button.textContent+'」';
+    button.scrollIntoView({block:'center'});
+   }else show(next,['scan','retrying'].includes(next));
+  };
+ }
+ if($('#last')) $('#last').textContent='上次成功同步：'+last;
+ if(focusPhone){
+  (screenView.querySelector('input') || screenView.querySelector('button:enabled:not(.back)') || screenView).focus({preventScroll:true});
+ }
+ $('#again').setAttribute('aria-pressed',repeat);
+ $('#first').setAttribute('aria-pressed',!repeat);
+ document.querySelectorAll('[data-state]').forEach(button=>button.setAttribute('aria-pressed',button.dataset.state===state));
+ document.querySelectorAll('.steps button').forEach(button=>{
+  const index=flow().indexOf(button.dataset.state);
+  button.hidden=index<0;
+  button.querySelector('i').textContent=index+1;
+ });
+ controls();
+ if(deadline) update();
+ if(from && matchMedia('(max-width:940px)').matches){
+  if(['code','multi'].includes(state)) $('.mac .pane:not([hidden])').scrollIntoView({block:'start'});
+  else $(['start','big'].includes(state) ? '.mac' : '.phone').scrollIntoView({block:'center'});
+ }
+}
+
+function preview(target,auto){
+ deadline=0;
+ incomplete=canRescan=false;
+ last='昨天 18:30';
+ large=target==='big';
+ $('#idle').classList.remove('expired');
+ $('#network').selectedIndex=0;
+ $('#networks').hidden=target!=='multi';
+ $('#large').hidden=!large;
+ $('#idle').hidden=!['start','settings','reminder'].includes(target);
+ $('#codes').hidden=true;
+ $('#heading').textContent='先在電腦顯示同步碼';
+ if($('#idle').hidden && !large) issue();
+ show(target,auto);
+}
+function advance(auto){
+ const branches={link:'connecting',connecting:'offline',offline:'retrying',retrying:'wifi',wifi:'verify',multi:flow()[2],invalid:'scan',fail:'scan',settings:'scan',reminder:'scan',denied:'allow'};
+ const next=branches[state] || flow()[flow().indexOf(state)+1];
+ if(!deadline && !hasReceived()){
+  playing=auto;
+  $('#display').click();
+ }else show(next,auto);
+}
+$('#restart').onclick=()=>preview('start',true);
+$('#play').onclick=()=>{
+ if(playing || canContinue()){
+  paused=playing;
+  playing=!playing;
+  controls();
+ }else preview('start',true);
+};
+$('#prev').onclick=()=>{
+ const prev=flow()[flow().indexOf(state)-1];
+ if(!prev || prev==='start' || !deadline) preview('start');
+ else show(prev);
+};
+$('#next').onclick=()=>advance(false);
+$('#display').onclick=$('#retry').onclick=()=>{
+ issue();
+ show('code',playing);
+};
+$('#network').onchange=()=>{
+ issue();
+ show('multi');
+};
+$('#jump').onclick=()=>{
+ $('.phone').scrollIntoView({block:'center'});
+ $('.phone button:not([hidden],.back)').focus({preventScroll:true});
+};
+
+document.querySelectorAll('[data-state]').forEach(button=>button.onclick=()=>{
+ preview(button.dataset.state);
+});
+$('#first').onclick=()=>{repeat=false;preview('start')};
+$('#again').onclick=()=>{repeat=true;preview('start')};
+$('#theme').onclick=()=>{
+ const dark=root.classList.toggle('dark');
+ $('#theme').setAttribute('aria-pressed',dark);
+ $('#theme').innerHTML=icon(dark?'sun':'moon');
+};
+let manualReduction=false;
+function motion(){
+ const reduced=preference.matches || manualReduction;
+ root.classList.toggle('reduced',reduced);
+ $('#motion').setAttribute('aria-pressed',reduced);
+ $('#motion').disabled=preference.matches;
+}
+$('#motion').onclick=()=>{
+ manualReduction=!manualReduction;
+ motion();
+};
+preference.onchange=motion;
+motion();
+preview('start');
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden && deadline) closeCode();
+});
+let previous=performance.now();
+setInterval(()=>{
+ const now=performance.now(), delta=now-previous;
+ previous=now;
+ if(deadline && Date.now()>=deadline){closeCode();return}
+ if(playing){
+  elapsed+=delta;
+  if(state==='start' && elapsed>=1450) root.classList.add('pressed');
+  if(elapsed>=duration[state]){advance(true);return}
+ }
+ if(deadline) update();
+},50);
+</script>
+</body>
+</html>

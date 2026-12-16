@@ -40,7 +40,7 @@ struct MainAppView: View {
                 AppSegments(titles: ["記錄", "詞庫"], selection: $selection)
             }.padding(.horizontal, 20).padding(.top, 8)
             if selection == 0 { RecordsView(model: model) }
-            else { DictionaryView(dictionary: model.dictionary) }
+            else { DictionaryView(model: model) }
         }.foregroundStyle(AppStyle.ink).background(AppStyle.background)
     }
 }
@@ -126,8 +126,8 @@ struct RecordsView: View {
         if !model.hasFullAccessConfirmation { items.append(("keyboard", "完整取用尚未確認——切到 SayIt 鍵盤一次")) }
         if model.microphonePermission != .granted { items.append(("keyboard", "麥克風沒有允許——錄音用不了")) }
         if model.keyStatuses[.groq] != "已設定" { items.append(("key", "Groq 金鑰有問題——轉不了文字")) }
-        if let provider = model.snapshot?.provider, model.keyStatuses[provider] != "已設定" {
-            items.append(("key", "Mac 選的 AI 整理那家沒有金鑰——整理會先跳過"))
+        if let provider = model.snapshot?.provider, provider != .transcriptionOnly, model.keyStatuses[provider] != "已設定" {
+            items.append(("key", "未設定 \(provider.displayName) 金鑰，會先跳過整理"))
         }
         return items
     }
@@ -174,46 +174,42 @@ struct RecordDetailView: View {
 }
 
 struct DictionaryView: View {
-    let dictionary: IosDictionary?
+    @ObservedObject var model: AppModel
     @State private var query = ""
     @State private var source = 0
-    private var terms: [IosDictionary.Term] {
-        (dictionary?.terms ?? []).filter {
-            (query.isEmpty || $0.term.localizedCaseInsensitiveContains(query)) && (source == 0 || $0.source == (source == 1 ? .manual : .auto))
-        }
-    }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let dictionary {
+                if let dictionary = model.dictionary {
                     Label("\(dictionary.terms.count) 個詞 · 更新 \(KeyboardOnboarding.localTime(dictionary.updatedAt))", systemImage: "book")
                         .font(.system(size: 14)).foregroundStyle(AppStyle.secondary)
                 }
                 HStack { Image(systemName: "magnifyingglass"); TextField("搜尋詞", text: $query) }
                     .padding(12).background(AppStyle.card, in: RoundedRectangle(cornerRadius: 14)).accessibilityLabel("搜尋詞庫")
                 AppSegments(titles: ["全部", "手動", "自動學的"], selection: $source)
-                if let dictionary {
-                    AppPanel {
+                if let dictionary = model.dictionary {
+                    let terms = dictionary.search(query, source: source)
+                    LazyVStack(spacing: 0) {
                         ForEach([IosDictionary.Term.Source.manual, .auto], id: \.self) { category in
-                            let entries = terms.filter { $0.source == category }
-                            if !entries.isEmpty {
+                            if let entries = terms[category] {
                                 Text(category == .manual ? "手動加的" : "自動學的").font(.system(size: 13.5, weight: .semibold))
                                     .foregroundStyle(AppStyle.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(14)
-                                ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+                                ForEach(entries.indices, id: \.self) { index in
+                                    let entry = entries[index]
                                     HStack {
                                         Image(systemName: category == .manual ? "pencil" : "sparkles").frame(width: 24)
                                         Text(entry.term).font(.system(size: 16, weight: .semibold)); Spacer()
                                         Text(category == .manual ? "手動" : "自動學的").font(.system(size: 13)).foregroundStyle(AppStyle.secondary)
                                     }.padding(.horizontal, 16).frame(minHeight: 52)
-                                    Divider().padding(.leading, 16)
+                                        .overlay(alignment: .bottom) { Divider().padding(.leading, 16) }
                                 }
                             }
                         }
                         if terms.isEmpty { Text("找不到符合的詞").padding(20) }
-                        if dictionary.omittedCount > 0 { Label("另有 \(dictionary.omittedCount) 個詞只在 Mac 上", systemImage: "laptopcomputer").font(.system(size: 13.5)).padding(16) }
-                    }
-                    Label("在 Mac 上新增，會自動帶過來", systemImage: "info.circle").font(.system(size: 13.5)).foregroundStyle(AppStyle.secondary)
-                } else { AppEmpty(icon: "laptopcomputer", title: "還沒收到 Mac 的詞庫", subtitle: "在 Mac 打開 SayIt 一次就會同步") }
+                        if dictionary.omittedCount > 0 { Label("另有 \(dictionary.omittedCount) 個詞未同步", systemImage: "laptopcomputer").font(.system(size: 13.5)).padding(16) }
+                    }.background(AppStyle.card, in: RoundedRectangle(cornerRadius: 20))
+                    Label(model.source?.updateHint ?? model.syncError, systemImage: "info.circle").font(.system(size: 13.5)).foregroundStyle(AppStyle.secondary)
+                } else { AppEmpty(icon: "laptopcomputer", title: "尚無詞庫", subtitle: model.syncError.isEmpty ? "請從電腦同步詞庫" : model.syncError) }
             }.padding(.horizontal, 20).padding(.bottom, 20)
         }
     }

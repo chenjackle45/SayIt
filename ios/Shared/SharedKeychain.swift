@@ -3,11 +3,12 @@ import Security
 
 /// 兩個 target 共用群組；API 金鑰同步，本機同意與確認紀錄不同步。
 struct SharedKeychain {
-    enum Account: String {
+    enum Account: String, CodingKey {
         case apiKey = "groq"
         case openai, anthropic, gemini
         case snapshot = "iosSnapshot.v1"
         case dictionary = "iosDictionary.v1"
+        case scan = "scan.v2"
         case enhanceConsent
         case consent = "groq-consent"
         case sentinel = "shared-sentinel"

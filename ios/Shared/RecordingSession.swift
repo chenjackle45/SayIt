@@ -118,7 +118,7 @@ struct RecordingSession {
     }
 
     @discardableResult
-    mutating func begin(id: UUID, documentIdentifier: UUID? = nil, replacesSelection: Bool = false) -> Bool {
+    mutating func begin(id: UUID, source: SyncSource? = nil, documentIdentifier: UUID? = nil, replacesSelection: Bool = false) -> Bool {
         guard canBegin else { return false }
         removeAudio()
         lastError = nil
@@ -126,7 +126,7 @@ struct RecordingSession {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try excludeFromBackup(directory)
-            let file = directory.appendingPathComponent("\(id.uuidString).pcm")
+            let file = directory.appendingPathComponent(source?.pcmName(id) ?? "\(id.uuidString).pcm")
             try Data().write(to: file, options: .completeFileProtectionUnlessOpen)
             audioURL = file
         } catch { lastError = "無法建立錄音檔：\(error.localizedDescription)"; return false }
@@ -208,6 +208,8 @@ struct RecordingSession {
             onStage("組包前")
             let upload = try GroqTranscription.makeUpload(pcmURL: file, key: key, snapshot: snapshot, sampleRanges: ranges)
             onStage("組包後")
+            // 組包期間主 App 仍能切來源或撤回同意，送出前再讀一次。
+            guard try read(.consent) == "agreed" else { throw GroqTranscription.Failure(message: "傳送同意已撤回，未送出") }
             let task = network.uploadTask(with: upload.request, fromFile: upload.file, completionHandler: completion)
             onStage("上傳開始")
             task.resume()

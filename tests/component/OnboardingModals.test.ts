@@ -42,6 +42,7 @@ async function render(realSidebar = false) {
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: "/records", component: { template: "<p>記錄</p>" } },
     { path: "/dictionary", component: { template: "<p>詞庫</p>" } },
+    { path: "/sync", component: slot },
     { path: "/settings/:tab", component: { template: "<p>設定</p>" } },
     { path: "/settings", redirect: "/settings/general" },
   ] });
@@ -389,4 +390,23 @@ it.each(["reinitializing", "reinitializeError"])("輔助使用引導在焦點查
     reject(new Error("fixture recovery failure")); await recovering; await flushPromises();
     expect(dialog.textContent).toContain(i18n.global.t("accessibility.reinitializeError"));
   }
+});
+
+it.each([["Macintosh", "iPhone 自動同步"], ["Windows", "用手機掃碼"]])("%s 常態側欄第三項顯示同步副標，頁標題不變，進設定後隱藏", async (ua, subtitle) => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
+  const { wrapper, router } = await render();
+  const link = wrapper.findAll('a')[2];
+  expect(link.attributes("href")).toBe("/sync");
+  expect(link.element.parentElement?.getAttribute("size")).toBe("lg");
+  expect(link.get("small").text()).toBe(subtitle);
+  expect(link.text()).toBe("同步到手機" + subtitle);
+  expect(wrapper.findAll("a small")).toHaveLength(1);
+  expect(link.find(".lucide-smartphone").exists()).toBe(true);
+  const appRouter = (await import("../../src/router")).default;
+  const sync = appRouter.resolve("/sync").matched[0];
+  expect(sync.components?.default).toBe((await import("../../src/views/SyncView.vue")).default);
+  await router.push("/sync");
+  expect(wrapper.getComponent({ name: "SiteHeader" }).props("title")).toBe("同步到手機");
+  await router.push("/settings/general");
+  expect(wrapper.find('a[href="/sync"]').exists()).toBe(false);
 });

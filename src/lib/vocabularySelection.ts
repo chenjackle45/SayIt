@@ -86,8 +86,8 @@ function matchingRatio(term: string, rawText: string): number | null {
 
 /** 只送使用者在收件匣確認過（applied）的聽錯配對：自動學到的配對先當建議，避免回推出錯時悄悄污染整理 */
 export function selectAiVocabulary(
-  vocabulary: VocabularyEntry[],
-  replacements: VocabularyReplacementEntry[],
+  vocabulary: Pick<VocabularyEntry, "id" | "term" | "source" | "correctionCount">[],
+  replacements: Pick<VocabularyReplacementEntry, "vocabularyId" | "status" | "misheard">[],
   rawText: string,
 ): AiVocabularyCandidate[] {
   return vocabulary.map((entry) => ({
@@ -100,4 +100,9 @@ export function selectAiVocabulary(
       b.entry.correctionCount - a.entry.correctionCount)
     .slice(0, 20)
     .map(({ entry, replacements }) => ({ term: entry.term, replacements }));
+}
+
+export function formatAiVocabularyCandidate({ term, replacements }: AiVocabularyCandidate): string {
+  return replacements.length === 0 ? term :
+    `${term} (${replacements.map((misheard) => `${misheard} → ${term}`).join("; ")})`;
 }

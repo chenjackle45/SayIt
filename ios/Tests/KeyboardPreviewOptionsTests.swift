@@ -111,7 +111,7 @@ final class KeyboardPreviewFixtureSurfaceTests: XCTestCase {
         for (name, fixture) in fixtures {
             let surface = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: 393, height: KeyboardTokens.Layout.height))
             surface.render(mode: fixture.mode, isFix: fixture.isFix, page: fixture.page, shifted: false,
-                           state: fixture.state, issue: fixture.issue, consent: false, notice: nil,
+                           state: fixture.state, issue: fixture.issue, prompt: nil, notice: nil,
                            returnTitle: "傳送", globe: false, selectedText: fixture.selectedText)
             surface.updateTime(fixture.seconds)
             surface.layoutIfNeeded()

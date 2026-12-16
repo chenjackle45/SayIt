@@ -104,19 +104,7 @@ final class LocalRecordsTests: XCTestCase {
         try store.deleteAll()
         XCTAssertTrue(try store.list(retention: .forever).isEmpty)
         XCTAssertTrue(FileManager.default.fileExists(atPath: store.directory.path))
-        #if os(macOS)
-        // macOS /tmp 的 URLResourceValues 讀回 false，但排除備份 xattr 確實存在。
-        let name = "com.apple.metadata:com_apple_backup_excludeItem"
-        let size = getxattr(store.directory.path, name, nil, 0, 0, 0)
-        XCTAssertGreaterThan(size, 0)
-        var data = Data(count: max(0, size))
-        let count = data.withUnsafeMutableBytes { getxattr(store.directory.path, name, $0.baseAddress, $0.count, 0, 0) }
-        XCTAssertEqual(count, size)
-        let attribute = try PropertyListSerialization.propertyList(from: data, format: nil) as? String
-        XCTAssertEqual(attribute, "com.apple.backupd")
-        #else
-        XCTAssertEqual(try store.directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
-        #endif
+        try assertExcludedFromBackup(store)
         try store.append(new, preferences: preferences)
         XCTAssertEqual(try store.list(retention: .forever), [new])
     }
@@ -265,7 +253,23 @@ final class LocalRecordsTests: XCTestCase {
             try directory.setResourceValues(values)
         })
         XCTAssertEqual(calls, 1, "第一次標記失敗後，下次開啟要重建資料夾並再標一次")
+        try assertExcludedFromBackup(store)
+    }
+
+    private func assertExcludedFromBackup(_ store: LocalRecordStore) throws {
+        #if os(macOS)
+        // macOS /tmp 的 URLResourceValues 讀回 false，但排除備份 xattr 確實存在。
+        let name = "com.apple.metadata:com_apple_backup_excludeItem"
+        let size = getxattr(store.directory.path, name, nil, 0, 0, 0)
+        XCTAssertGreaterThan(size, 0)
+        var data = Data(count: max(0, size))
+        let count = data.withUnsafeMutableBytes { getxattr(store.directory.path, name, $0.baseAddress, $0.count, 0, 0) }
+        XCTAssertEqual(count, size)
+        let attribute = try PropertyListSerialization.propertyList(from: data, format: nil) as? String
+        XCTAssertEqual(attribute, "com.apple.backupd")
+        #else
         XCTAssertEqual(try store.directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        #endif
     }
 
     func testDeletionPermissionFailurePropagates() throws {

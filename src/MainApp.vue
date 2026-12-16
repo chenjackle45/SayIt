@@ -11,6 +11,7 @@ import {
   Mic,
   Settings,
   SlidersHorizontal,
+  Smartphone,
   Sparkles,
 } from "lucide-vue-next";
 import { useI18n } from "vue-i18n";
@@ -69,10 +70,14 @@ declare const __APP_VERSION__: string;
 const appVersion = __APP_VERSION__;
 const { t } = useI18n();
 
-// 改版側欄只留兩項；偏好設定在側欄底部，按下進入「設定模式」（側欄換成設定分類）。
+// 偏好設定在側欄底部，按下進入「設定模式」（側欄換成設定分類）。
 const navItems = computed(() => [
   { path: "/records", label: t("mainApp.nav.records"), icon: markRaw(AudioLines) },
   { path: "/dictionary", label: t("mainApp.nav.words"), icon: markRaw(BookOpen) },
+  {
+    path: "/sync", label: t("mainApp.nav.sync"), icon: markRaw(Smartphone),
+    subtitle: t(navigator.userAgent.includes("Macintosh") ? "sync.mac.subtitle" : "sync.windows.subtitle"),
+  },
 ]);
 
 // 設定分類：順序照拍板 demo，各設定放哪一頁照計畫功能去向表
@@ -90,6 +95,7 @@ const { isInSettings, openSettings, exitSettings } = useSettingsNavigation();
 const PAGE_TITLE_KEYS: Record<string, string> = {
   "/records": "mainApp.nav.records",
   "/dictionary": "mainApp.nav.words",
+  "/sync": "mainApp.nav.sync",
 };
 const currentPageTitle = computed(() => {
   if (isInSettings.value) return t(`preferences.tabs.${String(route.params.tab ?? "general")}`);
@@ -409,11 +415,12 @@ onUnmounted(() => {
               <SidebarMenuItem v-for="item in navItems" :key="item.path">
                 <SidebarMenuButton
                   as-child
+                  :size="item.subtitle ? 'lg' : 'default'"
                   :is-active="route.path.startsWith(item.path)"
                 >
                   <RouterLink :to="item.path">
                     <component :is="item.icon" />
-                    <span>{{ item.label }}</span>
+                    <span>{{ item.label }}<small v-if="item.subtitle" class="block text-xs text-muted-foreground">{{ item.subtitle }}</small></span>
                   </RouterLink>
                 </SidebarMenuButton>
                 <SidebarMenuBadge v-if="item.path === '/dictionary' && vocabularyStore.inboxCount > 0" data-testid="vocabulary-inbox-count">

@@ -109,16 +109,7 @@ export function stripReasoningTags(text: string): string {
 
 export type ApiKeySource = string | (() => Promise<string>);
 
-export async function enhanceText(
-  rawText: string,
-  apiKey: ApiKeySource,
-  options?: EnhanceOptions,
-): Promise<EnhanceResult> {
-  apiKey = typeof apiKey === "function" ? await apiKey() : apiKey;
-  if (!apiKey || apiKey.trim() === "") {
-    throw new Error("API Key not configured");
-  }
-
+export function buildEnhanceRequest(rawText: string, apiKey: string, options?: EnhanceOptions) {
   const modelId = options?.modelId ?? DEFAULT_LLM_MODEL_ID;
   const providerId = getProviderIdForModel(modelId);
 
@@ -134,8 +125,20 @@ export async function enhanceText(
     maxTokens: options?.maxTokens ?? getDefaultMaxTokens(providerId),
   };
 
-  const { url, init } = buildFetchParams(providerId, request, apiKey);
+  return { providerId, ...buildFetchParams(providerId, request, apiKey) };
+}
 
+export async function enhanceText(
+  rawText: string,
+  apiKey: ApiKeySource,
+  options?: EnhanceOptions,
+): Promise<EnhanceResult> {
+  apiKey = typeof apiKey === "function" ? await apiKey() : apiKey;
+  if (!apiKey || apiKey.trim() === "") {
+    throw new Error("API Key not configured");
+  }
+
+  const { providerId, url, init } = buildEnhanceRequest(rawText, apiKey, options);
   const response = await withTimeout(
     fetch(url, {
       ...init,

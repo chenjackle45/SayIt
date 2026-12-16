@@ -2,9 +2,12 @@ import Foundation
 
 enum EnhancementProvider: String, Codable, CaseIterable {
     case groq, openai, anthropic, gemini
+    case transcriptionOnly = ""
+    static let allCases: [Self] = [.groq, .openai, .anthropic, .gemini]
 
     var displayName: String {
         switch self {
+        case .transcriptionOnly: return "只轉錄"
         case .groq: return "Groq"
         case .openai: return "OpenAI"
         case .anthropic: return "Anthropic"
@@ -13,11 +16,11 @@ enum EnhancementProvider: String, Codable, CaseIterable {
     }
 
     var keyAccount: SharedKeychain.Account {
-        switch self {
-        case .groq: return .apiKey
-        case .openai: return .openai
-        case .anthropic: return .anthropic
-        case .gemini: return .gemini
+        get throws {
+            guard let account = SharedKeychain.Account(rawValue: rawValue) else {
+                throw GroqTranscription.Failure(message: "只轉錄沒有整理金鑰")
+            }
+            return account
         }
     }
 }
@@ -46,6 +49,14 @@ struct IosDictionary: Codable, Equatable {
     let terms: [Term]
     let omittedCount: Int
     let updatedAt: String
+
+    func search(_ query: String, source: Int) -> [Term.Source: [Term]] {
+        let matches = terms.filter {
+            (source == 0 || $0.source == (source == 1 ? .manual : .auto)) &&
+            (query.isEmpty || $0.term.localizedCaseInsensitiveContains(query))
+        }
+        return Dictionary(grouping: matches, by: \.source)
+    }
 }
 
 enum IosSyncedSettings {
@@ -66,22 +77,24 @@ enum IosSyncedSettings {
     /// 整理同意每家服務各記一筆，以逗號分隔（例：`openai,declined:groq`）；舊版單筆格式照讀。
     /// 回傳 true／false＝同意／拒絕過，nil＝還沒問過。
     static func hasAgreed(provider: EnhancementProvider, value: String?) -> Bool? {
+        guard provider != .transcriptionOnly else { return nil }
         let entries = (value ?? "").components(separatedBy: ",")
         // 同一家同時有兩種答案時拒絕優先，不送出文字。
         if entries.contains("declined:\(provider.rawValue)") { return false }
-        if entries.contains(provider.rawValue) { return true }
+        if entries.contains(provider.rawValue) || entries.contains("v2:\(provider.rawValue)") { return true }
         return nil
     }
 
     static func needsEnhancementConsent(provider: EnhancementProvider, value: String?) -> Bool {
-        hasAgreed(provider: provider, value: value) == nil
+        provider != .transcriptionOnly && hasAgreed(provider: provider, value: value) == nil
     }
 
     /// 更新一家服務的答案，保留其他家。
     static func recordingConsent(_ value: String?, provider: EnhancementProvider, agreed: Bool) -> String {
+        guard provider != .transcriptionOnly else { return value ?? "" }
         let others = (value ?? "").components(separatedBy: ",").filter {
-            !$0.isEmpty && $0 != provider.rawValue && $0 != "declined:\(provider.rawValue)"
+            !$0.isEmpty && $0 != provider.rawValue && $0 != "v2:\(provider.rawValue)" && $0 != "declined:\(provider.rawValue)"
         }
-        return (others + [agreed ? provider.rawValue : "declined:\(provider.rawValue)"]).joined(separator: ",")
+        return (others + [agreed ? "v2:\(provider.rawValue)" : "declined:\(provider.rawValue)"]).joined(separator: ",")
     }
 }

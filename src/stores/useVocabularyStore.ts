@@ -20,7 +20,7 @@ import {
 } from "../lib/vocabularyTransfer";
 import type { VocabularyChangedPayload } from "../types/events";
 import i18n from "../i18n";
-import { selectWhisperVocabulary, selectAiVocabulary } from "../lib/vocabularySelection";
+import { selectWhisperVocabulary, selectAiVocabulary, formatAiVocabularyCandidate } from "../lib/vocabularySelection";
 import { buildCleanupCandidates } from "../lib/vocabularyCleanup";
 import type { LearnedVocabularyPair } from "../lib/vocabularyLearning";
 
@@ -536,10 +536,7 @@ export const useVocabularyStore = defineStore("vocabulary", () => {
         id: row.id, vocabularyId: row.vocabulary_id, misheard: row.misheard,
         hitCount: row.hit_count, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at,
       }));
-      return selectAiVocabulary(termList.value, replacements, rawText).map((candidate) =>
-        candidate.replacements.length === 0 ? candidate.term :
-          `${candidate.term} (${candidate.replacements.map((misheard) => `${misheard} → ${candidate.term}`).join("; ")})`,
-      );
+      return selectAiVocabulary(termList.value, replacements, rawText).map(formatAiVocabularyCandidate);
     } catch (error) {
       captureError(error, { source: "vocabulary", step: "ai-selection" });
       return [];

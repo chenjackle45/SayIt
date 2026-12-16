@@ -115,3 +115,39 @@ describe("macOS 的逐服務金鑰來源與即時重讀", () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 });
+
+vi.mock("../../src/stores/useVocabularyStore", () => ({
+  useVocabularyStore: () => ({ fetchTermList: vi.fn(), termList: [] }),
+}));
+vi.mock("../../src/lib/database", () => ({ getDatabase: () => ({ select: async () => [] }) }));
+
+describe("同步到手機：prepareSyncSession", () => {
+  async function syncStore() {
+    const s = await settings();
+    s.isLoaded = true;
+    return (await import("../../src/stores/useSyncStore")).useSyncStore();
+  }
+
+  it("送出即時讀到且格式可傳的金鑰，其他的列為略過", async () => {
+    const store = await syncStore();
+    invoke.mockResolvedValueOnce({ status: "available", value: " gsk_ok " })
+      .mockResolvedValueOnce({ status: "error", code: -25308 })
+      .mockResolvedValueOnce({ status: "available", value: "sk-ant 有空白" })
+      .mockResolvedValueOnce({ status: "available", value: "AIza-ok" });
+    expect(await store.prepareSyncSession({ isCurrent: () => true })).toMatchObject({
+      summary: { providers: ["groq", "gemini"], skipped: ["openai", "anthropic"] },
+    });
+    const [, args] = invoke.mock.calls.find(([command]) => command === "create_sync_session")!;
+    expect(JSON.parse(args.json).keys).toEqual({ groq: "gsk_ok", gemini: "AIza-ok" });
+  });
+
+  it("Groq 沒有、讀不到、格式不可傳時不建立同步碼，各回不同原因", async () => {
+    const store = await syncStore();
+    expect(await store.prepareSyncSession()).toEqual({ error: "NO_GROQ" });
+    invoke.mockResolvedValueOnce({ status: "error", code: -25308 });
+    expect(await store.prepareSyncSession()).toEqual({ error: "GROQ_UNREADABLE" });
+    invoke.mockResolvedValueOnce({ status: "available", value: "gsk_" + "a".repeat(600) });
+    expect(await store.prepareSyncSession()).toEqual({ error: "GROQ_INVALID" });
+    expect(invoke.mock.calls.some(([command]) => command === "create_sync_session")).toBe(false);
+  });
+});

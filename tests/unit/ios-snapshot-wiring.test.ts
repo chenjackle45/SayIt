@@ -17,6 +17,7 @@ describe("iPhone快照接線契約", () => {
     expect(rust).toContain("ios_snapshot::build_ios_snapshot,");
     expect(source("src-tauri/src/ios_snapshot.rs")).toContain("crate::api_key::write_ios_sync");
     expect(source("src-tauri/src/api_key.rs")).toContain("native::write_sync_item(account, value)");
-    expect(source("src-tauri/src/plugins/transcription.rs")).toContain("pub(crate) fn format_whisper_prompt");
+    expect(source("src-tauri/src/plugins/transcription.rs")).toContain("pub(crate) use whisper_prompt::format_whisper_prompt");
+    expect(source("src-tauri/src/plugins/transcription/whisper_prompt.rs")).toContain("pub(crate) fn format_whisper_prompt");
   });
 });

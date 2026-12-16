@@ -1,4 +1,64 @@
 {
+  "sync": {
+    "mac": {
+      "subtitle": "iPhone 自動同步",
+      "title": "iPhone 已透過 iCloud 自動同步，不用掃碼",
+      "detail": "金鑰透過 iCloud 鑰匙圈同步，詞庫透過 iCloud 同步。",
+      "heading": "Android 手機掃碼同步"
+    },
+    "windows": {
+      "subtitle": "用手機掃碼",
+      "title": "Android 和 iPhone 都用掃碼",
+      "detail": "在手機的 SayIt App 裡點「從電腦同步」，掃描下方顯示的同步碼。",
+      "heading": "用手機掃碼同步"
+    },
+    "update": "請先將手機上的 SayIt 更新到最新版",
+    "keys": "金鑰",
+    "keysUnit": "把",
+    "settings": "設定",
+    "settingsUnit": "項",
+    "vocab": "詞庫",
+    "vocabUnit": "筆",
+    "notice": "碼含金鑰，請遮好螢幕，別截圖或分享",
+    "display": "顯示同步碼",
+    "privacy": "資料加密後直接傳到手機，不經雲端。",
+    "voice": "使用語音輸入時",
+    "transcription": "轉錄服務會收到錄音和詞庫的正確寫法，不會收到聽錯的寫法。",
+    "enhancement": "整理服務會收到逐字稿、相關詞、這次用到的錯字和正確寫法，以及自訂提示詞。",
+    "loading": "正在準備同步碼…",
+    "waiting": "等待手機連線",
+    "rotating": "正在輪播同步碼",
+    "single": "單張同步碼",
+    "loop": "循環播放",
+    "multi": "多張碼",
+    "multiWifi": "多張碼＋Wi-Fi",
+    "fallback": "手機連不上？改用多張碼",
+    "confirm": "請在手機上確認是否已收齊。",
+    "back": "返回同步頁",
+    "guide": "在手機的 SayIt App 裡點「從電腦同步」，或到設定點「從電腦更新」。點「開始掃碼」，允許使用相機。",
+    "aim": "請保持對準螢幕，等手機顯示已收齊。漏掃的碼會再出現。",
+    "sent": "已送出",
+    "wifiOnly": "詞庫較大，請讓手機與電腦連同一個 Wi-Fi。",
+    "changeNetwork": "手機連不上？換一個網路",
+    "remaining": "剩下 {time}",
+    "close": "關閉同步碼",
+    "expired": "同步碼已關閉，請重新顯示",
+    "warning": "這個碼包含你的金鑰、設定與詞庫，不要截圖或分享；在公共場所注意螢幕不要被旁人看到。如果有人拍下同步碼，請到各服務後台更換金鑰。倒數結束不會讓已拍下的碼失效。",
+    "skipped": "{providers} 金鑰讀不到或格式不對，這次會略過，可在手機設定裡手動貼上。",
+    "errors": {
+      "NO_GROQ": "請先儲存 Groq 金鑰。",
+      "GROQ_UNREADABLE": "讀不到 Groq 金鑰，請重新開啟 SayIt 再試。",
+      "GROQ_INVALID": "Groq 金鑰格式不符，請重新貼上並儲存。",
+      "SETTINGS_UNREADABLE": "讀不到設定，無法同步。",
+      "VOCAB_UNREADABLE": "讀不到詞庫或辨識紀錄，無法同步。",
+      "TOO_MANY_TERMS": "詞庫超過 20,000 筆，無法同步。",
+      "PROMPT_TOO_LONG": "自訂提示詞超過 20,000 字元，請縮短後再試。",
+      "TOO_LARGE_PLAINTEXT": "壓縮前的同步資料超過 8 MiB。",
+      "TOO_LARGE_CIPHERTEXT": "加密後的同步資料超過 1 MiB。",
+      "TOO_MANY_SLICES_NO_LAN": "加密後的同步資料有 {bytes} 位元組，需透過 Wi-Fi 傳送。電腦無法開啟區網連線，請確認網路後再試。",
+      "SESSION_FAILED": "無法建立同步碼，請再試一次。"
+    }
+  },
   "common": {
     "save": "儲存",
     "delete": "刪除",
@@ -523,6 +583,7 @@
     "nav": {
       "records": "記錄",
       "words": "詞庫",
+      "sync": "同步到手機",
       "preferences": "偏好設定"
     },
     "update": {
