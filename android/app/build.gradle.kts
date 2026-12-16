@@ -1,3 +1,6 @@
+import java.util.Properties
+
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -18,8 +21,31 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // 上架用的上傳金鑰放在 repo 外（預設 ~/.android-keys/sayit-upload.properties，可用
+    // -PsayitUploadKeyProperties=<路徑> 改）；沒有這個檔時 release 照舊不簽章，CI 不受影響。
+    val uploadKeyFile = file(
+        (findProperty("sayitUploadKeyProperties") as String?)
+            ?: "${System.getProperty("user.home")}/.android-keys/sayit-upload.properties"
+    )
+    val uploadKey = if (uploadKeyFile.exists()) {
+        Properties().apply { uploadKeyFile.inputStream().use { load(it) } }
+    } else {
+        null
+    }
+    signingConfigs {
+        if (uploadKey != null) {
+            create("upload") {
+                storeFile = file(uploadKey.getProperty("storeFile"))
+                storePassword = uploadKey.getProperty("storePassword")
+                keyAlias = uploadKey.getProperty("keyAlias")
+                keyPassword = uploadKey.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (uploadKey != null) signingConfig = signingConfigs.getByName("upload")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

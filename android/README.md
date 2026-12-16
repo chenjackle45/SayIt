@@ -29,6 +29,18 @@ cd android
 ./gradlew assembleRelease
 ```
 
+## 上架用的簽章（Google Play）
+
+```powershell
+# 建置上架用的 AAB（有上傳金鑰才會簽章）
+./gradlew bundleRelease
+# 產物：android/app/build/outputs/bundle/release/app-release.aab
+```
+
+- **上傳金鑰**放在 repo 外：`~/.android-keys/sayit-upload.jks`，密碼與別名在同資料夾的 `sayit-upload.properties`。`app/build.gradle.kts` 預設讀這個檔，也可用 `-PsayitUploadKeyProperties=<路徑>` 指定。沒有這個檔時 Release 照舊不簽章。
+- **備份**：金鑰檔要另外加密備份到雲端，備份位置與密碼不寫在 repo。
+- 金鑰真的弄丟時：Play 有開「Play 應用程式簽署」，可在 Play Console 申請重設上傳金鑰（要等 Google 審核），App 本身不用換。
+
 ## 安裝至模擬器或實機
 
 ```powershell
