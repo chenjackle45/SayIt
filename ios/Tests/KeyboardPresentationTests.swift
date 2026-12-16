@@ -1,6 +1,15 @@
 import XCTest
 
 final class KeyboardPresentationTests: XCTestCase {
+    func testVoicePunctuationFollowsPeriodAvailability() {
+        for state: RecordingSession.State in [.idle, .inserted, .readyToInsert(automatically: false), .readyToInsert(automatically: true)] {
+            XCTAssertTrue(KeyboardPresentation.showsVoicePunctuation(for: state))
+        }
+        for state: RecordingSession.State in [.recording, .transcribing, .error(.timeout)] {
+            XCTAssertFalse(KeyboardPresentation.showsVoicePunctuation(for: state))
+        }
+    }
+
     func testVoiceCommaSurvivesCallbacksButNotCursorMovement() throws {
         let id = UUID()
         let mark = try XCTUnwrap(VoiceComma(document: id, text: "甲，", previous: "前", after: "前甲，"))
@@ -417,6 +426,38 @@ final class KeyboardSurfaceTests: XCTestCase {
         XCTAssertGreaterThan(deletes, 1, "更新 Return 不應停止原本的長按計時器")
     }
 
+    func testSurfaceLeavesSystemBackgroundVisible() {
+        let view = surface()
+        XCTAssertTrue(descendants(view, of: UIVisualEffectView.self).isEmpty)
+        XCTAssertEqual(view.subviews.count, 1)
+        XCTAssertTrue(view.subviews.first is UIStackView)
+        for layer in [view] + view.subviews {
+            XCTAssertEqual(layer.backgroundColor?.cgColor.alpha ?? 0, 0)
+        }
+    }
+
+    func testVoicePunctuationCentersFivePlainInsertKeys() throws {
+        let names = ["問號", "驚嘆號", "頓號", "冒號", "分號"]
+        let view = surface()
+        var output: [String] = []
+        view.onAction = { if case .text(let mark) = $0 { output.append(mark) } }
+        view.render(mode: .voice, isFix: false, page: 0, shifted: false, state: .idle, issue: nil,
+                    prompt: nil, notice: "無法開始錄音", returnTitle: "換行", globe: true)
+        view.layoutIfNeeded()
+        XCTAssertTrue(descendants(view, of: UILabel.self).contains { $0.text == "無法開始錄音" })
+        for (index, name) in names.enumerated() {
+            let key = try XCTUnwrap(descendants(view, of: KeyboardKey.self).first { $0.accessibilityLabel == name })
+            let frame = key.convert(key.bounds, to: view)
+            XCTAssertEqual(frame, CGRect(x: 50 + 44 * index, y: 45, width: 44, height: 44))
+            key.sendActions(for: .touchUpInside)
+        }
+        XCTAssertEqual(output, ["？", "！", "、", "：", "；"])
+        for other in [surface(state: .recording), surface(state: .transcribing), surface(state: .error(.timeout)),
+                      surface(issue: .offline)] {
+            XCTAssertFalse(descendants(other, of: KeyboardKey.self).contains { names.contains($0.accessibilityLabel ?? "") })
+        }
+    }
+
     func testPeriodHoldCommitsOnlyAtEndAndCancelsOnRender() throws {
         let view = surface()
         var output: [String] = []
@@ -429,7 +470,7 @@ final class KeyboardSurfaceTests: XCTestCase {
             hold.state = state
             view.perform(NSSelectorFromString("holdPeriod:"), with: hold)
         }
-        let hint = try XCTUnwrap(descendants(view, of: UILabel.self).first { $0.text == "點一下開始說話" })
+        let hint = try XCTUnwrap(descendants(view, of: KeyboardKey.self).first { $0.accessibilityLabel == "問號" }?.superview)
         let key = try XCTUnwrap(descendants(view, of: KeyboardKey.self).first { $0.accessibilityLabel == "句號" })
         let icon = try XCTUnwrap(descendants(key.cap, of: UIImageView.self).first)
         XCTAssertEqual(icon.image?.size, CGSize(width: 24, height: 24))
@@ -617,6 +658,7 @@ final class KeyboardSurfaceTests: XCTestCase {
             surface.render(mode: .voice, isFix: false, page: 0, shifted: false, state: .idle, issue: nil,
                            prompt: prompt, notice: nil, returnTitle: "換行", globe: true, pendingDuration: 3)
             let actions = descendants(surface, of: UIButton.self).compactMap(\.accessibilityLabel)
+            XCTAssertFalse(actions.contains("問號"))
             XCTAssertFalse(actions.contains("重送"))
             XCTAssertFalse(actions.contains("放棄"))
             XCTAssertFalse(actions.contains("同意並錄音"))

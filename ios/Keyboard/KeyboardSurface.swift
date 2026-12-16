@@ -276,33 +276,19 @@ final class KeyboardSurface: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .regular))
-        blur.isUserInteractionEnabled = false
-        blur.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(blur)
-        let tint = UIView()
-        tint.backgroundColor = KeyboardColors.value(\.panel)
-        tint.translatesAutoresizingMaskIntoConstraints = false
-        blur.contentView.addSubview(tint)
         stack.axis = .vertical
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
-        for view in [blur, stack] {
-            NSLayoutConstraint.activate([
-                view.leadingAnchor.constraint(equalTo: leadingAnchor), view.trailingAnchor.constraint(equalTo: trailingAnchor),
-                view.topAnchor.constraint(equalTo: topAnchor), view.bottomAnchor.constraint(equalTo: bottomAnchor),
-            ])
-        }
         NSLayoutConstraint.activate([
-            tint.leadingAnchor.constraint(equalTo: blur.contentView.leadingAnchor), tint.trailingAnchor.constraint(equalTo: blur.contentView.trailingAnchor),
-            tint.topAnchor.constraint(equalTo: blur.contentView.topAnchor), tint.bottomAnchor.constraint(equalTo: blur.contentView.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor), stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor), stack.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
     }
     required init?(coder: NSCoder) { fatalError("僅以程式建立鍵盤") }
     private weak var periodKey: KeyboardKey?
-    private weak var voiceHint: UILabel?
+    private weak var punctuationRow: UIStackView?
     private var candidates: UIStackView? {
-        didSet { voiceHint?.alpha = candidates == nil ? 1 : 0 }
+        didSet { punctuationRow?.alpha = candidates == nil ? 1 : 0 }
     }
 
     func stopRepeating() {
@@ -402,7 +388,9 @@ final class KeyboardSurface: UIView {
         top.isLayoutMarginsRelativeArrangement = true
         top.layoutMargins = UIEdgeInsets(top: 0, left: L.headerLeft, bottom: 0, right: L.headerRight)
         top.spacing = L.headerGap
-        if pendingDuration == nil && enhancementNotice == nil && KeyboardPresentation.showsBrand(mode: mode, badge: badge) {
+        // 待命的啟動失敗訊息改放頂列，讓標點鍵仍可操作。
+        let headerNotice = enhancementNotice ?? (mode == .voice && state == .idle && issue == nil && prompt == nil ? notice : nil)
+        if pendingDuration == nil && headerNotice == nil && KeyboardPresentation.showsBrand(mode: mode, badge: badge) {
             let brand = UIButton(type: .custom)
             let icon = UIImageView(image: UIImage(named: "KeyboardBrand"))
             icon.clipsToBounds = true
@@ -439,8 +427,8 @@ final class KeyboardSurface: UIView {
             caption.minimumScaleFactor = 0.7
             caption.accessibilityIdentifier = "pendingRecording"
             spacer = caption
-        } else if let enhancementNotice {
-            let caption = label(enhancementNotice, size: F.subtitle)
+        } else if let headerNotice {
+            let caption = label(headerNotice, size: F.subtitle)
             caption.numberOfLines = 2
             caption.adjustsFontSizeToFitWidth = true
             caption.minimumScaleFactor = 0.7
@@ -689,20 +677,19 @@ final class KeyboardSurface: UIView {
             hint.alignment = .center
             hint.isLayoutMarginsRelativeArrangement = true
             hint.layoutMargins = UIEdgeInsets(top: 0, left: L.hintInset, bottom: 0, right: L.hintInset)
-            let text: String
-            switch state {
-            case .recording: text = "再點一下送出"
-            case .transcribing: text = notice ?? "\(busyTitle)…"
-            case .inserted: text = "已插入"
-            case .error(let failure): text = failure.message
-            default: text = badge == .pending ? "結果放在頂列，點一下插入" : notice ?? "點一下開始說話"
-            }
-            let caption = label(text, size: F.hint)
-            voiceHint = caption
-            if state == .transcribing { busyLabel = caption }
-            caption.numberOfLines = 2
-            if case .error = state { caption.textColor = KeyboardColors.warning; caption.font = .systemFont(ofSize: F.warning) }
-            if state == .recording {
+            let showsMarks = KeyboardPresentation.showsVoicePunctuation(for: state)
+            if showsMarks {
+                punctuationRow = hint
+                hint.addArrangedSubview(UIView())
+                for (mark, name) in [("？", "問號"), ("！", "驚嘆號"), ("、", "頓號"), ("：", "冒號"), ("；", "分號")] {
+                    let button = key(mark, fontSize: F.punctuation) { .text(mark) }
+                    button.accessibilityLabel = name
+                    hint.addArrangedSubview(button)
+                }
+                hint.addArrangedSubview(UIView())
+                hint.arrangedSubviews.first!.widthAnchor.constraint(equalTo: hint.arrangedSubviews.last!.widthAnchor).isActive = true
+            } else if state == .recording {
+                let caption = label("再點一下送出", size: F.hint)
                 let time = label("0:00", size: F.hint)
                 time.textColor = KeyboardColors.ink; time.font = .monospacedDigitSystemFont(ofSize: F.hint, weight: UIFont.Weight(rawValue: F.semibold))
                 timeLabels.append(time)
@@ -712,7 +699,17 @@ final class KeyboardSurface: UIView {
                 let group = row([dot, time, caption], height: L.touchHeight); group.spacing = L.hintGap; group.alignment = .center
                 hint.addArrangedSubview(UIView()); hint.addArrangedSubview(group); hint.addArrangedSubview(UIView())
                 hint.arrangedSubviews.first!.widthAnchor.constraint(equalTo: hint.arrangedSubviews.last!.widthAnchor).isActive = true
-            } else { hint.addArrangedSubview(caption) }
+            } else if case .error(let failure) = state {
+                let caption = label(failure.message, size: F.warning)
+                caption.numberOfLines = 2
+                caption.textColor = KeyboardColors.warning
+                hint.addArrangedSubview(caption)
+            } else {
+                let caption = label(notice ?? "\(busyTitle)…", size: F.hint)
+                caption.numberOfLines = 2
+                busyLabel = caption
+                hint.addArrangedSubview(caption)
+            }
             stack.addArrangedSubview(hint)
             stack.addArrangedSubview(spacer(L.mainY - L.hintHeight))
             let main = UIView()
@@ -742,7 +739,7 @@ final class KeyboardSurface: UIView {
                                          icon.centerYAnchor.constraint(equalTo: period.cap.centerYAnchor)])
             periodKey = period
             period.accessibilityLabel = "句號"
-            period.isEnabled = !active && !error
+            period.isEnabled = showsMarks
             period.alpha = period.isEnabled ? 1 : 0.4
             if period.isEnabled {
                 let hold = UILongPressGestureRecognizer(target: self, action: #selector(holdPeriod(_:)))

@@ -132,6 +132,16 @@ class SayItKeyboardView(
     private val voiceContainer = LinearLayout(context)
     private val hintRow = LinearLayout(context)
     private val voiceHintLabel = TextView(context)
+    private val voiceMarks = listOf("？" to "問號", "！" to "驚嘆號", "、" to "頓號", "：" to "冒號", "；" to "分號")
+        .map { (mark, name) ->
+            TextView(context).apply {
+                text = mark
+                contentDescription = name
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17f)
+                setOnClickListener { callbacks.onCommitText(mark) }
+            }
+        }
     private val voiceMainRow = LinearLayout(context)
     private val leftRoundBtn = FrameLayout(context)
     private val commaIcon = ImageView(context)
@@ -146,7 +156,9 @@ class SayItKeyboardView(
     private val rightRoundBtn = ImageView(context)
     private val cardContainer = LinearLayout(context)
     private val voiceBottomRow = LinearLayout(context)
-    private val voiceGlobeBtn = ImageView(context)
+    private val voiceGlobeBtn = iconKey(R.drawable.ic_kb_language, "切換輸入法")
+    private val voiceLeft = iconKey(R.drawable.ic_kb_chevron_left, "左移游標")
+    private val voiceRight = iconKey(R.drawable.ic_kb_chevron_right, "右移游標")
     private val voiceSpaceBtn = TextView(context)
     private val voiceReturnBtn = TextView(context)
 
@@ -193,7 +205,7 @@ class SayItKeyboardView(
         menu.layout(x, y, x + w, y + h)
         overlay.add(menu)
         candidates = menu
-        voiceHintLabel.visibility = INVISIBLE
+        hintRow.visibility = INVISIBLE
         val toggle = Rect(0, 0, modeToggle.width, modeToggle.height)
         offsetDescendantRectToMyCoords(modeToggle, toggle)
         if (toggle.intersects(x, y, x + w, y + h)) modeToggle.visibility = INVISIBLE
@@ -303,11 +315,13 @@ class SayItKeyboardView(
         val screen = metrics.heightPixels
         // 高度上限只用在直向；橫向時螢幕很矮，套四成會把下面幾排鍵擠到要捲動，維持原本高度。
         val landscape = metrics.widthPixels > screen
-        val limit = if (landscape) Int.MAX_VALUE / 2 else keyboardHeightLimit(screen, metrics.density)
         val compact = !landscape && screen < 700 * metrics.density
+        // 提示列平時是一排標點鍵，至少 36dp 才好按；小螢幕語音頁為此把上限放寬 14dp（使用者 2026-12-17 選「加高一點」）。
+        val punctuationRoom = if (compact && typingContainer.visibility != VISIBLE) dp(14) else 0
+        val limit = if (landscape) Int.MAX_VALUE / 2 else keyboardHeightLimit(screen, metrics.density) + punctuationRoom
         val minimumRow = ceil(44 * metrics.density).toInt()
         // 頂列、刪除與底列保持 48dp，先收掉提示列與留白，再縮其餘兩列。
-        val hint = dp(22)
+        val hint = dp(36)
         val footer = if (compact) touchSize else touchSize + dp(6)
         voiceBottomRow.layoutParams.height = footer
         val minimum = if (typingContainer.visibility == VISIBLE) {
@@ -332,7 +346,7 @@ class SayItKeyboardView(
                 params.weight = 0f
             }
         }
-        hintRow.layoutParams.height = if (compact) hint else dp(30) + (body - 4 * touchSize) / 2
+        hintRow.layoutParams.height = if (compact) hint else maxOf(hint, dp(30) + (body - 4 * touchSize) / 2)
         val spec = if (compact) MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST) else heightMeasureSpec
         super.onMeasure(widthMeasureSpec, spec)
     }
@@ -459,7 +473,7 @@ class SayItKeyboardView(
 
     fun cancelPeriod() {
         modeToggle.visibility = VISIBLE
-        voiceHintLabel.visibility = VISIBLE
+        if (hintRow.visibility == INVISIBLE) hintRow.visibility = VISIBLE
         handler.removeCallbacks(showCandidates)
         candidates?.let { overlay.remove(it) }
         candidates = null
@@ -521,6 +535,7 @@ class SayItKeyboardView(
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0)
             addView(recordingTime)
             addView(voiceHintLabel)
+            for (key in voiceMarks) addView(key, LayoutParams(touchSize, LayoutParams.MATCH_PARENT))
         }
 
         // Main capsule row
@@ -592,11 +607,10 @@ class SayItKeyboardView(
         voiceBottomRow.gravity = Gravity.CENTER_VERTICAL
         voiceBottomRow.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, touchSize)
 
-        voiceGlobeBtn.setImageResource(R.drawable.ic_kb_language)
-        voiceGlobeBtn.contentDescription = "切換輸入法"
-        voiceGlobeBtn.scaleType = ImageView.ScaleType.CENTER
-        voiceGlobeBtn.layoutParams = LayoutParams(dp(54), LayoutParams.MATCH_PARENT)
+        for (key in listOf(voiceGlobeBtn, voiceLeft, voiceRight)) key.layoutParams.width = dp(54)
         voiceGlobeBtn.setOnClickListener { callbacks.onSwitchIme() }
+        attachRepeatableClick(voiceLeft) { callbacks.onMoveCursor(-1) }
+        attachRepeatableClick(voiceRight) { callbacks.onMoveCursor(1) }
 
         voiceSpaceBtn.text = "空白"
         voiceSpaceBtn.gravity = Gravity.CENTER
@@ -612,7 +626,9 @@ class SayItKeyboardView(
         voiceReturnBtn.setOnClickListener { callbacks.onImeAction() }
 
         voiceBottomRow.addView(voiceGlobeBtn)
+        voiceBottomRow.addView(voiceLeft)
         voiceBottomRow.addView(voiceSpaceBtn)
+        voiceBottomRow.addView(voiceRight)
         voiceBottomRow.addView(voiceReturnBtn)
 
         voiceContainer.addView(hintRow)
@@ -661,8 +677,15 @@ class SayItKeyboardView(
         cancelLabel.setTextColor(p.functionInk)
         rightRoundBtn.background = rounded(p.function, dp(29), p.line, 1)
         rightRoundBtn.setColorFilter(p.functionInk)
-        voiceGlobeBtn.background = keyBackground(p.function)
-        voiceGlobeBtn.setColorFilter(p.functionInk)
+        for (key in listOf(voiceGlobeBtn, voiceLeft, voiceRight)) {
+            key.background = keyBackground(p.function)
+            key.setColorFilter(p.functionInk)
+        }
+        for (key in voiceMarks) {
+            key.background = keyBackground(p.function)
+            key.setTextColor(p.functionInk)
+            key.centerMark(key.text.toString())
+        }
         voiceSpaceBtn.background = keyBackground(p.key)
         voiceSpaceBtn.setTextColor(p.ink)
         cardContainer.background = rounded(p.card, dp(16), p.line, 1)
@@ -749,7 +772,9 @@ class SayItKeyboardView(
 
         // Normal mic stage
         cardContainer.visibility = GONE
-        hintRow.visibility = VISIBLE
+        hintRow.visibility = if (candidates == null) VISIBLE else INVISIBLE
+        voiceHintLabel.visibility = if (period.isEnabled) GONE else VISIBLE
+        for (key in voiceMarks) key.visibility = if (period.isEnabled) VISIBLE else GONE
         voiceMainRow.visibility = VISIBLE
         recordingTime.visibility = if (state.sessionState == SessionState.Recording) VISIBLE else GONE
 
@@ -786,7 +811,6 @@ class SayItKeyboardView(
                 rightRoundBtn.alpha = 0.4f
             }
             else -> {
-                voiceHintLabel.text = if (state.sessionState == SessionState.Inserted) "已插入文字，可繼續說話" else "說完再按送出"
                 centerCapsule.background = rounded(palette.capsule, dp(35))
                 capsuleSpinner.visibility = GONE
                 waveformView.visibility = GONE

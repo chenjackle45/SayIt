@@ -132,6 +132,13 @@ struct VoiceComma {
 }
 
 extension KeyboardPresentation {
+    static func showsVoicePunctuation(for state: RecordingSession.State) -> Bool {
+        switch state {
+        case .idle, .inserted, .readyToInsert: return true
+        case .recording, .transcribing, .error: return false
+        }
+    }
+
     static let punctuation = ["。", "？", "！", "、"]
 
     static func candidate(at point: CGPoint, key: CGRect, menu: CGRect) -> String? {
