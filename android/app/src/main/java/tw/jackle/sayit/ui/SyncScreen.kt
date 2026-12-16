@@ -188,7 +188,7 @@ internal fun SyncIntro(controller: AppController, onStart: () -> Unit, onManual:
         Text("先在電腦按「顯示同步碼」", color = c.ink, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.weight(1f))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            SyncDrawing(lesson = false)
+            SyncDrawing(lesson = false, reduced = syncMotionReduced())
         }
         Spacer(Modifier.weight(1f))
     }
@@ -228,14 +228,17 @@ internal fun SyncScreen(
             TextButton(onClick = onManual) { Text("手動貼上金鑰") }
         })
         ScanPage.Tutorial -> {
+            val reduced = syncMotionReduced()
             var replay by remember { mutableIntStateOf(0) }
             SyncPanel("用手機對準同步碼", "允許使用相機後，對準電腦上的碼，保持不動。", onBack, actions = {
                 AppPrimaryButton("開始掃碼") {
                     controller.markSyncTutorialSeen()
                     scan.page = scan.startPage
                 }
-                TextButton(onClick = { replay++ }) { Text("重播教學", color = c.secondary) }
-            }) { key(replay) { SyncDrawing(lesson = true) } }
+                if (!reduced) {
+                    TextButton(onClick = { replay++ }) { Text("重播教學", color = c.secondary) }
+                }
+            }) { key(replay) { SyncDrawing(lesson = true, reduced = reduced) } }
         }
         ScanPage.Permission -> SyncPanel("允許使用相機", "相機只用來掃碼，掃完就關閉，不保存照片。", onBack, actions = {
             AppPrimaryButton("允許使用相機") { permission.launch(Manifest.permission.CAMERA) }
@@ -313,7 +316,7 @@ internal fun SyncScreen(
                 }
             }
         }
-        ScanPage.Verifying -> SyncPanel("可以移開手機了", "${scan.receipt}，正在驗證 Groq 金鑰。", actions = {}) {
+        ScanPage.Verifying -> SyncPanel(MOVE_PHONE, "${scan.receipt}，正在驗證 Groq 金鑰。", actions = {}) {
             Icon(Icons.Rounded.Key, null, tint = c.secondary)
             CircularProgressIndicator()
         }
@@ -321,7 +324,7 @@ internal fun SyncScreen(
             AppPrimaryButton("重新掃碼", onClick = session::start)
             TextButton(onClick = onManual) { Text("手動貼上金鑰", color = c.secondary) }
         })
-        ScanPage.Writing -> SyncPanel("正在寫入", scan.withReceipt("可以移開手機了。", "，"), actions = {})
+        ScanPage.Writing -> SyncPanel("正在寫入", scan.withReceipt("$MOVE_PHONE。", "，"), actions = {})
         ScanPage.Result -> {
             val outcome = (runState as SyncRunState.Done).result
             val fromSettings = controller.state.value.onboardingCompleted
@@ -351,7 +354,7 @@ internal fun SyncScreen(
                 }
                 AppTitle(
                     when {
-                        success -> "同步完成"
+                        success -> SYNC_SUCCESS
                         rejected -> "Groq 金鑰驗證失敗"
                         else -> "同步沒有完成"
                     },

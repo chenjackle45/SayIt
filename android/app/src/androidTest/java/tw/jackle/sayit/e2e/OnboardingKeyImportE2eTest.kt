@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.SystemClock
 import android.view.ViewGroup
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
@@ -769,6 +770,63 @@ class OnboardingKeyImportE2eTest {
         openKeyStep()
         app.testScanFrames = syncFrames(keys)
         startScan()
+    }
+
+    @Test
+    fun tutorialRestartsAndRespondsToMotionScale() {
+        val setting = "global animator_duration_scale"
+        val original = device.executeShellCommand("settings get $setting").trim()
+        val steps = tw.jackle.sayit.ui.syncSteps
+        val first = steps.lines().take(2).joinToString("\n")
+        fun expectCaption(expected: String, timeout: Long) {
+            val deadline = SystemClock.uptimeMillis() + timeout
+            do {
+                var found = false
+                scenario!!.onActivity { activity ->
+                    val root = activity.findViewById<ViewGroup>(android.R.id.content).descendants
+                        .filterIsInstance<RootForTest>().firstOrNull() ?: return@onActivity
+                    val nodes = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+                    val caption = nodes.singleOrNull {
+                        it.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == expected
+                    } ?: return@onActivity
+                    val results = mutableListOf<TextLayoutResult>()
+                    assertTrue(caption.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results))
+                    assertEquals(expected.lines().size, results.single().lineCount)
+                    assertTrue(nodes.any {
+                        it.config.getOrNull(SemanticsProperties.ContentDescription)?.singleOrNull() == "教學示意。$steps"
+                    })
+                    found = true
+                }
+                if (found) return
+                SystemClock.sleep(50)
+            } while (SystemClock.uptimeMillis() < deadline)
+            error("等待字幕逾時：$expected")
+        }
+        try {
+            device.executeShellCommand("settings put $setting 1")
+            openKeyStep()
+            find(SCAN_BUTTON).click()
+            find("重播教學").click()
+            expectCaption(first, 1500)
+            expectCaption(steps.lines().slice(2..3).joinToString("\n"), 4000)
+            find("返回").click()
+            find(SCAN_BUTTON).click()
+            find("重播教學")
+            expectCaption(first, 1500)
+            device.executeShellCommand("settings put $setting 0")
+            assertTrue(device.wait(Until.gone(By.text("重播教學")), TIMEOUT_MS))
+            expectCaption(steps, TIMEOUT_MS)
+            assertFalse(device.wait(Until.hasObject(By.text("重播教學")), 2300))
+            expectCaption(steps, 1500)
+            device.executeShellCommand("settings put $setting 1")
+            find("重播教學")
+            expectCaption(first, 1500)
+            find("開始掃碼").click()
+            find("掃描同步碼")
+            assertFalse(device.hasObject(By.descContains("教學示意")))
+        } finally {
+            device.executeShellCommand(if (original == "null") "settings delete $setting" else "settings put $setting $original")
+        }
     }
 
     private fun startScan() {
