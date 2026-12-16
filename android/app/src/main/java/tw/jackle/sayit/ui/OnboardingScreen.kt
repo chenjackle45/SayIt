@@ -216,7 +216,7 @@ internal fun OnboardingScreen(
                     Spacer(Modifier.height(16.dp))
                     Text(
                         lineHeight = 20.sp,
-                        text = "錄音直送你的 Groq 帳號，\nSayIt 沒有伺服器。",
+                        text = "你說的話不會傳給我們，\n只用來轉成文字。",
                         color = c.secondary,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
@@ -271,7 +271,7 @@ internal fun OnboardingScreen(
                         SetupAction("更換金鑰") { replacingKey = true }
                     }
                 } else {
-                    Text("錄音直送你的 Groq 帳號轉文字。", color = c.secondary, fontSize = 15.sp)
+                    Text("你的錄音會交給 Groq 轉成文字。", color = c.secondary, fontSize = 15.sp)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         shape = AppFieldShape,

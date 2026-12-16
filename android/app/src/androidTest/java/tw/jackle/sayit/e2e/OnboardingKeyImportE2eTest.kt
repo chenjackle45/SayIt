@@ -700,7 +700,7 @@ class OnboardingKeyImportE2eTest {
             val nodes = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
             for (text in listOf(
                 "在任何 App 開口說話，\nSayIt 就幫你打字。",
-                "錄音直送你的 Groq 帳號，\nSayIt 沒有伺服器。",
+                "你說的話不會傳給我們，\n只用來轉成文字。",
                 "說好話，\n打好字",
             )) {
                 val label = nodes.single {
