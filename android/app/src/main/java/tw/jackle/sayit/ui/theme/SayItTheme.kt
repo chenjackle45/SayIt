@@ -1,6 +1,7 @@
 package tw.jackle.sayit.ui.theme
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -184,12 +185,11 @@ internal fun appFieldColors() = with(LocalSayItColors.current) {
 
 @Composable
 fun AppSeal(size: Dp = 40.dp) {
-    val c = LocalSayItColors.current
-    Icon(
-        painter = painterResource(R.drawable.ic_kb_brand),
+    // 跟 iPhone 一樣用真正的 App 圖示，不另畫黑底白字。
+    Image(
+        painter = painterResource(R.drawable.sayit_seal),
         contentDescription = "言字印章",
-        tint = c.inverse,
-        modifier = Modifier.size(size).background(c.ink, RoundedCornerShape(size * 0.27f)),
+        modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.23f)),
     )
 }
 

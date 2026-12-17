@@ -349,7 +349,7 @@ class SayItKeyboardView(
         headerRow.layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, touchSize)
         headerRow.setPadding(dp(12), 0, dp(10), 0)
 
-        brandIcon.setImageResource(R.drawable.ic_kb_brand)
+        brandIcon.setImageResource(R.drawable.sayit_seal)
         brandIcon.scaleType = ImageView.ScaleType.FIT_CENTER
         brandIcon.clipToOutline = true
         brandIcon.layoutParams = LayoutParams(dp(28), dp(28))
@@ -650,7 +650,6 @@ class SayItKeyboardView(
     private fun applyPalette(p: KeyboardPalette) {
         setBackgroundColor(p.panel)
         brandIcon.background = rounded(p.ink, dp(8))
-        brandIcon.setColorFilter(p.panel)
         capsuleSpinner.indeterminateTintList = ColorStateList.valueOf(p.capsuleInk)
         capsuleText.compoundDrawableTintList = ColorStateList.valueOf(p.capsuleInk)
         recordingTime.setTextColor(p.recording)
