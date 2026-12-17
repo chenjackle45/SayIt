@@ -4,12 +4,12 @@
       "subtitle": "iPhone auto-sync",
       "title": "Your iPhone syncs automatically via iCloud. No scanning needed.",
       "detail": "Keys sync via iCloud Keychain and your dictionary syncs via iCloud.",
-      "heading": "Scan with your Android phone to sync"
+      "heading": "Scan with your Android phone to sync (Android app coming soon)"
     },
     "windows": {
       "subtitle": "Scan with your phone",
       "title": "Scan to sync on Android or iPhone",
-      "detail": "In SayIt on your phone, tap “Sync from computer” and scan the code shown below.",
+      "detail": "In SayIt on your phone, tap “Sync from computer” and scan the code shown below. The Android app and iPhone QR scanning are coming soon.",
       "heading": "Scan with your phone to sync"
     },
     "update": "Update SayIt on your phone to the latest version first.",
@@ -614,8 +614,8 @@
     },
     "upgradeNotice": {
       "title": "What's New in SayIt",
-      "item1": "Use on-screen text (Mac, experimental) — names and jargon are often misheard, so AI cleanup can now use the window you are looking at to correct them. Off by default; turn it on in Settings → Transcription & AI",
-      "item2": "AI cleanup now says why it was skipped — it used to paste the raw text silently. The notice now tells you whether it timed out or hit a rate limit, and Groq gets up to 15 seconds",
+      "item1": "Bring your computer settings to your phone — scan the sync code on your computer and your keys, cleanup settings and dictionary come over in one go, without the cloud (Android app and iPhone scanning coming soon)",
+      "item2": "Windows crash fix — SayIt no longer crashes when certain input methods are in use",
       "dismiss": "Got it"
     },
     "status": {

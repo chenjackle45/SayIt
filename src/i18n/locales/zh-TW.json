@@ -4,12 +4,12 @@
       "subtitle": "iPhone 自動同步",
       "title": "iPhone 已透過 iCloud 自動同步，不用掃碼",
       "detail": "金鑰透過 iCloud 鑰匙圈同步，詞庫透過 iCloud 同步。",
-      "heading": "Android 手機掃碼同步"
+      "heading": "Android 手機掃碼同步（Android App 即將推出）"
     },
     "windows": {
       "subtitle": "用手機掃碼",
       "title": "Android 和 iPhone 都用掃碼",
-      "detail": "在手機的 SayIt App 裡點「從電腦同步」，掃描下方顯示的同步碼。",
+      "detail": "在手機的 SayIt App 裡點「從電腦同步」，掃描下方顯示的同步碼。Android App 與 iPhone 掃碼功能即將推出。",
       "heading": "用手機掃碼同步"
     },
     "update": "請先將手機上的 SayIt 更新到最新版",
@@ -614,8 +614,8 @@
     },
     "upgradeNotice": {
       "title": "SayIt 更新摘要",
-      "item1": "參考螢幕上的文字（Mac，實驗功能）：人名和術語常被聽錯，現在可以讓 AI 整理參考你正在看的視窗來校正。預設關閉，到「設定 → 轉錄與整理」打開",
-      "item2": "AI 整理沒跑成會說原因：以前只會默默貼上原文，現在提示會寫出是逾時還是請求太多，Groq 也改成最多等 15 秒",
+      "item1": "電腦設定帶到手機：手機掃一下電腦上的同步碼，金鑰、整理方式和詞庫一次帶過去，不經雲端（Android App 與 iPhone 掃碼即將推出）",
+      "item2": "Windows 閃退修正：使用部分輸入法時 SayIt 會閃退的問題修好了",
       "dismiss": "了解"
     },
     "status": {

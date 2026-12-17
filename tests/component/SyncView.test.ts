@@ -300,8 +300,8 @@ it("首張矩陣晚於 Rust 截止時間，關閉入口且不顯示過期頭碼"
 });
 
 it.each([
-  ["Macintosh", "iPhone 已透過 iCloud 自動同步，不用掃碼", "金鑰透過 iCloud 鑰匙圈同步，詞庫透過 iCloud 同步。", "Android 手機掃碼同步", "cloud"],
-  ["Windows", "Android 和 iPhone 都用掃碼", "在手機的 SayIt App 裡點「從電腦同步」，掃描下方顯示的同步碼。", "用手機掃碼同步", "smartphone"],
+  ["Macintosh", "iPhone 已透過 iCloud 自動同步，不用掃碼", "金鑰透過 iCloud 鑰匙圈同步，詞庫透過 iCloud 同步。", "Android 手機掃碼同步（Android App 即將推出）", "cloud"],
+  ["Windows", "Android 和 iPhone 都用掃碼", "在手機的 SayIt App 裡點「從電腦同步」，掃描下方顯示的同步碼。Android App 與 iPhone 掃碼功能即將推出。", "用手機掃碼同步", "smartphone"],
 ])("%s 先說明 iPhone 再顯示掃碼標題", async (ua, title, detail, heading, icon) => {
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
   const w = await render();

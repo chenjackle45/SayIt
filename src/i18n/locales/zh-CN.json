@@ -4,12 +4,12 @@
       "subtitle": "iPhone 自动同步",
       "title": "iPhone 已通过 iCloud 自动同步，无需扫码",
       "detail": "密钥通过 iCloud 钥匙串同步，词库通过 iCloud 同步。",
-      "heading": "Android 手机扫码同步"
+      "heading": "Android 手机扫码同步（Android App 即将推出）"
     },
     "windows": {
       "subtitle": "用手机扫码",
       "title": "Android 和 iPhone 都用扫码",
-      "detail": "在手机的 SayIt App 中点“从电脑同步”，扫描下方显示的同步码。",
+      "detail": "在手机的 SayIt App 中点“从电脑同步”，扫描下方显示的同步码。Android App 与 iPhone 扫码功能即将推出。",
       "heading": "用手机扫码同步"
     },
     "update": "请先将手机上的 SayIt 更新到最新版",
@@ -614,8 +614,8 @@
     },
     "upgradeNotice": {
       "title": "SayIt 更新摘要",
-      "item1": "参考屏幕上的文字（Mac，实验功能）：人名和术语常被听错，现在可以让 AI 整理参考你正在看的窗口来校正。默认关闭，到“设置 → 转录与整理”打开",
-      "item2": "AI 整理没成功会说明原因：以前只会默默粘贴原文，现在提示会写出是超时还是请求过多，Groq 也改成最多等 15 秒",
+      "item1": "电脑设置带到手机：手机扫一下电脑上的同步码，密钥、整理方式和词库一次带过去，不经云端（Android App 与 iPhone 扫码即将推出）",
+      "item2": "Windows 闪退修复：使用部分输入法时 SayIt 会闪退的问题已修复",
       "dismiss": "了解"
     },
     "status": {
