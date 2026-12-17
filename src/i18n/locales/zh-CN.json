@@ -240,6 +240,11 @@
       "hideDockIconDisabled": "已显示 Dock 图标",
       "autoStart": "开机自动启动",
       "autoStartDescription": "登录系统后自动启动 SayIt",
+      "autoStartHint": {
+        "requiresApproval": "请在系统设置 › 通用 › 登录项中批准 SayIt",
+        "notFound": "找不到 SayIt 的登录项",
+        "notRegistered": "未能注册 SayIt 的登录项"
+      },
       "autoStartEnabled": "已启用开机自启动",
       "autoStartDisabled": "已关闭开机自启动",
       "transcriptionLanguage": "转录语言",

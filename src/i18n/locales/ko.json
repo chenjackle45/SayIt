@@ -240,6 +240,11 @@
       "hideDockIconDisabled": "Dock 아이콘을 표시합니다",
       "autoStart": "부팅 시 자동 시작",
       "autoStartDescription": "시스템 로그인 후 SayIt을 자동으로 시작합니다",
+      "autoStartHint": {
+        "requiresApproval": "시스템 설정 › 일반 › 로그인 항목에서 SayIt을 승인해 주세요",
+        "notFound": "SayIt 로그인 항목을 찾을 수 없습니다",
+        "notRegistered": "SayIt을 로그인 항목으로 등록하지 못했습니다"
+      },
       "autoStartEnabled": "부팅 시 자동 시작이 활성화되었습니다",
       "autoStartDisabled": "부팅 시 자동 시작이 비활성화되었습니다",
       "transcriptionLanguage": "전사 언어",

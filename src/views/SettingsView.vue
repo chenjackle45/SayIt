@@ -3,6 +3,7 @@ import PermissionHealthCard from "@/components/PermissionHealthCard.vue";
 import { GROQ_KEYS_URL, GROQ_KEY_TUTORIAL_URL } from "../composables/groqKeyOnboarding";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { useEventListener } from "@vueuse/core";
 import { invoke } from "@tauri-apps/api/core";
 import {
   useSettingsStore,
@@ -938,10 +939,17 @@ async function handleOpenLogFolder() {
 const autoStartFeedback = useFeedbackMessage();
 const isTogglingAutoStart = ref(false);
 
+useEventListener("focus", () => {
+  if (settingsStore.autoStartHint === "requiresApproval") {
+    settingsStore.loadAutoStartStatus();
+  }
+});
+
 async function handleToggleAutoStart() {
   try {
     isTogglingAutoStart.value = true;
     await settingsStore.toggleAutoStart();
+    if (settingsStore.autoStartHint) return;
     autoStartFeedback.show(
       "success",
       settingsStore.isAutoStartEnabled ? t("settings.app.autoStartEnabled") : t("settings.app.autoStartDisabled"),
@@ -2246,6 +2254,9 @@ onBeforeUnmount(() => {
           <div>
             <Label for="auto-start">{{ $t("settings.app.autoStart") }}</Label>
             <p class="text-sm text-muted-foreground">{{ $t("settings.app.autoStartDescription") }}</p>
+            <p v-if="settingsStore.autoStartHint" role="status" class="text-sm text-muted-foreground">
+              {{ $t(`settings.app.autoStartHint.${settingsStore.autoStartHint}`) }}
+            </p>
           </div>
           <Switch
             id="auto-start"

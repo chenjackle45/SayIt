@@ -3,6 +3,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { h, reactive, ref } from "vue";
 import i18n from "../../src/i18n";
+import { toast } from "vue-sonner";
 import SettingsView from "../../src/views/SettingsView.vue";
 
 // 主視窗設定模式分頁生命週期（C1）：麥克風預覽只在「麥克風」分頁、錄鍵離開「快捷鍵」分頁就停；Esc 離開設定
@@ -42,6 +43,7 @@ vi.mock("../../src/lib/sentry", () => ({ captureError: vi.fn() }));
 vi.mock("../../src/stores/useHistoryStore", () => ({ useHistoryStore: () => ({}) }));
 
 // 只提供四個分頁會讀到的欄位；其餘欄位回傳 undefined，函式回傳 vi.fn
+const loadAutoStartStatus = vi.fn().mockResolvedValue(undefined);
 const settingsState = reactive<Record<string, unknown>>({
   selectedAudioInputDeviceName: "",
   hotkeyConfig: { triggerKey: "fn", triggerMode: "hold" },
@@ -60,7 +62,7 @@ const settingsState = reactive<Record<string, unknown>>({
   keychainReadErrors: {},
   getAiPrompt: () => "",
   getApiKey: () => "",
-  loadAutoStartStatus: vi.fn().mockResolvedValue(undefined),
+  loadAutoStartStatus,
 });
 vi.mock("../../src/stores/useSettingsStore", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/stores/useSettingsStore")>()),
@@ -454,4 +456,58 @@ it("參考螢幕文字的開關只在 Mac 顯示（v0.22）", async () => {
     expect(windowsWrapper.text()).not.toContain(i18n.global.t("settings.screenContext.title"));
     windowsWrapper.unmount();
   } finally { userAgent.mockRestore(); }
+});
+
+it("自動啟動待核准時顯示系統路徑，關閉失敗顯示原因，兩者皆不報成功", async () => {
+  const success = vi.spyOn(toast, "success");
+  settingsState.toggleAutoStart = vi.fn().mockImplementationOnce(async () => {
+    settingsState.autoStartHint = "requiresApproval";
+  }).mockRejectedValueOnce("Permission denied");
+  const wrapper = mountTab("general");
+  await flushPromises();
+  const toggle = wrapper.get("#auto-start");
+  const hint = "請到系統設定 › 一般 › 登入項目核准 SayIt";
+  expect(wrapper.text()).not.toContain(hint);
+  await toggle.trigger("click");
+  await flushPromises();
+  expect(wrapper.text()).toContain(hint);
+  settingsState.autoStartHint = "";
+  settingsState.isAutoStartEnabled = true;
+  await toggle.trigger("click");
+  await flushPromises();
+  expect(wrapper.text()).toContain("Permission denied");
+  expect(success).not.toHaveBeenCalled();
+  wrapper.unmount();
+  success.mockRestore();
+  settingsState.isAutoStartEnabled = false;
+});
+
+it("只在待核准時於視窗回焦重查，核准後移除提示並開啟開關", async () => {
+  settingsState.autoStartHint = "requiresApproval";
+  const wrapper = mountTab("general");
+  await flushPromises();
+  const hint = "請到系統設定 › 一般 › 登入項目核准 SayIt";
+  const toggle = wrapper.get("#auto-start");
+  expect(wrapper.text()).toContain(hint);
+  expect(toggle.attributes("aria-checked")).toBe("false");
+
+  loadAutoStartStatus.mockClear().mockImplementationOnce(async () => {
+    settingsState.autoStartHint = "";
+    settingsState.isAutoStartEnabled = true;
+  });
+  window.dispatchEvent(new Event("focus"));
+  await flushPromises();
+  expect(loadAutoStartStatus).toHaveBeenCalledWith();
+  expect(wrapper.text()).not.toContain(hint);
+  expect(toggle.attributes("aria-checked")).toBe("true");
+
+  window.dispatchEvent(new Event("focus"));
+  settingsState.autoStartHint = "notFound";
+  window.dispatchEvent(new Event("focus"));
+  wrapper.unmount();
+  settingsState.autoStartHint = "requiresApproval";
+  window.dispatchEvent(new Event("focus"));
+  expect(loadAutoStartStatus).toHaveBeenCalledOnce();
+  settingsState.autoStartHint = "";
+  settingsState.isAutoStartEnabled = false;
 });

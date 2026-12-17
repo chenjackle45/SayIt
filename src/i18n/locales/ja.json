@@ -240,6 +240,11 @@
       "hideDockIconDisabled": "Dock アイコンを表示しました",
       "autoStart": "ログイン時に自動起動",
       "autoStartDescription": "システムログイン後に SayIt を自動的に起動します",
+      "autoStartHint": {
+        "requiresApproval": "システム設定 › 一般 › ログイン項目で SayIt を許可してください",
+        "notFound": "SayIt のログイン項目が見つかりません",
+        "notRegistered": "SayIt をログイン項目に登録できませんでした"
+      },
       "autoStartEnabled": "自動起動を有効にしました",
       "autoStartDisabled": "自動起動を無効にしました",
       "transcriptionLanguage": "文字起こし言語",

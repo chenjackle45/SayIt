@@ -240,6 +240,11 @@
       "hideDockIconDisabled": "Dock icon shown",
       "autoStart": "Launch at Login",
       "autoStartDescription": "Automatically start SayIt when you log in",
+      "autoStartHint": {
+        "requiresApproval": "Approve SayIt in System Settings › General › Login Items.",
+        "notFound": "The SayIt login item could not be found.",
+        "notRegistered": "SayIt could not register as a login item."
+      },
       "autoStartEnabled": "Launch at login enabled",
       "autoStartDisabled": "Launch at login disabled",
       "transcriptionLanguage": "Transcription Language",

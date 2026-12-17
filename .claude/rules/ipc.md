@@ -30,8 +30,8 @@ paths:
 | `get_os_theme` | `lib.rs` | lib/theme.ts | — | `Option<String>`（`"dark"` \| `"light"`，非 Windows 回 `null`） |
 | `update_tray_recent` | `lib.rs` | useHistoryStore（主視窗） | `items: { id, text }[]`（最近 5 筆成功記錄，整理後優先）, `labels: { recentHint, openMain, quit }` | `Result<(), String>`（重建選單列選單；點最近某句＝以記錄 ID 找回完整文字寫剪貼簿） |
 | `set_dock_icon_hidden` | `lib.rs` | useSettingsStore | `hidden: bool` | `Result<(), String>`（macOS 切換啟用策略 Accessory／Regular，其他平台不做事；gh-82） |
-| `get_auto_start_enabled` | `plugins/autostart.rs` | useSettingsStore | `app: AppHandle` | `Result<bool, String>`（macOS 13+ `.app` 打包改讀 `SMAppService.mainApp`，偵測到舊版 LaunchAgent plist 時自動遷移並移除舊檔；macOS < 13／dev／Windows 沿用 `tauri-plugin-autostart`） |
-| `set_auto_start_enabled` | `plugins/autostart.rs` | useSettingsStore | `app: AppHandle, enabled: bool` | `Result<(), String>`（macOS 13+ `.app` 打包改寫 `SMAppService.mainApp` 並清理殘留舊 plist；macOS < 13／dev／Windows 沿用 `tauri-plugin-autostart`） |
+| `get_auto_start_enabled` | `plugins/autostart.rs` | useSettingsStore | `app: AppHandle`，僅 macOS 另有 `initialize?: bool`（首次預設開啟） | `Result<bool, String \| { code, legacyEnabled: bool }>`。macOS 13+ 打包版僅在新服務未註冊、舊 plist 獲准且尚未處理時遷移。待核准、找不到服務、註冊後仍未註冊分別拒絕並以 code 回傳 `requiresApproval`、`notFound`、`notRegistered`，legacyEnabled 表示舊項目是否仍獲准，供開關顯示及關閉。一般未註冊回 false。其他平台與舊版／開發模式沿用 plugin |
+| `set_auto_start_enabled` | `plugins/autostart.rs` | useSettingsStore | `app: AppHandle, enabled: bool` | `Result<(), String \| { code, legacyEnabled: bool }>`。macOS 13+ 打包版確認 Enabled 才回報啟用並清理舊檔，啟用時狀態錯誤同上。關閉先清舊檔再取消註冊，失敗回傳錯誤。其他平台與舊版／開發模式沿用 plugin |
 | `reassert_hud_topmost` | `lib.rs` | useVoiceFlowStore | `app: AppHandle` | `Result<(), String>`（Windows：HUD 每次顯示後 `SetWindowPos(HWND_TOPMOST)` 不搶焦點重排；前端只在 Windows 呼叫；其他平台不做事；gh-88） |
 | `paste_text` | `plugins/clipboard_paste.rs` | useVoiceFlowStore | `text: String` | `Result<(), ClipboardError>` |
 | `copy_to_clipboard` | `plugins/clipboard_paste.rs` | HistoryView | `text: String` | `Result<(), ClipboardError>` |
