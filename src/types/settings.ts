@@ -74,3 +74,10 @@ export type PreferencesTab = (typeof PREFERENCES_TAB_VALUES)[number];
 export function isPreferencesTab(value: unknown): value is PreferencesTab {
   return typeof value === "string" && (PREFERENCES_TAB_VALUES as readonly string[]).includes(value);
 }
+
+/** get_fn_dictation_conflict 回傳：Fn 觸發鍵是否會同時叫出 macOS 內建聽寫 */
+export interface FnDictationConflictPayload {
+  status: "conflict" | "clear" | "unknown" | "notApplicable";
+  fnStartsDictation: boolean;
+  dictationShortcutUsesFn: boolean;
+}

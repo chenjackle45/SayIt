@@ -1018,6 +1018,51 @@ async function handleAudioInputDeviceChange(deviceName: string) {
   }
 }
 
+// ── Fn 與 macOS 內建聽寫衝突 ────────────────────────────────
+const isResolvingFnDictation = ref(false);
+const showFnDictationConflict = computed(
+  () =>
+    isMac &&
+    settingsStore.hotkeyConfig?.triggerKey === "fn" &&
+    settingsStore.fnDictationConflict?.status === "conflict",
+);
+
+async function handleResolveFnDictation() {
+  isResolvingFnDictation.value = true;
+  try {
+    await settingsStore.resolveFnDictationConflict();
+    hotkeyFeedback.show("success", t("settings.hotkey.fnDictation.fixed"));
+  } catch (err) {
+    hotkeyFeedback.show(
+      "error",
+      t("settings.hotkey.fnDictation.fixFailed", { error: extractErrorMessage(err) }),
+    );
+  } finally {
+    isResolvingFnDictation.value = false;
+  }
+}
+
+async function handleOpenKeyboardSettings() {
+  try {
+    await settingsStore.openKeyboardSettings();
+  } catch (err) {
+    hotkeyFeedback.show("error", extractErrorMessage(err));
+  }
+}
+
+// 使用者可能到系統設定改完再回來，視窗取得焦點時重查
+function handleWindowFocusForFnDictation() {
+  if (props.tab === "hotkey") void settingsStore.checkFnDictationConflict();
+}
+
+watch(
+  () => [props.tab, settingsStore.hotkeyConfig?.triggerKey] as const,
+  ([tab, key]) => {
+    if (tab === "hotkey" && key === "fn") void settingsStore.checkFnDictationConflict();
+  },
+  { immediate: true },
+);
+
 // 麥克風預覽只在「麥克風」分頁開著；錄鍵只在「快捷鍵」分頁進行
 watch(
   () => props.tab,
@@ -1048,6 +1093,7 @@ function handleEscapeKey(event: KeyboardEvent) {
 
 onMounted(async () => {
   window.addEventListener("keydown", handleEscapeKey);
+  window.addEventListener("focus", handleWindowFocusForFnDictation);
   void refreshKeychainSettings();
   selectedPromptMode.value = settingsStore.promptMode;
   promptInput.value = settingsStore.getAiPrompt();
@@ -1074,6 +1120,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   isViewUnmounted = true;
   window.removeEventListener("keydown", handleEscapeKey);
+  window.removeEventListener("focus", handleWindowFocusForFnDictation);
   void stopPreview();
   stopKeyRecording();
   hotkeyFeedback.clearTimer();
@@ -1270,6 +1317,35 @@ onBeforeUnmount(() => {
                 {{ reportFeedback.message.value }}
               </p>
             </Transition>
+          </div>
+        </div>
+
+        <!-- Fn 與 macOS 內建聽寫衝突：同一次按 Fn 會輸出兩段（docs/plan-fn-dictation-conflict.md） -->
+        <div
+          v-if="showFnDictationConflict"
+          class="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3"
+        >
+          <p class="text-sm font-medium text-destructive">
+            {{ $t("settings.hotkey.fnDictation.title") }}
+          </p>
+          <p class="text-xs text-muted-foreground">
+            {{ $t("settings.hotkey.fnDictation.description") }}
+          </p>
+          <ul class="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
+            <li v-if="settingsStore.fnDictationConflict?.fnStartsDictation">
+              {{ $t("settings.hotkey.fnDictation.fnUsageItem") }}
+            </li>
+            <li v-if="settingsStore.fnDictationConflict?.dictationShortcutUsesFn">
+              {{ $t("settings.hotkey.fnDictation.shortcutItem") }}
+            </li>
+          </ul>
+          <div class="flex flex-wrap gap-2">
+            <Button size="sm" :disabled="isResolvingFnDictation" @click="handleResolveFnDictation">
+              {{ $t("settings.hotkey.fnDictation.fix") }}
+            </Button>
+            <Button size="sm" variant="outline" @click="handleOpenKeyboardSettings">
+              {{ $t("settings.hotkey.fnDictation.openSettings") }}
+            </Button>
           </div>
         </div>
 

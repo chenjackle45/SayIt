@@ -121,6 +121,16 @@
         "copy": "Copy diagnostics",
         "copied": "Copied. Paste it to the developer",
         "note": "Contains only key codes pressed while recording, your hotkey settings and app stage logs. No transcripts"
+      },
+      "fnDictation": {
+        "title": "Fn also starts macOS Dictation, so text is typed twice",
+        "description": "macOS assigns the 🌐/Fn key to Dictation, so pressing Fn makes both macOS Dictation and SayIt insert text.",
+        "fnUsageItem": "Keyboard settings: \"Press 🌐 key to\" is set to \"Start Dictation\"",
+        "shortcutItem": "Dictation shortcut: Press 🌐/Fn",
+        "fix": "Fix (turn these off)",
+        "openSettings": "Open Keyboard Settings",
+        "fixed": "Fn no longer starts macOS Dictation; only SayIt will type",
+        "fixFailed": "Some settings could not be changed: {error}. Please adjust them in Keyboard Settings."
       }
     },
     "apiKey": {

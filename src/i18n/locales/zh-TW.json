@@ -121,6 +121,16 @@
         "copy": "複製診斷資訊",
         "copied": "已複製，貼給開發者即可",
         "note": "內容只有錄製期間的按鍵代碼、快捷鍵設定與程式階段記錄，不含任何轉錄內容"
+      },
+      "fnDictation": {
+        "title": "Fn 會同時啟動 macOS 內建聽寫，文字會被輸入兩次",
+        "description": "系統設定把 🌐/Fn 鍵指派給聽寫，按 Fn 時系統聽寫和 SayIt 會各輸出一段。",
+        "fnUsageItem": "鍵盤設定：「按下 🌐 鍵時」為「開始聽寫」",
+        "shortcutItem": "聽寫快捷鍵：按 🌐/Fn 鍵",
+        "fix": "一鍵修正（將上述項目改為關閉）",
+        "openSettings": "開啟鍵盤設定",
+        "fixed": "已關閉 Fn 的系統聽寫，按 Fn 只會由 SayIt 輸出",
+        "fixFailed": "部分設定無法修改：{error}。請在鍵盤設定手動調整。"
       }
     },
     "apiKey": {

@@ -63,6 +63,10 @@ const settingsState = reactive<Record<string, unknown>>({
   getAiPrompt: () => "",
   getApiKey: () => "",
   loadAutoStartStatus,
+  fnDictationConflict: null,
+  checkFnDictationConflict: vi.fn().mockResolvedValue(undefined),
+  resolveFnDictationConflict: vi.fn().mockResolvedValue(undefined),
+  openKeyboardSettings: vi.fn().mockResolvedValue(undefined),
 });
 vi.mock("../../src/stores/useSettingsStore", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/stores/useSettingsStore")>()),
@@ -510,4 +514,51 @@ it("只在待核准時於視窗回焦重查，核准後移除提示並開啟開�
   expect(loadAutoStartStatus).toHaveBeenCalledOnce();
   settingsState.autoStartHint = "";
   settingsState.isAutoStartEnabled = false;
+});
+
+it("Fn 會同時叫出 macOS 聽寫時，快捷鍵頁顯示警告並可一鍵修正", async () => {
+  const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mac");
+  const check = settingsState.checkFnDictationConflict as ReturnType<typeof vi.fn>;
+  const resolve = settingsState.resolveFnDictationConflict as ReturnType<typeof vi.fn>;
+  try {
+    check.mockClear();
+    resolve.mockClear();
+    settingsState.fnDictationConflict = {
+      status: "conflict",
+      fnStartsDictation: true,
+      dictationShortcutUsesFn: true,
+    };
+    const wrapper = mountTab("hotkey");
+    await flushPromises();
+    expect(check).toHaveBeenCalled();
+    expect(wrapper.text()).toContain(i18n.global.t("settings.hotkey.fnDictation.title"));
+    expect(wrapper.text()).toContain(i18n.global.t("settings.hotkey.fnDictation.fnUsageItem"));
+    expect(wrapper.text()).toContain(i18n.global.t("settings.hotkey.fnDictation.shortcutItem"));
+
+    const fixButton = wrapper
+      .findAll("button")
+      .find((b) => b.text() === i18n.global.t("settings.hotkey.fnDictation.fix"));
+    await fixButton!.trigger("click");
+    await flushPromises();
+    expect(resolve).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+
+    // 不衝突、或觸發鍵不是 fn：不顯示
+    settingsState.fnDictationConflict = { status: "clear", fnStartsDictation: false, dictationShortcutUsesFn: false };
+    const clearWrapper = mountTab("hotkey");
+    await flushPromises();
+    expect(clearWrapper.text()).not.toContain(i18n.global.t("settings.hotkey.fnDictation.title"));
+    clearWrapper.unmount();
+
+    settingsState.fnDictationConflict = { status: "conflict", fnStartsDictation: true, dictationShortcutUsesFn: false };
+    settingsState.hotkeyConfig = { triggerKey: "rightOption", triggerMode: "hold" };
+    const otherKeyWrapper = mountTab("hotkey");
+    await flushPromises();
+    expect(otherKeyWrapper.text()).not.toContain(i18n.global.t("settings.hotkey.fnDictation.title"));
+    otherKeyWrapper.unmount();
+  } finally {
+    settingsState.hotkeyConfig = { triggerKey: "fn", triggerMode: "hold" };
+    settingsState.fnDictationConflict = null;
+    userAgent.mockRestore();
+  }
 });

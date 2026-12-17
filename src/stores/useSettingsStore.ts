@@ -19,6 +19,7 @@ import {
   isChordTriggerKey,
   isRecordedTriggerKey,
   isPresetTriggerKey,
+  type FnDictationConflictPayload,
 } from "../types/settings";
 import {
   getKeyDisplayName,
@@ -121,6 +122,7 @@ export const useSettingsStore = defineStore("settings", () => {
   const onboardingState = ref("pending");
   const isAutoStartEnabled = ref(false);
   const autoStartHint = ref("");
+  const fnDictationConflict = ref<FnDictationConflictPayload | null>(null);
   const isEnhancementThresholdEnabled = ref(
     DEFAULT_ENHANCEMENT_THRESHOLD_ENABLED,
   );
@@ -1183,6 +1185,40 @@ export const useSettingsStore = defineStore("settings", () => {
     }
   }
 
+  // Fn 觸發鍵與 macOS 內建聽寫衝突（docs/plan-fn-dictation-conflict.md）
+  // 進頁、切鍵、視窗取得焦點、修正後都會查；只採用最後一次發出的結果，避免舊回應蓋掉新狀態
+  let fnDictationRequestSeq = 0;
+  async function checkFnDictationConflict() {
+    if (!IS_MACOS) return;
+    const seq = ++fnDictationRequestSeq;
+    try {
+      const result = await invoke<FnDictationConflictPayload>(
+        "get_fn_dictation_conflict",
+      );
+      if (seq === fnDictationRequestSeq) fnDictationConflict.value = result;
+    } catch (err) {
+      console.error(
+        "[useSettingsStore] checkFnDictationConflict failed:",
+        extractErrorMessage(err),
+      );
+    }
+  }
+
+  async function resolveFnDictationConflict() {
+    // 讓修正前已發出的檢查作廢
+    fnDictationRequestSeq++;
+    try {
+      await invoke<FnDictationConflictPayload>("resolve_fn_dictation_conflict");
+    } finally {
+      // 部分失敗時也重讀，畫面反映實際狀態
+      await checkFnDictationConflict();
+    }
+  }
+
+  async function openKeyboardSettings() {
+    await invoke("open_keyboard_settings");
+  }
+
   async function toggleAutoStart() {
     try {
       const nextEnabled = !isAutoStartEnabled.value;
@@ -1743,6 +1779,7 @@ export const useSettingsStore = defineStore("settings", () => {
     reopenOnboarding,
     isAutoStartEnabled,
     autoStartHint,
+    fnDictationConflict,
     isEnhancementThresholdEnabled,
     enhancementThresholdCharCount,
     selectedLlmProviderId,
@@ -1824,6 +1861,9 @@ export const useSettingsStore = defineStore("settings", () => {
     getWhisperLanguageCode,
     refreshCrossWindowSettings,
     loadAutoStartStatus,
+    checkFnDictationConflict,
+    resolveFnDictationConflict,
+    openKeyboardSettings,
     toggleAutoStart,
     initializeAutoStart,
   };
