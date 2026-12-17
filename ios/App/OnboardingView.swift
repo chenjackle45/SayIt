@@ -14,8 +14,13 @@ struct OnboardingView: View {
     @State private var keyResult: GroqKeyValidation.Result?
     @State private var trialBaseline: String?
     @State private var trialSucceeded = false
+    @State private var keyboardDetected = false
+    @State private var startedAt = Date()
+    @State private var probeFocus = 0
+    @State private var probeShownAt: Date?
+    @Environment(\.scenePhase) private var scenePhase
 
-    private let titles = ["說好話，打好字", "把 SayIt 加進鍵盤", "打開「允許完整取用」", "允許使用麥克風", "設定轉文字", "試著說一句話"]
+    private let titles = ["說好話，打好字", "打開 SayIt 鍵盤", "打開「允許完整取用」", "允許使用麥克風", "設定轉文字", "試著說一句話"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -25,10 +30,11 @@ struct OnboardingView: View {
                         AppSeal(size: 132).padding(.top, 96).padding(.bottom, 18)
                     } else if step < 5 {
                         HStack(spacing: 6) {
-                            ForEach(1...4, id: \.self) { index in
-                                Capsule().fill(index <= step ? AppStyle.ink : AppStyle.line).frame(width: 22, height: 5)
+                            // 加鍵盤和完整取用在同一個設定頁，合成一步：畫面上只有 3 步（1、3、4）。
+                            ForEach(1...3, id: \.self) { index in
+                                Capsule().fill(index <= shownStep ? AppStyle.ink : AppStyle.line).frame(width: 22, height: 5)
                             }
-                            Text("步驟 \(step)／4").font(.system(size: 13)).foregroundStyle(AppStyle.secondary).padding(.leading, 4)
+                            Text("步驟 \(shownStep)／3").font(.system(size: 13)).foregroundStyle(AppStyle.secondary).padding(.leading, 4)
                         }.frame(height: 44)
                     }
                     Text(titles[step]).font(AppStyle.title(step == 0 ? 38 : step == 5 ? 26 : 29))
@@ -51,7 +57,18 @@ struct OnboardingView: View {
             keyResult = nil
             keyError = ""
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.keyboardDidShowNotification)) { _ in model.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.keyboardDidShowNotification)) { _ in
+            model.refresh()
+            if step == 1 && probeShownAt == nil { probeShownAt = Date() }
+        }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+            // SayIt 鍵盤叫出來後才會寫入確認；等在這一步時每秒重讀一次。
+            if step == 1 && keyboardDetected && !fullAccessConfirmed { model.refresh() }
+        }
+        .onAppear(perform: detectKeyboard)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { detectKeyboard(); probeShownAt = nil; probeFocus += 1 }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -60,28 +77,19 @@ struct OnboardingView: View {
             Text("SayIt 是語音鍵盤：在任何 App 按一下說話，文字直接打進去。")
                 .font(.system(size: 17)).foregroundStyle(AppStyle.secondary).lineSpacing(5).multilineTextAlignment(.center)
         case 1:
-            Text("設定 › 一般 › 鍵盤 › 鍵盤 › 新增鍵盤 › SayIt").font(.system(size: 13.5, weight: .semibold))
-            AppPanel {
-                Text("新增鍵盤").font(.system(size: 17, weight: .semibold)).padding(14)
-                Divider()
-                HStack { AppSeal(size: 28); Text("SayIt"); Spacer(); Text("點這一行").font(.system(size: 13, weight: .semibold)).foregroundStyle(AppStyle.warning) }.padding(16)
-            }.accessibilityLabel("設定示意圖，第三方鍵盤中選 SayIt")
-            note("加好之後回到這裡，按「我加好了」。")
-        case 2:
-            AppPanel {
-                AppRow(title: "錄音要連網，才能送去轉成文字。", icon: "wifi")
-                AppRow(title: "不開也能用打字鍵。", icon: "keyboard")
-                AppRow(title: "SayIt 不會記錄你打的字。", icon: "lock")
-            }
             Text("設定 › SayIt › 鍵盤").font(.system(size: 13.5, weight: .semibold))
             AppPanel {
-                HStack { Text("允許完整取用"); Spacer(); Image(systemName: "switch.2").foregroundStyle(AppStyle.good) }.padding(16)
-            }.accessibilityLabel("設定示意圖，開啟允許完整取用")
-            Label(model.fullAccessStatus, systemImage: model.hasFullAccessConfirmation ? "checkmark.circle" : "clock")
-                .font(.system(size: 14)).foregroundStyle(model.hasFullAccessConfirmation ? AppStyle.good : AppStyle.secondary)
-            note("這是上次確認時間，不代表目前仍開啟。切到 SayIt 鍵盤一次就會更新。")
-            TextField("在這裡切換到 SayIt 鍵盤", text: $testText).padding(14)
-                .background(AppStyle.field, in: RoundedRectangle(cornerRadius: 14))
+                statusRow("SayIt", ok: keyboardDetected, okText: "已打開", pendingText: "鍵盤沒有偵測到")
+                Divider()
+                statusRow("允許完整取用", ok: fullAccessConfirmed, okText: "已打開", pendingText: fullAccessPendingText)
+            }.accessibilityElement(children: .combine)
+            note("到設定裡把這兩個開關都打開。完整取用讓錄音能連網送去轉文字；SayIt 不會記錄你打的字。")
+            if keyboardDetected && !fullAccessConfirmed {
+                // App 讀不到完整取用；叫出 SayIt 鍵盤，鍵盤會回報。
+                SayItKeyboardProbe(focus: probeFocus).frame(height: 44).padding(.horizontal, 14)
+                    .background(AppStyle.field, in: RoundedRectangle(cornerRadius: 14))
+                if probeWaitedLong { note("跳出來的不是 SayIt 鍵盤時，按地球鍵切過去。") }
+            }
         case 3:
             note(model.microphonePermission == .denied ? "麥克風被拒絕了，SayIt 聽不到你說話。要到設定裡手動打開。" : "點一下開始說話，才會錄音；再點一下就停止。")
             Image(systemName: model.microphonePermission == .granted ? "checkmark.circle" : model.microphonePermission == .denied ? "mic.slash" : "mic")
@@ -162,17 +170,17 @@ struct OnboardingView: View {
                 AppPrimaryButton(title: "開始設定（約 1 分鐘）") { step = 1 }
                 Link("隱私政策", destination: AppStyle.privacyURL).font(.system(size: 13.5)).frame(height: 44)
             case 1:
-                AppPrimaryButton(title: "打開設定", action: model.openSettings)
-                Button("我加好了") { keyboardAdded = true; step = 2 }.frame(height: 46)
-            case 2:
-                AppPrimaryButton(title: model.hasFullAccessConfirmation ? "下一步" : "打開 SayIt 設定") {
-                    if model.hasFullAccessConfirmation { testText = ""; step = 3 } else { model.openSettings() }
-                }
-                if model.hasFullAccessConfirmation {
-                    Button("再打開 SayIt 設定", action: model.openSettings).frame(height: 46)
+                if keyboardDetected && fullAccessConfirmed {
+                    AppPrimaryButton(title: "下一步") { step = 3 }
+                    Button("再打開設定", action: model.openSettings).frame(height: 46)
+                } else if keyboardDetected {
+                    AppPrimaryButton(title: "打開設定", action: model.openSettings)
+                    // 不開完整取用也能用打字鍵；記錄頁的提醒條會再提示。
+                    Button("先略過完整取用") { step = 3 }.frame(height: 46)
                 } else {
-                    // 不開完整取用也能用打字鍵；先略過，記錄頁的提醒條會再提示。
-                    Button("先略過") { testText = ""; step = 3 }.frame(height: 46)
+                    AppPrimaryButton(title: "打開設定", action: model.openSettings)
+                    // 偵測不到時（系統沒給清單）不卡住：使用者自己確認後繼續。
+                    Button("已經打開了？按這裡繼續") { keyboardAdded = true; step = 3 }.frame(height: 46)
                 }
             case 3:
                 AppPrimaryButton(title: model.microphonePermission == .granted ? "下一步" : model.microphonePermission == .denied ? "到設定開啟麥克風" : "允許麥克風") {
@@ -216,6 +224,37 @@ struct OnboardingView: View {
             }
         }
     }
+    private var shownStep: Int { step == 1 ? 1 : step - 1 }
+
+    /// 只認這次設定期間鍵盤回報的確認；重裝前留下的舊紀錄不算。
+    private var fullAccessConfirmed: Bool { (model.fullAccessConfirmedAt ?? .distantPast) >= startedAt }
+    /// 鍵盤叫出來超過 2 秒還沒回報，就當作沒開（或跳出來的不是 SayIt 鍵盤）。
+    private var probeWaitedLong: Bool { probeShownAt.map { Date().timeIntervalSince($0) > 2 } ?? false }
+    private var fullAccessPendingText: String {
+        if !keyboardDetected { return "先打開上面的鍵盤" }
+        return probeWaitedLong ? "沒有偵測到" : "檢查中…"
+    }
+
+    /// 每一行右邊顯示偵測結果：只有真的偵測到才是綠色勾。
+    private func statusRow(_ title: String, ok: Bool, okText: String, pendingText: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Label(ok ? okText : pendingText, systemImage: ok ? "checkmark.circle.fill" : "circle.dashed")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(ok ? AppStyle.good : AppStyle.warning)
+        }.padding(16)
+    }
+
+
+    /// 系統已啟用的鍵盤清單在 AppleKeyboards；回到 App 時看裡面有沒有 SayIt 鍵盤。
+    private func detectKeyboard() {
+        let id = (Bundle.main.bundleIdentifier ?? "tw.jackle.sayit") + ".keyboard"
+        keyboardDetected = (UserDefaults.standard.array(forKey: "AppleKeyboards") as? [String])?.contains(id) == true
+        if keyboardDetected { keyboardAdded = true }
+        model.refresh()
+    }
+
     private func beginTrial() {
         trialBaseline = UserDefaults(suiteName: RecordPreferences.group)?.string(forKey: "lastVoiceInsertionID")
         trialSucceeded = false
@@ -223,4 +262,34 @@ struct OnboardingView: View {
         step = 5
     }
     private func note(_ text: String) -> some View { Text(text).font(.system(size: 16)).foregroundStyle(AppStyle.secondary).lineSpacing(4) }
+}
+
+/// 指定用 SayIt 鍵盤的輸入框：出現或 focus 變了就叫出鍵盤，鍵盤會回報完整取用有沒有開。
+private struct SayItKeyboardProbe: UIViewRepresentable {
+    var focus: Int
+
+    final class Field: UITextField {
+        override var textInputMode: UITextInputMode? {
+            let id = (Bundle.main.bundleIdentifier ?? "tw.jackle.sayit") + ".keyboard"
+            let key = NSSelectorFromString("identifier")
+            return UITextInputMode.activeInputModes.first {
+                $0.responds(to: key) && ($0.perform(key)?.takeUnretainedValue() as? String) == id
+            } ?? super.textInputMode
+        }
+    }
+
+    final class Coordinator { var focus = -1 }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> Field {
+        let field = Field()
+        field.placeholder = "SayIt 鍵盤會出現在這裡"
+        return field
+    }
+
+    func updateUIView(_ field: Field, context: Context) {
+        guard context.coordinator.focus != focus else { return }
+        context.coordinator.focus = focus
+        DispatchQueue.main.async { field.becomeFirstResponder() }
+    }
 }

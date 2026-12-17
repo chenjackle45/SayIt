@@ -12,6 +12,8 @@ final class AppModel: ObservableObject {
     @Published var keyStatuses: [EnhancementProvider: String] = [:]
     @Published var fullAccessStatus = "尚未確認"
     @Published var hasFullAccessConfirmation = false
+    /// 鍵盤最後一次回報「完整取用已開」的時間；重裝 App 後舊紀錄還會留在鑰匙圈。
+    @Published var fullAccessConfirmedAt: Date?
     @Published var consent = false
     @Published var enhancementConsent = false
     @Published var hasAnyEnhancementConsent = false
@@ -62,6 +64,7 @@ final class AppModel: ObservableObject {
         fullAccessStatus = KeyboardOnboarding.fullAccessMessage(Result { try keychain.read(.fullAccessLastConfirmed) })
         do { hasFullAccessConfirmation = try keychain.read(.fullAccessLastConfirmed) != nil }
         catch { hasFullAccessConfirmation = false }
+        fullAccessConfirmedAt = (try? keychain.read(.fullAccessLastConfirmed)).flatMap { $0 }.flatMap { ISO8601DateFormatter().date(from: $0) }
         do {
             guard let source else { throw SyncError.invalidData }
             consent = try store.read(.consent, expecting: source) == "agreed"
