@@ -13,6 +13,6 @@
 - **AI 整理對齊電腦**：同一段話，手機送給 AI 的內容跟電腦一字不差，兩邊共用同一份測試資料比對。
 - 首次設定改成以同步為主，手動貼上金鑰當退路；另外補了單元測試、模擬器端到端測試和 Android CI。
 
-這些改動已經 squash 進 main，commit 裡保留了你的 Co-authored-by。因為後續改動很多、分支也換了，這個 PR 我就先關掉。Android 版會在同步功能驗收完後上架 Google Play，上架時我會再回來通知你。
+這些改動已經 squash 進 main，commit 裡保留了你的 Co-authored-by。因為後續改動很多、分支也換了，這個 PR 我就先關掉。Android 版已經送 Google Play 封閉測試，正式上架時我會再回來通知你。
 
 再次謝謝你的貢獻 🙏
