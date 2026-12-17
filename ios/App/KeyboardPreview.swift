@@ -173,15 +173,14 @@ private struct KeyboardPreviewSurface: UIViewRepresentable {
             switch action {
             case .mode(let mode): fixture.mode = mode
             case .typing: fixture.mode = .typing
-            case .tab(let isFix): fixture.isFix = isFix
             case .characters(let page): fixture.page = page
             default: break // 樣張按鍵不錄音、不插入、不開設定。
             }
         }
-        surface.render(mode: fixture.mode, isFix: fixture.isFix, page: fixture.page,
+        surface.render(mode: fixture.mode, page: fixture.page,
                        shifted: false, state: fixture.state, issue: fixture.issue,
                        prompt: nil, notice: nil,
-                       returnTitle: "傳送", globe: false, selectedText: fixture.selectedText)
+                       returnTitle: "傳送", globe: false)
         surface.updateTime(fixture.seconds)
     }
 }

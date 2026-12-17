@@ -1,6 +1,80 @@
 import XCTest
 
 final class KeyboardPresentationTests: XCTestCase {
+    func testClearReadsShortContextsAndRestoresInOrder() throws {
+        var text = "甲👨‍👩‍👧‍👦\n乙"
+        let original = text
+        var reads = 0
+        var now: TimeInterval = 8
+        let document = UUID()
+        let undo = try XCTUnwrap(ClearUndo(document: document, selected: nil, after: "後", read: {
+            reads += 1
+            return text.isEmpty ? nil : String(text.suffix(2))
+        }, delete: { text.removeLast(); now = 10 }, now: now))
+        XCTAssertEqual(reads, 3)
+        XCTAssertEqual(text, "")
+        XCTAssertTrue(undo.matches(document: document, before: nil, after: "後", selected: nil, now: 14.999))
+        XCTAssertFalse(undo.matches(document: document, before: nil, after: "後", selected: nil, now: 15))
+        XCTAssertFalse(undo.matches(document: UUID(), before: nil, after: "後", selected: nil, now: 11))
+        XCTAssertFalse(undo.matches(document: document, before: "！", after: "後", selected: nil, now: 11))
+        XCTAssertFalse(undo.matches(document: document, before: nil, after: "", selected: nil, now: 11))
+        XCTAssertFalse(undo.matches(document: document, before: nil, after: "後", selected: "字", now: 11))
+        text.append(undo.text)
+        XCTAssertEqual(text, original)
+    }
+
+    func testClearAndUndoSingleBatch() throws {
+        var text = "早安👋🏽"
+        let original = text
+        let document = UUID()
+        let undo = try XCTUnwrap(ClearUndo(document: document, selected: nil, after: text.isEmpty ? "後" : nil,
+                                           read: { text }, delete: { text.removeLast() }))
+        XCTAssertEqual(text, "")
+        XCTAssertTrue(undo.matches(document: document, before: text, after: "後", selected: nil))
+        text.append(undo.text)
+        XCTAssertEqual(text, original)
+    }
+
+    func testClearNeedsContextAndNoSelection() {
+        XCTAssertNil(ClearUndo(document: UUID(), selected: "字", after: nil,
+                               read: { "甲" }, delete: { XCTFail() }))
+        for empty: String? in [nil, ""] {
+            var reads = 0
+            XCTAssertNil(ClearUndo(document: UUID(), selected: nil, after: nil, read: {
+                reads += 1
+                return empty
+            }, delete: { XCTFail() }))
+            XCTAssertEqual(reads, 1)
+        }
+    }
+
+    func testClearStopsAfterFiftyBatchesOrIdenticalContext() {
+        let distinct = String((0..<51).map { Character(UnicodeScalar(0x4E00 + $0)!) })
+        for (original, remaining, width) in [(distinct, String(distinct.prefix(1)), 1),
+                                             ("第一行\n第二行\n第二行\n", "第一行\n第二行\n", 4)] {
+            var text = original
+            let undo = ClearUndo(document: UUID(), selected: nil, after: nil, read: {
+                String(text.suffix(width))
+            }, delete: { text.removeLast() })
+            XCTAssertEqual(text, remaining)
+            XCTAssertNil(undo) // 沒清空就不給復原
+        }
+    }
+
+    func testClearLimitsTotalCharactersAcrossBatches() {
+        let original = "首" + String(repeating: "甲", count: 5000) + String(repeating: "乙", count: 5000)
+        var text = original
+        let document = UUID()
+        var reads = 0
+        let undo = ClearUndo(document: document, selected: nil, after: nil, read: {
+            reads += 1
+            return String(text.suffix(6000))
+        }, delete: { text.removeLast() })
+        XCTAssertEqual(reads, 3)
+        XCTAssertEqual(text.count, 1)
+        XCTAssertNil(undo) // 沒清空就不給復原
+    }
+
     func testVoicePunctuationFollowsPeriodAvailability() {
         for state: RecordingSession.State in [.idle, .inserted, .readyToInsert(automatically: false), .readyToInsert(automatically: true)] {
             XCTAssertTrue(KeyboardPresentation.showsVoicePunctuation(for: state))
@@ -125,14 +199,6 @@ final class KeyboardPresentationTests: XCTestCase {
         XCTAssertEqual(KeyboardPresentation.settingsPath(for: .offline), "連上網路後再試；也可以先用打字")
     }
 
-    func testDeleteWordWithSelectionDoesNotDeletePreviousText() {
-        XCTAssertEqual(KeyboardPresentation.previousWordDeleteCount(context: "abcdef", selectedText: "XYZ"), 1)
-        XCTAssertEqual(KeyboardPresentation.previousWordDeleteCount(context: nil, selectedText: "XYZ"), 1)
-        XCTAssertEqual(KeyboardPresentation.previousWordDeleteCount(context: "abcdef", selectedText: nil), 6)
-        XCTAssertEqual(KeyboardPresentation.previousWordDeleteCount(context: "abcdef", selectedText: ""), 6)
-        XCTAssertEqual(KeyboardPresentation.previousWordDeleteCount(context: nil, selectedText: nil), 0)
-    }
-
     func testOnlyWebKitNotAllowedErrorMeansDenied() {
         XCTAssertTrue(KeyboardPresentation.isMicrophoneDenied("NotAllowedError: Permission denied"))
         for reason in ["NotReadableError: 裝置忙碌", "AbortError: NotAllowedError", "WebKit 程序中止", "收音頁尚未就緒"] {
@@ -153,11 +219,11 @@ final class KeyboardSurfaceTests: XCTestCase {
     }
 
     private func surface(width: CGFloat = 320, mode: KeyboardPresentation.Mode = .voice,
-                         page: Int = 0, isFix: Bool = false,
+                         page: Int = 0,
                          state: RecordingSession.State = .idle,
                          issue: KeyboardEnvironmentIssue? = nil) -> KeyboardSurface {
         let surface = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: width, height: 261))
-        surface.render(mode: mode, isFix: isFix, page: page, shifted: false, state: state,
+        surface.render(mode: mode, page: page, shifted: false, state: state,
                        issue: issue, prompt: nil, notice: nil,
                        returnTitle: "換行", globe: true)
         surface.layoutIfNeeded()
@@ -208,40 +274,6 @@ final class KeyboardSurfaceTests: XCTestCase {
                 key.didMoveToWindow()
                 XCTAssertEqual(key.cap.layer.borderWidth, border)
             }
-        }
-    }
-
-    func testSelectionRespeakReplacesReservedKeysAndUpdatesInPlace() throws {
-        let surface = surface(width: 393, mode: .typing, isFix: true)
-        let keys = descendants(surface, of: KeyboardKey.self)
-        XCTAssertFalse(keys.contains { $0.accessibilityLabel == "撤銷剛才那段" || $0.accessibilityLabel == "重講" })
-        let key = try XCTUnwrap(keys.first { $0.accessibilityLabel == "重講選取的字" })
-        XCTAssertFalse(key.isEnabled)
-        XCTAssertEqual(key.alpha, 0.5)
-        XCTAssertEqual(key.accessibilityHint, "先選取要改的字")
-        let row = try XCTUnwrap(key.superview as? UIStackView)
-        XCTAssertEqual(row.arrangedSubviews.count, 1)
-        XCTAssertEqual(key.frame.width, 387, accuracy: 0.5)
-        let labels = descendants(key, of: UILabel.self)
-        let title = try XCTUnwrap(labels.first { $0.text == "重講選取的字" })
-        XCTAssertEqual(title.font, UIFont.systemFont(ofSize: KeyboardTokens.Font.fix,
-            weight: UIFont.Weight(rawValue: KeyboardTokens.Font.semibold)))
-        XCTAssertFalse(descendants(key, of: UIImageView.self).isEmpty)
-        let before = keys.map(ObjectIdentifier.init)
-        surface.updateSelection("選取")
-        XCTAssertTrue(key.isEnabled)
-        XCTAssertEqual(key.alpha, 1)
-        XCTAssertTrue(labels.contains { $0.text == "錄完後，點頂列取代選取" })
-        XCTAssertEqual(key.accessibilityHint, "錄完後，點頂列取代選取")
-        XCTAssertEqual(before, descendants(surface, of: KeyboardKey.self).map(ObjectIdentifier.init))
-        var started = false
-        surface.onAction = { if case .respeakSelection = $0 { started = true } }
-        key.sendActions(for: .touchUpInside)
-        XCTAssertTrue(started)
-        for unavailable: String? in [nil, ""] {
-            surface.updateSelection(unavailable)
-            XCTAssertFalse(key.isEnabled)
-            XCTAssertEqual(key.accessibilityHint, "先選取要改的字")
         }
     }
 
@@ -318,16 +350,16 @@ final class KeyboardSurfaceTests: XCTestCase {
     }
 
     func testHeaderConstraintsAndFunctionTouchTargetsFit261Points() throws {
-        let cases: [(KeyboardPresentation.Mode, Bool, RecordingSession.State, KeyboardEnvironmentIssue?)] = [
-            (.voice, false, .idle, nil), (.voice, false, .recording, .offline),
-            (.voice, false, .readyToInsert(automatically: false), .offline),
-            (.voice, false, .idle, .microphoneDenied),
-            (.typing, false, .idle, nil), (.typing, false, .readyToInsert(automatically: false), nil),
-            (.typing, true, .recording, nil),
+        let cases: [(KeyboardPresentation.Mode, RecordingSession.State, KeyboardEnvironmentIssue?)] = [
+            (.voice, .idle, nil), (.voice, .recording, .offline),
+            (.voice, .readyToInsert(automatically: false), .offline),
+            (.voice, .idle, .microphoneDenied),
+            (.typing, .idle, nil), (.typing, .readyToInsert(automatically: false), nil),
+            (.typing, .recording, nil),
         ]
         for width: CGFloat in [320, 393, 768, 1024] {
-            for (mode, isFix, state, issue) in cases {
-                let surface = surface(width: width, mode: mode, isFix: isFix, state: state, issue: issue)
+            for (mode, state, issue) in cases {
+                let surface = surface(width: width, mode: mode, state: state, issue: issue)
                 let stack = try XCTUnwrap(surface.subviews.compactMap { $0 as? UIStackView }.first)
                 let top = try XCTUnwrap(stack.arrangedSubviews.first as? UIStackView)
                 let toggle = try XCTUnwrap(top.arrangedSubviews.last)
@@ -337,7 +369,7 @@ final class KeyboardSurfaceTests: XCTestCase {
                 XCTAssertEqual(toggle.center.y, top.bounds.midY, accuracy: 0.1)
                 for key in descendants(surface, of: KeyboardKey.self) {
                     XCTAssertGreaterThanOrEqual(key.frame.height, 44 - 0.1)
-                    if (key.accessibilityLabel ?? "").count > 1 {
+                    if (key.accessibilityLabel ?? "").count > 1 && key.superview !== surface.clearKey?.superview {
                         XCTAssertGreaterThanOrEqual(key.frame.width, 44 - 0.1, key.accessibilityLabel ?? "")
                     }
                     let frame = key.convert(key.bounds, to: surface)
@@ -349,7 +381,7 @@ final class KeyboardSurfaceTests: XCTestCase {
                 if mode == .typing {
                     let labels = descendants(surface, of: UIButton.self).compactMap(\.accessibilityLabel)
                     XCTAssertTrue(labels.contains("ABC"))
-                    XCTAssertTrue(labels.contains("修正"))
+                    XCTAssertFalse(labels.contains("修正"))
                 }
             }
         }
@@ -436,24 +468,32 @@ final class KeyboardSurfaceTests: XCTestCase {
         }
     }
 
-    func testVoicePunctuationCentersFivePlainInsertKeys() throws {
-        let names = ["問號", "驚嘆號", "頓號", "冒號", "分號"]
+    func testVoicePunctuationHasSevenMarksAndClear() throws {
+        let names = ["問號", "驚嘆號", "頓號", "冒號", "分號", "左引號", "右引號"]
         let view = surface()
         var output: [String] = []
         view.onAction = { if case .text(let mark) = $0 { output.append(mark) } }
-        view.render(mode: .voice, isFix: false, page: 0, shifted: false, state: .idle, issue: nil,
+        view.render(mode: .voice, page: 0, shifted: false, state: .idle, issue: nil,
                     prompt: nil, notice: "無法開始錄音", returnTitle: "換行", globe: true)
         view.layoutIfNeeded()
         XCTAssertTrue(descendants(view, of: UILabel.self).contains { $0.text == "無法開始錄音" })
         for (index, name) in names.enumerated() {
             let key = try XCTUnwrap(descendants(view, of: KeyboardKey.self).first { $0.accessibilityLabel == name })
             let frame = key.convert(key.bounds, to: view)
-            XCTAssertEqual(frame, CGRect(x: 50 + 44 * index, y: 45, width: 44, height: 44))
+            XCTAssertEqual(frame, CGRect(x: 12 + 37 * index, y: 45, width: 37, height: 44))
             key.sendActions(for: .touchUpInside)
         }
-        XCTAssertEqual(output, ["？", "！", "、", "：", "；"])
+        XCTAssertEqual(output, ["？", "！", "、", "：", "；", "「", "」"])
+        let clear = try XCTUnwrap(view.clearKey)
+        XCTAssertEqual(clear.accessibilityLabel, "全刪")
+        XCTAssertEqual(clear.convert(clear.bounds, to: view), CGRect(x: 271, y: 45, width: 37, height: 44))
+        var tapped = false
+        view.onAction = { if case .clearOrUndo = $0 { tapped = true } }
+        clear.sendActions(for: .touchUpInside)
+        XCTAssertTrue(tapped)
         for other in [surface(state: .recording), surface(state: .transcribing), surface(state: .error(.timeout)),
                       surface(issue: .offline)] {
+            XCTAssertNil(other.clearKey)
             XCTAssertFalse(descendants(other, of: KeyboardKey.self).contains { names.contains($0.accessibilityLabel ?? "") })
         }
     }
@@ -527,7 +567,7 @@ final class KeyboardSurfaceTests: XCTestCase {
         dispatch(.cancelled)
         XCTAssertEqual(hint.alpha, 1)
         dispatch(.began)
-        view.render(mode: .voice, isFix: false, page: 0, shifted: false, state: .recording,
+        view.render(mode: .voice, page: 0, shifted: false, state: .recording,
                     issue: nil, prompt: nil, notice: nil, returnTitle: "換行", globe: true)
         dispatch(.ended)
         XCTAssertEqual(output, ["？", "。"])
@@ -535,7 +575,7 @@ final class KeyboardSurfaceTests: XCTestCase {
 
     func testEnhancingKeepsAccessibleNameAndDisablesSend() throws {
         let view = surface()
-        view.render(mode: .voice, isFix: false, page: 0, shifted: false, state: .transcribing,
+        view.render(mode: .voice, page: 0, shifted: false, state: .transcribing,
                     issue: nil, prompt: nil, notice: nil, returnTitle: "換行", globe: true, isEnhancing: true)
         view.updateTime(7)
         view.layoutIfNeeded()
@@ -655,7 +695,7 @@ final class KeyboardSurfaceTests: XCTestCase {
     func testRetryCardsReplacePendingActionsUntilAnswered() {
         let surface = surface()
         for prompt in [SpeechRequest.Prompt.changeSource("切換來源？"), .audio(.iCloud), .enhancement(.iCloud, .groq)] {
-            surface.render(mode: .voice, isFix: false, page: 0, shifted: false, state: .idle, issue: nil,
+            surface.render(mode: .voice, page: 0, shifted: false, state: .idle, issue: nil,
                            prompt: prompt, notice: nil, returnTitle: "換行", globe: true, pendingDuration: 3)
             let actions = descendants(surface, of: UIButton.self).compactMap(\.accessibilityLabel)
             XCTAssertFalse(actions.contains("問號"))
@@ -666,7 +706,7 @@ final class KeyboardSurfaceTests: XCTestCase {
             XCTAssertTrue(actions.contains(prompt == .enhancement(.iCloud, .groq) ? "拒絕並保留錄音" : "取消"))
             XCTAssertTrue(descendants(surface, of: UILabel.self).contains { $0.text == prompt.body })
         }
-        surface.render(mode: .voice, isFix: false, page: 0, shifted: false, state: .idle, issue: .keyMissing,
+        surface.render(mode: .voice, page: 0, shifted: false, state: .idle, issue: .keyMissing,
                        prompt: nil, notice: SyncError.sourceChanged.localizedDescription, returnTitle: "換行",
                        globe: true, pendingDuration: 3)
         let pending = descendants(surface, of: UILabel.self).first { $0.accessibilityIdentifier == "pendingRecording" }
@@ -675,28 +715,11 @@ final class KeyboardSurfaceTests: XCTestCase {
 
     func testNarrowPendingHeaderFitsAndKeepsTabs() throws {
         let surface = surface(width: 320, mode: .typing, state: .readyToInsert(automatically: false))
-        for name in ["ABC", "修正", "插入", "放棄待插入", "語音", "打字"] {
+        for name in ["ABC", "插入", "放棄待插入", "語音", "打字"] {
             let button = try XCTUnwrap(descendants(surface, of: UIButton.self).first { $0.accessibilityLabel == name })
             let frame = button.convert(button.bounds, to: surface)
             XCTAssertGreaterThanOrEqual(frame.minX, 0)
             XCTAssertLessThanOrEqual(frame.maxX, 320)
-        }
-    }
-
-    func testSelectionPendingUsesReplacementTitleAndRetainsDiscardAction() throws {
-        for issue: KeyboardEnvironmentIssue? in [nil, .offline] {
-            let surface = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: 393, height: 261))
-            surface.render(mode: .voice, isFix: false, page: 0, shifted: false,
-                           state: .readyToInsert(automatically: false), issue: issue, prompt: nil,
-                           notice: nil, returnTitle: "換行", globe: false,
-                           replacesSelection: true)
-            surface.layoutIfNeeded()
-            let buttons = descendants(surface, of: UIButton.self)
-            let replace = try XCTUnwrap(buttons.first { $0.accessibilityLabel == "取代選取" })
-            let caption = try XCTUnwrap(descendants(replace, of: UILabel.self).first)
-            XCTAssertEqual(caption.text, "取代選取")
-            XCTAssertTrue(caption.adjustsFontSizeToFitWidth)
-            XCTAssertTrue(buttons.contains { $0.accessibilityLabel == "放棄待插入" })
         }
     }
 

@@ -262,7 +262,7 @@ final class FakeSyncKeychain: SyncKeychain {
         XCTAssertNil(try SpeechRequest(.retry(old), store: store).prompt)
         XCTAssertEqual(try SpeechRequest(.retry(root.appendingPathComponent("unknown.pcm")), store: store).prompt?.title, "確認重送來源")
         XCTAssertEqual(try store.read(.enhanceConsent, expecting: .iCloud), "openai,declined:gemini")
-        XCTAssertNil(try SpeechRequest(.record(replacesSelection: true), store: store).prompt)
+        XCTAssertNil(try SpeechRequest(.record, store: store).prompt)
         try await apply(testBundle(settings: ["llmProvider": "openai", "llmModel": "gpt-6-luna"]))
         XCTAssertTrue(try store.hasScan())
         let current = try store.source()
@@ -306,12 +306,12 @@ final class FakeSyncKeychain: SyncKeychain {
         try await apply(testBundle(settings: ["llmProvider": "bad"]))
         try store.agreeToAudio()
         vault.reads = []
-        let request = try SpeechRequest(.record(replacesSelection: true), store: store)
-        XCTAssertEqual(request.action, .record(replacesSelection: true))
+        let request = try SpeechRequest(.record, store: store)
+        XCTAssertEqual(request.action, .record)
         XCTAssertNil(request.prompt)
         XCTAssertFalse(vault.reads.contains(.enhanceConsent))
         try Data("broken".utf8).write(to: files()[0])
-        XCTAssertThrowsError(try SpeechRequest(.record(replacesSelection: false), store: store)) {
+        XCTAssertThrowsError(try SpeechRequest(.record, store: store)) {
             XCTAssertEqual($0.localizedDescription, "無法讀取同步資料，請重新掃碼。")
         }
         XCTAssertFalse(vault.reads.contains(.snapshot))
@@ -321,13 +321,13 @@ final class FakeSyncKeychain: SyncKeychain {
         try await apply(testBundle())
         let scan = try XCTUnwrap(vault.values[.scan])
         try FileManager.default.removeItem(at: files()[0])
-        XCTAssertThrowsError(try SpeechRequest(.record(replacesSelection: false), store: store))
+        XCTAssertThrowsError(try SpeechRequest(.record, store: store))
         try store.selectScan(false)
         vault.reads = []
         vault.onRead = { [unowned vault] in
             if vault.reads.count == 2 { vault.lateItem = scan }
         }
-        XCTAssertThrowsError(try SpeechRequest(.record(replacesSelection: false), store: store)) {
+        XCTAssertThrowsError(try SpeechRequest(.record, store: store)) {
             XCTAssertEqual($0 as? SyncError, .sourceChanged)
         }
     }
@@ -336,7 +336,7 @@ final class FakeSyncKeychain: SyncKeychain {
         try await apply(testBundle(settings: ["llmProvider": "groq", "llmModel": "openai/gpt-oss-120b"]))
         try store.agreeToAudio()
         try store.setEnhancementConsent(true, provider: .groq)
-        let action = SpeechRequest.Action.record(replacesSelection: false)
+        let action = SpeechRequest.Action.record
         let scan = try SpeechRequest(action, store: store)
         vault.values[.snapshot] = try store.read(.snapshot)
         try store.selectScan(false)
@@ -384,7 +384,7 @@ final class FakeSyncKeychain: SyncKeychain {
         }
         try store.selectScan(true)
         vault.values[.enhanceConsent] = nil
-        var recording = try SpeechRequest(.record(replacesSelection: false), store: store)
+        var recording = try SpeechRequest(.record, store: store)
         XCTAssertTrue(try recording.answer(false))
         XCTAssertNil(recording.prompt)
         XCTAssertEqual(vault.values[.enhanceConsent], "declined:groq")

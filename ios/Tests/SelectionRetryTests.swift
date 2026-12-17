@@ -3,10 +3,10 @@ import XCTest
 final class SelectionRetryTests: XCTestCase {
     private let document = UUID()
 
-    private func uploading(replacesSelection: Bool = false) -> RecordingSession {
+    private func uploading() -> RecordingSession {
         var session = recordingSession()
         let id = UUID()
-        session.begin(id: id, documentIdentifier: document, replacesSelection: replacesSelection)
+        session.begin(id: id, documentIdentifier: document)
         session.started(id: id)
         XCTAssertTrue(session.append(id: id, chunk: Data([1, 0, 2, 0])))
         XCTAssertNotNil(session.finish(id: id, reason: .userStop))
@@ -17,25 +17,6 @@ final class SelectionRetryTests: XCTestCase {
         var session = uploading()
         session.fail(id: session.id!, reason: failure)
         return session
-    }
-
-    func testRespeakRequiresReadableNonemptySelectionIncludingWhitespace() {
-        XCTAssertFalse(KeyboardPresentation.canRespeak(selectedText: nil)) // LINE 等讀不到。
-        XCTAssertFalse(KeyboardPresentation.canRespeak(selectedText: ""))
-        XCTAssertTrue(KeyboardPresentation.canRespeak(selectedText: "選字"))
-        XCTAssertTrue(KeyboardPresentation.canRespeak(selectedText: " "))
-    }
-
-    func testRespeakAlwaysWaitsEvenWhenOriginalSelectionRemainsOrDisappears() {
-        for hasSelection in [true, false] {
-            var session = uploading(replacesSelection: true)
-            XCTAssertTrue(session.replacesSelection)
-            XCTAssertTrue(session.receive(id: session.id!, text: "新字", documentIdentifier: document,
-                                          hasSelection: hasSelection))
-            XCTAssertEqual(session.state, .readyToInsert(automatically: false))
-            XCTAssertTrue(session.replacesSelection)
-            XCTAssertNotNil(session.audioURL)
-        }
     }
 
     // 假宿主只模擬 insertText 的兩種公開行為；不宣稱已驗證原生 UITextDocumentProxy。
@@ -53,8 +34,8 @@ final class SelectionRetryTests: XCTestCase {
     }
 
     private func pendingSelectionResult() -> RecordingSession {
-        var session = uploading(replacesSelection: true)
-        XCTAssertTrue(session.receive(id: session.id!, text: "新字", documentIdentifier: document))
+        var session = uploading()
+        XCTAssertTrue(session.receive(id: session.id!, text: "新字", documentIdentifier: document, hasSelection: true))
         return session
     }
 
@@ -78,18 +59,6 @@ final class SelectionRetryTests: XCTestCase {
         session.insertResult { host.insertText($0) }
         XCTAssertEqual(host.text, "前文原選取新字後文")
         XCTAssertEqual(host.writes, 1)
-    }
-
-    func testRespeakCancelAndFailureLeaveHostUntouched() {
-        for failure: RecordingSession.Failure? in [nil, .timeout, .rateLimited, .unauthorized, .noSpeech] {
-            var host = Host()
-            var session = uploading(replacesSelection: true)
-            if let failure { session.fail(id: session.id!, reason: failure) }
-            else { session.cancel() }
-            session.insertResult { host.insertText($0) }
-            XCTAssertEqual(host.text, "前文原選取後文")
-            XCTAssertEqual(host.writes, 0)
-        }
     }
 
     func testEveryFailureRetainsExactPCMAndAllowsOnlyExplicitRetry() throws {
@@ -140,20 +109,17 @@ final class SelectionRetryTests: XCTestCase {
         XCTAssertFalse(session.receive(id: id, text: "晚到"))
     }
 
-    func testPendingCannotBeOverwrittenByRerecordingOrSelectionRecording() throws {
+    func testPendingCannotBeOverwrittenByRerecording() throws {
         var session = failed()
         let file = session.audioURL!, bytes = try Data(contentsOf: file)
-        for selection in [false, true] {
-            XCTAssertFalse(session.begin(id: UUID(), documentIdentifier: document, replacesSelection: selection))
-            XCTAssertEqual(try Data(contentsOf: file), bytes)
-        }
+        XCTAssertFalse(session.begin(id: UUID(), documentIdentifier: document))
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
     }
 
-    func testRetryAlwaysWaitsAndClearsOldSelectionTarget() {
-        var session = uploading(replacesSelection: true)
+    func testRetryAlwaysWaits() {
+        var session = uploading()
         session.fail(id: session.id!, reason: .timeout)
         let id = UUID(); XCTAssertNotNil(session.retry(id: id))
-        XCTAssertFalse(session.replacesSelection)
         session.observe(.document(document))
         XCTAssertTrue(session.receive(id: id, text: "重送結果", documentIdentifier: document))
         XCTAssertEqual(session.state, .readyToInsert(automatically: false))

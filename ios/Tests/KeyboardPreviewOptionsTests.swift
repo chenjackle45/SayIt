@@ -8,10 +8,10 @@ final class KeyboardPreviewOptionsTests: XCTestCase {
         }
     }
 
-    func testAllTwelveStatesParseWithDarkDefault() {
+    func testAllStatesParseWithDarkDefault() {
         let names = ["voice-idle", "voice-recording", "voice-busy", "voice-done",
                      "voice-error-net", "voice-error-key", "voice-error-retry", "type-abc", "type-123",
-                     "type-fix", "card-noaccess", "pending"]
+                     "card-noaccess", "pending"]
         XCTAssertEqual(KeyboardPreviewOptions.State.allCases.map(\.rawValue), names)
         for state in KeyboardPreviewOptions.State.allCases {
             XCTAssertEqual(KeyboardPreviewOptions.launch(arguments: ["SayIt", "-keyboardPreview", state.rawValue]),
@@ -22,11 +22,11 @@ final class KeyboardPreviewOptionsTests: XCTestCase {
     func testExplicitStylesAndEitherArgumentOrder() {
         for style: KeyboardPreviewOptions.Style in [.dark, .light] {
             for arguments in [
-                ["SayIt", "-keyboardPreview", "type-fix", "-previewStyle", style.rawValue],
-                ["SayIt", "-previewStyle", style.rawValue, "-keyboardPreview", "type-fix"],
+                ["SayIt", "-keyboardPreview", "type-abc", "-previewStyle", style.rawValue],
+                ["SayIt", "-previewStyle", style.rawValue, "-keyboardPreview", "type-abc"],
             ] {
                 XCTAssertEqual(KeyboardPreviewOptions.launch(arguments: arguments),
-                               .preview(KeyboardPreviewOptions(state: .typeFix, style: style)))
+                               .preview(KeyboardPreviewOptions(state: .typeABC, style: style)))
             }
         }
     }
@@ -58,7 +58,6 @@ final class KeyboardPreviewOptionsTests: XCTestCase {
             XCTAssertEqual(fixture.mode, .voice)
             XCTAssertEqual(fixture.state, state)
             XCTAssertNil(fixture.issue)
-            XCTAssertFalse(fixture.isFix)
             XCTAssertEqual(fixture.page, 0)
             XCTAssertEqual(fixture.seconds, preview == .voiceRecording || preview == .voiceBusy ? 7 : 0)
         }
@@ -66,17 +65,15 @@ final class KeyboardPreviewOptionsTests: XCTestCase {
     }
 
     func testTypingCardAndPendingFixtures() {
-        for (state, page, isFix) in [
-            (KeyboardPreviewOptions.State.typeABC, 0, false), (.type123, 1, false), (.typeFix, 0, true),
+        for (state, page) in [
+            (KeyboardPreviewOptions.State.typeABC, 0), (.type123, 1),
         ] {
             let fixture = KeyboardPreviewFixture(state)
             XCTAssertEqual(fixture.mode, .typing)
             XCTAssertEqual(fixture.page, page)
-            XCTAssertEqual(fixture.isFix, isFix)
             XCTAssertEqual(fixture.state, .idle)
             XCTAssertNil(fixture.issue)
-            XCTAssertEqual(fixture.inputText, isFix ? "會議改到四樓會議室。" : "")
-            XCTAssertEqual(fixture.selectedText, isFix ? "四樓" : nil)
+            XCTAssertEqual(fixture.inputText, "")
         }
         let card = KeyboardPreviewFixture(.cardNoAccess)
         XCTAssertEqual(card.mode, .voice)
@@ -93,7 +90,6 @@ final class KeyboardPreviewOptionsTests: XCTestCase {
         fixture.mode = .typing
         XCTAssertEqual(fixture.mode, .typing)
         XCTAssertEqual(fixture.state, .readyToInsert(automatically: false))
-        XCTAssertFalse(fixture.isFix)
         XCTAssertEqual(fixture.page, 0)
     }
 }
@@ -110,16 +106,12 @@ final class KeyboardPreviewFixtureSurfaceTests: XCTestCase {
         fixtures.append(("打字待插入", typingPending))
         for (name, fixture) in fixtures {
             let surface = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: 393, height: KeyboardTokens.Layout.height))
-            surface.render(mode: fixture.mode, isFix: fixture.isFix, page: fixture.page, shifted: false,
+            surface.render(mode: fixture.mode, page: fixture.page, shifted: false,
                            state: fixture.state, issue: fixture.issue, prompt: nil, notice: nil,
-                           returnTitle: "傳送", globe: false, selectedText: fixture.selectedText)
+                           returnTitle: "傳送", globe: false)
             surface.updateTime(fixture.seconds)
             surface.layoutIfNeeded()
             XCTAssertEqual(surface.bounds.height, 261)
-            if name == "type-fix" {
-                XCTAssertTrue(descendants(surface).compactMap { $0 as? UIButton }
-                    .contains { $0.accessibilityLabel == "重講選取的字" && $0.isEnabled })
-            }
             let views = descendants(surface)
             XCTAssertFalse(views.contains { $0.accessibilityLabel == "下一個鍵盤" }, name)
             for key in views.compactMap({ $0 as? KeyboardKey }) {

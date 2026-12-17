@@ -56,6 +56,7 @@ import tw.jackle.sayit.ime.KeyboardPalette
 import tw.jackle.sayit.ime.SayItKeyboardView
 import tw.jackle.sayit.ime.KeyboardMode
 import tw.jackle.sayit.ime.KeyboardUiState
+import tw.jackle.sayit.testhost.ComposeImeTestHostActivity
 import tw.jackle.sayit.testhost.ImeTestHostActivity
 import java.io.FileInputStream
 import java.lang.reflect.Proxy
@@ -172,12 +173,11 @@ class ImeE2eTest {
         val editor = host { it.editor }
         val glyph = Regex("[🌐🎙✕⇧⬆⌫◀▶]|[\\x{1F000}-\\x{1FAFF}]")
         val centers = mutableMapOf<String, Float>()
-        for (page in listOf(MIC, "q", "Q", "1", DELETE_WORD, STOP)) {
+        for (page in listOf(MIC, "q", "Q", "1", STOP)) {
             when (page) {
                 "q" -> key(TYPING).click()
                 "Q" -> device.findObject(By.desc("Shift")).click()
                 "1" -> key("123").click()
-                DELETE_WORD -> key(FIX_TAB).click()
                 STOP -> {
                     key("語音").click()
                     key(MIC).click()
@@ -251,47 +251,18 @@ class ImeE2eTest {
                         assertTrue(mark.paddingBottom != mark.paddingTop)
                     }
                     val marks = labels.filter { it.isShown && it.text.length == 1 && !it.text.first().isLetterOrDigit() }
-                    assertEquals(when (page) { "1" -> 19; DELETE_WORD -> 8; else -> 1 }, marks.size)
+                    assertEquals(when (page) { "1" -> 19; else -> 1 }, marks.size)
                     for (mark in marks) {
                         val ink = inkBounds(mark, mark.currentTextColor)
                         assertEquals("${mark.text} 水平", mark.width / 2f, ink.exactCenterX(), 2 * density + 1) // +1：像素取整
                         assertEquals("${mark.text} 垂直", mark.height / 2f, ink.exactCenterY(), 2 * density + 1) // +1：像素取整
                     }
-                    if (page == DELETE_WORD) {
-                        val hint = labels.single { it.isShown && it.text.toString() == "先選取要改的字" }
-                        assertTrue(!hint.isEnabled && hint.alpha == 1f)
-                        val title = labels.single { it.isShown && it.text.toString() == RESPEAK }
-                        assertTrue(!title.isEnabled && !title.isClickable)
-                        assertTrue(title.compoundDrawablesRelative[0]!!.alpha < 255)
-                        assertTrue(title.parent == hint.parent && (title.parent as View).alpha < 1f)
-                        assertTrue(bounds(title).bottom <= bounds(hint).top)
-                        // 主副標都要完整落在鍵帽可見範圍內（背景上下各內縮 3dp）
-                        val cap = title.parent as View
-                        assertTrue("主標頂端被裁", title.top >= 3 * density - 1)
-                        assertTrue("副標底部被裁：${hint.bottom} > ${cap.height - 3 * density}", hint.bottom <= cap.height - 3 * density + 1)
-                        // LinearLayout 空間不夠時會把最後一個子元件壓扁，邊界在框內但字被裁，所以也要比高度
-                        val needTitle = maxOf(title.layout.height, 18 * density.toInt())
-                        assertTrue("主標被壓扁：${title.height} < $needTitle（列高 ${cap.height}）", title.height >= needTitle)
-                        assertTrue("副標被壓扁：${hint.height} < ${hint.layout.height}（列高 ${cap.height}，主標高 ${title.height} layout ${title.layout.height} min ${title.minHeight} icon ${title.compoundDrawablesRelative[0]!!.bounds.height()} top ${title.top} pad ${title.paddingTop}/${title.paddingBottom}，列 pad ${cap.paddingTop}/${cap.paddingBottom}）", hint.height >= hint.layout.height)
-                        val titleX = bounds(title).left + inkBounds(title, title.currentTextColor).exactCenterX()
-                        val hintX = bounds(hint).left + inkBounds(hint, hint.currentTextColor).exactCenterX()
-                        assertEquals("重講主副標筆畫中心", titleX, hintX, 2 * density + 1) // +1：像素取整
-                        assertTrue(hint.textSize >= 12 * density - 1)
-                        assertTrue(labels.filter { it.isShown && it.text.toString() in listOf(DELETE_WORD, "游標", "刪除") }
-                            .none { it.typeface?.isBold == true })
-                        for (key in labels.filter { it.isShown && it.compoundDrawablesRelative.any { icon -> icon != null } }) {
-                            val icon = key.compoundDrawablesRelative.filterNotNull().single()
-                            val group = key.paint.measureText(key.text.toString()) + icon.bounds.width() + key.compoundDrawablePadding
-                            assertEquals(5 * density, key.compoundDrawablePadding.toFloat(), 1f)
-                            assertEquals(key.width / 2f, key.paddingLeft + group / 2, 2f)
-                        }
-                    }
+                    assertFalse(labels.any { it.isShown && it.text.toString() == "修正" })
                     val selected = when (page) {
                         "1" -> "123"
-                        DELETE_WORD -> FIX_TAB
                         else -> "ABC"
                     }
-                    for (name in listOf("ABC", "123", FIX_TAB)) {
+                    for (name in listOf("ABC", "123")) {
                         val tab = labels.single { it.isShown && it.text.toString() == name }
                         assertTrue(window.contains(bounds(tab)))
                         assertTrue(tab.width >= 56 * density && tab.height >= minimum)
@@ -359,13 +330,16 @@ class ImeE2eTest {
                 if (page == MIC) {
                     val left = row.getChildAt(0)
                     val right = row.getChildAt(3)
-                    val period = row.getChildAt(1)
-                    val ring = inkBounds(period, space.currentTextColor)
-                    assertEquals(period.width / 2f - 1.5f * density, ring.exactCenterX(), 1f)
-                    assertEquals(period.height / 2f + 1.5f * density, ring.exactCenterY(), 1f)
+                    val period = row.getChildAt(1) as TextView
+                    val comma = (left as ViewGroup).children.filterIsInstance<TextView>().single { it.isShown }
+                    assertEquals("。", period.text.toString())
+                    assertEquals("，", comma.text.toString())
+                    assertEquals(comma.textSize, period.textSize, 0f)
+                    assertEquals(comma.typeface, period.typeface)
                     val commaY = bounds(left).top + inkBounds(left, space.currentTextColor).exactCenterY()
                     val deleteY = bounds(right).top + inkBounds(right, space.currentTextColor).exactCenterY()
-                    assertEquals("逗號與刪除筆畫中心", deleteY, commaY, 2 * density)
+                    // 全形「，」字形本身偏下，與 iPhone 用同一字形；容許 3dp。
+                    assertEquals("逗號與刪除筆畫中心", deleteY, commaY, 3 * density)
                 }
                 buttons.forEachIndexed { index, button ->
                     assertTrue("$button 超出 $window", window.contains(button))
@@ -466,12 +440,12 @@ class ImeE2eTest {
     }
 
     @Test
-    fun commaIconStillCommitsFullWidthPunctuation() {
+    fun commaAndMarksCommitFullWidthPunctuation() {
         openKeyboard()
         (device.wait(Until.findObject(By.desc("逗號")), TIMEOUT_MS) ?: error("缺少逗號")).click()
         waitUntil("逗號應輸出全形") { text() == "，" }
         MARKS.forEach { key(it).click() }
-        waitUntil("待命標點列逐字插入") { text() == "，？！、：；" }
+        waitUntil("待命標點列逐字插入") { text() == "，？！、：；「」" }
     }
 
     @Test
@@ -607,9 +581,6 @@ class ImeE2eTest {
         if (x >= cell / 2f && x + 3.5f * cell <= image.width) {
             assertEquals("預選句號應對準原鍵", key.exactCenterX(), center, 4 * density)
         }
-        val ringY = top - (28.5f * density).roundToInt()
-        val ring = (start + 1 until end - 1).filter { closerTo(image.getPixel(it, ringY), dark, light) }
-        assertEquals("候選句號外徑", 14 * density, (ring.last() - ring.first() + 1).toFloat(), 2f)
         // 從格縫的深色底往下量到外框，計入 1px 描邊。
         val seam = left + 2 * cell
         val mid = top - cell / 2
@@ -732,7 +703,7 @@ class ImeE2eTest {
     }
 
     @Test
-    fun measuredVoiceRowAtThreeWidthsAndTwoFontScales() = instrumentation.runOnMainSync {
+    fun measuredVoiceRowAtFourWidthsAndTwoFontScales() = instrumentation.runOnMainSync {
         val callbacks = Proxy.newProxyInstance(KeyboardCallbacks::class.java.classLoader,
             arrayOf(KeyboardCallbacks::class.java)) { _, _, _ -> null } as KeyboardCallbacks
         for (scale in listOf(1f, 1.3f)) {
@@ -755,15 +726,21 @@ class ImeE2eTest {
                     val marks = keyboard.descendants.filterIsInstance<TextView>()
                         .filter { it.contentDescription in MARKS && it.visibility == View.VISIBLE }.toList()
                     assertEquals(if (name == MIC) MARKS else emptyList(), marks.map { it.contentDescription })
+                    val clear = keyboard.descendants.filterIsInstance<TextView>().single { it.text == "全刪" }
+                    assertEquals(name == MIC, clear.visibility == View.VISIBLE)
                     if (name == MIC) {
-                        assertEquals("？！、：；", marks.joinToString("") { it.text })
-                        assertEquals(marks.first().left.toFloat(), (row.width - marks.last().right).toFloat(), 1f)
-                        marks.zipWithNext().forEach { (a, b) -> assertTrue(a.right <= b.left) }
-                        for (mark in marks) {
-                            assertEquals(palette.functionInk, mark.currentTextColor)
+                        assertEquals("？！、：；「」", marks.joinToString("") { it.text })
+                        val buttons = marks + clear
+                        android.util.Log.i("SayItWidth", "${width}dp: ${buttons.map { it.width / density }}")
+                        assertEquals(0, buttons.first().left)
+                        assertEquals(row.width, clear.right)
+                        buttons.zipWithNext().forEach { (a, b) -> assertTrue(a.right <= b.left) }
+                        for (mark in buttons) {
+                            assertEquals(if (mark == clear) palette.functionInk else palette.ink, mark.currentTextColor)
                             val cap = (mark.background as InsetDrawable).drawable as GradientDrawable
-                            assertEquals(palette.function, cap.color!!.defaultColor)
-                            assertTrue(mark.width >= 44 * density && mark.height > 0)
+                            assertEquals(if (mark == clear) palette.function else palette.key, cap.color!!.defaultColor)
+                            assertEquals(row.width / 8f, mark.width.toFloat(), 1f)
+                            assertEquals(1, mark.lineCount)
                             assertEquals((mark.parent as View).height, mark.height)
                         }
                     }
@@ -887,58 +864,101 @@ class ImeE2eTest {
         assertEquals(emptyList<String>(), commits())
     }
 
-    // 4. 重講選取：結果出來不會自己取代，點了才取代
     @Test
-    fun respeakSelectionReplacesOnlyAfterTap() {
+    fun clearOverOneBatchKeepsUndoAfterSelectionCallbacks() {
         openKeyboard()
-        setText("hello world", 0, 5)
-        openCorrectionPage()
-        key("錄完後，點頂列取代選取文字")
-        key(RESPEAK).click()
-        val run = awaitRun(1)
-        run.emit(bytes(FakeGroq.B_BYTE))
-        key(STOP).click()
-        val insert = key(INSERT_PREFIX, prefix = true)
-        assertEquals("hello world", text())
-        assertEquals(emptyList<String>(), commits())
-        insert.click()
-        waitUntil("點了才取代選取") { text() == "bravo world" }
-        assertEquals(listOf("bravo"), commits())
+        // 超過一批（10000 個 UTF-16）時要刪兩批；系統對每批的游標通知不能把復原清掉。
+        val long = "首" + "甲".repeat(10_000)
+        setText(long, long.length, long.length)
+        key("全刪").click()
+        waitUntil("全刪清空輸入框") { text().isEmpty() }
+        SystemClock.sleep(800)
+        key("復原").click()
+        waitUntil("完整復原") { text() == long }
     }
 
-    // 4b. 重講選取、轉錄中改選別段：只取代點擊當下選的字
     @Test
-    fun respeakWithSelectionChangedDuringTranscriptionReplacesSelectionAtTap() {
-        openKeyboard()
-        setText("hello world", 0, 5)
-        openCorrectionPage()
-        key(RESPEAK).click()
-        val run = awaitRun(1)
-        run.emit(bytes(FakeGroq.B_BYTE))
-        val hold = CountDownLatch(1)
-        FakeGroq.holdResponse = hold
-        key(STOP).click()
-        waitUntil("轉錄請求要送出") { FakeGroq.uploadedPcm.size == 1 }
-        assertTrue(!key(TYPING).isEnabled && !key("語音").isEnabled)
-        val action = device.findObject(By.text(java.util.regex.Pattern.compile("完成|換行|下一個")))
-        assertTrue(!action.isEnabled)
-        host { it.editor.setSelection(6, 11) }
-        hold.countDown()
-        val insert = key(INSERT_PREFIX, prefix = true)
-        assertEquals("hello world", text())
-        assertEquals(emptyList<String>(), commits())
-        insert.click()
-        waitUntil("取代的是點擊當下選的 world") { text() == "hello bravo" }
-        assertEquals(listOf("bravo"), commits())
+    fun clearAndUndoInComposeTextField() {
+        shell("settings put secure show_ime_with_hard_keyboard 1")
+        shell("ime enable $IME_ID")
+        shell("ime set $IME_ID")
+        waitUntil("SayIt 要成為目前輸入法") { shell("settings get secure default_input_method").trim() == IME_ID }
+        val compose = ActivityScenario.launch(ComposeImeTestHostActivity::class.java)
+        try {
+            fun read(): String { var t = ""; compose.onActivity { t = it.value.text }; return t }
+            for (value in listOf("甲😀乙", "首" + "甲".repeat(10_000))) {
+                compose.onActivity { it.setText(value) }
+                device.click(200, 400)
+                key(MIC)
+                key("全刪").click()
+                waitUntil("Compose 全刪清空（${value.length} 字）") { read().isEmpty() }
+                SystemClock.sleep(800)
+                key("復原").click()
+                waitUntil("Compose 完整復原（${value.length} 字）") { read() == value }
+            }
+        } finally {
+            compose.close()
+        }
     }
 
-    // 5. 修正頁：確定在修正頁，舊的兩個按鈕不存在
     @Test
-    fun correctionPageHasNoUndoOrRespeakLast() {
+    fun clearAndUndoBeforeCursor() {
         openKeyboard()
-        openCorrectionPage()
-        assertNull(device.findObject(By.textContains("撤銷")))
-        assertNull(device.findObject(By.textContains("剛才那段")))
+        setText("甲😀乙", 4, 4)
+        key("全刪").click()
+        waitUntil("全刪清空輸入框") { text().isEmpty() }
+        key("復原").click()
+        waitUntil("完整復原") { text() == "甲😀乙" }
+        setText("前後", 1, 1)
+        key("全刪").click()
+        key("復原")
+        assertEquals("後", text())
+        key("左引號").click()
+        key("全刪")
+        assertEquals("「後", text())
+    }
+
+    @Test
+    fun clearUndoEndsOnMovementTypingRecordingAndDismissal() {
+        openKeyboard()
+        fun clear() {
+            setText("前後", 1, 1)
+            key("全刪").click()
+            key("復原")
+        }
+        clear()
+        host { it.editor.setSelection(1) }
+        key("全刪")
+        assertEquals("後", text())
+        clear()
+        key(TYPING).click()
+        key("q").click()
+        key("語音").click()
+        key("全刪")
+        assertEquals("q後", text())
+        clear()
+        key(MIC).click()
+        key(STOP)
+        assertFalse(device.hasObject(By.text("復原")))
+        key(CANCEL).click()
+        key("全刪")
+        clear()
+        host { it.hideKeyboard() }
+        assertTrue(device.wait(Until.gone(By.desc(MIC)), TIMEOUT_MS))
+        host { it.showKeyboard() }
+        key("全刪")
+    }
+
+    @Test
+    fun clearUndoExpiresAfterFiveSeconds() {
+        openKeyboard()
+        setText("甲", 1, 1)
+        key("全刪").click()
+        key("復原")
+        Thread.sleep(4000)
+        assertTrue(device.hasObject(By.text("復原")))
+        assertTrue(device.wait(Until.hasObject(By.text("全刪")), 2000))
+        assertEquals("", text())
     }
 
     // 6. 取消 A 後立刻錄 B：A 的晚到聲音與停止回呼都不影響 B，上傳的只有 B
@@ -1072,22 +1092,6 @@ class ImeE2eTest {
         assertArrayEquals(FakeGroq.uploadedPcm.first(), FakeGroq.uploadedPcm.last())
     }
 
-    @Test
-    fun pendingRecordingExplainsWhySelectionCannotBeRespoken() {
-        openKeyboard()
-        FakeGroq.statusQueue += 503
-        recordOnce(FakeGroq.B_BYTE)
-        key(RETRY)
-        setText("hello", 0, 5)
-        openCorrectionPage()
-        assertEquals(0 to 5, selection())
-        assertTrue(!key(RESPEAK).isEnabled)
-        key(RESPEAK).click()
-        key(DELETE_WORD)
-        key("請先重送或放棄錄音")
-        assertNull(device.findObject(By.text("先選取要改的字")))
-    }
-
     // 8. 轉錄失敗：錄音留著；重送上傳同一段聲音，成功後點了才插入
     @Test
     fun transcriptionFailureKeepsAudioAndRetrySucceeds() {
@@ -1112,12 +1116,6 @@ class ImeE2eTest {
         val run = awaitRun(1)
         run.emit(bytes(fill))
         key(STOP).click()
-    }
-
-    private fun openCorrectionPage() {
-        key(TYPING).click()
-        key(FIX_TAB).click()
-        key(DELETE_WORD) // 修正頁才有的鍵，證明真的切到了
     }
 
     private fun awaitRun(count: Int): FakeRecorder.Run {
@@ -1182,16 +1180,13 @@ class ImeE2eTest {
         private const val TEST_KEY = "gsk_e2e_fake_key_never_sent"
         private const val TIMEOUT_MS = 10_000L
 
-        private val MARKS = listOf("問號", "驚嘆號", "頓號", "冒號", "分號")
+        private val MARKS = listOf("問號", "驚嘆號", "頓號", "冒號", "分號", "左引號", "右引號")
         private const val MIC = "開始說話"
         private const val STOP = "送出"
         private const val CANCEL = "取消"
         private const val RETRY = "重送"
         private const val INSERT_PREFIX = "點此插入："
         private const val TYPING = "打字"
-        private const val FIX_TAB = "修正"
-        private const val DELETE_WORD = "刪前一詞"
-        private const val RESPEAK = "重講選取文字"
     }
 }
 

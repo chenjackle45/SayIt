@@ -383,20 +383,19 @@ final class TextEnhancementTests: XCTestCase {
         XCTAssertEqual(accounts, [.enhanceConsent, .apiKey]); XCTAssertEqual(sends, 1); XCTAssertNil(result.reason)
     }
 
-    private func uploading(replacesSelection: Bool = false, document: UUID) -> RecordingSession {
+    private func uploading(document: UUID) -> RecordingSession {
         var session = recordingSession(); let id = UUID()
-        session.begin(id: id, documentIdentifier: document, replacesSelection: replacesSelection)
+        session.begin(id: id, documentIdentifier: document)
         session.started(id: id); _ = session.append(id: id, chunk: Data([1, 0])); _ = session.finish(id: id, reason: .userStop)
         return session
     }
 
-    func testRespeakMissingKeyAndRetryBelowThresholdRemainPendingRaw() async throws {
-        let document = UUID(); var session = uploading(replacesSelection: true, document: document)
+    func testSelectionMissingKeyAndRetryBelowThresholdRemainPendingRaw() async throws {
+        let document = UUID(); var session = uploading(document: document)
         let raw = await TextEnhancement.process(raw: "原文", snapshot: .success(snapshot()), read: { _ in nil }, isCurrent: { true }, hasFullAccess: { true })
-        // 明確同意但缺金鑰的重講。
         let missing = await TextEnhancement.process(raw: "原文", snapshot: .success(snapshot()), read: { $0 == .enhanceConsent ? "groq" : nil }, isCurrent: { true }, hasFullAccess: { true })
         XCTAssertEqual(missing.reason, "未設定 Groq 金鑰"); XCTAssertEqual(raw.text, missing.text)
-        XCTAssertTrue(session.receive(id: session.id!, text: missing.text, documentIdentifier: document))
+        XCTAssertTrue(session.receive(id: session.id!, text: missing.text, documentIdentifier: document, hasSelection: true))
         XCTAssertEqual(session.state, .readyToInsert(automatically: false)); XCTAssertEqual(session.consume(id: session.id!), "原文")
         session = uploading(document: document); session.fail(id: session.id!, reason: .timeout)
         let id = UUID(); XCTAssertNotNil(session.retry(id: id))

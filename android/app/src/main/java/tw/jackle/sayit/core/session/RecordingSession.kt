@@ -135,7 +135,6 @@ class RecordingSession(
     fun begin(
         sessionId: UUID = UUID.randomUUID(),
         documentToken: String? = null,
-        replacesSelection: Boolean = false,
         startSelection: IntRange? = null,
     ): Boolean {
         if (!canBegin) return false
@@ -159,7 +158,7 @@ class RecordingSession(
         this.sampleCount = 0
         this.hasStarted = false
         this.isRecoveryBlocked = false
-        this.isInsertionContextUnchanged = !replacesSelection
+        this.isInsertionContextUnchanged = true
         this.state = SessionState.Recording
         ledger.begin(sessionId)
         return true

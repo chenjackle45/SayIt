@@ -144,7 +144,6 @@ enum KeyboardTokens {
         static let brandBorderOpacity: Float = 0.25
         static let touchHeight: CGFloat = 44
         static let tabWidth: CGFloat = 56
-        static let tabGap: CGFloat = 2
         static let tabMargin: CGFloat = 6
         static let chipHeight: CGFloat = 30
         static let chipRadius: CGFloat = 15
@@ -237,9 +236,7 @@ enum KeyboardTokens {
         static let secondaryOutlineWidth: CGFloat = 1.5
         static let badgeClose: CGFloat = 44
         static let badgeWidth: CGFloat = 64
-        static let fixIcon: CGFloat = 19
-        static let fixGap: CGFloat = 6
-        static let fixSubtitleGap: CGFloat = 1
+        static let keyContentGap: CGFloat = 6
         static let systemSide: CGFloat = 16
         static let systemTop: CGFloat = 6
         static let systemTouch: CGFloat = 48
@@ -259,7 +256,6 @@ enum KeyboardTokens {
         static let cardBody: CGFloat = 13
         static let cardPath: CGFloat = 12.5
         static let cardAction: CGFloat = 13.5
-        static let fix: CGFloat = 14.5
         static let punctuation: CGFloat = 22
         static let subtitle: CGFloat = 11.5
         static let badge: CGFloat = 13

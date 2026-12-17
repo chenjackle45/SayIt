@@ -20,7 +20,9 @@ final class KeyboardViewController: UIInputViewController {
     private var enhancementNoticeUntil: Date?
     private var notice: String?
     private var mode: KeyboardPresentation.Mode = .voice
-    private var isFix = false
+    private var clearUndo: ClearUndo? {
+        didSet { surface.clearKey?.updateTitle(clearUndo == nil ? "全刪" : "復原") }
+    }
     private var characterPage = 0
     private var isShifted = false
     private let recordWriter = LocalRecordWriter()
@@ -121,7 +123,7 @@ final class KeyboardViewController: UIInputViewController {
                     self.render()
                 }
                 self.recording.observe(.document(self.textDocumentProxy.documentIdentifier))
-                self.surface.updateSelection(self.textDocumentProxy.selectedText)
+                self.validateClearUndo()
                 if let began = self.recordingBegan {
                     let seconds = Int(Date().timeIntervalSince(began))
                     self.surface.updateTime(seconds)
@@ -138,6 +140,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         ticker?.invalidate(); ticker = nil
         voiceComma = nil
+        clearUndo = nil
         surface.stopRepeating()
         invalidate(reason: .keyboardHidden)
         super.viewWillDisappear(animated)
@@ -165,13 +168,13 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func render() {
-        surface.render(mode: mode, isFix: isFix, page: characterPage, shifted: isShifted,
+        surface.render(mode: mode, page: characterPage, shifted: isShifted,
             state: recording.state, issue: issue, prompt: speech?.prompt, notice: notice,
             returnTitle: KeyboardPresentation.returnTitle(rawValue: textDocumentProxy.returnKeyType?.rawValue),
-            globe: showsGlobe, selectedText: textDocumentProxy.selectedText,
-            replacesSelection: recording.replacesSelection,
+            globe: showsGlobe,
             enhancementNotice: enhancementNotice, pendingDuration: recording.pendingDuration,
             canBeginRecording: recording.canBegin, isEnhancing: enhancementTask != nil)
+        if clearUndo != nil { surface.clearKey?.updateTitle("復原") }
         if let began = recordingBegan { surface.updateTime(Int(Date().timeIntervalSince(began))) }
     }
 
@@ -192,6 +195,10 @@ final class KeyboardViewController: UIInputViewController {
         }
         notice = nil
         switch action {
+        case .period, .text, .delete, .cursor, .returnKey, .microphone, .insert: clearUndo = nil
+        default: break
+        }
+        switch action {
         case .period:
             let proxy = textDocumentProxy
             revalidateVoiceComma()
@@ -204,11 +211,19 @@ final class KeyboardViewController: UIInputViewController {
             textDocumentProxy.insertText(text)
             if isShifted { isShifted = false; render() }
         case .delete: voiceComma = nil; textDocumentProxy.deleteBackward()
-        case .word:
+        case .clearOrUndo:
             voiceComma = nil
-            let count = KeyboardPresentation.previousWordDeleteCount(context: textDocumentProxy.documentContextBeforeInput,
-                                                                      selectedText: textDocumentProxy.selectedText)
-            for _ in 0..<count { textDocumentProxy.deleteBackward() }
+            let proxy = textDocumentProxy
+            if clearUndo != nil {
+                validateClearUndo()
+                let text = clearUndo?.text
+                clearUndo = nil
+                if let text { proxy.insertText(text) }
+            } else {
+                clearUndo = ClearUndo(document: proxy.documentIdentifier, selected: proxy.selectedText,
+                                      after: proxy.documentContextAfterInput,
+                                      read: { proxy.documentContextBeforeInput }, delete: { proxy.deleteBackward() })
+            }
         case .cursor(let offset): voiceComma = nil; textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
         case .returnKey:
             voiceComma = nil
@@ -218,17 +233,11 @@ final class KeyboardViewController: UIInputViewController {
             textDocumentProxy.insertText("\n")
             #endif
         case .mode(let value): mode = value; render()
-        case .tab(let value): isFix = value; render()
         case .shift: isShifted.toggle(); render()
         case .characters(let value): characterPage = value; isShifted = false; render()
         case .microphone:
             if recording.state == .recording { capture.stop(reason: .userStop) }
             else { requestRecording() }
-        case .respeakSelection:
-            guard KeyboardPresentation.canRespeak(selectedText: textDocumentProxy.selectedText) else {
-                surface.updateSelection(textDocumentProxy.selectedText); return
-            }
-            requestRecording(replacesSelection: true)
         case .retry:
             guard let file = recording.audioURL, recording.pendingDuration != nil else { return }
             prepare(.retry(file))
@@ -241,9 +250,9 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    private func requestRecording(replacesSelection: Bool = false) {
+    private func requestRecording() {
         guard recording.canBegin else { mode = .voice; render(); return }
-        prepare(.record(replacesSelection: replacesSelection))
+        prepare(.record)
     }
 
     private func prepare(_ action: SpeechRequest.Action) {
@@ -271,15 +280,14 @@ final class KeyboardViewController: UIInputViewController {
         case .retry:
             recordDurationMs = recording.sampleCount * 1000 / RecordingSession.sampleRate
             upload(id: UUID())
-        case .record(let replacesSelection):
-            beginRecording(source: request.source, replacesSelection: replacesSelection)
+        case .record:
+            beginRecording(source: request.source)
         }
     }
 
-    private func beginRecording(source: SyncSource, replacesSelection: Bool) {
+    private func beginRecording(source: SyncSource) {
         let id = UUID()
-        guard recording.begin(id: id, source: source, documentIdentifier: textDocumentProxy.documentIdentifier,
-                              replacesSelection: replacesSelection) else {
+        guard recording.begin(id: id, source: source, documentIdentifier: textDocumentProxy.documentIdentifier) else {
             notice = recording.lastError
             render()
             return
@@ -448,6 +456,15 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    private func validateClearUndo() {
+        guard let clearUndo else { return }
+        let proxy = textDocumentProxy
+        if !clearUndo.matches(document: proxy.documentIdentifier, before: proxy.documentContextBeforeInput,
+                              after: proxy.documentContextAfterInput, selected: proxy.selectedText) {
+            self.clearUndo = nil
+        }
+    }
+
     private func revalidateVoiceComma() {
         let proxy = textDocumentProxy
         voiceComma = voiceComma?.revalidated(document: proxy.documentIdentifier,
@@ -463,6 +480,7 @@ final class KeyboardViewController: UIInputViewController {
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
         revalidateVoiceComma()
+        validateClearUndo()
         recording.observe(.text)
         recording.observe(.document(textDocumentProxy.documentIdentifier))
         surface.updateReturnTitle(KeyboardPresentation.returnTitle(rawValue: textDocumentProxy.returnKeyType?.rawValue))
@@ -479,6 +497,7 @@ final class KeyboardViewController: UIInputViewController {
     override func selectionDidChange(_ textInput: UITextInput?) {
         super.selectionDidChange(textInput)
         revalidateVoiceComma()
+        validateClearUndo()
         recording.observe(.selection)
         recording.observe(.document(textDocumentProxy.documentIdentifier))
         surface.updateReturnTitle(KeyboardPresentation.returnTitle(rawValue: textDocumentProxy.returnKeyType?.rawValue))

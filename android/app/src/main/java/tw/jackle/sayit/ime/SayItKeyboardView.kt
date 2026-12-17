@@ -13,7 +13,6 @@ import android.os.Looper
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
-import android.os.Build
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -39,7 +38,7 @@ import tw.jackle.sayit.core.storage.EnvironmentIssue
 import tw.jackle.sayit.core.text.EnhancementProvider
 
 enum class KeyboardMode { VOICE, TYPING }
-enum class TypingSubTab { ABC, SYMBOLS, FIX }
+enum class TypingSubTab { ABC, SYMBOLS }
 
 sealed class ConsentPrompt {
     data object GroqAudio : ConsentPrompt()
@@ -57,16 +56,9 @@ data class KeyboardUiState(
     val consentPrompt: ConsentPrompt? = null,
     val transientBanner: String? = null,
     val actionLabel: String = "換行",
-    val hasSelection: Boolean = false,
+    val canUndoClear: Boolean = false,
     val isEnhancingPhase: Boolean = false,
-) {
-    val respeakHint: String?
-        get() = when {
-            pendingDurationSeconds != null -> "請先重送或放棄錄音"
-            !hasSelection -> "先選取要改的字"
-            else -> null
-        }
-}
+)
 
 interface KeyboardCallbacks {
     fun onRescan()
@@ -87,16 +79,15 @@ interface KeyboardCallbacks {
     fun onPeriod()
     fun onCommitText(text: String)
     fun onBackspace()
-    fun onDeletePreviousWord()
+    fun onClearOrUndo()
     fun onMoveCursor(delta: Int)
-    fun onRespeakTap()
     fun onImeAction()
     fun onSwitchIme()
     fun onToggleShift()
 }
 
 /**
- * 原生 Android 雙模式鍵盤面板（語音頁 ＋ ABC／123／修正打字頁），
+ * 原生 Android 雙模式鍵盤面板（語音頁 ＋ ABC／123打字頁），
  * 色票、比例與操作語意對齊 SayIt iOS v2 鍵盤。
  */
 class SayItKeyboardView(
@@ -132,7 +123,8 @@ class SayItKeyboardView(
     private val voiceContainer = LinearLayout(context)
     private val hintRow = LinearLayout(context)
     private val voiceHintLabel = TextView(context)
-    private val voiceMarks = listOf("？" to "問號", "！" to "驚嘆號", "、" to "頓號", "：" to "冒號", "；" to "分號")
+    private val voiceMarks = listOf("？" to "問號", "！" to "驚嘆號", "、" to "頓號", "：" to "冒號", "；" to "分號",
+        "「" to "左引號", "」" to "右引號")
         .map { (mark, name) ->
             TextView(context).apply {
                 text = mark
@@ -142,11 +134,16 @@ class SayItKeyboardView(
                 setOnClickListener { callbacks.onCommitText(mark) }
             }
         }
+    private val clearKey = TextView(context).apply {
+        gravity = Gravity.CENTER
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
+        setOnClickListener { callbacks.onClearOrUndo() }
+    }
     private val voiceMainRow = LinearLayout(context)
     private val leftRoundBtn = FrameLayout(context)
-    private val commaIcon = ImageView(context)
+    private val comma = TextView(context)
     private val cancelLabel = TextView(context)
-    private val period = ImageView(context)
+    private val period = TextView(context)
     private val micIcon = ImageView(context)
     private val arrow = context.getDrawable(R.drawable.ic_kb_send)!!
     private val centerCapsule = LinearLayout(context)
@@ -189,10 +186,7 @@ class SayItKeyboardView(
         menu.elevation = dp(6).toFloat()
         val inset = dp(3)
         for (mark in punctuation) {
-            val item = if (mark == "。") ImageView(context).apply {
-                setImageResource(R.drawable.ic_kb_period)
-                scaleType = ImageView.ScaleType.CENTER
-            } else TextView(context).apply {
+            val item = TextView(context).apply {
                 text = mark
                 gravity = Gravity.CENTER
                 textSize = 20f
@@ -337,10 +331,8 @@ class SayItKeyboardView(
         } else {
             body
         }
-        // 修正頁把刪除放在第二列，字母與符號頁則在第三列。
         if (typingContainer.visibility == VISIBLE) {
-            val deleteRow = if (lastState.typingTab == TypingSubTab.FIX) 1 else 2
-            for (i in listOf(deleteRow, 3)) {
+            for (i in listOf(2, 3)) {
                 val params = typingKeysContainer.getChildAt(i).layoutParams as LayoutParams
                 params.height = maxOf(touchSize, body / 4)
                 params.weight = 0f
@@ -466,7 +458,7 @@ class SayItKeyboardView(
             val selected = symbol == mark
             (item.background as GradientDrawable).setColor(if (selected) KeyboardPalette.Light.primaryInk else Color.TRANSPARENT)
             val ink = if (selected) KeyboardPalette.Light.primary else KeyboardPalette.Light.primaryInk
-            if (item is ImageView) item.setColorFilter(ink) else (item as TextView).setTextColor(ink)
+            (item as TextView).setTextColor(ink)
         }
         return mark
     }
@@ -487,8 +479,6 @@ class SayItKeyboardView(
     }
 
     private fun buildPeriod() {
-        period.setImageResource(R.drawable.ic_kb_period)
-        period.scaleType = ImageView.ScaleType.CENTER
         period.contentDescription = "句號"
         period.layoutParams = LayoutParams(0, 0).apply { marginEnd = dp(10) }
         period.setOnClickListener { if (period.isEnabled) callbacks.onPeriod() }
@@ -535,7 +525,7 @@ class SayItKeyboardView(
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0)
             addView(recordingTime)
             addView(voiceHintLabel)
-            for (key in voiceMarks) addView(key, LayoutParams(touchSize, LayoutParams.MATCH_PARENT))
+            for (key in voiceMarks + clearKey) addView(key, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         }
 
         // Main capsule row
@@ -543,13 +533,18 @@ class SayItKeyboardView(
         voiceMainRow.gravity = Gravity.CENTER
         voiceMainRow.layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
 
-        commaIcon.setImageResource(R.drawable.ic_kb_comma)
-        commaIcon.scaleType = ImageView.ScaleType.CENTER
+        comma.text = "，"
+        period.text = "。"
+        for (mark in listOf(comma, period)) {
+            mark.gravity = Gravity.CENTER
+            mark.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24f)
+            mark.centerMark(mark.text.toString())
+        }
         cancelLabel.gravity = Gravity.CENTER
         cancelLabel.text = "取消"
         cancelLabel.textSize = 14f
         cancelLabel.setTypeface(null, Typeface.BOLD)
-        leftRoundBtn.addView(commaIcon)
+        leftRoundBtn.addView(comma)
         leftRoundBtn.addView(cancelLabel)
         leftRoundBtn.layoutParams = LayoutParams(0, 0).apply { marginEnd = dp(10) }
         leftRoundBtn.setOnClickListener {
@@ -671,9 +666,9 @@ class SayItKeyboardView(
         voiceHintLabel.setTextColor(p.hint)
         leftRoundBtn.background = rounded(p.function, dp(29), p.line, 1)
         period.background = rounded(p.function, dp(29), p.line, 1)
-        period.setColorFilter(p.functionInk)
+        period.setTextColor(p.functionInk)
         micIcon.setColorFilter(p.capsuleInk)
-        commaIcon.setColorFilter(p.functionInk)
+        comma.setTextColor(p.functionInk)
         cancelLabel.setTextColor(p.functionInk)
         rightRoundBtn.background = rounded(p.function, dp(29), p.line, 1)
         rightRoundBtn.setColorFilter(p.functionInk)
@@ -681,9 +676,11 @@ class SayItKeyboardView(
             key.background = keyBackground(p.function)
             key.setColorFilter(p.functionInk)
         }
+        clearKey.background = keyBackground(p.function)
+        clearKey.setTextColor(p.functionInk)
         for (key in voiceMarks) {
-            key.background = keyBackground(p.function)
-            key.setTextColor(p.functionInk)
+            key.background = keyBackground(p.key)
+            key.setTextColor(p.ink)
             key.centerMark(key.text.toString())
         }
         voiceSpaceBtn.background = keyBackground(p.key)
@@ -698,7 +695,7 @@ class SayItKeyboardView(
         modeToggle.alpha = if (busy) 0.55f else 1f
         voiceReturnBtn.isEnabled = !busy
         voiceReturnBtn.alpha = modeToggle.alpha
-        commaIcon.visibility = if (busy) GONE else VISIBLE
+        comma.visibility = if (busy) GONE else VISIBLE
         cancelLabel.visibility = if (busy) VISIBLE else GONE
         period.isEnabled = !busy && state.sessionState !is SessionState.Error
         period.alpha = if (period.isEnabled) 1f else 0.4f
@@ -774,7 +771,8 @@ class SayItKeyboardView(
         cardContainer.visibility = GONE
         hintRow.visibility = if (candidates == null) VISIBLE else INVISIBLE
         voiceHintLabel.visibility = if (period.isEnabled) GONE else VISIBLE
-        for (key in voiceMarks) key.visibility = if (period.isEnabled) VISIBLE else GONE
+        clearKey.text = if (state.canUndoClear) "復原" else "全刪"
+        for (key in voiceMarks + clearKey) key.visibility = if (period.isEnabled) VISIBLE else GONE
         voiceMainRow.visibility = VISIBLE
         recordingTime.visibility = if (state.sessionState == SessionState.Recording) VISIBLE else GONE
 
@@ -949,7 +947,6 @@ class SayItKeyboardView(
         val tabs = listOf(
             TypingSubTab.ABC to "ABC",
             TypingSubTab.SYMBOLS to "123",
-            TypingSubTab.FIX to "修正",
         )
         for ((tab, title) in tabs) {
             val selected = state.typingTab == tab
@@ -973,7 +970,6 @@ class SayItKeyboardView(
         when (state.typingTab) {
             TypingSubTab.ABC -> buildAbcKeys(state)
             TypingSubTab.SYMBOLS -> buildSymbolKeys(state)
-            TypingSubTab.FIX -> buildFixKeys(state)
         }
     }
 
@@ -1029,86 +1025,6 @@ class SayItKeyboardView(
         r3.addView(del)
         typingKeysContainer.addView(r3)
 
-        typingKeysContainer.addView(buildTypingBottomRow(state, includePeriod = false))
-    }
-
-    private fun buildFixKeys(state: KeyboardUiState) {
-        // Row 1: Full-width punctuation
-        val r1 = keyRow()
-        listOf("，", "。", "、", "？", "！", "：", "「", "」").forEach { p ->
-            r1.addView(makeKey(p, 1f) { callbacks.onCommitText(p) })
-        }
-        typingKeysContainer.addView(r1)
-
-        // Row 2: Cursor & deletion
-        val r2 = keyRow()
-        val leftKey = makeKey("游標", 1.1f, isFunction = true) {}.apply {
-            contentDescription = "左移游標"
-            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_kb_chevron_left, 0, 0, 0)
-        }
-        attachRepeatableClick(leftKey) { callbacks.onMoveCursor(-1) }
-        val rightKey = makeKey("游標", 1.1f, isFunction = true) {}.apply {
-            contentDescription = "右移游標"
-            setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_kb_chevron_right, 0)
-        }
-        attachRepeatableClick(rightKey) { callbacks.onMoveCursor(1) }
-        val delWord = makeKey("刪前一詞", 1.2f, isFunction = true) { callbacks.onDeletePreviousWord() }
-        val delChar = makeKey("刪除", 1.0f, isFunction = true) {}.apply {
-            contentDescription = "刪除"
-            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_kb_backspace, 0, 0, 0)
-        }
-        attachRepeatableClick(delChar) { callbacks.onBackspace() }
-        r2.addView(leftKey)
-        r2.addView(rightKey)
-        r2.addView(delWord)
-        r2.addView(delChar)
-        typingKeysContainer.addView(r2)
-
-        // Row 3: Respeak selection（與 iOS 一致：只重講選取的字，錄完要點一下才取代）
-        val r3 = keyRow()
-        val hint = state.respeakHint
-        val canRespeak = hint == null
-        val respeakBtn = makeKey("重講選取文字", 1f, isPrimary = canRespeak, isFunction = !canRespeak) {}.apply {
-            // 這列在小螢幕只有約 38dp 可見，麥克風縮成 18dp，主副標兩行才放得下。
-            val mic = context.getDrawable(R.drawable.ic_kb_mic)!!.mutate().apply { setBounds(0, 0, dp(18), dp(18)) }
-            setCompoundDrawablesRelative(mic, null, null, null)
-            isEnabled = canRespeak
-        }
-        r3.orientation = VERTICAL
-        r3.gravity = Gravity.CENTER
-        r3.background = respeakBtn.background
-        if (!canRespeak) {
-            r3.alpha = 0.65f
-            respeakBtn.compoundDrawablesRelative[0]!!.alpha = 180
-        }
-        respeakBtn.background = null
-        respeakBtn.isClickable = false
-        respeakBtn.includeFontPadding = false
-        // 中文後備字型的行高比字面高很多，小螢幕這列只剩約 38dp，改用主字型行高才放得下主副標兩行。
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) respeakBtn.isFallbackLineSpacing = false
-        r3.setOnClickListener { callbacks.onRespeakTap() }
-        r3.isEnabled = canRespeak
-        r3.addView(respeakBtn, LayoutParams(LayoutParams.MATCH_PARENT, dp(18)))
-        r3.addView(TextView(context).apply {
-            text = hint ?: "錄完後，點頂列取代選取文字"
-            textSize = 12f
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isFallbackLineSpacing = false
-            setTextColor(respeakBtn.currentTextColor)
-            isEnabled = canRespeak
-        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(1) })
-        typingKeysContainer.addView(r3)
-
-        for (key in listOf(leftKey, rightKey, delChar, respeakBtn)) {
-            key.compoundDrawablePadding = dp(5)
-            key.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                val icon = key.compoundDrawablesRelative.filterNotNull().single()
-                val groupWidth = icon.bounds.width() + dp(5) + ceil(key.paint.measureText(key.text.toString())).toInt()
-                val inset = maxOf(dp(2), (key.width - groupWidth) / 2)
-                key.setPadding(inset, 0, inset, 0)
-            }
-        }
         typingKeysContainer.addView(buildTypingBottomRow(state, includePeriod = false))
     }
 

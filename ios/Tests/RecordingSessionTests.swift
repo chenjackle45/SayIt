@@ -133,7 +133,7 @@ final class RecordingSessionTests: XCTestCase {
         var inserts = 0
         restored.insertResult { _ in inserts += 1 }
         XCTAssertEqual(inserts, 0)
-        XCTAssertFalse(restored.begin(id: UUID(), replacesSelection: true))
+        XCTAssertFalse(restored.begin(id: UUID()))
         XCTAssertEqual(KeyboardPresentation.pendingRecordingTitle(seconds: 2), "上一段沒送出（0 分 2 秒）")
     }
 
@@ -200,7 +200,6 @@ final class RecordingSessionTests: XCTestCase {
         var restored = recordingSession(directory: directory)
         XCTAssertEqual(restored.pendingDuration, 2)
         XCTAssertFalse(restored.begin(id: UUID()))
-        XCTAssertFalse(restored.begin(id: UUID(), replacesSelection: true))
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: recent.path))

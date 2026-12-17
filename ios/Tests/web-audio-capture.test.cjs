@@ -329,7 +329,6 @@ test('原生接線使用 fromFile 並保留撤權/失敗檔；所有開始入口
   assert.ok(upload.indexOf('recording.upload(') < upload.indexOf('已錄滿 10 分鐘，已自動送出'));
   assert.match(controller, /guard recording\.canBegin else/);
   const surface = readFileSync(path.join(__dirname, '../Keyboard/KeyboardSurface.swift'), 'utf8');
-  assert.match(surface, /canBeginRecording && KeyboardPresentation\.canRespeak/);
   assert.match(surface, /mic\.isEnabled = canBeginRecording \|\| state == \.recording \|\| retry/);
   for (const stage of ['組包前', '組包後', '上傳開始']) assert.ok(session.includes(`onStage("${stage}")`));
 });

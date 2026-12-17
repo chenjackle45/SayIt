@@ -177,7 +177,7 @@ final class EnhancementSurfaceTests: XCTestCase {
         for state: RecordingSession.State in [.inserted, .readyToInsert(automatically: false)] {
             for mode: KeyboardPresentation.Mode in [.voice, .typing] {
                 let surface = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: 393, height: 261))
-                surface.render(mode: mode, isFix: false, page: 0, shifted: false, state: state,
+                surface.render(mode: mode, page: 0, shifted: false, state: state,
                                issue: nil, prompt: nil, notice: nil,
                                returnTitle: "換行", globe: true, enhancementNotice: "未整理：字數未達門檻")
                 surface.layoutIfNeeded()
@@ -191,7 +191,7 @@ final class EnhancementSurfaceTests: XCTestCase {
 
     func testEnhancementConsentCardNamesProviderAndBothChoices() {
         let surface = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: 393, height: 261))
-        surface.render(mode: .voice, isFix: false, page: 0, shifted: false, state: .idle,
+        surface.render(mode: .voice, page: 0, shifted: false, state: .idle,
                        issue: nil, prompt: .enhancement(.iCloud, .groq), notice: nil,
                        returnTitle: "換行", globe: true)
         let views = descendants(surface)

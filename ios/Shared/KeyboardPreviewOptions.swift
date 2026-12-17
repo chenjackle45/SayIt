@@ -9,7 +9,7 @@ struct KeyboardPreviewOptions: Equatable {
         case voiceBusy = "voice-busy", voiceDone = "voice-done"
         case voiceErrorNet = "voice-error-net", voiceErrorKey = "voice-error-key"
         case voiceErrorRetry = "voice-error-retry"
-        case typeABC = "type-abc", type123 = "type-123", typeFix = "type-fix"
+        case typeABC = "type-abc", type123 = "type-123"
         case cardNoAccess = "card-noaccess", pending
     }
     enum Launch: Equatable {
@@ -48,13 +48,11 @@ struct KeyboardPreviewOptions: Equatable {
 /// 固定顯示值；不建立錄音工作階段、網路或鑰匙圈物件。
 struct KeyboardPreviewFixture {
     var mode: KeyboardPresentation.Mode = .voice
-    var isFix = false
     var page = 0
     var state: RecordingSession.State = .idle
     var issue: KeyboardEnvironmentIssue?
     var inputText = ""
     var seconds = 0
-    var selectedText: String?
 
     init(_ preview: KeyboardPreviewOptions.State) {
         switch preview {
@@ -67,8 +65,6 @@ struct KeyboardPreviewFixture {
         case .voiceErrorRetry: state = .error(.rateLimited)
         case .typeABC: mode = .typing
         case .type123: mode = .typing; page = 1
-        case .typeFix: mode = .typing; isFix = true; selectedText = "四樓"
-            inputText = "會議改到四樓會議室。"
         case .cardNoAccess: issue = .fullAccessRequired
         case .pending: state = .readyToInsert(automatically: false)
         }

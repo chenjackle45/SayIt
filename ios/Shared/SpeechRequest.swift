@@ -3,7 +3,7 @@ import Foundation
 /// 一次錄音或手動重送只使用同一來源。跨頁確認不重建請求，也不保存金鑰。
 @MainActor struct SpeechRequest {
     enum Action: Equatable {
-        case record(replacesSelection: Bool)
+        case record
         case retry(URL)
     }
 

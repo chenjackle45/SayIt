@@ -189,7 +189,6 @@ final class RecordingUploadTests: XCTestCase {
         XCTAssertEqual(session.pendingDuration, 0, "一個完整樣本也要顯示待重送列")
         XCTAssertFalse(session.canBegin)
         XCTAssertFalse(session.begin(id: UUID()))
-        XCTAssertFalse(session.begin(id: UUID(), replacesSelection: true))
         XCTAssertEqual(try Data(contentsOf: file), Data([1, 0]))
         let pcmFiles = try FileManager.default.contentsOfDirectory(at: file.deletingLastPathComponent(), includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "pcm" }
@@ -212,7 +211,7 @@ final class RecordingUploadTests: XCTestCase {
                 read: readValue, network: network) { _, _, _ in XCTFail("不應 HTTP") })
             XCTAssertEqual(RecordingHTTP.requests, 0)
             XCTAssertEqual(try Data(contentsOf: file), bytes)
-            XCTAssertFalse(rebuilt.begin(id: UUID(), replacesSelection: true))
+            XCTAssertFalse(rebuilt.begin(id: UUID()))
             XCTAssertNotNil(rebuilt.pendingDuration)
         }
     }
@@ -233,7 +232,7 @@ final class RecordingUploadTests: XCTestCase {
             vault.onRead = { [unowned vault] in
                 vault.locked = value == json && vault.reads.last == .snapshot
             }
-            let request = try SpeechRequest(.record(replacesSelection: false), store: store)
+            let request = try SpeechRequest(.record, store: store)
             XCTAssertNil(request.prompt)
             XCTAssertNil(request.snapshot)
             var session = recorded()

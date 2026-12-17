@@ -50,15 +50,6 @@ enum KeyboardPresentation {
         }
     }
 
-    static func previousWordDeleteCount(context: String?, selectedText: String?) -> Int {
-        if let selectedText, !selectedText.isEmpty { return 1 }
-        return PreviousWordDeletion.count(in: context)
-    }
-
-    static func canRespeak(selectedText: String?) -> Bool {
-        !(selectedText ?? "").isEmpty
-    }
-
     static func pendingRecordingTitle(seconds: Int) -> String {
         "上一段沒送出（\(seconds / 60) 分 \(seconds % 60) 秒）"
     }
@@ -156,5 +147,46 @@ extension KeyboardPresentation {
         let remaining = width - 2 * L.capsuleGap - send - arrow - L.sendGap
         let count = Int((remaining + L.waveGap) / (L.waveWidth + L.waveGap))
         return (min(L.waveCount, max(5, count)), count >= 5)
+    }
+}
+
+/// 只在刪除後的同一個插入點允許復原。宿主可能分段提供前文。
+struct ClearUndo {
+    let text: String
+    private let document: UUID
+    private let before: String?
+    private let after: String?
+    private let deadline: TimeInterval
+
+    init?(document: UUID, selected: String?, after: @autoclosure () -> String?,
+          read: () -> String?, delete: () -> Void,
+          now: @autoclosure () -> TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        guard (selected ?? "").isEmpty else { return nil }
+        var context = read()
+        var removed = ""
+        var remaining = 10_000
+        // 有些宿主一次只給一段前文，批數要夠清完多段的備忘錄；總字數另有上限。
+        for _ in 0..<50 {
+            guard let batch = context, !batch.isEmpty else { break }
+            let suffix = batch.suffix(remaining)
+            for _ in suffix { delete() }
+            removed.insert(contentsOf: suffix, at: removed.startIndex)
+            remaining -= suffix.count
+            context = read()
+            if remaining == 0 || context == batch { break }
+        }
+        // 沒清空就不給復原：游標前還有字時，別處可能有一模一樣的前後文，復原會插錯位置。
+        guard !removed.isEmpty, (context ?? "").isEmpty else { return nil }
+        text = removed
+        self.document = document
+        before = context
+        self.after = after()
+        deadline = now() + 5
+    }
+
+    func matches(document: UUID, before: String?, after: String?, selected: String?,
+                 now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        now < deadline && self.document == document && self.before == before &&
+            self.after == after && (selected ?? "").isEmpty
     }
 }

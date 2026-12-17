@@ -2,10 +2,8 @@ package tw.jackle.sayit.ui
 
 import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import tw.jackle.sayit.ime.KeyboardUiState
 import tw.jackle.sayit.ime.SayItKeyboardView
 import tw.jackle.sayit.ui.theme.DarkSayItColors
 import tw.jackle.sayit.ui.theme.LightSayItColors
@@ -19,16 +17,6 @@ class KeyboardLayoutTest {
                 val limit = SayItKeyboardView.keyboardHeightLimit(pixels, scale)
                 assertEquals(if (pixels < boundary) pixels * 2 / 5 else pixels * 45 / 100, limit)
             }
-        }
-    }
-
-    @Test
-    fun pendingAudioTakesPrecedenceOverSelection() {
-        val idle = KeyboardUiState()
-        assertEquals("先選取要改的字", idle.respeakHint)
-        assertNull(idle.copy(hasSelection = true).respeakHint)
-        for (selected in listOf(false, true)) {
-            assertEquals("請先重送或放棄錄音", idle.copy(hasSelection = selected, pendingDurationSeconds = 0).respeakHint)
         }
     }
 

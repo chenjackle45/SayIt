@@ -11,7 +11,6 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import tw.jackle.sayit.core.sync.MemoryPreferences
 import tw.jackle.sayit.core.text.EnhancementProvider
-import tw.jackle.sayit.core.text.PreviousWordDeletion
 import java.io.File
 
 class StorageAndTextTest {
@@ -30,17 +29,6 @@ class StorageAndTextTest {
         }
         assertEquals(0, data.edits)
         assertEquals(0, vault.revision)
-    }
-
-    @Test
-    fun previousWordDeletionMatchesIosRules() {
-        assertEquals(0, PreviousWordDeletion.utf16DeleteCount(null))
-        assertEquals(0, PreviousWordDeletion.utf16DeleteCount(""))
-        assertEquals(5, PreviousWordDeletion.utf16DeleteCount("hello world"))
-        assertEquals(3, PreviousWordDeletion.utf16DeleteCount("abc   "))
-        assertEquals(1, PreviousWordDeletion.utf16DeleteCount("今天天氣"))
-        assertEquals(1, PreviousWordDeletion.utf16DeleteCount("test_"))
-        assertEquals(2, PreviousWordDeletion.utf16DeleteCount("好😀")) // surrogate pair
     }
 
     @Test

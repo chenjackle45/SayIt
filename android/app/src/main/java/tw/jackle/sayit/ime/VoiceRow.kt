@@ -27,3 +27,40 @@ internal fun recordingFit(remaining: Int, arrowWidth: Int, density: Float): Reco
     val withArrow = ((remaining - arrowWidth) / density + 2) / 5
     return RecordingFit((withArrow.toInt() - 1).coerceIn(5, 14), withArrow >= 5)
 }
+
+/**
+ * 只比對刪後游標前後的文字，不比游標數字：系統會分批、延後送出游標通知（Compose 輸入框等整組編輯結束才套用），
+ * 比數字會把自己刪字造成的通知當成使用者移動。全刪後游標前是空的，游標一動前後文就會變。
+ */
+internal class ClearUndo(
+    val text: String,
+    private val before: String?,
+    private val after: String?,
+    private val started: Long,
+) {
+    fun matches(before: String?, after: String?, now: Long) =
+        now - started < DURATION_MS && this.before == before && this.after == after
+
+    companion object {
+        const val DURATION_MS = 5000L
+
+        /** 沒清空就不給復原：游標前還有字時，別處可能有一模一樣的前後文，復原會插錯位置。 */
+        fun afterClear(text: String, before: String?, after: String?, now: Long) =
+            if (before.isNullOrEmpty()) ClearUndo(text, before, after, now) else null
+    }
+}
+
+/** 每批按宿主回傳的 UTF-16 長度刪除，復原時保留原文順序。 */
+internal fun clearBeforeCursor(read: (Int) -> String?, delete: (Int) -> Unit, selection: IntRange?): String {
+    if (selection?.first != selection?.last) return ""
+    var removed = ""
+    var previous = ""
+    for (batch in 0 until 8) {
+        val context = read(10_000)
+        if (context.isNullOrEmpty() || context == previous) break
+        delete(context.length)
+        removed = context + removed
+        previous = context
+    }
+    return removed
+}

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -38,7 +39,6 @@ import tw.jackle.sayit.core.storage.ImeEnvironmentHelper
 import tw.jackle.sayit.core.storage.KeyReadResult
 import tw.jackle.sayit.core.storage.LocalRecord
 import tw.jackle.sayit.core.text.EnhancementProvider
-import tw.jackle.sayit.core.text.PreviousWordDeletion
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -108,6 +108,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         voiceComma = null
+        discardClear()
         composing = false
         val newToken = buildDocumentToken(info)
         if (currentDocToken != null && currentDocToken != newToken) {
@@ -124,6 +125,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
     override fun onFinishInputView(finishingInput: Boolean) {
         keyboardView?.cancelPeriod()
         voiceComma = null
+        discardClear()
         super.onFinishInputView(finishingInput)
         if (session.state == SessionState.Recording) {
             stopRecording(RecordingEndReason.KEYBOARD_HIDDEN)
@@ -146,6 +148,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         composing = candidatesStart >= 0 && candidatesEnd >= 0
         if (newSelStart != voiceComma?.cursor || newSelEnd != newSelStart || composing) voiceComma = null
+        if (clearUndo != null && !canUndoClear()) discardClear()
         // 游標有沒有動由 RecordingSession.receive() 比對開始與當下的選取範圍判斷（通知可能晚到）
         refreshUi()
     }
@@ -187,11 +190,12 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
     }
 
     override fun onMicCapsuleTap() {
+        discardClear()
         haptic()
         when (session.state) {
             SessionState.Recording -> stopRecording(RecordingEndReason.USER_STOP)
             SessionState.Transcribing -> Unit
-            else -> startRecordingFlow(replacesSelection = false)
+            else -> startRecordingFlow()
         }
     }
 
@@ -328,6 +332,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
 
     override fun onCommitText(text: String) {
         voiceComma = null
+        discardClear()
         haptic()
         currentInputConnection?.commitText(text, 1)
         session.observeInputChange(InputChangeKind.KEY_PRESSED)
@@ -339,6 +344,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
 
     override fun onBackspace() {
         voiceComma = null
+        discardClear()
         haptic()
         val ic = currentInputConnection ?: return
         val selected = ic.getSelectedText(0)
@@ -351,26 +357,52 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         refreshUi()
     }
 
-    override fun onDeletePreviousWord() {
+    private var clearUndo: ClearUndo? = null
+    private val expireClear = Runnable {
+        discardClear()
+        refreshUi()
+    }
+
+    private fun discardClear() {
+        mainHandler.removeCallbacks(expireClear)
+        clearUndo = null
+    }
+
+    private fun canUndoClear(): Boolean {
+        val ic = currentInputConnection ?: return false
+        return !composing && !hasActiveSelection() && clearUndo?.matches(
+            ic.getTextBeforeCursor(16, 0)?.toString(),
+            ic.getTextAfterCursor(16, 0)?.toString(), SystemClock.elapsedRealtime(),
+        ) == true
+    }
+
+    override fun onClearOrUndo() {
+        val ic = currentInputConnection ?: return
+        val undo = clearUndo
+        if (undo != null) {
+            if (canUndoClear()) onCommitText(undo.text) else expireClear.run()
+            return
+        }
+        if (composing || hasActiveSelection()) return
+        // 不包批次編輯：Compose 輸入框要等整組編輯結束才套用刪除，批次內讀到的會是刪除前的文字。
+        val text = clearBeforeCursor(
+            read = { ic.getTextBeforeCursor(it, 0)?.toString() },
+            delete = { ic.deleteSurroundingText(it, 0) },
+            selection = currentAbsoluteSelection(),
+        )
+        if (text.isEmpty()) return
+        clearUndo = ClearUndo.afterClear(text, ic.getTextBeforeCursor(16, 0)?.toString(),
+            ic.getTextAfterCursor(16, 0)?.toString(), SystemClock.elapsedRealtime())
+        if (clearUndo != null) mainHandler.postDelayed(expireClear, ClearUndo.DURATION_MS)
         voiceComma = null
         haptic()
-        val ic = currentInputConnection ?: return
-        val selected = ic.getSelectedText(0)
-        if (!selected.isNullOrEmpty()) {
-            ic.commitText("", 1)
-        } else {
-            val before = ic.getTextBeforeCursor(64, 0)?.toString()
-            val count = PreviousWordDeletion.utf16DeleteCount(before)
-            if (count > 0) {
-                ic.deleteSurroundingText(count, 0)
-            }
-        }
         session.observeInputChange(InputChangeKind.KEY_PRESSED)
         refreshUi()
     }
 
     override fun onMoveCursor(delta: Int) {
         voiceComma = null
+        discardClear()
         haptic()
         val keyCode = if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
         sendDownUpKeyEvents(keyCode)
@@ -378,15 +410,9 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         refreshUi()
     }
 
-    override fun onRespeakTap() {
-        haptic()
-        if (!hasActiveSelection()) return
-        uiState = uiState.copy(mode = KeyboardMode.VOICE)
-        startRecordingFlow(replacesSelection = true)
-    }
-
     override fun onImeAction() {
         voiceComma = null
+        discardClear()
         haptic()
         val ic = currentInputConnection ?: return
         val info = currentInputEditorInfo
@@ -423,14 +449,14 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
 
     // ── Recording & Transcription Pipeline ────────────────
 
-    private fun startRecordingFlow(replacesSelection: Boolean) {
+    private fun startRecordingFlow() {
         val issue = currentEnvironmentIssue()
         if (issue != null) {
             refreshUi()
             return
         }
-        if (!ensureConsentsBeforeSend { beginAudioCapture(replacesSelection) }) return
-        beginAudioCapture(replacesSelection)
+        if (!ensureConsentsBeforeSend { beginAudioCapture() }) return
+        beginAudioCapture()
     }
 
     private fun ensureConsentsBeforeSend(onReady: () -> Unit): Boolean {
@@ -458,9 +484,9 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         return true
     }
 
-    private fun beginAudioCapture(replacesSelection: Boolean) {
+    private fun beginAudioCapture() {
         val sessionId = UUID.randomUUID()
-        if (!session.begin(sessionId, currentDocToken, replacesSelection, currentAbsoluteSelection())) {
+        if (!session.begin(sessionId, currentDocToken, currentAbsoluteSelection())) {
             showBanner(session.lastError ?: "目前無法開始錄音")
             refreshUi()
             return
@@ -652,6 +678,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         val ic = currentInputConnection ?: return false
         val editor = currentInputEditorInfo
         val selection = currentAbsoluteSelection()
+        discardClear()
         val accepted = ic.commitText(text, 1)
         voiceComma = createVoiceComma(editor, text, selection, accepted)
         if (!accepted) return false
@@ -668,7 +695,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             elapsedSeconds = session.elapsedSeconds,
             pendingDurationSeconds = session.pendingDurationSeconds,
             environmentIssue = issue,
-            hasSelection = hasActiveSelection(),
+            canUndoClear = clearUndo != null,
         )
         keyboardView?.render(uiState)
     }

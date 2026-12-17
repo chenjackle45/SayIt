@@ -136,10 +136,10 @@ class RecordingSessionTest {
     }
 
     /** 開始錄音、錄下一點音訊、停止，回到 Transcribing。 */
-    private fun recordedSession(name: String, startSelection: IntRange?, replacesSelection: Boolean = false): Pair<RecordingSession, UUID> {
+    private fun recordedSession(name: String, startSelection: IntRange?): Pair<RecordingSession, UUID> {
         val session = RecordingSession(tempFolder.newFolder(name))
         val id = UUID.randomUUID()
-        assertTrue(session.begin(id, documentToken = "doc", replacesSelection = replacesSelection, startSelection = startSelection))
+        assertTrue(session.begin(id, documentToken = "doc", startSelection = startSelection))
         session.markStarted(id)
         assertTrue(session.appendPcm(id, ByteArray(3200)))
         assertNotNull(session.finish(id, RecordingEndReason.USER_STOP))
@@ -190,13 +190,6 @@ class RecordingSessionTest {
             session.receive(id, "丙", currentDocumentToken = "doc", currentSelection = current)
             assertEquals("case $i", SessionState.ReadyToInsert(false, "丙"), session.state)
         }
-    }
-
-    @Test
-    fun respeakSelectionAlwaysWaitsForConfirmation() {
-        val (session, id) = recordedSession("respeak", 4..7, replacesSelection = true)
-        session.receive(id, "新字", currentDocumentToken = "doc", hasSelection = true, currentSelection = 4..7)
-        assertEquals(SessionState.ReadyToInsert(false, "新字"), session.state)
     }
 
     @Test

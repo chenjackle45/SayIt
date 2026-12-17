@@ -8,7 +8,7 @@ const errors=[]; page.on('pageerror',e=>errors.push(e.message));
 await page.goto(new URL('../../docs/demos/ios-keyboard/v2.html', import.meta.url).href);
 await page.waitForTimeout(300);
 await page.check('input[name=q2][value="只放「言」圖示"]');
-const states=['voice-idle','voice-recording','voice-busy','voice-done','voice-error-net','voice-error-key','type-abc','type-123','type-fix','card-noaccess','pending'];
+const states=['voice-idle','voice-recording','voice-busy','voice-done','voice-error-net','voice-error-key','type-abc','type-123','card-noaccess','pending'];
 const measured={};
 for(const theme of ['dark','light']) for(const state of states){
  await page.evaluate(({theme,state})=>{
@@ -19,7 +19,7 @@ for(const theme of ['dark','light']) for(const state of states){
   if(state==='voice-busy')d.pickState('busy');
   if(state==='voice-done')d.pickState('done');
   if(state.startsWith('voice-error-')){d.S.err=state.endsWith('net')?'net':'key';d.pickState('err');}
-  if(state.startsWith('type-')){d.setMode('type');d.setTab(state==='type-fix'?'fix':'abc');}
+  if(state.startsWith('type-')){d.setMode('type');d.setTab('abc');}
   if(state==='card-noaccess')d.setEnv('access',false);
   if(state==='pending'){d.S.pending='場地沒換，一樣在信義區那間。';d.setVS('idle');}
   document.querySelector('#screen').classList.add('no-anim');
