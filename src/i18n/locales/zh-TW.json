@@ -4,12 +4,12 @@
       "subtitle": "iPhone 自動同步",
       "title": "iPhone 已透過 iCloud 自動同步，不用掃碼",
       "detail": "金鑰透過 iCloud 鑰匙圈同步，詞庫透過 iCloud 同步。",
-      "heading": "Android 手機掃碼同步（Android App 即將推出）"
+      "heading": "Android 手機掃碼同步（Android App 測試中）"
     },
     "windows": {
       "subtitle": "用手機掃碼",
       "title": "Android 和 iPhone 都用掃碼",
-      "detail": "在手機的 SayIt App 裡點「從電腦同步」，掃描下方顯示的同步碼。Android App 與 iPhone 掃碼功能即將推出。",
+      "detail": "在手機的 SayIt App 裡點「從電腦同步」，掃描下方顯示的同步碼。Android App 目前在封閉測試中。",
       "heading": "用手機掃碼同步"
     },
     "update": "請先將手機上的 SayIt 更新到最新版",

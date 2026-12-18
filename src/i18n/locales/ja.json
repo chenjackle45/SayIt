@@ -4,12 +4,12 @@
       "subtitle": "iPhone は自動同期",
       "title": "iPhone は iCloud で自動同期されるため、スキャンは不要です",
       "detail": "キーは iCloud キーチェーンで、単語帳は iCloud で同期されます。",
-      "heading": "Android スマホでスキャンして同期（Android アプリは近日公開）"
+      "heading": "Android スマホでスキャンして同期（Android アプリはテスト中）"
     },
     "windows": {
       "subtitle": "スマホでスキャン",
       "title": "Android も iPhone もスキャンで同期",
-      "detail": "スマホの SayIt アプリで「パソコンから同期」をタップし、下に表示される同期コードをスキャンしてください。Android アプリと iPhone の QR 読み取りは近日公開予定です。",
+      "detail": "スマホの SayIt アプリで「パソコンから同期」をタップし、下に表示される同期コードをスキャンしてください。Android アプリは現在クローズドテスト中です。",
       "heading": "スマホでスキャンして同期"
     },
     "update": "スマホの SayIt を最新版に更新してください。",

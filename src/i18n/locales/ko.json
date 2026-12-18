@@ -4,12 +4,12 @@
       "subtitle": "iPhone 자동 동기화",
       "title": "iPhone은 iCloud로 자동 동기화되므로 스캔할 필요가 없어요",
       "detail": "키는 iCloud 키체인을 통해, 단어장은 iCloud를 통해 동기화돼요.",
-      "heading": "Android 휴대폰으로 스캔하여 동기화 (Android 앱 출시 예정)"
+      "heading": "Android 휴대폰으로 스캔하여 동기화 (Android 앱 테스트 중)"
     },
     "windows": {
       "subtitle": "휴대폰으로 스캔",
       "title": "Android와 iPhone 모두 스캔으로 동기화해요",
-      "detail": "휴대폰의 SayIt 앱에서 “컴퓨터에서 동기화”를 누르고 아래에 표시되는 동기화 코드를 스캔하세요. Android 앱과 iPhone QR 스캔 기능은 곧 출시됩니다.",
+      "detail": "휴대폰의 SayIt 앱에서 “컴퓨터에서 동기화”를 누르고 아래에 표시되는 동기화 코드를 스캔하세요. Android 앱은 현재 비공개 테스트 중입니다.",
       "heading": "휴대폰으로 스캔하여 동기화"
     },
     "update": "휴대폰의 SayIt을 최신 버전으로 업데이트하세요.",
