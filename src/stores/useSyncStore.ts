@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { ref } from "vue";
 import { defineStore } from "pinia";
 import { getDatabase } from "../lib/database";
 import { buildSyncBundle, SYNC_PROVIDERS, type SyncBundleInput } from "../lib/syncBundle";
@@ -18,10 +19,11 @@ interface SyncSession {
 }
 
 export const useSyncStore = defineStore("sync", () => {
+  const sendInterrupted = ref(false);
   // 跨換頁共用，避免舊的建立指令晚於新一輪抵達 Rust。
   let pending = Promise.resolve();
 
-  async function prepareSyncSession(display?: { preferred?: string; isCurrent: () => boolean }) {
+  async function prepareSyncSession(display?: { preferred?: string; multi?: boolean; isCurrent: () => boolean }) {
     const settings = useSettingsStore();
     if (!settings.isLoaded) return { error: "SETTINGS_UNREADABLE" } as const;
     const keys: SyncBundleInput["keys"] = {};
@@ -53,7 +55,7 @@ export const useSyncStore = defineStore("sync", () => {
       }
       const creation = pending.then(() => {
         if (!display.isCurrent()) throw new Error("已取消同步");
-        return invoke<SyncSession>("create_sync_session", { json: bundle.json, preferred: display.preferred });
+        return invoke<SyncSession>("create_sync_session", { json: bundle.json, preferred: display.preferred, multi: display.multi ?? false });
       });
       pending = creation.then(() => {}, () => {});
       const session = await creation;
@@ -69,5 +71,5 @@ export const useSyncStore = defineStore("sync", () => {
     return invoke<void>("close_sync_session", { sid }).catch(() => {});
   }
 
-  return { prepareSyncSession, closeSyncSession };
+  return { prepareSyncSession, closeSyncSession, sendInterrupted };
 });

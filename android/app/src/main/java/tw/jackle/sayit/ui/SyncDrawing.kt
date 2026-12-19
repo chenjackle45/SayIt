@@ -46,19 +46,16 @@ import kotlin.math.abs
 internal fun syncMotionReduced() =
     rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor == 0f
 
-// 只畫示意碼。三個定位角不動，資料區隨收齊進度換圖。
-private val codes = List(4) { page ->
-    Path().apply {
-        for (y in 0..20) for (x in 0..20) {
-            val dx = abs(minOf(x, 20 - x) - 3)
-            val dy = abs(minOf(y, 20 - y) - 3)
-            val dark = if (dx <= 4 && dy <= 4 && (x < 8 || y < 8)) {
-                maxOf(dx, dy) == 3 || maxOf(dx, dy) < 2
-            } else {
-                (x * 17 + y * 31 + x * y * 7 + page * 13) % 23 < 11
-            }
-            if (dark) addRect(Rect(x - 10.5f, y - 10.5f, x - 9.5f, y - 9.5f))
+private val code = Path().apply {
+    for (y in 0..20) for (x in 0..20) {
+        val dx = abs(minOf(x, 20 - x) - 3)
+        val dy = abs(minOf(y, 20 - y) - 3)
+        val dark = if (dx <= 4 && dy <= 4 && (x < 8 || y < 8)) {
+            maxOf(dx, dy) == 3 || maxOf(dx, dy) < 2
+        } else {
+            (x * 17 + y * 31 + x * y * 7) % 23 < 11
         }
+        if (dark) addRect(Rect(x - 10.5f, y - 10.5f, x - 9.5f, y - 9.5f))
     }
 }
 
@@ -78,7 +75,6 @@ internal fun SyncDrawing(lesson: Boolean, reduced: Boolean) {
             val target = Offset(137f, 71f)
             val blue = Color(0xFF0066CC)
             val coral = Color(0xFFFF8057)
-            val code = codes[frame.page]
             scale(size.width / 250f, pivot = Offset.Zero) {
                 fun box(x: Float, y: Float, w: Float, h: Float, r: Float, color: Color) {
                     drawRoundRect(color, Offset(x, y), Size(w, h), CornerRadius(r))
@@ -106,8 +102,12 @@ internal fun SyncDrawing(lesson: Boolean, reduced: Boolean) {
                     box(35f, 29f, 55f, 84f, 3f, c.secondaryBackground)
                     box(89f, 29f, 1f, 84f, 0f, c.line)
                     label("SayIt", 55f, 42f, 12f, c.ink)
-                    box(42f, 53f, 31f, 3f, 1.5f, c.line)
-                    box(42f, 61f, 23f, 3f, 1.5f, c.line)
+                    if (frame.step == 2 && frame.collecting) {
+                        label("4826", 62f, 60f, 14f, c.ink)
+                    } else {
+                        box(42f, 53f, 31f, 3f, 1.5f, c.line)
+                        box(42f, 61f, 23f, 3f, 1.5f, c.line)
+                    }
                     box(38f, 71f, 50f, 17f, 4f, c.ink)
                     label("同步到手機", 63f, 79.5f, 9f, c.inverse)
                     box(16f, 112f, 188f, 10f, 5f, c.ink)
@@ -186,8 +186,7 @@ internal fun SyncDrawing(lesson: Boolean, reduced: Boolean) {
                             }
                             label(frame.scanLabel, 0f, -34f, 10f, Color.White)
                             if (frame.collecting) {
-                                box(-20f, 32f, 40f, 4f, 2f, Color.DarkGray)
-                                box(-20f, 32f, 40f * frame.progress, 4f, 2f, coral)
+                                label("• ".repeat((frame.progress * 4).toInt() + 1), 0f, 33f, 12f, Color.White)
                             }
                         }
                         else -> if (frame.scanLabel == MOVE_PHONE) {

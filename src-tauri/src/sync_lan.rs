@@ -1,4 +1,5 @@
-//! 每輪只開一個入口。只寫密文，不讀請求、不等手機回執。
+//! 每輪只開一個入口。驗證確認碼後只傳一次，不等手機回執。
+use ring::hmac;
 use std::{
     future::{poll_fn, Future},
     io,
@@ -8,7 +9,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 use tokio::{
-    io::{AsyncWrite, AsyncWriteExt},
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     net::TcpListener,
     sync::Mutex,
     task::{JoinHandle, JoinSet},
@@ -120,61 +121,152 @@ pub async fn listen(host: Ipv4Addr) -> Option<(u16, TcpListener)> {
     Some((listener.local_addr().ok()?.port(), listener))
 }
 
-fn has_capacity(writes: &mut JoinSet<bool>, sent: &impl Fn()) -> bool {
-    // accept 和寫入完成可能同時就緒，先歸還名額再判斷上限。
-    while let Some(result) = writes.try_join_next() {
-        if matches!(result, Ok(true)) {
-            sent();
-        }
-    }
-    writes.len() < 4
+pub struct Round {
+    pub sid: String,
+    pub pin: String,
+    pub key: [u8; 32],
+    pub ciphertext: Vec<u8>,
 }
 
-pub async fn serve<W: AsyncWrite + Unpin + Send + 'static, F: Future<Output = io::Result<W>>>(
-    mut accept: impl FnMut() -> F,
-    ciphertext: Vec<u8>,
-    deadline: SystemTime,
-    sent: impl Fn(),
-) {
-    let bytes = Arc::new(ciphertext);
-    let mut writes = JoinSet::new();
-    // 睡眠可能暫停單調時鐘，醒來後也要用絕對截止時間判斷。
-    while let Ok(left) = deadline.duration_since(SystemTime::now()) {
-        tokio::select! {
-            _ = sleep(left.min(Duration::from_secs(1))) => {}
-            Some(result) = writes.join_next() => {
-                if matches!(result, Ok(true)) {
-                    sent();
+#[derive(Clone, Copy, PartialEq)]
+enum Phase {
+    Waiting,
+    Shown(u8),
+    Sending,
+    Closed,
+}
+
+impl Round {
+    fn reply(&self, phase: &mut Phase, request: &[u8], left: Duration) -> Vec<u8> {
+        if &request[7..15] != self.sid.as_bytes() || left.as_millis() == 0 {
+            return b"SAYIT3C".to_vec();
+        }
+        match (&request[..7], &mut *phase) {
+            (b"SAYIT3H", Phase::Waiting | Phase::Shown(_)) => {
+                if *phase == Phase::Waiting {
+                    *phase = Phase::Shown(3);
+                }
+                [
+                    b"SAYIT3P".as_slice(),
+                    &(left.as_millis() as u32).to_be_bytes(),
+                ]
+                .concat()
+            }
+            (b"SAYIT3V", Phase::Shown(remaining)) => {
+                let key = hmac::Key::new(hmac::HMAC_SHA256, &self.key);
+                let message = format!("{}{}", self.pin, self.sid);
+                if hmac::verify(&key, message.as_bytes(), &request[15..]).is_ok() {
+                    *phase = Phase::Sending;
+                    [
+                        b"SAYIT3O".as_slice(),
+                        &(self.ciphertext.len() as u32).to_be_bytes(),
+                    ]
+                    .concat()
+                } else if *remaining == 1 {
+                    *phase = Phase::Closed;
+                    b"SAYIT3C".to_vec()
+                } else {
+                    *remaining -= 1;
+                    [b"SAYIT3X".as_slice(), &[*remaining]].concat()
                 }
             }
+            _ => b"SAYIT3C".to_vec(),
+        }
+    }
+}
+
+pub async fn serve<
+    W: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    F: Future<Output = io::Result<W>>,
+>(
+    mut accept: impl FnMut() -> F,
+    round: Round,
+    deadline: SystemTime,
+    notify: impl Fn(&str, Option<&str>) + Send + Sync + 'static,
+) {
+    let round = Arc::new(round);
+    let notify = Arc::new(notify);
+    let phase = Arc::new(Mutex::new(Phase::Waiting));
+    let mut jobs = JoinSet::new();
+    // 取消入口會直接丟棄 serve 的 future，也要讓等待中的畫面收到終態。
+    struct FinalEvent<'a> {
+        notify: &'a (dyn Fn(&str, Option<&str>) + Sync),
+        state: &'static str,
+    }
+    impl Drop for FinalEvent<'_> {
+        fn drop(&mut self) {
+            (self.notify)(self.state, None);
+        }
+    }
+    let mut outcome = FinalEvent {
+        notify: &*notify,
+        state: "closed",
+    };
+    while let Ok(left) = deadline.duration_since(SystemTime::now()) {
+        tokio::select! {
+            biased;
+            Some(result) = jobs.join_next() => {
+                if let Ok(Some(ok)) = result {
+                    if ok { outcome.state = "sent"; }
+                    break;
+                }
+            }
+            _ = sleep(left.min(Duration::from_secs(1))) => {}
             accepted = accept() => {
                 let Ok(mut stream) = accepted else {
-                    // 排隊中的手機可能先中斷，保留入口供同一輪重試。
                     sleep(left.min(Duration::from_millis(50))).await;
                     continue;
                 };
-                if !has_capacity(&mut writes, &sent) {
-                    continue;
-                }
-                let bytes = Arc::clone(&bytes);
-                writes.spawn(async move {
+                if jobs.len() >= 4 { continue; }
+                let (round, phase, notify) = (round.clone(), phase.clone(), notify.clone());
+                jobs.spawn(async move {
                     let limit = Duration::from_secs(5);
                     let until = deadline.min(SystemTime::now() + limit);
-                    let mut write = std::pin::pin!(async {
-                        stream.write_u32(bytes.len() as u32).await?;
-                        stream.write_all(&bytes).await
-                    });
-                    // timeout 醒來會先 poll 寫入；睡眠跨過截止時不能再送下一段。
-                    timeout(limit, poll_fn(|cx| {
-                        if SystemTime::now() >= until {
-                            return Poll::Ready(false);
-                        }
-                        write.as_mut().poll(cx).map(|result| result.is_ok())
-                    })).await.unwrap_or(false)
+                    let mut terminal = false;
+                    let mut sending = false;
+                    let ok = {
+                        let mut exchange = std::pin::pin!(async {
+                            let mut request = [0; 47];
+                            stream.read_exact(&mut request[..15]).await?;
+                            if &request[..7] == b"SAYIT3V" {
+                                stream.read_exact(&mut request[15..]).await?;
+                            }
+                            let reply = {
+                                let mut state = phase.lock().await;
+                                let previous = *state;
+                                let left = deadline.duration_since(SystemTime::now()).unwrap_or_default();
+                                let reply = round.reply(&mut state, &request, left);
+                                match (previous, *state) {
+                                    (Phase::Waiting, Phase::Shown(_)) => notify("pin", Some(&round.pin)),
+                                    (Phase::Shown(_), Phase::Sending) => {
+                                        sending = true;
+                                        terminal = true;
+                                        notify("sending", None);
+                                    }
+                                    (Phase::Shown(_), Phase::Closed) => terminal = true,
+                                    _ => {}
+                                }
+                                reply
+                            };
+                            stream.write_all(&reply).await?;
+                            if sending { stream.write_all(&round.ciphertext).await?; }
+                            Ok::<_, io::Error>(())
+                        });
+                        // 睡眠跨過截止時間，醒來也不能繼續寫。
+                        timeout(limit, poll_fn(|cx| {
+                            if SystemTime::now() >= until { return Poll::Ready(false); }
+                            exchange.as_mut().poll(cx).map(|result| result.is_ok())
+                        })).await.unwrap_or(false)
+                    };
+                    terminal.then_some(sending && ok)
                 });
             }
         }
     }
+    drop(accept);
+    drop(outcome);
+    // 已接入的請求仍可收到 C，入口不再接受新連線。
+    while jobs.join_next().await.is_some() {}
 }
 
 #[cfg(test)]
@@ -265,33 +357,78 @@ mod tests {
         assert_eq!(attempts, [b, a]);
     }
 
+    fn vector() -> serde_json::Value {
+        serde_json::from_str(include_str!("../../tests/fixtures/sync-v3.json")).unwrap()
+    }
+
+    fn bytes(name: &str) -> Vec<u8> {
+        super::super::sync_bundle::tests::decode(vector()[name].as_str().unwrap())
+    }
+
+    fn round() -> Round {
+        Round {
+            sid: "0abc0001".into(),
+            pin: "0073".into(),
+            key: std::array::from_fn(|i| i as u8 + 1),
+            ciphertext: bytes("O")[11..].to_vec(),
+        }
+    }
+
+    #[test]
+    fn v3_vectors_and_deadline() {
+        let mut state = Phase::Waiting;
+        let r = round();
+        let mut ask = |data: Vec<u8>| r.reply(&mut state, &data, Duration::from_secs(5));
+        assert_eq!(ask(bytes("V")), bytes("C"));
+        let mut wrong = bytes("H");
+        wrong[7] ^= 1;
+        assert_eq!(ask(wrong), bytes("C"));
+        assert_eq!(ask(bytes("H")), bytes("P"));
+        assert_eq!(&bytes("V")[15..], bytes("mac"));
+        let mut bad = bytes("V");
+        bad[15] ^= 1;
+        assert_eq!(ask(bad.clone()), bytes("X"));
+        assert_eq!(ask(bytes("H")), bytes("P"));
+        assert_eq!(ask(bad), b"SAYIT3X\x01");
+        assert_eq!([ask(bytes("V")), r.ciphertext.clone()].concat(), bytes("O"));
+        assert_eq!(ask(bytes("V")), bytes("C"));
+        assert_eq!(ask(bytes("H")), bytes("C"));
+        assert_eq!(
+            r.reply(&mut Phase::Shown(3), &bytes("V"), Duration::ZERO),
+            bytes("C")
+        );
+    }
+
     fn start_server(
         entrance: &mut Entrance,
         id: &str,
         ttl: Duration,
     ) -> (
         mpsc::UnboundedSender<io::Result<DuplexStream>>,
-        mpsc::UnboundedReceiver<()>,
+        mpsc::UnboundedReceiver<String>,
     ) {
         let (incoming, rx) = mpsc::unbounded_channel();
-        let rx = Mutex::new(rx);
+        let rx = Arc::new(Mutex::new(rx));
         let (tx, events) = mpsc::unbounded_channel();
         let deadline = SystemTime::now() + ttl;
         entrance.start(
             id.into(),
             tokio::spawn(async move {
                 serve(
-                    || async {
-                        rx.lock()
-                            .await
-                            .recv()
-                            .await
-                            .unwrap_or_else(|| Err(io::ErrorKind::BrokenPipe.into()))
+                    move || {
+                        let rx = rx.clone();
+                        async move {
+                            rx.lock()
+                                .await
+                                .recv()
+                                .await
+                                .unwrap_or_else(|| Err(io::ErrorKind::BrokenPipe.into()))
+                        }
                     },
-                    vec![13; 701],
+                    round(),
                     deadline,
-                    || {
-                        let _ = tx.send(());
+                    move |state, _| {
+                        let _ = tx.send(state.to_owned());
                     },
                 )
                 .await;
@@ -300,87 +437,138 @@ mod tests {
         (incoming, events)
     }
 
-    #[tokio::test]
-    async fn completed_writes_free_slots_before_admission() {
-        let mut writes = JoinSet::new();
-        for _ in 0..2 {
-            writes.spawn(std::future::pending());
-        }
-        let failed = writes.spawn(async { false });
-        let sent = writes.spawn(async { true });
-        while !sent.is_finished() || !failed.is_finished() {
-            tokio::task::yield_now().await;
-        }
-        let events = std::cell::Cell::new(0);
-        assert!(has_capacity(&mut writes, &|| events.set(events.get() + 1)));
-        assert_eq!(writes.len(), 2);
-        assert_eq!(events.get(), 1);
+    async fn request(
+        incoming: &mpsc::UnboundedSender<io::Result<DuplexStream>>,
+        data: Vec<u8>,
+        capacity: usize,
+    ) -> DuplexStream {
+        let (mut client, server) = duplex(capacity);
+        incoming.send(Ok(server)).unwrap();
+        client.write_all(&data).await.unwrap();
+        client
     }
 
     #[tokio::test]
-    async fn four_pending_writes_reject_fifth_then_allow_retries() {
+    async fn concurrent_verification() {
+        for valid in [false, true] {
+            let mut entrance = Entrance::default();
+            let (incoming, mut events) = start_server(&mut entrance, "a", Duration::from_secs(10));
+            incoming
+                .send(Err(io::ErrorKind::ConnectionAborted.into()))
+                .unwrap();
+            let mut p = vec![];
+            request(&incoming, bytes("H"), 64)
+                .await
+                .read_to_end(&mut p)
+                .await
+                .unwrap();
+            assert_eq!(&p[..7], b"SAYIT3P");
+            assert_eq!(events.recv().await.unwrap(), "pin");
+            let mut v = bytes("V");
+            if !valid {
+                v[15] ^= 1;
+            }
+            let mut clients = vec![];
+            for _ in 0..4 {
+                clients.push(request(&incoming, v.clone(), 1024).await);
+            }
+            let mut replies = vec![];
+            for mut client in clients {
+                let mut response = vec![];
+                client.read_to_end(&mut response).await.unwrap();
+                replies.push(response);
+            }
+            replies.sort();
+            if valid {
+                assert_eq!(replies, [bytes("C"), bytes("C"), bytes("C"), bytes("O")]);
+                assert_eq!(events.recv().await.unwrap(), "sending");
+                assert_eq!(events.recv().await.unwrap(), "sent");
+            } else {
+                assert_eq!(
+                    replies,
+                    [bytes("C"), bytes("C"), b"SAYIT3X\x01".to_vec(), bytes("X")]
+                );
+                assert_eq!(events.recv().await.unwrap(), "closed");
+            }
+            incoming.closed().await;
+        }
+    }
+
+    #[tokio::test]
+    async fn interrupted_send_never_reports_sent() {
+        for mode in ["broken", "expired", "cancel", "timeout"] {
+            let mut entrance = Entrance::default();
+            let ttl = if mode == "expired" {
+                Duration::from_millis(100)
+            } else {
+                Duration::from_secs(10)
+            };
+            let (incoming, mut events) = start_server(&mut entrance, "a", ttl);
+            let mut hello = request(&incoming, bytes("H"), 64).await;
+            hello.read_to_end(&mut vec![]).await.unwrap();
+            assert_eq!(events.recv().await.unwrap(), "pin");
+            let mut client = request(&incoming, bytes("V"), 47).await;
+            assert_eq!(events.recv().await.unwrap(), "sending");
+            match mode {
+                "broken" => drop(client),
+                "expired" => {
+                    std::thread::sleep(Duration::from_millis(120));
+                    let mut data = vec![];
+                    client.read_to_end(&mut data).await.unwrap();
+                    assert_eq!(data.len(), 47);
+                }
+                "cancel" => {
+                    entrance.stop().await;
+                }
+                _ => {}
+            }
+            assert_eq!(events.recv().await.unwrap(), "closed");
+            incoming.closed().await;
+        }
+    }
+
+    #[tokio::test]
+    async fn pending_request_gets_closed_after_send() {
         let mut entrance = Entrance::default();
         let (incoming, mut events) = start_server(&mut entrance, "a", Duration::from_secs(10));
-        let mut clients = vec![];
-        for _ in 0..4 {
-            let (mut client, writer) = duplex(4);
-            incoming.send(Ok(writer)).unwrap();
-            assert_eq!(client.read_u32().await.unwrap(), 701);
-            clients.push(client);
-        }
-        let (mut fifth, writer) = duplex(1024);
-        incoming.send(Ok(writer)).unwrap();
-        assert_eq!(fifth.read(&mut [0]).await.unwrap(), 0);
-        assert!(events.try_recv().is_err());
-        for mut client in clients {
-            let mut body = vec![];
-            client.read_to_end(&mut body).await.unwrap();
-            assert_eq!(body, [13; 701]);
-            assert_eq!(events.recv().await, Some(()));
-        }
-        for _ in 0..6 {
-            let (mut client, writer) = duplex(32);
-            incoming.send(Ok(writer)).unwrap();
-            let mut bytes = vec![];
-            client.read_to_end(&mut bytes).await.unwrap();
-            assert_eq!(&bytes[..4], &701u32.to_be_bytes());
-            assert_eq!(&bytes[4..], &[13; 701]);
-            assert_eq!(events.recv().await, Some(()));
-            assert!(events.try_recv().is_err());
-        }
-        entrance.stop().await;
-    }
-
-    #[tokio::test]
-    async fn interrupted_accept_allows_same_session_retry() {
-        let mut entrance = Entrance::default();
-        let (incoming, mut events) = start_server(&mut entrance, "a", Duration::from_secs(1));
-        incoming
-            .send(Err(io::ErrorKind::ConnectionAborted.into()))
+        let mut pending = request(&incoming, bytes("H")[..8].to_vec(), 64).await;
+        request(&incoming, bytes("H"), 64)
+            .await
+            .read_to_end(&mut vec![])
+            .await
             .unwrap();
-        let (mut client, writer) = duplex(1024);
-        incoming.send(Ok(writer)).unwrap();
-        assert_eq!(events.recv().await, Some(()));
-        assert_eq!(client.read_u32().await.unwrap(), 701);
-        let mut bytes = vec![];
-        client.read_to_end(&mut bytes).await.unwrap();
-        assert_eq!(bytes, [13; 701]);
-        entrance.stop().await;
+        assert_eq!(events.recv().await.unwrap(), "pin");
+        request(&incoming, bytes("V"), 1024)
+            .await
+            .read_to_end(&mut vec![])
+            .await
+            .unwrap();
+        assert_eq!(events.recv().await.unwrap(), "sending");
+        assert_eq!(events.recv().await.unwrap(), "sent");
+        assert!(incoming.is_closed());
+        pending.write_all(&bytes("H")[8..]).await.unwrap();
+        let mut reply = vec![];
+        pending.read_to_end(&mut reply).await.unwrap();
+        assert_eq!(reply, bytes("C"));
     }
 
     #[tokio::test]
-    async fn writer_cannot_resume_past_session_deadline() {
+    async fn four_pending_reject_fifth() {
         let mut entrance = Entrance::default();
-        let (incoming, mut events) = start_server(&mut entrance, "a", Duration::from_millis(100));
-        let (mut client, writer) = duplex(4);
-        incoming.send(Ok(writer)).unwrap();
-        assert_eq!(client.read_u32().await.unwrap(), 701);
-        // 阻塞單執行緒 runtime 模擬睡眠，讓已可寫的工作先於計時器醒來。
-        std::thread::sleep(Duration::from_millis(120));
-        assert_eq!(client.read(&mut [0]).await.unwrap(), 0);
-        assert_eq!(events.recv().await, None);
+        let (incoming, _) = start_server(&mut entrance, "a", Duration::from_secs(10));
+        let mut clients = vec![];
+        for _ in 0..5 {
+            clients.push(request(&incoming, vec![], 64).await);
+        }
+        assert_eq!(
+            timeout(Duration::from_millis(200), clients[4].read(&mut [0]))
+                .await
+                .unwrap()
+                .unwrap(),
+            0
+        );
+        entrance.stop().await;
     }
-
     #[tokio::test]
     async fn idle_listener_rechecks_wall_clock_without_spinning() {
         let mut polls = 0;
@@ -389,9 +577,9 @@ mod tests {
                 polls += 1;
                 std::future::pending()
             },
-            vec![],
+            round(),
             SystemTime::now() + Duration::from_millis(1250),
-            || {},
+            |_, _| {},
         )
         .await;
         assert_eq!(polls, 2);
@@ -405,9 +593,9 @@ mod tests {
                 attempts += 1;
                 std::future::ready(Err(io::ErrorKind::ConnectionAborted.into()))
             },
-            vec![],
+            round(),
             SystemTime::now() + Duration::from_millis(120),
-            || {},
+            |_, _| {},
         )
         .await;
         assert!((1..=3).contains(&attempts));
@@ -416,40 +604,13 @@ mod tests {
             Duration::from_millis(40),
             serve::<DuplexStream, _>(
                 || std::future::ready(Err(io::ErrorKind::ConnectionAborted.into())),
-                vec![],
+                round(),
                 SystemTime::now() + Duration::from_millis(5),
-                || {},
+                |_, _| {},
             ),
         )
         .await
         .unwrap();
-    }
-
-    #[tokio::test]
-    async fn stalled_write_times_out_without_event() {
-        let mut entrance = Entrance::default();
-        let (incoming, mut events) = start_server(&mut entrance, "a", Duration::from_secs(10));
-        let mut clients = vec![];
-        for _ in 0..4 {
-            let (mut client, writer) = duplex(4);
-            incoming.send(Ok(writer)).unwrap();
-            assert_eq!(client.read_u32().await.unwrap(), 701);
-            clients.push(client);
-        }
-        sleep(Duration::from_millis(5100)).await;
-        assert!(matches!(
-            events.try_recv(),
-            Err(mpsc::error::TryRecvError::Empty)
-        ));
-        // 四個手機都還沒再讀，槽位也必須已經釋放。
-        let (mut next, writer) = duplex(1024);
-        incoming.send(Ok(writer)).unwrap();
-        assert_eq!(next.read_u32().await.unwrap(), 701);
-        for mut client in clients {
-            assert_eq!(client.read(&mut [0; 4]).await.unwrap(), 4);
-            assert_eq!(client.read(&mut [0]).await.unwrap(), 0);
-        }
-        entrance.stop().await;
     }
 
     #[tokio::test]

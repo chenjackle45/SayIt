@@ -149,13 +149,18 @@ describe("prepareSyncSession", () => {
   });
   afterEach(() => mocks.db.close());
 
+  it("多張碼模式明確傳給 Rust", async () => {
+    await useSyncStore().prepareSyncSession({ isCurrent: () => true, multi: true });
+    expect(mocks.invoke).toHaveBeenCalledWith("create_sync_session", expect.objectContaining({ multi: true }));
+  });
+
   it("重讀四家，依權重與建立時間送完整詞庫，只帶已確認配對", async () => {
     const store = useSyncStore();
     expect(await store.prepareSyncSession({ isCurrent: () => true, preferred: "10.1.2.3" })).toMatchObject({
       session: { header: "fake" }, summary: { skipped: ["openai"], vocabCount: 3 },
     });
     expect(mocks.read.mock.calls.flat()).toEqual(["groq", "openai", "anthropic", "gemini"]);
-    expect(mocks.invoke).toHaveBeenCalledWith("create_sync_session", { json: expect.any(String), preferred: "10.1.2.3" });
+    expect(mocks.invoke).toHaveBeenCalledWith("create_sync_session", { json: expect.any(String), preferred: "10.1.2.3", multi: false });
     const payload = JSON.parse(mocks.invoke.mock.calls[0][1].json);
     expect(payload.keys).toEqual({ groq: "gsk_TEST" });
     expect(payload.vocab).toEqual([

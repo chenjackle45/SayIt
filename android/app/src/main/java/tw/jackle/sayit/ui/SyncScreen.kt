@@ -16,6 +16,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
@@ -37,6 +42,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import tw.jackle.sayit.core.api.INVALID_KEY_MESSAGE
 import tw.jackle.sayit.core.api.KeyValidationResult
@@ -257,6 +264,33 @@ internal fun SyncScreen(
             TextButton(onClick = onManual) { Text("手動貼上金鑰", color = c.secondary) }
         })
         ScanPage.Scanning -> Box(Modifier.fillMaxSize().background(Color.Black)) {
+            if (scan.enteringPin) {
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { scan.resumePin(session.viewModelScope) }
+                var pin by remember(scan.round) { mutableStateOf("") }
+                val focus = remember { FocusRequester() }
+                AlertDialog(
+                    onDismissRequest = onBack,
+                    title = { Text(scan.hint) },
+                    text = {
+                        OutlinedTextField(
+                            value = pin,
+                            onValueChange = { value -> pin = value.filter { it in '0'..'9' }.take(4) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.focusRequester(focus),
+                        )
+                        LaunchedEffect(Unit) { focus.requestFocus() }
+                    },
+                    confirmButton = {
+                        TextButton(enabled = pin.length == 4, onClick = {
+                            scan.submitPin(pin, session.viewModelScope, controller.sync::importBundle)
+                            pin = ""
+                        }) { Text("確認") }
+                    },
+                    dismissButton = { TextButton(onClick = onBack) { Text("取消") } },
+                )
+            }
             var status by remember { mutableStateOf("") }
             val frames = controller.testScanFrames
             if (frames == null) SyncCamera(::receive) { status = it }
@@ -299,6 +333,7 @@ internal fun SyncScreen(
                             Text(progress, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                         }
                     }
+                    if (scan.legacyLan) Text("此電腦版本未使用確認碼", color = Color.White)
                     if (scan.canRetryLan) {
                         Text("連不上電腦", color = Color.White, fontSize = 18.sp)
                         Text(
@@ -363,7 +398,9 @@ internal fun SyncScreen(
                 Spacer(Modifier.height(16.dp))
                 AppPanel {
                     Text(
-                        scan.withReceipt(outcome.completionMessage(fromSettings), "\n"),
+                        scan.withReceipt(outcome.completionMessage(fromSettings), "\n") +
+                            (if (!success && scan.requiresPin) "\n請在電腦按「顯示同步碼」。" else "") +
+                            (if (scan.legacyLan) "\n此電腦版本未使用確認碼" else ""),
                         color = c.ink, fontSize = 15.sp, lineHeight = 25.sp, modifier = Modifier.padding(16.dp),
                     )
                 }

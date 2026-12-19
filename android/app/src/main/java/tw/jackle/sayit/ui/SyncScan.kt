@@ -17,6 +17,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import tw.jackle.sayit.SayItApplication
 import tw.jackle.sayit.core.sync.DesktopKeyQr
@@ -27,6 +29,7 @@ import tw.jackle.sayit.core.sync.SyncHeader
 import tw.jackle.sayit.core.sync.SyncRunState
 import tw.jackle.sayit.core.sync.SyncWriter
 import tw.jackle.sayit.core.sync.readSyncLan
+import tw.jackle.sayit.core.sync.LanReply
 import java.io.IOException
 import java.net.Socket
 
@@ -111,6 +114,7 @@ internal class SyncScan(
     playServicesStatus: Int,
     testFrames: List<String>?,
     private val socketFactory: () -> Socket = ::Socket,
+    private val elapsedMillis: () -> Long = android.os.SystemClock::elapsedRealtime,
     private val wifiSocket: () -> Socket? = { null },
 ) {
     private val assembler = SliceAssembler()
@@ -118,6 +122,15 @@ internal class SyncScan(
     var receipt = ""
         private set
     private var lanJob: Job? = null
+    private var pinTimer: Job? = null
+    private var pinDeadline = 0L
+    var enteringPin by mutableStateOf(false)
+        private set
+    var legacyLan by mutableStateOf(false)
+        private set
+    /** 換輪時輸入框要重建，不能留著上一輪打的數字 */
+    val round get() = assembler.header?.sid
+    val requiresPin get() = assembler.header?.requiresPin == true
     private var qrJob: Job? = null
     var canRetryLan by mutableStateOf(false)
         private set
@@ -161,7 +174,7 @@ internal class SyncScan(
     fun receive(text: String, scope: CoroutineScope, onBundle: suspend (SyncBundle) -> Unit) {
         if (page != ScanPage.Scanning) return
         startedAt = startedAt ?: System.nanoTime()
-        if (!text.startsWith(SyncHeader.PREFIX) && !text.startsWith("SAYIT2D:")) {
+        if (!SyncHeader.isHeader(text) && !text.startsWith("SAYIT2D:")) {
             when (val parsed = DesktopKeyQr.parse(text)) {
                 is DesktopKeyQr.Parsed.Invalid -> hint = parsed.reason
                 is DesktopKeyQr.Parsed.Keys -> {
@@ -183,11 +196,13 @@ internal class SyncScan(
         val header = assembler.header
         if (header !== previous) {
             cancelTransfers()
+            legacyLan = header?.lan != null && !header.requiresPin
             if (header?.lan != null) startLan(header, scope, onBundle)
         }
         total = assembler.total
         received = assembler.received
         hint = when {
+            requiresPin && previous === header -> hint
             header?.n == 0 -> "正在連線到電腦…"
             header == null && received > 0 && received == total -> "請保持對準，等待頭碼"
             received == 0 && previous === header -> hint
@@ -207,6 +222,8 @@ internal class SyncScan(
     }
 
     fun cancelTransfers() {
+        enteringPin = false
+        pinTimer?.cancel()
         canRetryLan = false
         lanJob?.cancel()
         qrJob?.cancel()
@@ -218,18 +235,77 @@ internal class SyncScan(
         startLan(checkNotNull(assembler.header), scope, onBundle)
     }
 
-    private fun startLan(header: SyncHeader, scope: CoroutineScope, onBundle: suspend (SyncBundle) -> Unit) {
-        lanJob = scope.launch { verify(header, null, onBundle) }
+    fun resumePin(scope: CoroutineScope) {
+        val remaining = pinDeadline - elapsedMillis()
+        if (remaining <= 0) return closed()
+        pinTimer?.cancel()
+        pinTimer = scope.launch {
+            delay(remaining)
+            closed()
+        }
+    }
+
+    fun submitPin(pin: String, scope: CoroutineScope, onBundle: suspend (SyncBundle) -> Unit) {
+        if (!enteringPin || pin.length != 4 || pin.any { it !in '0'..'9' }) return
+        if (elapsedMillis() >= pinDeadline) return closed()
+        enteringPin = false
+        hint = "正在驗證確認碼…"
+        startLan(checkNotNull(assembler.header), scope, onBundle, pin)
+    }
+
+    private fun closed() {
+        cancelTransfers()
+        hint = "請在電腦按「顯示同步碼」重掃；碼還在畫面上就先關閉"
+    }
+
+    private fun startLan(
+        header: SyncHeader, scope: CoroutineScope, onBundle: suspend (SyncBundle) -> Unit, pin: String? = null,
+    ) {
+        lanJob = scope.launch {
+            if (!header.requiresPin) return@launch verify(header, null, onBundle)
+            val reply = readSyncLan(header, wifiSocket, pin, socketFactory)
+            // 換輪取消後，舊連線的失敗仍會以 null 回來，不能拿去關掉新的一輪
+            ensureActive()
+            when (reply) {
+                is LanReply.Prompt -> {
+                    pinDeadline = elapsedMillis() + reply.milliseconds
+                    enteringPin = true
+                    hint = "請輸入電腦上的 4 位數確認碼"
+                    resumePin(scope)
+                }
+                is LanReply.Wrong -> {
+                    enteringPin = true
+                    hint = "確認碼錯誤，還剩 ${reply.remaining} 次。"
+                }
+                is LanReply.Body -> {
+                    pinTimer?.cancel()
+                    verify(header, reply.bytes, onBundle, wifi = true)
+                }
+                LanReply.Closed -> closed()
+                null -> when {
+                    pin != null -> closed()
+                    header.n == 0 -> hint = "連不上電腦。換到同一個 Wi-Fi 後，在電腦關閉同步碼，再按「顯示同步碼」重新掃。"
+                    else -> hint = "連不上電腦，請在電腦按「改用多張碼」。若本輪已關閉，請在電腦按「顯示同步碼」。"
+                }
+            }
+        }
+    }
+
+    private fun lanFailed(header: SyncHeader) {
+        canRetryLan = header.n == 0
+        if (!canRetryLan && received == 0) hint = "連不上電腦，請在電腦按「改用多張碼」。"
     }
 
     private suspend fun verify(
         header: SyncHeader,
         slices: ByteArray?,
         onBundle: suspend (SyncBundle) -> Unit,
+        wifi: Boolean = slices == null,
     ) {
         // 在背景把格式錯誤也轉成結果，換輪取消後 withContext 不會把舊結果交回主執行緒。
         val result = withContext(Dispatchers.Default) {
-            val bytes = slices ?: readSyncLan(header, wifiSocket, socketFactory) ?: return@withContext null
+            val bytes = slices ?: (readSyncLan(header, wifiSocket, socketFactory = socketFactory) as? LanReply.Body)?.bytes
+                ?: return@withContext null
             try {
                 Result.success(SyncBundle.parse(SyncCrypto.open(header, bytes)))
             } catch (e: IllegalArgumentException) {
@@ -240,21 +316,17 @@ internal class SyncScan(
         val error = result?.exceptionOrNull()
         when {
             bundle != null -> {
-                receivedVia(wifi = slices == null)
-                if (slices == null) qrJob?.cancel() else lanJob?.cancel()
+                receivedVia(wifi)
+                if (wifi) qrJob?.cancel() else lanJob?.cancel()
                 onBundle(bundle)
             }
+            header.requiresPin -> closed()
             error != null && error !is SyncCrypto.InvalidCiphertext -> {
                 cancelTransfers()
                 page = ScanPage.Failed
                 hint = error.message.orEmpty()
             }
-            slices == null -> {
-                canRetryLan = header.n == 0
-                if (!canRetryLan && received == 0) {
-                    hint = "連不上電腦\n手機繼續對準螢幕，電腦會自動改成多張碼；也可以在電腦點「改用多張碼」。"
-                }
-            }
+            wifi -> lanFailed(header)
             else -> {
                 assembler.clearSlices()
                 received = 0

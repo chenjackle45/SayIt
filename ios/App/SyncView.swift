@@ -96,6 +96,7 @@ struct SyncView: View {
 
     var body: some View {
         AppPage(title: "從電腦同步", back: scanning && display.result == nil ? "取消" : "返回", onBack: session.stop) {
+            if display.legacyLan { Text("此電腦版本未使用確認碼").foregroundStyle(AppStyle.warning) }
             switch display.result {
             case .success(let receipt, let channel):
                 AppPanel {
@@ -117,7 +118,7 @@ struct SyncView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("電腦選「同步到手機」，兩台連同一 Wi-Fi。\n手機請允許相機與區域網路。")
                         Text("只掃自己的電腦。金鑰、設定與詞庫會存到這支 iPhone，並切換到掃碼來源。新 Groq 金鑰會送到 Groq 驗證。")
-                        Label("不要截圖或分享。倒數結束後，拍下的碼與資料仍能解密。", systemImage: "eye.slash")
+                        Label("不要截圖或分享。多張碼被拍到就等於金鑰外流。", systemImage: "eye.slash")
                             .foregroundStyle(AppStyle.warning)
                         SyncTutorial()
                     }
@@ -134,16 +135,38 @@ struct SyncView: View {
                 CameraPreview(controller: camera.controller).frame(height: 280).clipShape(RoundedRectangle(cornerRadius: 20))
                     .onAppear { session.start(camera, model: model) }
             } else { ProgressView() }
-            if display.total > 0 && !display.verifying {
+            if !display.requiresPin && display.total > 0 && !display.verifying {
                 ProgressView("已收到 \(display.received)／\(display.total) 張", value: Double(display.received), total: Double(display.total))
             }
             Text(display.hint).font(.headline)
+            if display.enteringPin {
+                SyncPinInput { session.receiver?.retryLan(pin: $0) }.id(display.round)
+            }
             if let warning = display.warning { Text(warning).foregroundStyle(AppStyle.warning) }
             if display.canRetryLan {
                 Button("前往設定", action: model.openSettings)
                 Button("重試 Wi-Fi 連線") { session.receiver?.retryLan() }
             }
         }.frame(maxWidth: .infinity)
+    }
+}
+
+private struct SyncPinInput: View {
+    @State private var pin = ""
+    @FocusState private var focused: Bool
+    let submit: (String) -> Void
+
+    var body: some View {
+        SecureField("4 位數確認碼", text: $pin)
+            .keyboardType(.numberPad)
+            .font(.title.monospacedDigit())
+            .multilineTextAlignment(.center)
+            .focused($focused)
+            .onAppear { focused = true }
+            .onChange(of: pin) { _, value in
+                pin = String(value.filter { $0.isASCII && $0.isNumber }.prefix(4))
+            }
+        AppPrimaryButton(title: "確認") { submit(pin) }.disabled(pin.count != 4)
     }
 }
 
@@ -174,7 +197,7 @@ private struct SyncFrame {
     static let captions = [
         "在電腦選「同步到手機」\n按「顯示同步碼」",
         "點「開始掃碼」\n相機權限請按「允許」",
-        "對準電腦上的同步碼\n保持不動，等「\(success)」",
+        "對準電腦上的同步碼\n依提示輸入 4 位數確認碼",
         "看到「\(success)」\n就能移開手機",
     ]
     static let steps = captions.joined(separator: "\n")
@@ -205,8 +228,7 @@ private struct SyncFrame {
         .frame(maxWidth: 400)
     }
 
-    // 示意碼保留三個定位角，資料區按進度換圖。
-    private static let codes: [Path] = (0..<4).map { page in
+    private static let code: Path = {
         var path = Path()
         for y in 0...20 {
             for x in 0...20 {
@@ -216,7 +238,7 @@ private struct SyncFrame {
                 if dx <= 4 && dy <= 4 && (x < 8 || y < 8) {
                     dark = max(dx, dy) == 3 || max(dx, dy) < 2
                 } else {
-                    dark = (x * 17 + y * 31 + x * y * 7 + page * 13) % 23 < 11
+                    dark = (x * 17 + y * 31 + x * y * 7) % 23 < 11
                 }
                 if dark {
                     path.addRect(CGRect(x: CGFloat(x) - 10.5, y: CGFloat(y) - 10.5, width: 1, height: 1))
@@ -224,13 +246,12 @@ private struct SyncFrame {
             }
         }
         return path
-    }
+    }()
 
     private func draw(context: inout GraphicsContext, size: CGSize) {
         let target = CGPoint(x: 137, y: 71)
         let enter = ease(0.22, 0.26) - ease(1.03, 1.06)
         let offset = 1 - ease(0.50, 0.65) + ease(0.86, 0.94)
-        let progress = min(1, max(0, (t - 0.65) / (0.82 - 0.65)))
         let blue = Color(red: 0, green: 0.4, blue: 0.8)
         let coral = Color(red: 1, green: 0.50, blue: 0.34)
         let ink = AppStyle.ink
@@ -248,7 +269,7 @@ private struct SyncFrame {
         func qr(_ unit: CGFloat) {
             g.scaleBy(x: unit, y: unit)
             box(-12.5, -12.5, 25, 25, 0, .white)
-            g.fill(Self.codes[min(3, Int(progress * 4))], with: .color(.black))
+            g.fill(Self.code, with: .color(.black))
         }
 
         // 手機入場時，電腦從置中退到左側。
@@ -262,8 +283,12 @@ private struct SyncFrame {
         box(35, 29, 55, 84, 3, paper)
         box(89, 29, 1, 84, 0, AppStyle.line)
         label("SayIt", 55, 42, 12, ink)
-        box(42, 53, 31, 3, 1.5, AppStyle.line)
-        box(42, 61, 23, 3, 1.5, AppStyle.line)
+        if step == 2 && t >= 0.65 {
+            label("4826", 62, 60, 14, ink)
+        } else {
+            box(42, 53, 31, 3, 1.5, AppStyle.line)
+            box(42, 61, 23, 3, 1.5, AppStyle.line)
+        }
         box(38, 71, 50, 17, 4, ink)
         label("同步到手機", 63, 79.5, 9, AppStyle.inverse)
         box(16, 112, 188, 10, 5, ink)
@@ -349,9 +374,8 @@ private struct SyncFrame {
                 if t < 0.65 {
                     label("對準同步碼", 0, -34, 10, .white)
                 } else {
-                    label("收齊中", 0, -34, 10, .white)
-                    box(-20, 32, 40, 4, 2, .gray.opacity(0.5))
-                    box(-20, 32, 40 * progress, 4, 2, coral)
+                    label("確認碼", 0, -34, 10, .white)
+                    label("• • • •", 0, 34, 12, .white)
                 }
             default:
                 box(-19, -28, 38, 38, 19, AppStyle.goodBackground)

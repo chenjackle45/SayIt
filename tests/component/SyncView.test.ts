@@ -8,7 +8,8 @@ import SyncView from "../../src/views/SyncView.vue";
 const { listen, unlisten } = vi.hoisted(() => ({ listen: vi.fn(), unlisten: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen }));
 const { prepare, invoke, close } = vi.hoisted(() => ({ close: vi.fn(), prepare: vi.fn(), invoke: vi.fn() }));
-vi.mock("../../src/stores/useSyncStore", () => ({ useSyncStore: () => ({ prepareSyncSession: prepare, closeSyncSession: close }) }));
+const syncStore = { prepareSyncSession: prepare, closeSyncSession: close, sendInterrupted: false };
+vi.mock("../../src/stores/useSyncStore", () => ({ useSyncStore: () => syncStore }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 const summary = { providers: ["groq", "openai"], skipped: ["anthropic", "gemini"], keyCount: 2, settingsCount: 8, vocabCount: 162 };
@@ -20,6 +21,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   listen.mockReset().mockResolvedValue(unlisten.mockReset());
   close.mockReset();
+  syncStore.sendInterrupted = false;
   prepare.mockReset().mockImplementation(async display => display
     ? { session: { ...session }, summary }
     : { n: session.n, summary });
@@ -56,7 +58,7 @@ function hide() {
 
 it("待命只顯示摘要、略過名單、提醒與隱私說明", async () => {
   const w = await render();
-  for (const text of ["請先將手機上的 SayIt 更新到最新版", "金鑰2把", "設定8項", "詞庫162筆",
+  for (const text of ["手機請先更新到 iPhone 1.1／Android 1.1", "金鑰2把", "設定8項", "詞庫162筆",
     "Groq", "OpenAI", "Anthropic, Gemini 金鑰讀不到或格式不對",
     "別截圖或分享", "不經雲端", "不會收到聽錯的寫法", "錯字和正確寫法，以及自訂提示詞"]) {
     expect(w.text()).toContain(text);
@@ -147,7 +149,7 @@ it("只收到原生隱藏事件也會關碼、清摘要，恢復不自動出碼"
   expect(vi.getTimerCount()).toBe(0);
   w.unmount();
   await flushPromises();
-  expect(unlisten).toHaveBeenCalledTimes(2);
+  expect(unlisten).toHaveBeenCalledTimes(3);
 });
 
 it.each(["DOM", "原生"])("%s 隱藏打斷待命讀取，恢復後重讀摘要與警語才能出碼", async (source) => {
@@ -316,52 +318,79 @@ it.each([
 const lan = { host: "192.168.1.2", candidates: ["192.168.1.2", "10.0.0.1"] };
 const fallback = "手機連不上？改用多張碼";
 
-it("頭碼顯示滿 10 秒才輪播，之後同一輪送出仍有效", async () => {
-  prepare.mockResolvedValueOnce({ summary, n: 3 }).mockResolvedValueOnce({ summary, session: { ...session, ...lan } });
-  const w = await display();
-  expect(w.text()).toContain("等待手機連線");
-  expect(w.text()).toContain("單張同步碼");
-  expect(w.get('[data-slot="badge"]').text()).toBe("Wi-Fi");
-  expect(w.find(".lucide-wifi").exists()).toBe(true);
-  expect(w.text()).toContain("在手機的 SayIt App 裡點「從電腦同步」，或到設定點「從電腦更新」。點「開始掃碼」，允許使用相機。");
-  expect(w.text()).toContain(fallback);
-  for (const ms of [200, 9799]) {
-    await vi.advanceTimersByTimeAsync(ms);
-    expect(w.get(qr + " path").attributes("d")).toBe("M4 4h1v1h-1z");
-    expect(w.text()).toContain(fallback);
-  }
-  await vi.advanceTimersByTimeAsync(1);
-  expect(w.text()).toContain("正在輪播同步碼");
-  expect(w.text()).toContain("多張碼＋Wi-Fi");
-  expect(w.text()).not.toContain(fallback);
-  expect(close).not.toHaveBeenCalled();
-  expect(w.get(qr + " path").attributes("d")).toBe("M5 4h1v1h-1z");
-  await vi.advanceTimersByTimeAsync(800);
-  expect(w.get(qr + " path").attributes("d")).toBe("M4 4h1v1h-1z");
-  listen.mock.calls.find(([name]) => name === "sync:sent")![1]({ payload: { sid: session.sid } });
-  await flushPromises();
-  expect(w.get('[role="status"]').text()).toBe("已送出");
-  expect(w.find(qr).exists()).toBe(false);
-});
+async function wifi() {
+  prepare.mockResolvedValueOnce({ summary, n: 3 }).mockResolvedValueOnce({ summary, session: { ...session, ...lan, slices: [] } });
+  return display();
+}
 
-it("手動立即輪播，重開從頭碼重新等 10 秒，卸載停止計時", async () => {
-  prepare.mockResolvedValueOnce({ summary, n: 3 }).mockImplementation(async () => ({ summary, session: { ...session, ...lan } }));
-  const w = await display();
-  await vi.advanceTimersByTimeAsync(8000);
-  await w.findAll("button").find(b => b.text() === fallback)!.trigger("click");
-  expect(w.text()).toContain("正在輪播同步碼");
-  expect(w.text()).not.toContain(fallback);
-  await vi.advanceTimersByTimeAsync(200);
-  expect(w.get(qr + " path").attributes("d")).toBe("M5 4h1v1h-1z");
-  await w.findAll("button").find(b => b.text() === "關閉同步碼")!.trigger("click");
+function progress(state: string, pin?: string) {
+  listen.mock.calls.find(([name]) => name === "sync:progress")![1]({ payload: { sid: session.sid, state, pin } });
+}
+
+it("Wi-Fi 永不輪播，收到 hello 才顯示大字確認碼，傳送中不可切換", async () => {
+  const w = await wifi();
+  await vi.advanceTimersByTimeAsync(115000);
+  expect(w.text()).toContain("單張同步碼");
+  expect(w.text()).not.toContain("0073");
+  progress("pin", "0073");
   await flushPromises();
-  expect(vi.getTimerCount()).toBe(0);
+  expect(w.get(".text-5xl").text()).toBe("0073");
+  progress("sending");
+  await flushPromises();
+  expect(w.text()).toContain("傳送中");
+  expect(w.get("button").attributes("disabled")).toBeDefined();
+  progress("closed");
+  await flushPromises();
+  expect(w.text()).toContain("傳送失敗，請按「顯示同步碼」再試一次");
+  expect(w.find(qr).exists()).toBe(false);
   await w.get("button").trigger("click");
   await flushPromises();
-  await vi.advanceTimersByTimeAsync(9999);
-  expect(w.text()).toContain(fallback);
-  w.unmount();
+  expect(w.text()).not.toContain("傳送中");
+});
+
+it("手動切換建立獨立多張碼輪次並忽略舊事件", async () => {
+  const w = await wifi();
+  progress("pin", "0073");
+  prepare.mockResolvedValueOnce({ summary, session: { ...session, sid: "abcdef01" } });
+  await w.findAll("button").find(b => b.text() === fallback)!.trigger("click");
+  await flushPromises();
+  expect(close).toHaveBeenCalledWith(session.sid);
+  expect(prepare).toHaveBeenLastCalledWith(expect.objectContaining({ multi: true }));
+  progress("pin", "0073");
+  progress("closed");
+  await vi.advanceTimersByTimeAsync(200);
+  expect(w.text()).toContain("這幾張碼被拍到就等於金鑰外流");
+  expect(w.text()).not.toContain("0073");
+  expect(w.get(qr + " path").attributes("d")).toBe("M5 4h1v1h-1z");
+});
+
+it.each(["sent", "closed"])("傳送中倒數結束，等待 Rust 的 %s", async result => {
+  const w = await wifi();
+  progress("sending");
+  vi.setSystemTime(Date.now() + 121000);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(w.text()).toContain("剩下 0:00");
+  expect(close).not.toHaveBeenCalled();
+  expect(w.text()).toContain("傳送中");
+  expect(w.text()).not.toContain("傳送失敗");
   expect(vi.getTimerCount()).toBe(0);
+  if (result === "sent") {
+    listen.mock.calls.find(([name]) => name === "sync:sent")![1]({ payload: { sid: session.sid } });
+  } else progress("closed");
+  await flushPromises();
+  expect(close).toHaveBeenCalledExactlyOnceWith(session.sid);
+  expect(w.text()).toContain(result === "sent" ? "已送出" : "傳送失敗，請按「顯示同步碼」再試一次");
+});
+
+it.each(["hide", "close"])("傳送中中止 %s", async reason => {
+  const w = await wifi();
+  progress("sending");
+  await flushPromises();
+  if (reason === "hide") hide();
+  else await w.findAll("button").find(b => b.text() === "關閉同步碼")!.trigger("click");
+  await flushPromises();
+  expect(close).toHaveBeenCalledWith(session.sid);
+  expect(w.text()).toContain("傳送失敗，請按「顯示同步碼」再試一次");
 });
 
 it("只有 Wi-Fi 的大詞庫有多個網路可選，無多張碼按鈕", async () => {
@@ -371,7 +400,7 @@ it("只有 Wi-Fi 的大詞庫有多個網路可選，無多張碼按鈕", async 
   expect(w.text()).not.toContain(fallback);
 });
 
-it("n=0 送出後保留同一入口供重試，隱藏才關閉", async () => {
+it("n=0 送出即關閉入口", async () => {
   prepare.mockResolvedValueOnce({ summary, n: 61 }).mockResolvedValueOnce({ summary, session: { ...session, ...lan, n: 0, slices: [] } });
   const w = await display();
   const notify = listen.mock.calls.find(([name]) => name === "sync:sent")![1];
@@ -379,7 +408,7 @@ it("n=0 送出後保留同一入口供重試，隱藏才關閉", async () => {
   await vi.advanceTimersByTimeAsync(5000);
   notify({ payload: { sid: session.sid } });
   await flushPromises();
-  expect(close).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledExactlyOnceWith(session.sid);
   expect(prepare).toHaveBeenCalledTimes(2);
   expect(w.get('[role="status"]').text()).toBe("已送出");
   expect(w.find(qr).exists()).toBe(false);
@@ -402,7 +431,7 @@ it("關閉後、下一輪尚未建立時的舊送出事件不污染新狀態", a
   expect(w.get('[role="status"]').text()).toBe("正在輪播同步碼");
 });
 
-it("換網路先關舊入口，重算 10 秒，只接受新一輪送出事件", async () => {
+it("換網路先關舊入口，只接受新一輪送出事件", async () => {
   const first = { ...session, ...lan };
   const next = { ...first, host: lan.candidates[1], sid: "abcdef01", header: "2" };
   prepare.mockResolvedValueOnce({ summary, n: 3 }).mockResolvedValueOnce({ summary, session: first })
@@ -434,7 +463,7 @@ it("換網路先關舊入口，重算 10 秒，只接受新一輪送出事件", 
   expect(w.text()).toContain("請在手機上確認是否已收齊。");
   expect(w.find(qr).exists()).toBe(false);
   expect(vi.getTimerCount()).toBe(0);
-  expect(close).toHaveBeenCalledExactlyOnceWith(first.sid);
+  expect(close).toHaveBeenLastCalledWith(next.sid);
   expect(w.get("button").text()).toBe("返回同步頁");
   const back = w.get("button");
   await Promise.all([back.trigger("click"), back.trigger("click")]);
@@ -483,4 +512,20 @@ it("換頁後才收到頭碼矩陣，不再編碼切片或啟動計時器", asyn
   await flushPromises();
   expect(invoke).toHaveBeenCalledTimes(1);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it("傳送中離頁，返回同步頁顯示重新產生", async () => {
+  const w = await wifi();
+  progress("sending");
+  w.unmount();
+  expect(close).toHaveBeenCalledWith(session.sid);
+  const back = await render();
+  expect(back.text()).toContain("傳送失敗，請按「顯示同步碼」再試一次");
+  expect(back.find(qr).exists()).toBe(false);
+});
+
+it("Wi-Fi 等待期間過期也須重新產生", async () => {
+  const w = await wifi();
+  await vi.advanceTimersByTimeAsync(120000);
+  expect(w.text()).toContain("傳送失敗，請按「顯示同步碼」再試一次");
 });

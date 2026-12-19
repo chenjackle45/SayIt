@@ -28,6 +28,16 @@ struct SyncPresentation {
         case failure(String)
     }
     var result: Result?
+    private(set) var requiresPin = false
+    /// 換輪時輸入框要重建，不能留著上一輪打的數字
+    private(set) var round = 0
+    private(set) var legacyLan = false
+    var enteringPin: Bool {
+        switch network {
+        case .prompt, .wrong: return true
+        default: return false
+        }
+    }
     private(set) var network: SyncLan.Status?
     private(set) var received = 0
     private(set) var total = 0
@@ -36,15 +46,22 @@ struct SyncPresentation {
     private var lastShown = [SyncError: ContinuousClock.Instant]()
 
     var canRetryLan: Bool {
-        !verifying && [.permissionNeeded, .denied, .failed].contains(network)
+        !verifying && (!requiresPin || network != .failed) && [.permissionNeeded, .denied, .failed].contains(network)
     }
 
     var hint: String {
         if verifying { return "正在確認金鑰與設定…" }
+        if case .wrong(let left) = network { return "確認碼錯誤，還剩 \(left) 次。" }
+        if enteringPin { return "請輸入電腦上的 4 位數確認碼" }
+        if network == .closed { return "請在電腦按「顯示同步碼」重掃；碼還在畫面上就先關閉" }
+        if requiresPin && network == .failed {
+            return total == 0 ? "連不上電腦。換到同一個 Wi-Fi 後，在電腦關閉同步碼，再按「顯示同步碼」重新掃。" :
+                "連不上電腦，請在電腦按「改用多張碼」。若本輪已關閉，請在電腦按「顯示同步碼」。"
+        }
         if network == .permissionNeeded { return "尚未取得區網權限。請允許「區域網路」，手機繼續對準螢幕。" }
         if network == .failed || network == .denied {
             let reason = network == .denied ? "區網權限已關閉。" : "連不上電腦。"
-            return reason + (total == 0 ? "請開啟區域網路，連上與電腦相同的 Wi-Fi 再試。" : "手機繼續對準螢幕，電腦會自動改成多張碼。")
+            return reason + (total == 0 ? "請開啟區域網路，連上與電腦相同的 Wi-Fi 再試。" : "請在電腦按「改用多張碼」。")
         }
         if received > 0 { return "保持對準螢幕，漏掃的碼會再出現。" }
         if network != nil { return "正在透過 Wi-Fi 取得資料，請保持對準螢幕。" }
@@ -53,7 +70,12 @@ struct SyncPresentation {
 
     mutating func update(_ event: SyncReceiver.Event, now: ContinuousClock.Instant = .now) {
         switch event {
+        case .pinRequired: requiresPin = true
+        case .legacyLan: legacyLan = true
         case .started:
+            round += 1
+            requiresPin = false
+            legacyLan = false
             network = nil
             verifying = false
             warning = nil
@@ -68,8 +90,11 @@ struct SyncPresentation {
         case .verifying: verifying = true; warning = nil
         case .saved(let receipt, let channel): result = .success(receipt, channel)
         case .failed(let error):
-            result = .failure((error as? GroqTranscription.Failure)?.message ?? "無法儲存設定，請解鎖 iPhone 後再試。")
-        case .expired: result = .failure("同步碼已逾時，請在電腦重新顯示。")
+            let reason = (error as? GroqTranscription.Failure)?.message ?? "無法儲存設定，請解鎖 iPhone 後再試。"
+            result = .failure(requiresPin ? reason + "\n請在電腦按「顯示同步碼」重掃；碼還在畫面上就先關閉。" : reason)
+        case .expired:
+            network = nil
+            result = .failure(requiresPin ? "同步碼已逾時，請在電腦按「顯示同步碼」。" : "同步碼已逾時，請在電腦重新顯示。")
         }
     }
 }

@@ -9,7 +9,7 @@ import Network
 /// 一次開啟相機對應一個接收器。取消、離頁或提交完成後不再接受回呼。
 @MainActor final class SyncReceiver {
     enum Event {
-        case started
+        case started, pinRequired, legacyLan
         case network(SyncLan.Status)
         case progress(Int, Int)
         case rejected(SyncError)
@@ -31,6 +31,7 @@ import Network
     private var lan: SyncLan?
     private var jobs = [Channel: Task<Void, Never>]()
     private var deadline: ContinuousClock.Instant?
+    private var pinDeadline: ContinuousClock.Instant?
     private var expiry: Task<Void, Never>?
     private var claimed = false
     private var stopped = false
@@ -60,6 +61,7 @@ import Network
     }
 
     private func clearRound() {
+        pinDeadline = nil
         expiry?.cancel()
         lan?.cancel()
         lan = nil
@@ -79,13 +81,11 @@ import Network
         if let header = slices.header, previous != header.sid {
             clearRound()
             report(.started)
+            if header.requiresPin { report(.pinRequired) }
+            else if header.lan != nil { report(.legacyLan) }
             let end = ContinuousClock.now + .seconds(120)
             deadline = end
-            expiry = Task { [weak self, wait] in
-                do { try await wait(end) } catch { return }
-                self?.cancel()
-                self?.report(.expired)
-            }
+            expire(at: end)
             retryLan()
         }
         if let data { verify(data, via: .qr) }
@@ -94,14 +94,41 @@ import Network
         }
     }
 
-    func retryLan() {
+    private func expire(at end: ContinuousClock.Instant) {
+        expiry?.cancel()
+        expiry = Task { [weak self, wait] in
+            do { try await wait(end) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.cancel()
+            self?.report(.expired)
+        }
+    }
+
+    func retryLan(pin: String? = nil) {
+        if let pin {
+            guard let pinDeadline, .now < pinDeadline, pin.utf8.count == 4,
+                  pin.utf8.allSatisfy({ (48...57).contains($0) }) else { return }
+        }
         guard !claimed, let header = slices.header, let endpoint = header.lan,
               let ip = endpoint.address, let port = NWEndpoint.Port(rawValue: endpoint.port) else { return }
         lan?.cancel()
         jobs[.lan]?.cancel()
-        lan = SyncLan(connection: connect(ip, port), header: header, wait: wait) { [weak self] status in
-            if case .received(let data) = status { self?.verify(data, via: .lan) }
-            else { self?.report(.network(status)) }
+        let verifyingPin = pin != nil
+        lan = SyncLan(connection: connect(ip, port), header: header, pin: pin, wait: wait) { [weak self] status in
+            guard let self else { return }
+            switch status {
+            case .prompt(let milliseconds):
+                let end = ContinuousClock.now + .milliseconds(milliseconds)
+                self.pinDeadline = end
+                self.expire(at: end)
+            case .received(let data):
+                if header.requiresPin, let deadline = self.deadline { self.expire(at: deadline) }
+                return self.verify(data, via: .lan)
+            case .failed, .denied:
+                if verifyingPin { return self.report(.network(.closed)) }
+            default: break
+            }
+            self.report(.network(status))
         }
         lan?.start()
     }
@@ -118,6 +145,7 @@ import Network
             catch {
                 guard !Task.isCancelled else { return }
                 self?.jobs[channel] = nil
+                if header.requiresPin { self?.report(.network(.closed)); return }
                 if channel == .lan { self?.report(.network(.failed)) }
                 self?.report(.rejected(error as? SyncError ?? .invalidData))
                 return

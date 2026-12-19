@@ -8,11 +8,12 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { listenToEvent, MAIN_WINDOW_VISIBILITY, SYNC_SENT } from "@/composables/useTauriEvents";
-import type { MainWindowVisibilityPayload, SyncSentPayload } from "@/types/events";
+import { listenToEvent, MAIN_WINDOW_VISIBILITY, SYNC_PROGRESS, SYNC_SENT } from "@/composables/useTauriEvents";
+import type { MainWindowVisibilityPayload, SyncProgressPayload, SyncSentPayload } from "@/types/events";
 import { useSyncStore } from "@/stores/useSyncStore";
 
-const SINGLE_QR_MS = 10_000;
+const pin = ref("");
+const sending = ref(false);
 const FPS = 5;
 const SLICES_PER_HEADER = 4;
 const QUIET_ZONE = 4;
@@ -47,6 +48,8 @@ async function encodeFrame(text: string) {
 }
 
 function stopDisplay() {
+  pin.value = "";
+  sending.value = false;
   generation++;
   clearInterval(timer);
   frame.value = undefined;
@@ -59,22 +62,28 @@ function closeEntrance() {
 }
 
 function close() {
+  if (sending.value) error.value = t("sync.failed");
   stopDisplay();
   closeEntrance();
   phase.value = "idle";
 }
 
 function play(frames: Awaited<ReturnType<typeof encodeFrame>>[], deadline: number) {
-  const rotateAt = Date.now() + SINGLE_QR_MS;
   rotating.value = !host.value;
-  // 有區網時，等待期間已顯示頭碼，切換的第一幀直接接第一片。
-  let tick = host.value ? 1 : 0;
+  let tick = 0;
   let slice = 0;
   function advance() {
     const now = Date.now();
     seconds.value = Math.ceil((deadline - now) / 1000);
-    if (seconds.value <= 0) return close();
-    if (!wifiOnly.value && now >= rotateAt) rotating.value = true;
+    if (seconds.value <= 0) {
+      if (sending.value) {
+        clearInterval(timer);
+        seconds.value = 0;
+        return;
+      }
+      if (host.value) error.value = t("sync.failed");
+      return close();
+    }
     frame.value = !rotating.value || tick++ % (SLICES_PER_HEADER + 1) === 0
       ? frames[0]
       : frames[1 + slice++ % (frames.length - 1)];
@@ -83,7 +92,12 @@ function play(frames: Awaited<ReturnType<typeof encodeFrame>>[], deadline: numbe
   advance();
 }
 
-async function prepare(preferred?: string) {
+function switchToMulti() {
+  close();
+  void prepare(undefined, true);
+}
+
+async function prepare(preferred?: string, multi = false) {
   if (phase.value === "sent") close();
   if (phase.value !== "idle") return;
   const display = hasSeenSummary;
@@ -91,7 +105,7 @@ async function prepare(preferred?: string) {
   phase.value = display ? "display" : "summary";
   summary.value = undefined;
   error.value = "";
-  const result = await store.prepareSyncSession(display ? { preferred, isCurrent: () => current === generation } : undefined);
+  const result = await store.prepareSyncSession(display ? { preferred, multi, isCurrent: () => current === generation } : undefined);
   if (current !== generation) {
     if (result.session) void store.closeSyncSession(result.session.sid);
     return;
@@ -144,8 +158,6 @@ function setVisible(visible: boolean) {
     }
   } else if (phase.value === "display") {
     close();
-  } else if (phase.value === "sent") {
-    closeEntrance();
   } else if (phase.value === "summary") {
     generation++;
     phase.value = "paused";
@@ -157,21 +169,38 @@ function onVisibilityChange() {
 }
 
 const unlisten = listenToEvent<MainWindowVisibilityPayload>(MAIN_WINDOW_VISIBILITY, ({ payload }) => setVisible(payload));
+const unlistenProgress = listenToEvent<SyncProgressPayload>(SYNC_PROGRESS, ({ payload }) => {
+  if (payload.sid !== sid) return;
+  if (payload.state === "closed") {
+    close();
+    error.value = t("sync.failed");
+    return;
+  }
+  sending.value = payload.state === "sending";
+  pin.value = payload.pin ?? "";
+}, { target: "main-window" });
 const unlistenSent = listenToEvent<SyncSentPayload>(SYNC_SENT, ({ payload }) => {
   if (payload.sid !== sid) return;
-  // 寫完不代表手機已收齊，保留同一入口供重試，期限仍由 Rust 控制。
   stopDisplay();
+  closeEntrance();
   hasSeenSummary = false;
   phase.value = "sent";
-});
+}, { target: "main-window" });
 document.addEventListener("visibilitychange", onVisibilityChange);
 onBeforeUnmount(() => {
   void unlisten.then(stop => stop());
+  void unlistenProgress.then(stop => stop());
   void unlistenSent.then(stop => stop());
   document.removeEventListener("visibilitychange", onVisibilityChange);
+  store.sendInterrupted = sending.value;
   close();
 });
-void prepare();
+if (store.sendInterrupted) {
+  error.value = t("sync.failed");
+  store.sendInterrupted = false;
+} else {
+  void prepare();
+}
 </script>
 
 <template>
@@ -197,20 +226,21 @@ void prepare();
           </div>
         </div>
         <div class="w-[212px] text-left">
-          <h2 role="status" class="text-[21px] font-semibold">{{ t(rotating ? "sync.rotating" : "sync.waiting") }}</h2>
+          <h2 role="status" class="text-[21px] font-semibold">{{ t(sending ? "sync.sending" : pin ? "sync.pin" : rotating ? "sync.rotating" : "sync.waiting") }}</h2>
+          <p v-if="pin" class="mt-2 text-5xl font-semibold tabular-nums tracking-widest">{{ pin }}</p>
           <Badge variant="secondary" class="mt-3.5 gap-1.5 px-3 py-1 text-[13px]">
             <Wifi v-if="host" /><QrCode v-else />
-            {{ rotating ? t(host ? "sync.multiWifi" : "sync.multi") : "Wi-Fi" }}
+            {{ rotating ? t("sync.multi") : "Wi-Fi" }}
           </Badge>
           <p class="mb-4 mt-2 leading-relaxed text-muted-foreground">
             {{ t(wifiOnly ? "sync.wifiOnly" : rotating ? "sync.aim" : "sync.guide") }}
           </p>
-          <Button v-if="!rotating && !wifiOnly" variant="outline" class="mb-4 h-auto max-w-full whitespace-normal px-3 text-link" @click="rotating = true">
+          <Button v-if="!rotating && !wifiOnly" variant="outline" class="mb-4 h-auto max-w-full whitespace-normal px-3 text-link" :disabled="sending" @click="switchToMulti">
             {{ t("sync.fallback") }}
           </Button>
           <div v-if="candidates.length >= 2" class="mb-4 space-y-2">
             <Label for="sync-network">{{ t("sync.changeNetwork") }}</Label>
-            <Select :model-value="host" @update:model-value="changeNetwork">
+            <Select :disabled="sending" :model-value="host" @update:model-value="changeNetwork">
               <SelectTrigger id="sync-network" class="w-full">
                 <SelectValue placeholder="QR" />
               </SelectTrigger>
@@ -223,7 +253,7 @@ void prepare();
         </div>
       </div>
       <p class="mt-3 flex max-w-2xl gap-2 rounded-xl bg-destructive/10 px-3.5 py-3 text-left text-[13px] leading-relaxed text-destructive">
-        <TriangleAlert class="size-5 shrink-0" />{{ t("sync.warning") }}
+        <TriangleAlert class="size-5 shrink-0" />{{ t(rotating ? "sync.warning" : "sync.notice") }}
       </p>
     </template>
     <template v-else>

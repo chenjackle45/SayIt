@@ -89,7 +89,8 @@ paths:
 | `recording:time-limit` | audio_recorder.rs（600 秒封住樣本並同步重置熱鍵鎖存） | `RECORDING_TIME_LIMIT` | `()` |
 | `audio:waveform` | audio_recorder.rs | `AUDIO_WAVEFORM` | `WaveformPayload { levels: [f32; 6] }` |
 | `audio:preview-level` | audio_recorder.rs | `AUDIO_PREVIEW_LEVEL` | `AudioPreviewLevelPayload { level: f32 }` |
-| `sync:sent` | sync_bundle.rs（完整寫出長度與密文，不代表手機已套用） | `SYNC_SENT` | `SyncSentPayload`（`{ sid: string }`） |
+| `sync:progress` | sync_bundle.rs（僅主視窗，顯示確認碼、傳送中或本輪關閉） | `SYNC_PROGRESS` | `SyncProgressPayload`（`{ sid: string, state: "pin" 或 "sending" 或 "closed", pin: string 或 null }`） |
+| `sync:sent` | sync_bundle.rs（僅主視窗，完整寫出長度與密文，不代表手機已套用） | `SYNC_SENT` | `SyncSentPayload`（`{ sid: string }`） |
 | `main-window:visibility` | lib.rs（主視窗隱藏、最小化與恢復） | `MAIN_WINDOW_VISIBILITY` | `MainWindowVisibilityPayload`（boolean，false 關碼、true 恢復被中斷的待命摘要） |
 | `main-window:navigate` | lib.rs（macOS 應用程式選單「Settings… ⌘,」，先 show 主視窗） | `MAIN_WINDOW_NAVIGATE` | `{ path: string }`（目前只送 `/settings`；前端不讀 payload，收到就進入設定模式） |
 

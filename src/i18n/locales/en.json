@@ -12,7 +12,7 @@
       "detail": "In SayIt on your phone, tap “Sync from computer” and scan the code shown below. The Android app is currently in closed testing.",
       "heading": "Scan with your phone to sync"
     },
-    "update": "Update SayIt on your phone to the latest version first.",
+    "update": "Update SayIt on your phone to iPhone 1.1 or Android 1.1 first.",
     "keys": "Keys",
     "keysUnit": "",
     "settings": "Settings",
@@ -31,7 +31,9 @@
     "single": "Single sync code",
     "loop": "Repeating",
     "multi": "Multiple codes",
-    "multiWifi": "Multiple codes + Wi-Fi",
+    "pin": "Enter this code on your phone",
+    "sending": "Sending",
+    "failed": "Transfer failed. Select “Show sync code” to try again.",
     "fallback": "Can’t connect? Use multiple codes",
     "confirm": "Check your phone to make sure it received everything.",
     "back": "Back to sync",
@@ -43,7 +45,7 @@
     "remaining": "{time} left",
     "close": "Close sync code",
     "expired": "Sync code closed. Show it again to continue.",
-    "warning": "The code contains your keys, settings and dictionary. Don’t screenshot or share it. Shield your screen in public. If anyone photographs the code, replace your keys in each service’s console. Photos remain usable after the countdown ends.",
+    "warning": "Photos of these codes expose your API keys. The code contains your keys, settings and dictionary. Don’t screenshot or share it. Shield your screen in public. If anyone photographs the code, replace your keys in each service’s console. Photos remain usable after the countdown ends.",
     "skipped": "Skipped {providers} because the keys were unreadable or invalid. Paste them manually in your phone settings.",
     "errors": {
       "NO_GROQ": "Save a Groq key first.",

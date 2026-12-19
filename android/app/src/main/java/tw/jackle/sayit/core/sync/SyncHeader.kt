@@ -29,15 +29,20 @@ class SyncHeader private constructor(
     val k: ByteArray,
     val nonce: ByteArray,
     val lan: Lan?,
+    val requiresPin: Boolean,
 ) {
     data class Lan(val host: String, val port: Int)
 
     companion object {
         const val PREFIX = "SAYIT2H:"
+        const val PIN_PREFIX = "SAYIT3H:"
+
+        fun isHeader(text: String) = text.startsWith(PREFIX) || text.startsWith(PIN_PREFIX)
 
         fun parse(text: String): SyncHeader {
-            require(text.startsWith(PREFIX)) { "頭碼前綴錯誤" }
-            val json = parseSyncJson(decode(text.removePrefix(PREFIX), "頭碼").decodeToString())
+            val requiresPin = text.startsWith(PIN_PREFIX)
+            require(isHeader(text)) { "頭碼前綴錯誤" }
+            val json = parseSyncJson(decode(text.drop(PREFIX.length), "頭碼").decodeToString())
             val sid = json.opt("sid") as? String
             require(sid != null && sessionId.matches(sid)) { "sid 必須是 8 位十六進位" }
             val n = json.opt("n")
@@ -54,11 +59,12 @@ class SyncHeader private constructor(
                 Lan(host, port)
             }
             require(n > 0 || lan != null) { "n 為 0 時必須有 lan" }
+            require(!requiresPin || lan != null) { "單張碼缺少 Wi-Fi 位址" }
             val k = decode(json.opt("k") as? String, "k")
             val nonce = decode(json.opt("nonce") as? String, "nonce")
             require(k.size == 32) { "k 必須是 32 bytes" }
             require(nonce.size == 12) { "nonce 必須是 12 bytes" }
-            return SyncHeader(sid, n, len, k, nonce, lan)
+            return SyncHeader(sid, n, len, k, nonce, lan, requiresPin)
         }
 
         private fun decode(value: String?, field: String): ByteArray = try {

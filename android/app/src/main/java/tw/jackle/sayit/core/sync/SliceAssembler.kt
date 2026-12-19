@@ -16,10 +16,10 @@ class SliceAssembler {
 
     /** 頭碼錯誤會拋出原因。無關、重複、無效或尚未湊齊的切片回傳 null。 */
     fun accept(text: String): ByteArray? {
-        if (text.startsWith(SyncHeader.PREFIX)) {
+        if (SyncHeader.isHeader(text)) {
             val next = SyncHeader.parse(text)
             if (header?.sid == next.sid) return null
-            if (sid != next.sid || total != next.n) clearSlices()
+            if (next.requiresPin || sid != next.sid || total != next.n) clearSlices()
             sid = next.sid
             total = next.n
             header = next
@@ -27,6 +27,7 @@ class SliceAssembler {
             val last = pieces[total - 1]
             if (last != null && last.size != next.len - (total - 1) * SLICE_BYTES) clearSlices()
         } else {
+            if (header?.requiresPin == true) return null
             val match = slice.matchEntire(text) ?: return null
             val (id, index, count, data) = match.destructured
             if (sid != null && sid != id) return null

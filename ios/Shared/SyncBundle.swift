@@ -32,6 +32,7 @@ struct SyncHeader {
         }
     }
 
+    let requiresPin: Bool
     let sid: String
     let n: Int
     let len: Int
@@ -45,11 +46,13 @@ struct SyncHeader {
             let n, len: Int
             let lan: Endpoint?
         }
-        guard text.hasPrefix("SAYIT2H:"), let json = decodeURL64(String(text.dropFirst(8))),
+        requiresPin = text.hasPrefix("SAYIT3H:")
+        guard requiresPin || text.hasPrefix("SAYIT2H:"), let json = decodeURL64(String(text.dropFirst(8))),
               let f = try? JSONDecoder().decode(Fields.self, from: json),
               f.sid.range(of: #"^[0-9a-fA-F]{8}\z"#, options: .regularExpression) != nil,
               (1...1_048_576).contains(f.len), (0...60).contains(f.n),
               f.n == 0 ? f.lan != nil : f.n == (f.len + 699) / 700,
+              !requiresPin || f.lan != nil,
               f.lan == nil || f.lan?.address != nil,
               let k = decodeURL64(f.k), k.count == 32,
               let iv = decodeURL64(f.nonce), iv.count == 12 else { throw SyncError.invalidHeader }
@@ -59,6 +62,12 @@ struct SyncHeader {
         lan = f.lan
         key = SymmetricKey(data: k)
         nonce = try AES.GCM.Nonce(data: iv)
+    }
+
+    func request(pin: String?) -> Data {
+        guard let pin else { return Data(("SAYIT3H" + sid).utf8) }
+        let mac = HMAC<SHA256>.authenticationCode(for: Data((pin + sid).utf8), using: key)
+        return Data(("SAYIT3V" + sid).utf8) + Data(mac)
     }
 
     func open(_ data: Data) throws -> SyncBundle {
@@ -103,16 +112,16 @@ struct SyncSlices {
     var received: Int { pieces.count }
 
     mutating func accept(_ text: String) throws -> Data? {
-        if text.hasPrefix("SAYIT2H:") {
+        if text.hasPrefix("SAYIT2H:") || text.hasPrefix("SAYIT3H:") {
             let next = try SyncHeader(text)
             guard header?.sid != next.sid else { return nil }
-            if sid != next.sid || total != next.n { pieces.removeAll() }
+            if next.requiresPin || sid != next.sid || total != next.n { pieces.removeAll() }
             header = next
             sid = next.sid
             total = next.n
             if let last = pieces[total - 1], last.count != next.len - 700 * (total - 1) { pieces.removeAll() }
         } else {
-            guard let match = text.wholeMatch(of: #/SAYIT2D:([0-9a-fA-F]{8}):([0-9]{1,2})/([0-9]{1,2}):([A-Za-z0-9_-]{1,934})/#),
+            guard header?.requiresPin != true, let match = text.wholeMatch(of: #/SAYIT2D:([0-9a-fA-F]{8}):([0-9]{1,2})/([0-9]{1,2}):([A-Za-z0-9_-]{1,934})/#),
                   let i = Int(match.2), let n = Int(match.3), i < n, n <= 60,
                   sid == nil || (sid == String(match.1) && n == total),
                   let bytes = decodeURL64(String(match.4)) else { return nil }

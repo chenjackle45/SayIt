@@ -1,6 +1,7 @@
 package tw.jackle.sayit.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SyncTutorialTest {
@@ -10,7 +11,7 @@ class SyncTutorialTest {
         val expected = listOf(
             "在電腦選「同步到手機」\n按「顯示同步碼」",
             "點「開始掃碼」\n相機權限請按「允許」",
-            "保持對準電腦上的同步碼\n等「可以移開手機了」",
+            "對準電腦上的同步碼\n輸入電腦上的確認碼",
             "看到提示再移開手機\n確認「同步完成」",
         )
         listOf(0f, .22f, .50f, .76f).forEachIndexed { index, start ->
@@ -33,16 +34,23 @@ class SyncTutorialTest {
         }
     }
 
+    @Test fun desktopPinReplacesSidebarLinesDuringInput() {
+        val drawing = java.io.File("src/main/java/tw/jackle/sayit/ui/SyncDrawing.kt").readText()
+        val sidebar = drawing.substringAfter("if (frame.step == 2 && frame.collecting) {").substringBefore("} else {")
+        assertEquals("""label("4826", 62f, 60f, 14f, c.ink)""", sidebar.trim())
+        assertTrue(SyncFrame(0f, lesson = true, reduced = true).collecting)
+    }
+
     @Test fun phoneOnlyCollectsAfterAlignment() {
         assertEquals("對準同步碼", playing(.50f).scanLabel)
         assertEquals(false, playing(.649f).collecting)
         assertEquals(true, playing(.65f).collecting)
-        assertEquals("收齊中", playing(.65f).scanLabel)
+        assertEquals("確認碼", playing(.65f).scanLabel)
         assertEquals("同步完成", SYNC_SUCCESS)
     }
 
     @Test fun fullBarPrecedesRemovalAndSuccess() {
-        assertEquals("收齊中", playing(.759f).scanLabel)
+        assertEquals("確認碼", playing(.759f).scanLabel)
         for (i in 760..879) {
             val frame = playing(i / 1000f)
             assertEquals(1f, frame.progress)
@@ -126,7 +134,7 @@ class SyncTutorialTest {
         }
     }
 
-    @Test fun tapPermissionThenCollectFourPages() {
+    @Test fun tapPermissionThenShowPin() {
         assertEquals(0f, playing(.22f).enter, .000001f)
         for (i in 260..370) {
             val frame = playing(i / 1000f)
@@ -140,6 +148,6 @@ class SyncTutorialTest {
         assertEquals(0f, playing(.47f).tap)
         assertEquals(.5f, playing(.485f).tap, .001f)
         assertEquals(.15625f, playing(.25f).ease(0f, 1f))
-        assertEquals(listOf(0, 1, 2, 3, 3), listOf(.65f, .68f, .71f, .74f, 1f).map { playing(it).page })
+        assertEquals("確認碼", playing(.71f).scanLabel)
     }
 }

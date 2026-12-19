@@ -53,7 +53,7 @@ final class SyncPresentationTests: XCTestCase {
         XCTAssertTrue(display.hint.contains("漏掃"))
         display.update(.network(.failed))
         XCTAssertTrue(display.canRetryLan)
-        XCTAssertEqual(display.hint, "連不上電腦。手機繼續對準螢幕，電腦會自動改成多張碼。")
+        XCTAssertEqual(display.hint, "連不上電腦。請在電腦按「改用多張碼」。")
         display.update(.network(.denied))
         XCTAssertTrue(display.canRetryLan)
         XCTAssertTrue(display.hint.contains("區網權限已關閉"))

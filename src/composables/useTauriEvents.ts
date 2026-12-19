@@ -34,6 +34,7 @@ export const HOTKEY_MODE_TOGGLE = "hotkey:mode-toggle" as const;
 export const HOTKEY_RECORDING_CAPTURED = "hotkey:recording-captured" as const;
 export const HOTKEY_RECORDING_REJECTED = "hotkey:recording-rejected" as const;
 
+export const SYNC_PROGRESS = "sync:progress" as const;
 export const SYNC_SENT = "sync:sent" as const;
 export const MAIN_WINDOW_VISIBILITY = "main-window:visibility" as const;
 

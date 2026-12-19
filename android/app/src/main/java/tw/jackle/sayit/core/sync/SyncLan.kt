@@ -10,12 +10,43 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketException
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+
+internal sealed interface LanReply {
+    class Prompt(val milliseconds: Long) : LanReply
+    class Wrong(val remaining: Int) : LanReply
+    class Body(val bytes: ByteArray) : LanReply
+    data object Closed : LanReply
+}
+
+private fun SyncHeader.request(pin: String?): ByteArray {
+    if (pin == null) return "SAYIT3H$sid".toByteArray()
+    val mac = Mac.getInstance("HmacSHA256")
+    mac.init(SecretKeySpec(k, "HmacSHA256"))
+    return "SAYIT3V$sid".toByteArray() + mac.doFinal((pin + sid).toByteArray())
+}
+
+private fun DataInputStream.reply(header: SyncHeader, hello: Boolean): LanReply? {
+    if (header.requiresPin) {
+        when (ByteArray(7).also(::readFully).decodeToString()) {
+            "SAYIT3C" -> return LanReply.Closed
+            "SAYIT3P" -> return if (hello) LanReply.Prompt(readInt().toUInt().toLong()) else null
+            "SAYIT3X" -> return if (!hello) LanReply.Wrong(readUnsignedByte()) else null
+            "SAYIT3O" -> if (hello) return null
+            else -> return null
+        }
+    }
+    if (readInt() != header.len) return null
+    return LanReply.Body(ByteArray(header.len).also(::readFully))
+}
 
 internal suspend fun readSyncLan(
     header: SyncHeader,
     wifiSocket: () -> Socket? = { null },
+    pin: String? = null,
     socketFactory: () -> Socket,
-): ByteArray? = try {
+): LanReply? = try {
     withContext(Dispatchers.IO) {
         val lan = checkNotNull(header.lan)
         var connected = false
@@ -25,8 +56,8 @@ internal suspend fun readSyncLan(
                 async { socket.connect(InetSocketAddress(lan.host, lan.port), 1500) }.await()
                 connected = true
                 val read = async {
-                    val input = DataInputStream(socket.getInputStream())
-                    if (input.readInt() == header.len) ByteArray(header.len).also(input::readFully) else null
+                    if (header.requiresPin) socket.getOutputStream().write(header.request(pin))
+                    DataInputStream(socket.getInputStream()).reply(header, pin == null)
                 }
                 withTimeoutOrNull(5000) { read.await() }
             }

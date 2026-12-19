@@ -65,7 +65,10 @@ test('授權失敗或離頁不啟動相機，失去相機立即中止，重試�
 
 test('同步提示、入口與成功後刷新', () => {
   assert.match(scanner, /if scanning \{\s*scanningView/);
-  assert.match(scanner, /if display\.total > 0 && !display\.verifying \{\s*ProgressView/);
+  assert.match(scanner, /if !display\.requiresPin && display\.total > 0 && !display\.verifying \{\s*ProgressView/);
+  assert.match(scanner, /if display\.enteringPin[^]*?retryLan\(pin: \$0\)/);
+  assert.match(scanner, /SecureField[^]*?keyboardType\(\.numberPad\)[^]*?prefix\(4\)[^]*?disabled\(pin.count != 4\)/);
+  assert.match(scanner, /if display\.legacyLan[^]*?此電腦版本未使用確認碼/);
   assert.match(scanner, /if let warning = display\.warning \{ Text\(warning\)/);
   assert.match(scanner, /if case \.saved = event \{ model\.refresh\(\)/);
   assert.match(scanner, /if onboarding \{ Button\("返回手動設定"/);
@@ -115,4 +118,10 @@ test('重送只取待送檔，首錄仍檢查環境，回答後清掉舊提問',
   assert.match(surface, /if case \.changeSource = prompt \{ proceed = "確認"/);
   assert.match(surface, /if case \.audio = prompt, !retrying \{ proceed = "同意並錄音"/);
   assert.match(surface, /retrying \? "拒絕並保留錄音" : "只轉文字、不整理"/);
+});
+
+test('掃描後與減少動態效果時，電腦側欄以四位數取代兩條示意線', () => {
+  assert.match(scanner, /if step == 2 && t >= 0\.65 \{\s*label\("4826", 62, 60, 14, ink\)\s*\} else \{\s*box\(42, 53/);
+  const still = Number(scanner.match(/SyncFrame\(t: ([\d.]+)\).scene\(reduced: true\)/)[1]);
+  assert.ok(still >= 0.65 && still < 0.82);
 });

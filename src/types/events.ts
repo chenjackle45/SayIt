@@ -100,3 +100,9 @@ export interface RecordingRejectedPayload {
 export interface SyncSentPayload {
   sid: string;
 }
+
+export interface SyncProgressPayload {
+  sid: string;
+  state: "pin" | "sending" | "closed";
+  pin: string | null;
+}

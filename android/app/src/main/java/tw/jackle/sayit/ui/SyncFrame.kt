@@ -5,7 +5,7 @@ internal const val SYNC_SUCCESS = "同步完成"
 private val captions = listOf(
     "在電腦選「同步到手機」\n按「顯示同步碼」",
     "點「開始掃碼」\n相機權限請按「允許」",
-    "保持對準電腦上的同步碼\n等「$MOVE_PHONE」",
+    "對準電腦上的同步碼\n輸入電腦上的確認碼",
     "看到提示再移開手機\n確認「$SYNC_SUCCESS」",
 )
 internal val syncSteps = captions.joinToString("\n")
@@ -34,12 +34,11 @@ internal class SyncFrame(time: Float, lesson: Boolean, reduced: Boolean) {
     val collecting = t >= .65f
     val scanLabel = when {
         !collecting -> "對準同步碼"
-        t < .76f -> "收齊中"
+        t < .76f -> "確認碼"
         t < .88f -> MOVE_PHONE
         else -> SYNC_SUCCESS
     }
     val progress = ((t - .65f) / (.76f - .65f)).coerceIn(0f, 1f)
-    val page = (progress * 4).toInt().coerceAtMost(3)
 
     fun ease(start: Float, end: Float): Float {
         val x = ((t - start) / (end - start)).coerceIn(0f, 1f)

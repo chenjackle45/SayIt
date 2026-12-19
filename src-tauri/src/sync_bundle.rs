@@ -143,12 +143,16 @@ impl Sealed {
         }
         let slices = ciphertext
             .chunks(SLICE_BYTES)
-            .take(n)
+            .take(if lan.is_some() { 0 } else { n })
             .enumerate()
             .map(|(i, chunk)| format!("SAYIT2D:{sid}:{i}/{n}:{}", base64url(chunk)))
             .collect();
         Ok(SyncSession {
-            header: format!("SAYIT2H:{}", base64url(header.to_string().as_bytes())),
+            header: format!(
+                "SAYIT{}H:{}",
+                if lan.is_some() { 3 } else { 2 },
+                base64url(header.to_string().as_bytes())
+            ),
             slices,
             len,
             n,
@@ -164,19 +168,30 @@ impl Sealed {
     }
 }
 
+fn sync_event(sid: &str, state: &str, pin: Option<&str>) -> (&'static str, serde_json::Value) {
+    if state == "sent" {
+        ("sync:sent", json!({"sid":sid}))
+    } else {
+        ("sync:progress", json!({"sid":sid,"state":state,"pin":pin}))
+    }
+}
+
 #[tauri::command]
 pub async fn create_sync_session(
     app: tauri::AppHandle,
     state: tauri::State<'_, SyncLan>,
     json: String,
     preferred: Option<Ipv4Addr>,
+    multi: bool,
 ) -> Result<SyncSession, SyncError> {
     open_session(
         &state,
         || Ok((seal(&json)?, sync_lan::candidates())),
         preferred,
-        move |sid| {
-            let _ = app.emit("sync:sent", json!({"sid":sid}));
+        multi,
+        move |sid, state, pin| {
+            let (event, payload) = sync_event(sid, state, pin);
+            let _ = app.emit_to("main-window", event, payload);
         },
     )
     .await
@@ -186,7 +201,8 @@ async fn open_session(
     state: &SyncLan,
     prepare: impl FnOnce() -> Result<(Sealed, Vec<Ipv4Addr>), SyncError>,
     preferred: Option<Ipv4Addr>,
-    sent: impl Fn(&str) + Send + Sync + 'static,
+    multi: bool,
+    notify: impl Fn(&str, &str, Option<&str>) + Send + Sync + 'static,
 ) -> Result<SyncSession, SyncError> {
     let (generation, stop) = {
         let mut entrance = state.lock().await;
@@ -196,7 +212,11 @@ async fn open_session(
     stop.await;
     let (sealed, hosts) = prepare()?;
     let wifi_only = slice_count(sealed.ciphertext.len())? > 60;
-    let bound = sync_lan::Entrance::bind(&hosts, preferred, wifi_only, sync_lan::listen).await;
+    let bound = if multi {
+        None
+    } else {
+        sync_lan::Entrance::bind(&hosts, preferred, wifi_only, sync_lan::listen).await
+    };
     let deadline = SystemTime::now() + Duration::from_secs(120);
     let session = sealed.session(hosts, bound.as_ref().map(|(addr, _)| *addr), deadline)?;
     // 鎖外封裝期間若已開始下一輪，晚回的結果不能覆蓋新入口。
@@ -206,14 +226,34 @@ async fn open_session(
     }
     if let Some((_, listener)) = bound {
         let sid = sealed.sid;
+        let rng = SystemRandom::new();
+        // 捨去不能均分為一萬份的尾段。
+        let pin = loop {
+            let mut bytes = [0; 2];
+            rng.fill(&mut bytes).map_err(|_| SyncError::SessionFailed)?;
+            let value = u16::from_be_bytes(bytes);
+            if value < 60000 {
+                break format!("{:04}", value % 10000);
+            }
+        };
+        let round = sync_lan::Round {
+            sid: sid.clone(),
+            pin,
+            key: sealed.k,
+            ciphertext: sealed.ciphertext,
+        };
         entrance.start(
             sid.clone(),
             tokio::spawn(async move {
+                let listener = std::sync::Arc::new(listener);
                 sync_lan::serve(
-                    || async { listener.accept().await.map(|(stream, _)| stream) },
-                    sealed.ciphertext,
+                    move || {
+                        let listener = listener.clone();
+                        async move { listener.accept().await.map(|(stream, _)| stream) }
+                    },
+                    round,
                     deadline,
-                    || sent(&sid),
+                    move |state, pin| notify(&sid, state, pin),
                 )
                 .await;
             }),
@@ -223,17 +263,32 @@ async fn open_session(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use flate2::read::ZlibDecoder;
     use serde_json::Value;
     use std::{fs, io::Read, path::Path};
 
+    #[test]
+    fn sync_event_payloads() {
+        assert_eq!(
+            sync_event("a", "sent", None),
+            ("sync:sent", json!({"sid":"a"}))
+        );
+        assert_eq!(
+            sync_event("a", "pin", Some("0012")),
+            (
+                "sync:progress",
+                json!({"sid":"a","state":"pin","pin":"0012"})
+            )
+        );
+    }
+
     fn qr_session(json: String) -> Result<SyncSession, SyncError> {
         seal(&json)?.session(vec![], None, UNIX_EPOCH)
     }
 
-    fn decode(text: &str) -> Vec<u8> {
+    pub(crate) fn decode(text: &str) -> Vec<u8> {
         let mut bytes = Vec::new();
         let mut bits = 0u16;
         let mut count = 0;
@@ -250,7 +305,7 @@ mod tests {
     }
 
     fn header(session: &SyncSession) -> Value {
-        serde_json::from_slice(&decode(session.header.strip_prefix("SAYIT2H:").unwrap())).unwrap()
+        serde_json::from_slice(&decode(&session.header[8..])).unwrap()
     }
 
     #[test]
@@ -306,7 +361,14 @@ mod tests {
         let old = task.abort_handle();
         state.lock().await.start("old".into(), task);
         let oversized = "a".repeat(8 * 1024 * 1024 + 1);
-        let result = open_session(&state, || Ok((seal(&oversized)?, vec![])), None, |_| {}).await;
+        let result = open_session(
+            &state,
+            || Ok((seal(&oversized)?, vec![])),
+            None,
+            false,
+            |_, _, _| {},
+        )
+        .await;
         assert!(matches!(result, Err(SyncError::TooLargePlaintext)));
         assert!(old.is_finished());
     }
@@ -325,7 +387,8 @@ mod tests {
                 Ok((seal("同步")?, vec![]))
             },
             None,
-            |_| {},
+            false,
+            |_, _, _| {},
         )
         .await
         .unwrap();
@@ -340,13 +403,13 @@ mod tests {
         // 即使兩輪都在等舊任務，狀態鎖仍可用，且只有最後一輪能生效。
         let (first, second) = tokio::join!(
             biased;
-            open_session(&state, || Ok((seal("第一輪")?, vec![])), None, |_| {}),
+            open_session(&state, || Ok((seal("第一輪")?, vec![])), None, false, |_,_,_| {}),
             async {
                 assert!(state.try_lock().is_ok());
                 open_session(&state, || {
                     assert!(old.is_finished());
                     Ok((seal("第二輪")?, vec![]))
-                }, None, |_| {}).await
+                }, None, false, |_,_,_| {}).await
             },
         );
         assert!(second.is_ok());
@@ -354,17 +417,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn multi_replaces_listener_and_changes_keys() {
+        let state = SyncLan::default();
+        let task = tokio::spawn(std::future::pending());
+        let old = task.abort_handle();
+        state.lock().await.start("old".into(), task);
+        let session = open_session(
+            &state,
+            || Ok((seal("同步")?, vec![Ipv4Addr::LOCALHOST])),
+            None,
+            true,
+            |_, _, _| {},
+        )
+        .await
+        .unwrap();
+        assert!(old.is_finished());
+        assert!(session.header.starts_with("SAYIT2H:"));
+        assert!(header(&session).get("lan").is_none());
+        assert!(session.slices[0].starts_with("SAYIT2D:"));
+        let next = qr_session("同步".into()).unwrap();
+        assert_ne!(session.sid, next.sid);
+        assert_ne!(header(&session)["k"], header(&next)["k"]);
+    }
+
+    #[tokio::test]
     async fn tcp_sends_exact_frame_then_closes() {
-        use tokio::{io::AsyncReadExt, net::TcpStream, sync::mpsc};
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            net::TcpStream,
+            sync::mpsc,
+        };
         let state = SyncLan::default();
         let (tx, mut events) = mpsc::unbounded_channel();
         let sealed = seal("測試同步").unwrap();
         let ciphertext = sealed.ciphertext.clone();
+        let k = sealed.k;
         let session = open_session(
             &state,
             || Ok((sealed, vec![Ipv4Addr::LOCALHOST])),
             None,
-            move |sid| tx.send(sid.to_owned()).unwrap(),
+            false,
+            move |_, state, pin| tx.send((state.to_owned(), pin.map(str::to_owned))).unwrap(),
         )
         .await
         .unwrap();
@@ -374,18 +467,70 @@ mod tests {
         let mut client = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
             .await
             .unwrap();
+        client
+            .write_all(format!("SAYIT3H{}", session.sid).as_bytes())
+            .await
+            .unwrap();
+        let mut p = vec![];
+        client.read_to_end(&mut p).await.unwrap();
+        let pin = events.recv().await.unwrap().1.unwrap();
+        assert_eq!(pin.len(), 4);
+        let mac = ring::hmac::sign(
+            &ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &k),
+            format!("{}{}", pin, session.sid).as_bytes(),
+        );
+        let mut client = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+            .await
+            .unwrap();
+        client
+            .write_all(format!("SAYIT3V{}", session.sid).as_bytes())
+            .await
+            .unwrap();
+        client.write_all(mac.as_ref()).await.unwrap();
+        let mut prefix = [0; 7];
+        client.read_exact(&mut prefix).await.unwrap();
+        assert_eq!(&prefix, b"SAYIT3O");
         assert_eq!(client.read_u32().await.unwrap(), session.len as u32);
         let mut received = vec![];
         client.read_to_end(&mut received).await.unwrap();
         assert_eq!(received, ciphertext);
-        assert_eq!(
-            received,
-            decode(session.slices[0].rsplit(':').next().unwrap())
-        );
-        assert_eq!(events.recv().await.unwrap(), session.sid);
-        open_session(&state, || Ok((seal("下一輪")?, vec![])), None, |_| {})
+        assert_eq!(events.recv().await.unwrap().0, "sending");
+        assert_eq!(events.recv().await.unwrap().0, "sent");
+        assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+            .await
+            .is_err());
+        let waiting = open_session(
+            &state,
+            || Ok((seal("等待確認")?, vec![Ipv4Addr::LOCALHOST])),
+            None,
+            false,
+            |_, _, _| {},
+        )
+        .await
+        .unwrap();
+        let port = header(&waiting)["lan"]["port"].as_u64().unwrap() as u16;
+        let mut client = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
             .await
             .unwrap();
+        client
+            .write_all(format!("SAYIT3H{}", waiting.sid).as_bytes())
+            .await
+            .unwrap();
+        let mut response = vec![];
+        client.read_to_end(&mut response).await.unwrap();
+        assert_eq!(&response[..7], b"SAYIT3P");
+        let next = open_session(
+            &state,
+            || Ok((seal("下一輪")?, vec![Ipv4Addr::LOCALHOST])),
+            None,
+            true,
+            |_, _, _| {},
+        )
+        .await
+        .unwrap();
+        assert!(next.header.starts_with("SAYIT2H:"));
+        assert_eq!(next.slices.len(), 1);
+        assert!(header(&next).get("lan").is_none());
         assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port))
             .await
             .is_err());
@@ -395,16 +540,29 @@ mod tests {
     async fn no_hosts_produces_qr_or_size_error() {
         let state = SyncLan::default();
         let before = SystemTime::now();
-        let session = open_session(&state, || Ok((fake_bundle(42000), vec![])), None, |_| {})
-            .await
-            .unwrap();
+        let session = open_session(
+            &state,
+            || Ok((fake_bundle(42000), vec![])),
+            None,
+            false,
+            |_, _, _| {},
+        )
+        .await
+        .unwrap();
         let expiry = UNIX_EPOCH + Duration::from_millis(session.expires_at);
         assert!(expiry >= before + Duration::from_millis(119999));
         assert!(expiry <= SystemTime::now() + Duration::from_secs(120));
         assert_eq!(session.n, 60);
         assert_eq!(session.host, None);
         assert!(matches!(
-            open_session(&state, || Ok((fake_bundle(42001), vec![])), None, |_| {}).await,
+            open_session(
+                &state,
+                || Ok((fake_bundle(42001), vec![])),
+                None,
+                false,
+                |_, _, _| {}
+            )
+            .await,
             Err(SyncError::TooManySlicesNoLan { len: 42001 })
         ));
     }
@@ -426,7 +584,9 @@ mod tests {
             assert_eq!(h["sid"], session.sid);
             assert_eq!(h["len"], len);
             assert_eq!(h["n"], n);
-            assert_eq!(session.slices.len(), n);
+            assert!(session.header.starts_with("SAYIT3H:"));
+            assert!(crate::qr_code::encode_qr_matrix(session.header.clone()).is_ok());
+            assert!(session.slices.is_empty());
             assert_eq!(session.host, Some(*addr.ip()));
             assert_eq!(session.candidates, [*addr.ip()]);
             assert_eq!(session.expires_at, 120000);
