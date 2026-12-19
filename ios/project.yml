@@ -21,6 +21,8 @@ targets:
         includes: ["**/*.swift"]
       - path: ../tests/fixtures/sync-alignment/prompts.json
         buildPhase: resources
+      - path: ../tests/fixtures/sync-ios/models.json
+        buildPhase: resources
       - path: Keyboard/KeyboardSurface.swift
       - path: Keyboard/Assets.xcassets
     settings:
@@ -71,6 +73,10 @@ targets:
         includes: ["**/*.swift", "**/*.xcassets", "**/*.xcprivacy"]
       - path: Shared
         includes: ["**/*.swift"]
+      - path: ../tests/fixtures/sync-alignment/prompts.json
+        buildPhase: resources
+      - path: ../tests/fixtures/sync-ios/models.json
+        buildPhase: resources
       - path: Generated/OpenCC
         buildPhase: resources
     settings:

@@ -31,9 +31,9 @@ final class SyncPresentationTests: XCTestCase {
         display.update(.saved(receipt, .lan))
         guard case .success(let saved, .lan) = display.result else { return XCTFail() }
         XCTAssertEqual(saved.notices, ["Groq 已儲存，尚未驗證（429）", "整理服務與模型配對無效，沿用原本的配對。",
-                                      "OpenAI（目前的整理服務） 這次沒帶，沿用先前的金鑰。", "Google Gemini 這次沒帶，沿用先前的金鑰。"])
+                                      "OpenAI（同步的整理服務） 這次沒帶，沿用先前的金鑰。", "Google Gemini 這次沒帶，沿用先前的金鑰。"])
         XCTAssertEqual(SyncStore.Receipt(unverified: false, invalidPair: true, retained: [], provider: .transcriptionOnly).notices,
-                       ["整理服務與模型配對無效，目前只轉錄。"])
+                       ["整理服務與模型配對無效，同步設定為只轉錄。"])
         XCTAssertTrue(SyncStore.Receipt(unverified: false, invalidPair: false, retained: [], provider: .groq).notices.isEmpty)
     }
 

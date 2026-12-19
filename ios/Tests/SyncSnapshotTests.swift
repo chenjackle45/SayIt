@@ -1,7 +1,7 @@
 import XCTest
 
 func testPrompts() throws -> SyncPrompts {
-    try JSONDecoder().decode(SyncPrompts.self, from: syncFixture("sync-alignment/prompts"))
+    try SyncPrompts(prompts: syncFixture("sync-alignment/prompts"), models: syncFixture("sync-ios/models"))
 }
 
 func testBundle(settings: [String: Any] = [:], keys: [String: String] = ["groq": "a"], terms: [String]? = nil) throws -> SyncBundle {
@@ -15,14 +15,19 @@ func testBundle(settings: [String: Any] = [:], keys: [String: String] = ["groq":
 }
 
 final class SyncSnapshotTests: XCTestCase {
+    func testServiceKeyHints() {
+        let keys: [EnhancementProvider: String] = [.groq: "已設定", .openai: "已設定", .anthropic: "未設定", .gemini: "未設定"]
+        XCTAssertEqual(EnhancementProvider.allCases.map { $0.keyHint(in: keys) }, [nil, nil, "先設定金鑰", "先設定金鑰"])
+    }
+
     func testModelListsMatchDesktop() throws {
-        struct Models: Decodable {
-            let llm: [String: Set<String>]
-            let whisper: Set<String>
+        let catalog = try testPrompts().catalog
+        XCTAssertEqual(Set(catalog.llm.keys), Set(EnhancementProvider.allCases.map(\.rawValue)))
+        for models in catalog.llm.values {
+            XCTAssertEqual(models.filter(\.isDefault).count, 1)
+            XCTAssertTrue(models.allSatisfy { !$0.displayName.isEmpty })
         }
-        let desktop = try JSONDecoder().decode(Models.self, from: syncFixture("sync-ios/models"))
-        XCTAssertEqual(SyncPrompts.models, desktop.llm)
-        XCTAssertEqual(SyncPrompts.whisperModels, desktop.whisper)
+        XCTAssertEqual(catalog.whisper, ["whisper-large-v3", "whisper-large-v3-turbo"])
     }
 
     func testResourceAndMissingSettings() throws {
@@ -30,6 +35,7 @@ final class SyncSnapshotTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         try syncFixture("sync-alignment/prompts").write(to: directory.appendingPathComponent("prompts.json"))
+        try syncFixture("sync-ios/models").write(to: directory.appendingPathComponent("models.json"))
         let prompts = try SyncPrompts.load(from: XCTUnwrap(Bundle(url: directory)))
         let first = try prompts.convert(testBundle(settings: ["uiLocale": "ja"]), previous: nil, at: Date()).content
         let custom = try prompts.convert(testBundle(settings: ["uiLocale": "bad", "promptMode": "custom"]),

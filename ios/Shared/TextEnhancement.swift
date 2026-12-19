@@ -124,7 +124,7 @@ enum TextEnhancement {
 
     @MainActor
     static func process(raw: String, snapshot: Swift.Result<IosSnapshot?, Error>,
-                        forceTraditional: Bool = false,
+                        hasSync: Bool = true, forceTraditional: Bool = false,
                         read: (SharedKeychain.Account) throws -> String?,
                         isCurrent: () -> Bool, hasFullAccess: () -> Bool,
                         convert: @MainActor (String) async throws -> String = { text in
@@ -133,7 +133,7 @@ enum TextEnhancement {
                         send: (URLRequest) async throws -> (Data, Int) = TextEnhancement.send) async -> Result {
         let locale = try? snapshot.get()?.transcriptLocale
         // #97：iPhone 的「固定輸出繁體中文」不需要 Mac 設定，所以轉換放在設定早退之前。
-        let traditional = forceTraditional || locale == "zh-TW" || locale == "yue"
+        let traditional = forceTraditional || (hasSync && (locale == "zh-TW" || locale == "yue"))
         var original = raw
         if traditional {
             do { original = try await convert(raw) } catch {

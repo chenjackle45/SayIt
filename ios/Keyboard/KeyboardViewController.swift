@@ -405,7 +405,7 @@ final class KeyboardViewController: UIInputViewController {
         enhancementTask = Task { @MainActor [weak self] in
             guard let self else { return }
             var readFailure: Error?
-            let result = await TextEnhancement.process(raw: text, snapshot: speech.snapshotResult,
+            let result = await TextEnhancement.process(raw: text, snapshot: speech.snapshotResult, hasSync: speech.hasSync,
                 forceTraditional: UserDefaults(suiteName: RecordPreferences.group).map { RecordPreferences(defaults: $0).forcesTraditionalChinese } ?? false,
                 read: { account in
                     do { return try speech.read(account) }

@@ -15,6 +15,10 @@ enum EnhancementProvider: String, Codable, CaseIterable {
         }
     }
 
+    func keyHint(in statuses: [Self: String]) -> String? {
+        statuses[self] == "已設定" ? nil : "先設定金鑰"
+    }
+
     var keyAccount: SharedKeychain.Account {
         get throws {
             guard let account = SharedKeychain.Account(rawValue: rawValue) else {
@@ -31,8 +35,8 @@ struct IosSnapshot: Codable, Equatable {
     let whisperModel: String
     let language: String?
     let transcriptLocale: String
-    let provider: EnhancementProvider
-    let model: String
+    var provider: EnhancementProvider
+    var model: String
     let systemPrompt: String
     let wrapTranscript: Bool
     let threshold: Int

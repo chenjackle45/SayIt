@@ -37,6 +37,7 @@ data class LlmModelSpec(
     val provider: EnhancementProvider,
     val displayName: String,
     val note: String,
+    val isDefault: Boolean = false,
 )
 
 enum class TranscriptLanguage(
@@ -77,25 +78,25 @@ enum class PromptPreset(
 
 object ModelCatalog {
     val models: List<LlmModelSpec> = listOf(
-        LlmModelSpec("qwen/qwen3.8-27b", EnhancementProvider.GROQ, "Qwen3.8 27B (Preview)", "免費額度佳，繁中均衡（預設）"),
+        LlmModelSpec("qwen/qwen3.8-27b", EnhancementProvider.GROQ, "Qwen3.8 27B (Preview)", "免費額度佳，繁中均衡（預設）", isDefault = true),
         LlmModelSpec("openai/gpt-oss-120b", EnhancementProvider.GROQ, "GPT OSS 120B", "高精準度"),
         LlmModelSpec("openai/gpt-oss-20b", EnhancementProvider.GROQ, "GPT OSS 20B", "極速輕量"),
-        LlmModelSpec("gpt-6-luna", EnhancementProvider.OPENAI, "GPT-6 Luna", "最新輕量模型"),
+        LlmModelSpec("gpt-6-luna", EnhancementProvider.OPENAI, "GPT-6 Luna", "最新輕量模型", isDefault = true),
         LlmModelSpec("gpt-5.6-luna", EnhancementProvider.OPENAI, "GPT-5.6 Luna", "穩定平衡"),
-        LlmModelSpec("claude-haiku-5-5", EnhancementProvider.ANTHROPIC, "Claude Haiku 5.5", "最新快速模型"),
+        LlmModelSpec("claude-haiku-5-5", EnhancementProvider.ANTHROPIC, "Claude Haiku 5.5", "最新快速模型", isDefault = true),
         LlmModelSpec("claude-haiku-4-5-20251001", EnhancementProvider.ANTHROPIC, "Claude Haiku 4.5", "穩定版本"),
         LlmModelSpec("gemini-3.6-flash", EnhancementProvider.GEMINI, "Gemini 3.6 Flash", "快速高準確"),
-        LlmModelSpec("gemini-3.5-flash-lite", EnhancementProvider.GEMINI, "Gemini 3.5 Flash-Lite", "極速低延遲"),
+        LlmModelSpec("gemini-3.5-flash-lite", EnhancementProvider.GEMINI, "Gemini 3.5 Flash-Lite", "極速低延遲", isDefault = true),
     )
 
     fun modelsFor(provider: EnhancementProvider): List<LlmModelSpec> =
         models.filter { it.provider == provider }
 
     fun defaultModelFor(provider: EnhancementProvider): LlmModelSpec =
-        modelsFor(provider).first()
+        models.first { it.provider == provider && it.isDefault }
 
     fun resolveModel(provider: EnhancementProvider, modelId: String?): String {
         val candidates = modelsFor(provider)
-        return candidates.firstOrNull { it.id == modelId }?.id ?: candidates.first().id
+        return candidates.firstOrNull { it.id == modelId }?.id ?: defaultModelFor(provider).id
     }
 }

@@ -8,9 +8,12 @@ import tw.jackle.sayit.core.api.EnhancementRequestConfig
 import tw.jackle.sayit.core.api.TextEnhancementClient
 import tw.jackle.sayit.core.storage.AppPreferences
 import tw.jackle.sayit.core.text.EnhancementProvider
+import tw.jackle.sayit.core.text.ModelCatalog
 import tw.jackle.sayit.ui.AppUiState
 import tw.jackle.sayit.ui.shortTextTitle
 import tw.jackle.sayit.ui.enhancementWarning
+import tw.jackle.sayit.ui.serviceHints
+import tw.jackle.sayit.ui.transcriptionKeyStatuses
 import tw.jackle.sayit.ui.parseThreshold
 import tw.jackle.sayit.ui.thresholdNotice
 import tw.jackle.sayit.ui.withShortText
@@ -37,13 +40,21 @@ internal class MemoryPreferences(vararg initial: Pair<String, Any>) {
             "edit" -> {
                 edits++
                 val changes = mutableMapOf<String, Any>()
+                val removed = mutableSetOf<String>()
                 proxy(SharedPreferences.Editor::class.java) { editor, action, params ->
                     when (action) {
                         "putString", "putInt", "putBoolean" -> {
                             changes[params[0] as String] = params[1]!!
                             editor
                         }
-                        "apply" -> values.putAll(changes)
+                        "remove" -> {
+                            removed += params[0] as String
+                            editor
+                        }
+                        "apply" -> {
+                            values.keys.removeAll(removed)
+                            values.putAll(changes)
+                        }
                         "commit" -> {
                             values.putAll(changes)
                             commits++
@@ -62,6 +73,89 @@ class SyncSettingsTest {
     private fun parse(fields: String) = SyncBundle.parse(
         """{"v":2,"keys":{"groq":"test"},"settings":{$fields}}"""
     ).settings!!
+
+    @Test fun geminiUsesMarkedDefault() {
+        val provider = EnhancementProvider.GEMINI
+        assertEquals("gemini-3.5-flash-lite", ModelCatalog.defaultModelFor(provider).id)
+        assertEquals("gemini-3.5-flash-lite", ModelCatalog.resolveModel(provider, "expired"))
+    }
+
+    @Test fun reselectingServiceKeepsEffectiveModel() {
+        val data = MemoryPreferences("enhancement_provider" to "gemini", "enhancement_model" to "gemini-3.6-flash")
+        val prefs = AppPreferences(data.prefs)
+        prefs.enhancementProvider = EnhancementProvider.GEMINI
+        assertEquals("gemini-3.6-flash", prefs.enhancementModel)
+        assertTrue(prefs.canFollowComputer)
+
+        prefs.enhancementProvider = EnhancementProvider.OPENAI
+        assertEquals(ModelCatalog.defaultModelFor(EnhancementProvider.OPENAI).id, data.values["local_enhancement_model"])
+        prefs.enhancementProvider = EnhancementProvider.GEMINI
+        assertEquals("gemini-3.5-flash-lite", prefs.enhancementModel)
+        prefs.enhancementModel = "gemini-3.6-flash"
+        prefs.enhancementProvider = EnhancementProvider.GEMINI
+        assertEquals("gemini-3.6-flash", prefs.enhancementModel)
+    }
+
+    @Test fun serviceHintsRequireKeys() {
+        val state = AppUiState(keyStatuses = mapOf(EnhancementProvider.GROQ to "已設定",
+            EnhancementProvider.OPENAI to "已設定", EnhancementProvider.ANTHROPIC to "未設定",
+            EnhancementProvider.GEMINI to "未設定"))
+        assertEquals(listOf(null, null, "先設定金鑰", "先設定金鑰"), state.keyStatuses.serviceHints)
+    }
+
+    @Test fun groq401RequiresKeyReplacementBeforeModelSelection() {
+        val state = AppUiState(keyStatuses = mapOf(EnhancementProvider.GROQ to "已設定",
+            EnhancementProvider.OPENAI to "已設定"))
+        val statuses = state.transcriptionKeyStatuses(rejected = true)
+        assertEquals("目前金鑰驗證失敗，請更換", statuses[EnhancementProvider.GROQ])
+        assertEquals("先設定金鑰", statuses.serviceHints[state.enhancementProvider.ordinal])
+        assertNull(statuses.serviceHints[EnhancementProvider.OPENAI.ordinal])
+        val missing = AppUiState(keyStatuses = mapOf(EnhancementProvider.GROQ to "未設定"))
+        assertEquals("未設定", missing.transcriptionKeyStatuses(rejected = true)[EnhancementProvider.GROQ])
+        assertNull(state.transcriptionKeyStatuses(rejected = false).serviceHints[EnhancementProvider.GROQ.ordinal])
+    }
+
+    @Test fun localPairSurvivesSyncUntilClearedInOneEdit() {
+        val data = MemoryPreferences("enhancement_provider" to "openai", "enhancement_model" to "gpt-5.6-luna")
+        val prefs = AppPreferences(data.prefs)
+        assertEquals("gpt-5.6-luna", prefs.enhancementModel)
+        assertFalse(prefs.canFollowComputer)
+        val before = data.edits
+        prefs.enhancementProvider = EnhancementProvider.GEMINI
+        assertEquals(before + 1, data.edits)
+        assertEquals("gemini-3.5-flash-lite", prefs.enhancementModel)
+        assertEquals("gpt-5.6-luna", data.values["enhancement_model"])
+        assertTrue(prefs.canFollowComputer)
+        prefs.enhancementModel = "gemini-3.6-flash"
+        assertEquals(before + 2, data.edits)
+        prefs.saveSyncedSettings(parse(""""llmProvider":"anthropic","llmModel":"claude-haiku-5-5""""))
+        val saved = AppPreferences(data.prefs)
+        assertEquals(EnhancementProvider.GEMINI, saved.enhancementProvider)
+        assertEquals("gemini-3.6-flash", saved.enhancementModel)
+        assertTrue(saved.canFollowComputer)
+        saved.followComputer()
+        assertEquals(before + 4, data.edits)
+        assertFalse(saved.canFollowComputer)
+        assertEquals(EnhancementProvider.ANTHROPIC, saved.enhancementProvider)
+        assertEquals("claude-haiku-5-5", saved.enhancementModel)
+        assertFalse(data.values.keys.any { it.startsWith("local_enhancement_") })
+    }
+
+    @Test fun modelOnlySelectionRequiresAnActualValidPairToFollow() {
+        for (data in listOf(MemoryPreferences(), MemoryPreferences("enhancement_provider" to "groq"),
+            MemoryPreferences("enhancement_model" to "qwen/qwen3.8-27b"),
+            MemoryPreferences("enhancement_provider" to "gemini", "enhancement_model" to "gpt-6-luna"))) {
+            val prefs = AppPreferences(data.prefs)
+            val provider = prefs.enhancementProvider
+            val model = ModelCatalog.modelsFor(provider).first { !it.isDefault }.id
+            prefs.enhancementModel = model
+            assertFalse(prefs.canFollowComputer)
+            prefs.saveSyncedSettings(parse(""""llmProvider":"openai","llmModel":"gpt-6-luna""""))
+            assertEquals(provider, prefs.enhancementProvider)
+            assertEquals(model, prefs.enhancementModel)
+            assertTrue(prefs.canFollowComputer)
+        }
+    }
 
     @Test fun migratesOnlyOnce() {
         for ((data, enabled, chars) in listOf(

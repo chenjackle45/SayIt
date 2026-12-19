@@ -90,7 +90,9 @@ fn main() {
   }
   mkdirSync("tests/fixtures/sync-ios", { recursive: true });
   const llm = {};
-  for (const { providerId, id } of store.LLM_MODEL_LIST) (llm[providerId] ??= []).push(id);
+  for (const { providerId, id, displayName, isDefault } of store.LLM_MODEL_LIST) {
+    (llm[providerId] ??= []).push({ id, displayName, isDefault });
+  }
   const models = { llm, whisper: store.WHISPER_MODEL_LIST.map(model => model.id) };
   writeFileSync("tests/fixtures/sync-ios/models.json", JSON.stringify(models, null, 2) + "\n");
   writeFileSync("tests/fixtures/sync-ios/expected.json", JSON.stringify(results, null, 2) + "\n");

@@ -468,7 +468,8 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
 
     private fun ensureConsentsBeforeSend(onReady: () -> Unit): Boolean {
         if (!app.preferences.groqAudioConsent) {
-            pendingAfterConsentAction = onReady
+            // 同意傳音訊後還要再問整理，否則第一筆會沒問過就只轉文字
+            pendingAfterConsentAction = { if (ensureConsentsBeforeSend(onReady)) onReady() }
             uiState = uiState.copy(consentPrompt = ConsentPrompt.GroqAudio)
             refreshUi()
             return false

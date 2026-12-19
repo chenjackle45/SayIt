@@ -259,7 +259,8 @@ final class RecordingUploadTests: XCTestCase {
         let file = try XCTUnwrap(session.audioURL)
         let bytes = try Data(contentsOf: file)
         let vault = FakeSyncKeychain()
-        let store = SyncStore(keychain: vault, container: file.deletingLastPathComponent())
+        let store = SyncStore(keychain: vault, container: file.deletingLastPathComponent(),
+            defaults: UserDefaults(suiteName: UUID().uuidString)!, resources: Result { try testPrompts() })
         _ = try await store.apply(testBundle(), prompts: testPrompts(), isCurrent: { true }) { _ in .verified }
         var request = try SpeechRequest(.retry(file), store: store)
         XCTAssertTrue(try request.answer(true))

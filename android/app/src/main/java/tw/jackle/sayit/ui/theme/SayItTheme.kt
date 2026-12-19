@@ -37,6 +37,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -313,6 +314,7 @@ fun AppSegments(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    subtitles: List<String?> = emptyList(),
 ) {
     val c = LocalSayItColors.current
     Row(
@@ -325,23 +327,29 @@ fun AppSegments(
             .padding(3.dp),
     ) {
         titles.forEachIndexed { idx, title ->
+            val subtitle = subtitles.getOrNull(idx)
             val selected = idx == selectedIndex
+            val color = if (selected) c.inverse else c.secondary
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(11.dp))
+                    .alpha(if (subtitle == null) 1f else 0.55f)
                     .background(if (selected) c.ink else Color.Transparent)
                     .clickable { onSelect(idx) },
             ) {
-                Text(
-                    text = title,
-                    color = if (selected) c.inverse else c.secondary,
-                    fontSize = 16.sp,
-                    textAlign = TextAlign.Center,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = title,
+                        color = color,
+                        fontSize = 16.sp,
+                        textAlign = TextAlign.Center,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (subtitle != null) Text(subtitle, color = color, fontSize = 11.sp, textAlign = TextAlign.Center)
+                }
             }
         }
     }

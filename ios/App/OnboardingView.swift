@@ -143,7 +143,7 @@ struct OnboardingView: View {
                     }
                 }
                 Link("看圖文教學", destination: AppStyle.groqKeyTutorialURL).frame(minHeight: 44)
-                note("只有 Groq 金鑰時，只轉文字不整理；可以從電腦同步 AI 整理設定")
+                note("只要有 Groq 金鑰就能轉文字與整理，也可以在「轉錄與整理」選其他服務。")
             }
         default:
             HStack(spacing: 4) {

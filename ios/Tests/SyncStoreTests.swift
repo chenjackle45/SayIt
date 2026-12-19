@@ -33,7 +33,10 @@ final class FakeSyncKeychain: SyncKeychain {
 @MainActor final class SyncStoreTests: XCTestCase {
     private let vault = FakeSyncKeychain()
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    private var store: SyncStore { SyncStore(keychain: vault, container: root, isMainApp: false) }
+    private let defaults = UserDefaults(suiteName: UUID().uuidString)!
+    private var store: SyncStore {
+        SyncStore(keychain: vault, container: root, isMainApp: false, defaults: defaults, resources: Result { try testPrompts() })
+    }
     private var folder: URL { root.appendingPathComponent("scan") }
     private func files() throws -> [URL] { try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) }
 
@@ -254,15 +257,97 @@ final class FakeSyncKeychain: SyncKeychain {
         XCTAssertEqual(try store.read(.apiKey, expecting: current), "manual")
     }
 
+    func testPhoneOnlyRequestAndFrozenChoice() async throws {
+        try store.agreeToAudio()
+        try store.setKey("test", for: .groq)
+        let initial = try store.effectiveSettings(expecting: .iCloud)
+        XCTAssertFalse(initial.hasSync)
+        XCTAssertFalse(initial.canFollow)
+        XCTAssertEqual(initial.snapshot.model, "qwen/qwen3.8-27b")
+        XCTAssertEqual(initial.snapshot.systemPrompt, try testPrompts().content.autoByUiLocale["zh-TW"]?["minimal"])
+        XCTAssertTrue(initial.snapshot.wrapTranscript)
+        XCTAssertEqual(initial.snapshot.threshold, 0)
+        let groq = try TextEnhancement.makeRequest(raw: "測試", snapshot: XCTUnwrap(SpeechRequest(.record, store: store).snapshot), key: "test")
+        XCTAssertEqual(groq.url?.host, "api.groq.com")
+        let body = try JSONSerialization.jsonObject(with: XCTUnwrap(groq.httpBody)) as? [String: Any]
+        XCTAssertEqual(body?["model"] as? String, "qwen/qwen3.8-27b")
+        try store.setKey("test", for: .openai)
+        store.localChoice = (.openai, "gpt-5.6-luna")
+        XCTAssertFalse(try store.effectiveSettings(expecting: .iCloud).canFollow)
+        var request = try SpeechRequest(.record, store: store)
+        XCTAssertEqual(request.prompt, .enhancement(.iCloud, .openai))
+        store.localChoice = (.gemini, "expired")
+        XCTAssertTrue(try request.answer(true))
+        XCTAssertEqual(try SpeechRequest(.record, store: store).snapshot?.model, "gemini-3.5-flash-lite")
+        let result = await TextEnhancement.process(raw: "测试", snapshot: request.snapshotResult,
+            hasSync: request.hasSync, read: request.read, isCurrent: { true }, hasFullAccess: { true },
+            convert: { _ in XCTFail(); return "" }, send: { url in
+                XCTAssertEqual(url.url?.host, "api.openai.com")
+                let body = try JSONSerialization.jsonObject(with: XCTUnwrap(url.httpBody)) as? [String: Any]
+                XCTAssertEqual(body?["model"] as? String, "gpt-5.6-luna")
+                return (Data(#"{"choices":[{"message":{"content":"测试。"}}]}"#.utf8), 200)
+            })
+        XCTAssertEqual(result.text, "测试。")
+        store.localChoice = (.openai, "gpt-5.6-luna")
+        try store.setKey(nil, for: .openai)
+        XCTAssertEqual(try SpeechRequest(.record, store: store).snapshot?.provider, .openai)
+        let missing = await TextEnhancement.process(raw: "测试", snapshot: request.snapshotResult,
+            hasSync: request.hasSync, forceTraditional: true, read: request.read, isCurrent: { true },
+            hasFullAccess: { true }, convert: { _ in "測試" })
+        XCTAssertEqual(missing.text, "測試")
+        XCTAssertEqual(missing.reason, "未設定 OpenAI 金鑰")
+    }
+
+    func testRetiredModelUsesMarkedDefaultRegardlessOfOrder() throws {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: syncFixture("sync-ios/models")) as? [String: Any])
+        var llm = try XCTUnwrap(json["llm"] as? [String: [[String: Any]]])
+        llm["gemini"]?.reverse()
+        json["llm"] = llm
+        let prompts = try SyncPrompts(prompts: syncFixture("sync-alignment/prompts"), models: JSONSerialization.data(withJSONObject: json))
+        let keyboard = SyncStore(keychain: vault, container: root, defaults: defaults, resources: .success(prompts))
+        store.localChoice = (.gemini, "expired")
+        XCTAssertEqual(try keyboard.effectiveSettings(expecting: .iCloud).snapshot.model, "gemini-3.5-flash-lite")
+    }
+
+    func testChoiceSurvivesBothSources() async throws {
+        store.localChoice = (.gemini, "gemini-3.6-flash")
+        let bundle = try testBundle(settings: ["llmProvider": "anthropic", "llmModel": "claude-haiku-5-5",
+            "promptMode": "custom", "customPrompt": "同步指示", "shortText": ["enabled": true, "chars": 16]])
+        let cloud = try testPrompts().convert(bundle, previous: nil, at: Date()).content.snapshot
+        vault.values[.snapshot] = String(decoding: try JSONEncoder().encode(cloud), as: UTF8.self)
+        for step in 0...3 {
+            if step == 1 || step == 2 { try await apply(bundle) }
+            if step == 3 { try store.selectScan(false) }
+            let value = try store.effectiveSettings(expecting: store.source())
+            XCTAssertTrue(value.hasSync)
+            XCTAssertTrue(try SpeechRequest(.record, store: store).hasSync)
+            XCTAssertTrue(value.canFollow)
+            XCTAssertEqual(value.snapshot.provider, .gemini)
+            XCTAssertEqual(value.snapshot.model, "gemini-3.6-flash")
+            XCTAssertEqual(value.snapshot.systemPrompt, "同步指示")
+            XCTAssertEqual(value.snapshot.threshold, 16)
+        }
+        store.localChoice = nil
+        XCTAssertEqual(try store.effectiveSettings(expecting: .iCloud).snapshot, cloud)
+        XCTAssertFalse(try store.effectiveSettings(expecting: .iCloud).canFollow)
+        try store.selectScan(true)
+        XCTAssertEqual(try SpeechRequest(.record, store: store).snapshot?.provider, .anthropic)
+        vault.values[.snapshot] = "broken"
+        try store.selectScan(false)
+        store.localChoice = (.gemini, "gemini-3.6-flash")
+        XCTAssertThrowsError(try store.effectiveSettings(expecting: .iCloud))
+        XCTAssertNil(try SpeechRequest(.record, store: store).snapshot)
+    }
+
     func testLegacyDisclosureAndRetryDecisions() async throws {
         let old = root.appendingPathComponent(UUID().uuidString + ".pcm")
         vault.values[.consent] = "agreed"
         vault.values[.enhanceConsent] = "openai,declined:gemini"
         XCTAssertFalse(try store.hasScan())
-        XCTAssertNil(try SpeechRequest(.retry(old), store: store).prompt)
+        XCTAssertEqual(try SpeechRequest(.retry(old), store: store).prompt, .enhancement(.iCloud, .groq))
         XCTAssertEqual(try SpeechRequest(.retry(root.appendingPathComponent("unknown.pcm")), store: store).prompt?.title, "確認重送來源")
         XCTAssertEqual(try store.read(.enhanceConsent, expecting: .iCloud), "openai,declined:gemini")
-        XCTAssertNil(try SpeechRequest(.record, store: store).prompt)
+        XCTAssertEqual(try SpeechRequest(.record, store: store).prompt, .enhancement(.iCloud, .groq))
         try await apply(testBundle(settings: ["llmProvider": "openai", "llmModel": "gpt-6-luna"]))
         XCTAssertTrue(try store.hasScan())
         let current = try store.source()
@@ -304,6 +389,11 @@ final class FakeSyncKeychain: SyncKeychain {
 
     func testOnlyTranscriptionNeverReadsEnhancementConsentAndUnreadableSnapshotStops() async throws {
         try await apply(testBundle(settings: ["llmProvider": "bad"]))
+        store.localChoice = (.gemini, "gemini-3.6-flash")
+        XCTAssertTrue(try store.effectiveSettings(expecting: store.source()).canFollow)
+        XCTAssertEqual(try SpeechRequest(.record, store: store).snapshot?.provider, .gemini)
+        store.localChoice = nil
+        XCTAssertEqual(try SpeechRequest(.record, store: store).snapshot?.provider, .transcriptionOnly)
         try store.agreeToAudio()
         vault.reads = []
         let request = try SpeechRequest(.record, store: store)

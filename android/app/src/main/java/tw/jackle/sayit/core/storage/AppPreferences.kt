@@ -155,13 +155,36 @@ class AppPreferences internal constructor(private val prefs: SharedPreferences) 
         get() = prefs.getBoolean("enhancement_enabled", true)
         set(value) { prefs.edit().putBoolean("enhancement_enabled", value).apply() }
 
+    // 舊版欄位照舊接收同步，本機選擇一律成對寫入或清除。
     var enhancementProvider: EnhancementProvider
-        get() = EnhancementProvider.fromId(prefs.getString("enhancement_provider", null))
-        set(value) { prefs.edit().putString("enhancement_provider", value.id).apply() }
+        get() = EnhancementProvider.fromId(prefs.getString("local_enhancement_provider", null)
+            ?: prefs.getString("enhancement_provider", null))
+        set(value) {
+            val model = if (value == enhancementProvider) enhancementModel else ModelCatalog.defaultModelFor(value).id
+            selectModel(value, model)
+        }
 
     var enhancementModel: String
-        get() = ModelCatalog.resolveModel(enhancementProvider, prefs.getString("enhancement_model", null))
-        set(value) { prefs.edit().putString("enhancement_model", value).apply() }
+        get() = ModelCatalog.resolveModel(enhancementProvider, prefs.getString("local_enhancement_model", null)
+            ?: prefs.getString("enhancement_model", null))
+        set(value) { selectModel(enhancementProvider, value) }
+
+    private fun selectModel(provider: EnhancementProvider, model: String) {
+        prefs.edit().putString("local_enhancement_provider", provider.id)
+            .putString("local_enhancement_model", model).apply()
+    }
+
+    val canFollowComputer: Boolean
+        get() {
+            val provider = prefs.getString("enhancement_provider", null)
+            val model = prefs.getString("enhancement_model", null)
+            return prefs.contains("local_enhancement_provider") &&
+                ModelCatalog.models.any { it.provider.id == provider && it.id == model }
+        }
+
+    fun followComputer() {
+        prefs.edit().remove("local_enhancement_provider").remove("local_enhancement_model").apply()
+    }
 
     var promptPreset: PromptPreset
         get() = PromptPreset.fromId(prefs.getString("prompt_preset", null))

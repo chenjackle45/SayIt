@@ -11,10 +11,10 @@ extension SyncStore.Receipt {
         var lines = [String]()
         if unverified { lines.append("Groq 已儲存，尚未驗證（429）") }
         if invalidPair {
-            lines.append(provider == .transcriptionOnly ? "整理服務與模型配對無效，目前只轉錄。" : "整理服務與模型配對無效，沿用原本的配對。")
+            lines.append(provider == .transcriptionOnly ? "整理服務與模型配對無效，同步設定為只轉錄。" : "整理服務與模型配對無效，沿用原本的配對。")
         }
         for service in retained {
-            let role = service == provider ? "（目前的整理服務）" : ""
+            let role = service == provider ? "（同步的整理服務）" : ""
             lines.append("\(service.displayName)\(role) 這次沒帶，沿用先前的金鑰。")
         }
         return lines

@@ -46,13 +46,59 @@ extension SharedKeychain: SyncKeychain {}
 
     private let keychain: SyncKeychain
     private let directory: URL?
+    private let defaults: UserDefaults
+    let resources: Result<SyncPrompts, Error>
 
     init(keychain: SyncKeychain,
          container: URL? = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: RecordPreferences.group),
-         isMainApp: Bool = Bundle.main.bundleIdentifier == "tw.jackle.sayit") {
+         isMainApp: Bool = Bundle.main.bundleIdentifier == "tw.jackle.sayit",
+         defaults: UserDefaults = UserDefaults(suiteName: RecordPreferences.group)!,
+         resources: Result<SyncPrompts, Error> = SyncPrompts.bundled) {
+        self.defaults = defaults
+        self.resources = resources
         self.keychain = keychain
         directory = container?.appendingPathComponent("scan", isDirectory: true)
         if isMainApp { try? cleanup(keeping: local()?.version) }
+    }
+
+    // 一次寫入整組，掃碼換版與切換來源都不會重建這筆選擇。
+    var localChoice: (provider: EnhancementProvider, model: String)? {
+        get {
+            guard let pair = defaults.dictionary(forKey: "enhancementChoice") as? [String: String],
+                  let id = pair["provider"], let provider = EnhancementProvider(rawValue: id),
+                  let model = pair["model"] else { return nil }
+            return (provider, model)
+        }
+        nonmutating set {
+            defaults.set(newValue.map { ["provider": $0.provider.rawValue, "model": $0.model] }, forKey: "enhancementChoice")
+        }
+    }
+
+    func effectiveSettings(expecting source: SyncSource) throws -> (snapshot: IosSnapshot, hasSync: Bool, canFollow: Bool) {
+        let synced = try IosSyncedSettings.snapshot { try read($0, expecting: source) }
+        let prompts = try resources.get()
+        var settings: IosSnapshot
+        if let synced {
+            settings = synced
+        } else {
+            // App 目前只有繁中介面，預設語系只用來選提示詞。
+            guard let prompt = prompts.content.autoByUiLocale["zh-TW"]?["minimal"] else { throw SyncError.invalidData }
+            settings = IosSnapshot(version: 1, whisperPrompt: "", whisperModel: "whisper-large-v3", language: nil,
+                transcriptLocale: "zh-TW", provider: .groq, model: "", systemPrompt: prompt,
+                wrapTranscript: true, threshold: 0, updatedAt: "")
+        }
+        let choice = localChoice
+        if let choice {
+            settings.provider = choice.provider
+            settings.model = choice.model
+        }
+        if settings.provider != .transcriptionOnly {
+            guard let models = prompts.catalog.llm[settings.provider.rawValue],
+                  let model = models.first(where: { $0.id == settings.model }) ?? models.first(where: \.isDefault)
+            else { throw SyncError.invalidData }
+            settings.model = model.id
+        }
+        return (settings, synced != nil, synced != nil && choice != nil)
     }
 
     private func local() throws -> Local? {

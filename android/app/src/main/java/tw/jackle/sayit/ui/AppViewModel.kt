@@ -39,6 +39,7 @@ data class AppUiState(
     val transcriptLanguage: TranscriptLanguage = TranscriptLanguage.AUTO,
     val forceTraditionalChinese: Boolean = true,
     val enhancementEnabled: Boolean = true,
+    val canFollowComputer: Boolean = false,
     val enhancementProvider: EnhancementProvider = EnhancementProvider.GROQ,
     val enhancementModel: String = ModelCatalog.defaultModelFor(EnhancementProvider.GROQ).id,
     val promptPreset: PromptPreset = PromptPreset.MINIMAL,
@@ -97,6 +98,7 @@ class AppController(private val app: SayItApplication) {
                 forceTraditionalChinese = prefs.forceTraditionalChinese,
                 enhancementEnabled = prefs.enhancementEnabled,
                 enhancementProvider = provider,
+                canFollowComputer = prefs.canFollowComputer,
                 enhancementModel = prefs.enhancementModel,
                 promptPreset = prefs.promptPreset,
                 customPrompt = prefs.customPrompt,
@@ -224,7 +226,11 @@ class AppController(private val app: SayItApplication) {
 
     fun setEnhancementProvider(provider: EnhancementProvider) {
         app.preferences.enhancementProvider = provider
-        app.preferences.enhancementModel = ModelCatalog.defaultModelFor(provider).id
+        refresh()
+    }
+
+    fun followComputer() {
+        app.preferences.followComputer()
         refresh()
     }
 
