@@ -31,6 +31,7 @@ import Foundation
 
     let action: Action
     let source: SyncSource
+    let hasSync: Bool
     let snapshotResult: Result<IosSnapshot?, Error>
     var snapshot: IosSnapshot? { try? snapshotResult.get() }
     private let store: SyncStore
@@ -42,8 +43,11 @@ import Foundation
         let source = try store.source()
         self.source = source
         do {
-            snapshotResult = .success(try IosSyncedSettings.snapshot { try store.read($0, expecting: source) })
+            let settings = try store.effectiveSettings(expecting: source)
+            hasSync = settings.hasSync
+            snapshotResult = .success(settings.snapshot)
         } catch where source == .iCloud && !(error is SyncError) {
+            hasSync = false
             snapshotResult = .failure(error)
         }
         if case .retry(let file) = action, source.needsConfirmation(for: file),

@@ -144,6 +144,14 @@ private fun SectionHeader(title: String) {
     )
 }
 
+internal fun AppUiState.transcriptionKeyStatuses(rejected: Boolean) =
+    if (rejected && keyStatuses[EnhancementProvider.GROQ] == "已設定") {
+        keyStatuses + (EnhancementProvider.GROQ to "目前金鑰驗證失敗，請更換")
+    } else keyStatuses
+
+internal val Map<EnhancementProvider, String>.serviceHints: List<String?>
+    get() = EnhancementProvider.entries.map { if (this[it] == "已設定") null else "先設定金鑰" }
+
 internal val AppUiState.enhancementWarning: String?
     get() {
         if (!enhancementEnabled) return null
@@ -278,11 +286,11 @@ fun TranscriptionSettingsScreen(
     val c = LocalSayItColors.current
     val scope = rememberCoroutineScope()
 
+    val keyFocus = remember { FocusRequester() }
+    var focusKey by remember { mutableStateOf(false) }
     var selectedKeyProvider by remember { mutableStateOf(EnhancementProvider.GROQ) }
     var rejected by rememberSaveable { mutableStateOf(groqRejected) }
-    val statuses = if (rejected && state.keyStatuses[EnhancementProvider.GROQ] == "已設定") {
-        state.keyStatuses + (EnhancementProvider.GROQ to "目前金鑰驗證失敗，請更換")
-    } else state.keyStatuses
+    val statuses = state.transcriptionKeyStatuses(rejected)
     val hasKey = state.keyStatuses[selectedKeyProvider] == "已設定"
     var replacing by remember(selectedKeyProvider) { mutableStateOf(false) }
     var keyInput by remember(selectedKeyProvider) { mutableStateOf("") }
@@ -328,8 +336,12 @@ fun TranscriptionSettingsScreen(
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().focusRequester(keyFocus),
                 )
+                if (focusKey) LaunchedEffect(selectedKeyProvider) {
+                    keyFocus.requestFocus()
+                    focusKey = false
+                }
                 AppPrimaryButton(
                     title = if (validating) "驗證中…" else if (selectedKeyProvider == EnhancementProvider.GROQ) "驗證並儲存 Groq 金鑰" else "儲存 ${selectedKeyProvider.displayName} 金鑰",
                     enabled = !validating && keyInput.trim().isNotEmpty(),
@@ -418,23 +430,37 @@ fun TranscriptionSettingsScreen(
                 },
             )
             if (state.enhancementEnabled) {
+                val hints = statuses.serviceHints
                 HorizontalDivider(Modifier.padding(start = 16.dp), color = c.line)
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("整理服務商", color = c.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     AppSegments(
+                        subtitles = hints,
                         titles = listOf("Groq", "OpenAI", "Claude", "Gemini"),
                         selectedIndex = EnhancementProvider.entries.indexOf(state.enhancementProvider),
-                        onSelect = { controller.setEnhancementProvider(EnhancementProvider.entries[it]) },
+                        onSelect = { index ->
+                            val service = EnhancementProvider.entries[index]
+                            if (hints[index] == null) {
+                                controller.setEnhancementProvider(service)
+                            } else if (!validating) {
+                                selectedKeyProvider = service
+                                focusKey = true
+                            }
+                        },
                     )
                 }
+                if (state.canFollowComputer) {
+                    TextButton(onClick = controller::followComputer) { Text("跟電腦一致") }
+                }
+                val selectable = hints[state.enhancementProvider.ordinal] == null
                 ModelCatalog.modelsFor(state.enhancementProvider).forEach { spec ->
                     HorizontalDivider(Modifier.padding(start = 16.dp), color = c.line)
                     AppRow(
                         title = spec.displayName,
                         subtitle = "${spec.id} · ${spec.note}",
-                        onClick = { controller.setEnhancementModel(spec.id) },
+                        onClick = if (selectable) ({ controller.setEnhancementModel(spec.id) }) else null,
                         trailing = {
-                            RadioButton(selected = state.enhancementModel == spec.id, onClick = { controller.setEnhancementModel(spec.id) })
+                            RadioButton(enabled = selectable, selected = state.enhancementModel == spec.id, onClick = { controller.setEnhancementModel(spec.id) })
                         },
                     )
                 }

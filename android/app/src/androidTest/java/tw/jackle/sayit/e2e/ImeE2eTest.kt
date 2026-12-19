@@ -133,6 +133,26 @@ class ImeE2eTest {
     }
 
     @Test
+    fun firstRecordingAsksEnhancementConsentAfterAudioConsent() {
+        val provider = EnhancementProvider.ANTHROPIC
+        app.vault.saveKey(provider, TEST_KEY)
+        app.preferences.enhancementProvider = provider
+        app.preferences.enhancementEnabled = true
+        app.preferences.groqAudioConsent = false
+        try {
+            openKeyboard()
+            key(MIC).click()
+            device.wait(Until.findObject(By.text("同意並繼續")), TIMEOUT_MS).click()
+            assertTrue("要接著問整理同意", device.wait(Until.hasObject(By.textStartsWith("傳送文字至")), TIMEOUT_MS))
+            assertFalse(device.hasObject(By.desc(STOP)))
+        } finally {
+            app.preferences.enhancementEnabled = false
+            app.preferences.followComputer()
+            app.vault.deleteKey(provider)
+        }
+    }
+
+    @Test
     @SdkSuppress(minSdkVersion = 29)
     fun keyboardLayoutFitsWindowAndUsesVectorIcons() {
         for (palette in listOf(KeyboardPalette.Light, KeyboardPalette.Dark)) {

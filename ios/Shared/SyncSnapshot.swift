@@ -1,24 +1,35 @@
 import Foundation
 
-struct SyncPrompts: Decodable {
+struct SyncPrompts {
+    struct Model: Decodable, Identifiable {
+        let id, displayName: String
+        let isDefault: Bool
+    }
+
+    struct Catalog: Decodable {
+        let llm: [String: [Model]]
+        let whisper: Set<String>
+    }
+
+    let catalog: Catalog
     struct Content: Decodable {
         let autoByUiLocale, byLocale: [String: [String: String]]
     }
     let content: Content
 
-    static func load(from bundle: Bundle) throws -> Self {
-        guard let url = bundle.url(forResource: "prompts", withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
-        return try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
+    init(prompts: Data, models: Data) throws {
+        struct Document: Decodable { let content: Content }
+        content = try JSONDecoder().decode(Document.self, from: prompts).content
+        catalog = try JSONDecoder().decode(Catalog.self, from: models)
     }
 
-    // 與桌機 modelRegistry 和 iPhone 的四種請求格式同步。
-    static let whisperModels: Set<String> = ["whisper-large-v3", "whisper-large-v3-turbo"]
-    static let models: [String: Set<String>] = [
-        "groq": ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"],
-        "openai": ["gpt-6-luna", "gpt-5.6-luna"],
-        "anthropic": ["claude-haiku-5-5", "claude-haiku-4-5-20251001"],
-        "gemini": ["gemini-3.5-flash-lite", "gemini-3.6-flash"],
-    ]
+    static func load(from bundle: Bundle) throws -> Self {
+        guard let prompts = bundle.url(forResource: "prompts", withExtension: "json"),
+              let models = bundle.url(forResource: "models", withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
+        return try Self(prompts: Data(contentsOf: prompts), models: Data(contentsOf: models))
+    }
+
+    static let bundled = Result { try load(from: .main) }
 
     func convert(_ bundle: SyncBundle, previous: SyncContent?, at date: Date) throws -> (content: SyncContent, invalidPair: Bool) {
         let patch = bundle.settings
@@ -27,14 +38,14 @@ struct SyncPrompts: Decodable {
         if let locale = patch?.transcriptionLocale, locale == "auto" || content.byLocale[locale] != nil {
             settings.transcriptionLocale = locale
         }
-        if let model = patch?.whisperModel, Self.whisperModels.contains(model) {
+        if let model = patch?.whisperModel, catalog.whisper.contains(model) {
             settings.whisperModel = model
         }
         if let mode = patch?.promptMode, ["minimal", "active", "custom"].contains(mode) { settings.promptMode = mode }
         settings.customPrompt = patch?.customPrompt ?? settings.customPrompt ?? content.byLocale[settings.uiLocale ?? "zh-TW"]?["minimal"]
         settings.shortText = patch?.shortText ?? settings.shortText
         var invalidPair = false
-        if let provider = patch?.llmProvider, let model = patch?.llmModel, Self.models[provider]?.contains(model) == true {
+        if let provider = patch?.llmProvider, let model = patch?.llmModel, catalog.llm[provider]?.contains(where: { $0.id == model }) == true {
             settings.llmProvider = provider
             settings.llmModel = model
         } else if patch?.llmProvider != nil || patch?.llmModel != nil { invalidPair = true }

@@ -1,21 +1,57 @@
 {
   "llm": {
     "groq": [
-      "qwen/qwen3.8-27b",
-      "openai/gpt-oss-120b",
-      "openai/gpt-oss-20b"
+      {
+        "id": "qwen/qwen3.8-27b",
+        "displayName": "Qwen3.8 27B (Preview)",
+        "isDefault": true
+      },
+      {
+        "id": "openai/gpt-oss-120b",
+        "displayName": "GPT OSS 120B",
+        "isDefault": false
+      },
+      {
+        "id": "openai/gpt-oss-20b",
+        "displayName": "GPT OSS 20B",
+        "isDefault": false
+      }
     ],
     "gemini": [
-      "gemini-3.5-flash-lite",
-      "gemini-3.6-flash"
+      {
+        "id": "gemini-3.5-flash-lite",
+        "displayName": "Gemini 3.5 Flash-Lite",
+        "isDefault": true
+      },
+      {
+        "id": "gemini-3.6-flash",
+        "displayName": "Gemini 3.6 Flash",
+        "isDefault": false
+      }
     ],
     "openai": [
-      "gpt-6-luna",
-      "gpt-5.6-luna"
+      {
+        "id": "gpt-6-luna",
+        "displayName": "GPT-6 Luna",
+        "isDefault": true
+      },
+      {
+        "id": "gpt-5.6-luna",
+        "displayName": "GPT-5.6 Luna",
+        "isDefault": false
+      }
     ],
     "anthropic": [
-      "claude-haiku-5-5",
-      "claude-haiku-4-5-20251001"
+      {
+        "id": "claude-haiku-5-5",
+        "displayName": "Claude Haiku 5.5",
+        "isDefault": true
+      },
+      {
+        "id": "claude-haiku-4-5-20251001",
+        "displayName": "Claude Haiku 4.5",
+        "isDefault": false
+      }
     ]
   },
   "whisper": [

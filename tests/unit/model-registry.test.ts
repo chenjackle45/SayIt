@@ -11,10 +11,17 @@ import {
 import models from "../fixtures/sync-ios/models.json";
 
 it("iOS 掃碼同步的模型清單與桌面一致", () => {
-  const llm = Object.entries(models.llm).flatMap(([providerId, ids]) =>
-    ids.map((id) => [providerId, id]),
+  const llm = Object.entries(models.llm).flatMap(([providerId, list]) =>
+    list.map(({ id, displayName, isDefault }) => [providerId, id, displayName, isDefault]),
   );
-  expect(llm.sort()).toEqual(LLM_MODEL_LIST.map(({ providerId, id }) => [providerId, id]).sort());
+  expect(llm.sort()).toEqual(
+    LLM_MODEL_LIST.map(({ providerId, id, displayName, isDefault }) => [
+      providerId,
+      id,
+      displayName,
+      isDefault,
+    ]).sort(),
+  );
   expect([...models.whisper].sort()).toEqual(WHISPER_MODEL_LIST.map(({ id }) => id).sort());
 });
 

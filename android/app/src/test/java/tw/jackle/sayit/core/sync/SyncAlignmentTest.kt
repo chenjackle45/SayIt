@@ -14,6 +14,7 @@ import tw.jackle.sayit.core.storage.AppPreferences
 import tw.jackle.sayit.core.storage.MergedVocabulary
 import tw.jackle.sayit.core.storage.VocabularyStore
 import tw.jackle.sayit.core.text.EnhancementProvider
+import tw.jackle.sayit.core.text.ModelCatalog
 import tw.jackle.sayit.core.text.PromptPreset
 import tw.jackle.sayit.core.text.TranscriptLanguage
 import java.io.File
@@ -29,6 +30,38 @@ class SyncAlignmentTest {
     private val empty = MergedVocabulary(emptyList(), emptyList())
 
     private fun fixture(file: String) = javaClass.getResource("/sync-alignment/$file.json")!!.readBytes()
+
+    @Test fun catalogMatchesDesktopIncludingNamesAndDefaults() {
+        val llm = JSONObject(File("../../tests/fixtures/sync-ios/models.json").readText()).getJSONObject("llm")
+        assertEquals(EnhancementProvider.entries.map { it.id }.toSet(), llm.keyNames())
+        for (provider in EnhancementProvider.entries) {
+            val rows = llm.getJSONArray(provider.id)
+            val models = ModelCatalog.modelsFor(provider)
+            assertEquals(rows.length(), models.size)
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                val item = models.single { it.id == row.getString("id") }
+                assertEquals(row.getString("displayName"), item.displayName)
+                assertEquals(row.getBoolean("isDefault"), item.isDefault)
+            }
+        }
+    }
+
+    @Test fun phoneOnlyUsesSelectedModelInRequest() = runTest {
+        for (model in listOf("qwen/qwen3.8-27b", "gpt-5.6-luna")) {
+            if (model == "gpt-5.6-luna") {
+                prefs.enhancementProvider = EnhancementProvider.OPENAI
+                prefs.enhancementModel = model
+            }
+            var sent: String? = null
+            client.process("測試", prompts.config(prefs, prefs.transcriptLanguage, empty), true, true, "test",
+                executor = { request ->
+                    sent = JSONObject(request.bodyJson).getString("model")
+                    503 to ""
+                })
+            assertEquals(model, sent)
+        }
+    }
 
     @Test fun copiesMatchDesktopDbe60d9() {
         fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
