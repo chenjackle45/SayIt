@@ -111,7 +111,9 @@ struct OnboardingView: View {
                     AppRow(title: "轉文字模型", subtitle: model.snapshot?.whisperModel ?? (model.syncError.isEmpty ? "尚未收到設定" : model.syncError), icon: "waveform")
                     AppRow(title: "AI 整理", subtitle: model.snapshot.map { $0.provider == .transcriptionOnly ? "只轉錄" : "\($0.provider.displayName) · \($0.model)" } ?? "設定到了再開始", icon: "sparkles")
                     if model.snapshot?.provider != .transcriptionOnly {
-                        AppRow(title: "整理指示", subtitle: model.snapshot.map { "已帶入（\($0.systemPrompt.count) 字）" } ?? "尚未收到設定", icon: "text.alignleft")
+                        AppRow(title: "整理指示", subtitle: model.settings.map {
+                            $0.hasSync ? "已帶入（\($0.snapshot.systemPrompt.count) 字）" : "使用內建指示"
+                        } ?? "尚未收到設定", icon: "text.alignleft")
                     }
                     AppRow(title: "詞庫", subtitle: model.dictionary.map { "\($0.terms.count) 個詞" } ?? "尚未收到詞庫", icon: "book")
                 }

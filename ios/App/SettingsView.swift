@@ -63,6 +63,31 @@ struct TranscriptionSettingsView: View {
     @State private var confirmsDelete = false
     @FocusState private var editingKey: Bool
     @AppStorage(RecordPreferences.forceTraditionalChineseKey, store: UserDefaults(suiteName: RecordPreferences.group)) private var forcesTraditionalChinese = false
+    @SceneStorage("promptDraft") private var draft: String?
+    @State private var editingPrompt = false
+    @State private var savedPrompt = false
+    @State private var dropsDraft = false
+
+    private func promptRow(_ mode: String?, _ title: String, _ subtitle: String) -> some View {
+        let selected = model.store.localPromptMode ?? (model.settings?.hasSync == true ? nil : "minimal")
+        return Button {
+            if mode == "custom" {
+                do {
+                    if draft == nil { draft = try model.store.beginCustomPrompt() }
+                    editingPrompt = true
+                } catch {
+                    model.message = "無法讀取整理指示，請再試一次。"
+                }
+            } else {
+                model.store.selectPrompt(mode)
+                draft = nil
+            }
+            model.refresh()
+        } label: {
+            AppRow(title: title, subtitle: subtitle, icon: selected == mode ? "checkmark.circle.fill" : "circle")
+        }
+    }
+
     var body: some View {
         AppPage(title: "轉錄與整理", back: back) {
             Label("金鑰", systemImage: "key").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(AppStyle.secondary)
@@ -124,6 +149,15 @@ struct TranscriptionSettingsView: View {
                         }
                     }.disabled(settings.snapshot.provider.keyHint(in: model.keyStatuses) != nil)
                 }
+                if settings.snapshot.provider != .transcriptionOnly {
+                    Label("整理方式", systemImage: "text.alignleft").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(AppStyle.secondary)
+                    AppPanel {
+                        if settings.hasSync { promptRow(nil, "跟電腦一致", "使用電腦上的整理設定") }
+                        promptRow("minimal", "精簡整理", "去贅字、修錯字、補標點，保留原本語氣與語序")
+                        promptRow("active", "積極整理", "整理得更通順有條理，適合長段口述與草稿")
+                        promptRow("custom", "自訂指示", "照你自己寫的系統指示整理")
+                    }
+                }
             }
             Label("這支 iPhone", systemImage: "iphone").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(AppStyle.secondary)
             AppPanel {
@@ -137,18 +171,41 @@ struct TranscriptionSettingsView: View {
                     AppRow(title: "轉文字模型", subtitle: "Groq · \(settings.whisperModel)")
                     if settings.provider != .transcriptionOnly {
                         AppRow(title: "AI 整理", subtitle: "\(settings.provider.displayName) · \(settings.model)")
-                        NavigationLink {
-                            AppPage(title: "整理指示") {
-                                Text(model.settings?.hasSync == true ? (model.source?.updateHint ?? "") : "內建整理指示").font(.system(size: 13.5)).foregroundStyle(AppStyle.secondary)
-                                Text(settings.systemPrompt).textSelection(.enabled).font(.system(size: 16)).padding(16).background(AppStyle.card, in: RoundedRectangle(cornerRadius: 18))
-                            }
-                        } label: { AppRow(title: "整理指示", subtitle: "點開看全文（\(settings.systemPrompt.count) 字）", chevron: true) }
                     } else { AppRow(title: "AI 整理", subtitle: "只轉錄") }
                     AppRow(title: model.settings?.hasSync == true ? "輸出語言" : "提示詞語系", subtitle: settings.transcriptLocale + (forcesTraditionalChinese ? "（漢字字形採用 iPhone 設定：繁體）" : ""))
                     AppRow(title: "短文字門檻", subtitle: "未滿 \(settings.threshold) 字不整理")
                     if model.settings?.hasSync == true { AppRow(title: "同步更新", subtitle: KeyboardOnboarding.localTime(settings.updatedAt)) }
                     if !model.syncError.isEmpty { AppRow(title: "讀取問題", subtitle: model.syncError) }
                 } else { AppRow(title: model.source?.title ?? "同步設定", subtitle: model.syncError.isEmpty ? "還沒收到設定" : model.syncError) }
+            }
+        }
+        .sheet(isPresented: $editingPrompt, onDismiss: {
+            // 等編輯頁收完才清草稿與顯示提示：收起途中文字框還在讀草稿，提示也出不來
+            if dropsDraft { draft = nil }
+            if savedPrompt { model.message = "已儲存自訂整理指示" }
+            dropsDraft = false
+            savedPrompt = false
+        }) {
+            if let text = Binding($draft) {
+                VStack(spacing: 16) {
+                    Text("自訂指示").font(AppStyle.title(24))
+                    TextEditor(text: text).scrollContentBackground(.hidden)
+                        .padding(10).background(AppStyle.field, in: RoundedRectangle(cornerRadius: 16))
+                    if text.wrappedValue.unicodeScalars.count > 20_000 {
+                        Text("自訂指示超過 20,000 字元，請縮短後再儲存。").foregroundStyle(AppStyle.warning)
+                    }
+                    Button("儲存自訂指示") {
+                        model.store.saveCustomPrompt(text.wrappedValue)
+                        savedPrompt = true
+                        dropsDraft = true
+                        editingPrompt = false
+                        model.refresh()
+                    }.frame(minHeight: 44).disabled(!model.store.canSavePrompt(text.wrappedValue))
+                    Button("取消") {
+                        dropsDraft = true
+                        editingPrompt = false
+                    }.frame(minHeight: 44).foregroundStyle(AppStyle.secondary)
+                }.padding(20).foregroundStyle(AppStyle.ink).background(AppStyle.background)
             }
         }
         .confirmationDialog("刪除 \(provider.displayName) 金鑰？\(model.source?.deleteHint ?? "")", isPresented: $confirmsDelete, titleVisibility: .visible) {

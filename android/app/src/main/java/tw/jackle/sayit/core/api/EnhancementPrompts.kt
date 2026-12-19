@@ -10,6 +10,15 @@ import tw.jackle.sayit.core.text.selectEnhancementTerms
 internal class EnhancementPrompts(load: () -> String) {
     private val content by lazy { JSONObject(load()).getJSONObject("content") }
 
+    fun beginCustomPrompt(prefs: AppPreferences): String {
+        prefs.localCustomPrompt?.let {
+            prefs.selectedPrompt = PromptPreset.CUSTOM
+            return it
+        }
+        return prefs.syncedCustomPrompt
+            ?: config(prefs, prefs.transcriptLanguage, MergedVocabulary(emptyList(), emptyList())).systemPrompt("")
+    }
+
     fun config(
         prefs: AppPreferences,
         language: TranscriptLanguage,
@@ -27,7 +36,7 @@ internal class EnhancementPrompts(load: () -> String) {
             threshold = prefs.effectiveThreshold,
             forceTraditionalChinese = prefs.forceTraditionalChinese,
             convertTranscript = effective == "zh-TW" || effective == "yue",
-            wrapTranscript = minimal,
+            wrapTranscript = minimal || (prefs.selectedPrompt == PromptPreset.CUSTOM && "<transcript>" in custom),
             systemPrompt = { text ->
                 val locale = if (preset == PromptPreset.CUSTOM) uiLocale else effective
                 val localized = content.getJSONObject("byLocale").getJSONObject(locale)

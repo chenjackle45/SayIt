@@ -37,8 +37,8 @@ struct IosSnapshot: Codable, Equatable {
     let transcriptLocale: String
     var provider: EnhancementProvider
     var model: String
-    let systemPrompt: String
-    let wrapTranscript: Bool
+    var systemPrompt: String
+    var wrapTranscript: Bool
     let threshold: Int
     let updatedAt: String
 }

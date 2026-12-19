@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tw.jackle.sayit.SayItApplication
+import tw.jackle.sayit.core.api.EnhancementPrompts
 import tw.jackle.sayit.core.api.INVALID_KEY_MESSAGE
 import tw.jackle.sayit.core.api.KeyValidationResult
 import tw.jackle.sayit.core.storage.AppPreferences
@@ -42,8 +43,9 @@ data class AppUiState(
     val canFollowComputer: Boolean = false,
     val enhancementProvider: EnhancementProvider = EnhancementProvider.GROQ,
     val enhancementModel: String = ModelCatalog.defaultModelFor(EnhancementProvider.GROQ).id,
-    val promptPreset: PromptPreset = PromptPreset.MINIMAL,
-    val customPrompt: String = "",
+    val selectedPrompt: PromptPreset? = PromptPreset.MINIMAL,
+    val hasSyncedPrompt: Boolean = false,
+    val localCustomPrompt: String? = null,
     val shortTextThreshold: Int = 10,
     val shortTextEnabled: Boolean = false,
     val shortTextClamped: Boolean = false,
@@ -100,8 +102,9 @@ class AppController(private val app: SayItApplication) {
                 enhancementProvider = provider,
                 canFollowComputer = prefs.canFollowComputer,
                 enhancementModel = prefs.enhancementModel,
-                promptPreset = prefs.promptPreset,
-                customPrompt = prefs.customPrompt,
+                selectedPrompt = prefs.selectedPrompt,
+                hasSyncedPrompt = prefs.hasSyncedPrompt,
+                localCustomPrompt = prefs.localCustomPrompt,
                 groqAudioConsent = prefs.groqAudioConsent,
                 enhancementConsent = prefs.enhancementConsentFor(provider),
                 hasAnyEnhancementConsent = prefs.hasAnyEnhancementConsent(),
@@ -239,13 +242,25 @@ class AppController(private val app: SayItApplication) {
         refresh()
     }
 
-    fun setPromptPreset(preset: PromptPreset) {
-        app.preferences.promptPreset = preset
+    // 返回設定總覽去掃碼時，轉錄頁會離開導覽堆疊。
+    var promptDraft: String? = null
+    private val prompts = EnhancementPrompts {
+        app.assets.open("prompts.json").bufferedReader().use { it.readText() }
+    }
+
+    fun beginCustomPrompt(): String {
+        return promptDraft ?: prompts.beginCustomPrompt(app.preferences).also { refresh() }
+    }
+
+    fun setPromptPreset(preset: PromptPreset?) {
+        promptDraft = null
+        app.preferences.selectedPrompt = preset
         refresh()
     }
 
     fun setCustomPrompt(text: String) {
-        app.preferences.customPrompt = text
+        promptDraft = null
+        app.preferences.saveCustomPrompt(text)
         refresh()
     }
 

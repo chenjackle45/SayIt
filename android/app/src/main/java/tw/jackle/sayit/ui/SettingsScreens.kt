@@ -276,6 +276,11 @@ internal fun SettingsOverviewScreen(
     }
 }
 
+private val String.promptTooLong: Boolean get() = codePointCount(0, length) > 20_000
+
+internal fun canSavePrompt(text: String, saved: String?) =
+    text.isNotBlank() && text != saved && !text.promptTooLong
+
 @Composable
 fun TranscriptionSettingsScreen(
     groqRejected: Boolean,
@@ -296,7 +301,7 @@ fun TranscriptionSettingsScreen(
     var keyInput by remember(selectedKeyProvider) { mutableStateOf("") }
     var validating by remember { mutableStateOf(false) }
     var confirmDeleteKey by remember { mutableStateOf(false) }
-    var customPromptDraft by remember(state.customPrompt) { mutableStateOf(state.customPrompt) }
+    var customPromptDraft by rememberSaveable { mutableStateOf<String?>(null) }
 
     SettingsPageShell(title = "轉錄與整理", onBack = onBack) {
         SectionHeader("API 金鑰（AndroidKeyStore 加密儲存）")
@@ -465,36 +470,6 @@ fun TranscriptionSettingsScreen(
                     )
                 }
                 HorizontalDivider(Modifier.padding(start = 16.dp), color = c.line)
-                PromptPreset.entries.forEachIndexed { idx, preset ->
-                    if (idx > 0) HorizontalDivider(Modifier.padding(start = 16.dp), color = c.line)
-                    AppRow(
-                        title = preset.displayName,
-                        subtitle = preset.subtitle,
-                        onClick = { controller.setPromptPreset(preset) },
-                        trailing = {
-                            RadioButton(selected = state.promptPreset == preset, onClick = { controller.setPromptPreset(preset) })
-                        },
-                    )
-                }
-                if (state.promptPreset == PromptPreset.CUSTOM) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        OutlinedTextField(
-                            shape = AppFieldShape,
-                            colors = appFieldColors(),
-                            value = customPromptDraft,
-                            onValueChange = { customPromptDraft = it },
-                            label = { Text("自訂整理指示（System Prompt）") },
-                            minLines = 4,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        TextButton(onClick = {
-                            controller.setCustomPrompt(customPromptDraft)
-                            controller.showMessage("已儲存自訂整理指示")
-                        }) { Text("儲存自訂指示") }
-                    }
-                }
-                HorizontalDivider(Modifier.padding(start = 16.dp), color = c.line)
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     val count = state.shortTextThreshold
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -534,6 +509,62 @@ fun TranscriptionSettingsScreen(
                 }
             }
         }
+        if (state.enhancementEnabled) {
+            SectionHeader("整理方式")
+            AppPanel {
+                val options = if (state.hasSyncedPrompt) listOf(null) + PromptPreset.entries else PromptPreset.entries
+                options.forEachIndexed { index, preset ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(start = 16.dp), color = c.line)
+                    AppRow(
+                        title = preset?.displayName ?: "跟電腦一致",
+                        subtitle = preset?.subtitle ?: "使用電腦上的整理設定",
+                        onClick = {
+                            if (preset == PromptPreset.CUSTOM) customPromptDraft = controller.beginCustomPrompt()
+                            else controller.setPromptPreset(preset)
+                        },
+                        trailing = { RadioButton(selected = state.selectedPrompt == preset, onClick = null) },
+                    )
+                }
+            }
+        }
+    }
+
+    customPromptDraft?.let { draft ->
+        AlertDialog(
+            onDismissRequest = { customPromptDraft = null },
+            containerColor = c.card,
+            title = { Text("自訂指示", color = c.ink) },
+            text = {
+                OutlinedTextField(
+                    shape = AppFieldShape,
+                    colors = appFieldColors(),
+                    value = draft,
+                    onValueChange = {
+                        customPromptDraft = it
+                        controller.promptDraft = it
+                    },
+                    minLines = 8,
+                    maxLines = 12,
+                    modifier = Modifier.fillMaxWidth(),
+                    supportingText = {
+                        if (draft.promptTooLong) Text("自訂指示超過 20,000 字元，請縮短後再儲存。", color = c.warning)
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = canSavePrompt(draft, state.localCustomPrompt), onClick = {
+                    controller.setCustomPrompt(draft)
+                    customPromptDraft = null
+                    controller.showMessage("已儲存自訂整理指示")
+                }) { Text("儲存自訂指示") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    controller.promptDraft = null
+                    customPromptDraft = null
+                }) { Text("取消", color = c.secondary) }
+            },
+        )
     }
 
     if (confirmDeleteKey) {

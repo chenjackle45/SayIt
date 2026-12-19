@@ -74,6 +74,37 @@ extension SharedKeychain: SyncKeychain {}
         }
     }
 
+    private var localPrompt: [String: String] {
+        get { defaults.dictionary(forKey: "localPrompt") as? [String: String] ?? [:] }
+        nonmutating set { defaults.set(newValue, forKey: "localPrompt") }
+    }
+
+    var localPromptMode: String? { localPrompt["mode"] }
+
+    func selectPrompt(_ mode: String?) {
+        localPrompt["mode"] = mode
+    }
+
+    func beginCustomPrompt() throws -> String {
+        if let text = localPrompt["text"] {
+            selectPrompt("custom")
+            return text
+        }
+        if let item = try local(), item.usesScan, let text = try content(item).settings.customPrompt {
+            return text
+        }
+        return try effectiveSettings(expecting: source()).snapshot.systemPrompt
+    }
+
+    func canSavePrompt(_ text: String) -> Bool {
+        text.unicodeScalars.count <= 20_000 && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && text != localPrompt["text"]
+    }
+
+    func saveCustomPrompt(_ text: String) {
+        localPrompt = ["mode": "custom", "text": text]
+    }
+
     func effectiveSettings(expecting source: SyncSource) throws -> (snapshot: IosSnapshot, hasSync: Bool, canFollow: Bool) {
         let synced = try IosSyncedSettings.snapshot { try read($0, expecting: source) }
         let prompts = try resources.get()
@@ -86,6 +117,14 @@ extension SharedKeychain: SyncKeychain {}
             settings = IosSnapshot(version: 1, whisperPrompt: "", whisperModel: "whisper-large-v3", language: nil,
                 transcriptLocale: "zh-TW", provider: .groq, model: "", systemPrompt: prompt,
                 wrapTranscript: true, threshold: 0, updatedAt: "")
+        }
+        let prompt = localPrompt
+        if let mode = prompt["mode"] {
+            let localized = settings.language == nil ? prompts.content.autoByUiLocale : prompts.content.byLocale
+            let custom = mode == "custom"
+            guard let text = custom ? prompt["text"] : localized[settings.transcriptLocale]?[mode] else { throw SyncError.invalidData }
+            settings.systemPrompt = text
+            settings.wrapTranscript = custom ? text.contains("<transcript>") : mode == "minimal"
         }
         let choice = localChoice
         if let choice {

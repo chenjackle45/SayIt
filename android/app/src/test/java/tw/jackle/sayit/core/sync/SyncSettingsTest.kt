@@ -44,7 +44,9 @@ internal class MemoryPreferences(vararg initial: Pair<String, Any>) {
                 proxy(SharedPreferences.Editor::class.java) { editor, action, params ->
                     when (action) {
                         "putString", "putInt", "putBoolean" -> {
-                            changes[params[0] as String] = params[1]!!
+                            val key = params[0] as String
+                            val value = params[1]
+                            if (value == null) removed += key else changes[key] = value
                             editor
                         }
                         "remove" -> {

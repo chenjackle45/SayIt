@@ -76,6 +76,16 @@ class AppPreferences internal constructor(private val prefs: SharedPreferences) 
                 .putBoolean("short_text_migrated", true)
                 .apply()
         }
+        if (!prefs.contains("ui_locale") && (prefs.contains("prompt_preset") || prefs.contains("custom_prompt"))) {
+            val preset = prefs.getString("prompt_preset", null)
+            val text = prefs.getString("custom_prompt", null)
+            val edit = prefs.edit().remove("prompt_preset").remove("custom_prompt")
+            if (!text.isNullOrBlank()) edit.putString("local_custom_prompt", text)
+            if (preset != null && (preset != PromptPreset.CUSTOM.id || !text.isNullOrBlank())) {
+                edit.putString("local_prompt_preset", preset)
+            }
+            edit.apply()
+        }
     }
 
     val uiLocale: String get() = prefs.getString("ui_locale", null) ?: "zh-TW"
@@ -186,13 +196,28 @@ class AppPreferences internal constructor(private val prefs: SharedPreferences) 
         prefs.edit().remove("local_enhancement_provider").remove("local_enhancement_model").apply()
     }
 
-    var promptPreset: PromptPreset
-        get() = PromptPreset.fromId(prefs.getString("prompt_preset", null))
-        set(value) { prefs.edit().putString("prompt_preset", value.id).apply() }
+    val hasSyncedPrompt: Boolean get() = prefs.contains("prompt_preset")
+    val localCustomPrompt: String? get() = prefs.getString("local_custom_prompt", null)
+    val syncedCustomPrompt: String? get() = prefs.getString("custom_prompt", null)
 
-    var customPrompt: String
-        get() = prefs.getString("custom_prompt", "") ?: ""
-        set(value) { prefs.edit().putString("custom_prompt", value).apply() }
+    // null 代表跟電腦一致。尚未同步時顯示精簡，但不把預設值寫成本機選擇。
+    var selectedPrompt: PromptPreset?
+        get() {
+            val local = prefs.getString("local_prompt_preset", null)
+            return if (local == null && hasSyncedPrompt) null else PromptPreset.fromId(local)
+        }
+        set(value) { prefs.edit().putString("local_prompt_preset", value?.id).apply() }
+
+    val promptPreset: PromptPreset
+        get() = selectedPrompt ?: PromptPreset.fromId(prefs.getString("prompt_preset", null))
+
+    val customPrompt: String
+        get() = (if (selectedPrompt == null) syncedCustomPrompt else localCustomPrompt).orEmpty()
+
+    fun saveCustomPrompt(text: String) {
+        prefs.edit().putString("local_prompt_preset", PromptPreset.CUSTOM.id)
+            .putString("local_custom_prompt", text).apply()
+    }
 
     val shortTextEnabled: Boolean get() = prefs.getBoolean("short_text_enabled", false)
     val shortTextClamped: Boolean get() = prefs.getBoolean("short_text_clamped", false)

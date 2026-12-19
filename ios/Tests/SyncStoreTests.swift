@@ -309,6 +309,89 @@ final class FakeSyncKeychain: SyncKeychain {
         XCTAssertEqual(try keyboard.effectiveSettings(expecting: .iCloud).snapshot.model, "gemini-3.5-flash-lite")
     }
 
+    func testPhonePromptRequests() throws {
+        func request() throws -> [String] {
+            let snapshot = try XCTUnwrap(SpeechRequest(.record, store: store).snapshot)
+            let sent = try TextEnhancement.makeRequest(raw: "原文", snapshot: snapshot, key: "test")
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(sent.httpBody)) as? [String: Any])
+            return try XCTUnwrap(body["messages"] as? [[String: String]]).compactMap { $0["content"] }
+        }
+        let auto = try XCTUnwrap(testPrompts().content.autoByUiLocale["zh-TW"])
+        let minimal = try XCTUnwrap(auto["minimal"])
+        let active = try XCTUnwrap(auto["active"])
+        let tagged = "<transcript>\n原文\n</transcript>"
+        XCTAssertEqual(try request(), [minimal, tagged])
+        store.selectPrompt("active")
+        XCTAssertEqual(try request(), [active, "原文"])
+        XCTAssertEqual(try store.beginCustomPrompt(), active)
+        XCTAssertEqual(try request(), [active, "原文"])
+        store.saveCustomPrompt("我自己寫的")
+        XCTAssertEqual(try request(), ["我自己寫的", "原文"])
+        store.selectPrompt("minimal")
+        XCTAssertEqual(try request(), [minimal, tagged])
+        store.saveCustomPrompt(minimal + "保留語氣")
+        XCTAssertEqual(try request(), [minimal + "保留語氣", tagged])
+        XCTAssertEqual(try store.beginCustomPrompt(), minimal + "保留語氣")
+    }
+
+    func testPromptSourcesAndLocale() async throws {
+        store.localChoice = (.groq, "openai/gpt-oss-20b")
+        let prompts = try testPrompts()
+        try await apply(testBundle(settings: ["promptMode": "minimal", "customPrompt": "另存的指示"]))
+        XCTAssertEqual(try store.beginCustomPrompt(), "另存的指示")
+        XCTAssertNil(store.localPromptMode)
+        store.selectPrompt("active")
+        try store.selectScan(false)
+        XCTAssertEqual(try store.beginCustomPrompt(), prompts.content.autoByUiLocale["zh-TW"]?["active"])
+        store.saveCustomPrompt("手機")
+        for scan in [false, true] {
+            let text = scan ? "掃碼 <transcript>" : "雲端 <transcript>"
+            let bundle = try testBundle(settings: ["promptMode": "custom", "customPrompt": text,
+                "uiLocale": "en", "transcriptionLocale": scan ? "ja" : "auto"])
+            if scan { try await apply(bundle) }
+            else {
+                let cloud = try prompts.convert(bundle, previous: nil, at: Date()).content.snapshot
+                vault.values[.snapshot] = String(decoding: try JSONEncoder().encode(cloud), as: UTF8.self)
+            }
+            func current() throws -> IosSnapshot { try store.effectiveSettings(expecting: store.source()).snapshot }
+            XCTAssertEqual(try current().systemPrompt, "手機")
+            store.selectPrompt(nil)
+            XCTAssertEqual(try current().systemPrompt, text)
+            XCTAssertFalse(try current().wrapTranscript)
+            XCTAssertEqual(try current().model, "openai/gpt-oss-20b")
+            let localized = scan ? prompts.content.byLocale["ja"] : prompts.content.autoByUiLocale["en"]
+            for mode in ["minimal", "active"] {
+                store.selectPrompt(mode)
+                XCTAssertEqual(try current().systemPrompt, localized?[mode])
+                XCTAssertEqual(try current().wrapTranscript, mode == "minimal")
+            }
+            XCTAssertEqual(try store.beginCustomPrompt(), "手機")
+            XCTAssertEqual(try current().systemPrompt, "手機")
+        }
+    }
+
+    func testBuiltInWrappingDependsOnMode() throws {
+        let data = Data(#"{"content":{"autoByUiLocale":{"zh-TW":{"minimal":"精簡","active":"<transcript>"}},"byLocale":{}}}"#.utf8)
+        let prompts = try SyncPrompts(prompts: data, models: syncFixture("sync-ios/models"))
+        let phone = SyncStore(keychain: vault, container: root, defaults: defaults, resources: .success(prompts))
+        phone.selectPrompt("minimal")
+        XCTAssertTrue(try phone.effectiveSettings(expecting: .iCloud).snapshot.wrapTranscript)
+        phone.selectPrompt("active")
+        XCTAssertFalse(try phone.effectiveSettings(expecting: .iCloud).snapshot.wrapTranscript)
+    }
+
+    func testPromptSaveLimits() throws {
+        let limit = String(repeating: "😀", count: 20_000)
+        XCTAssertFalse(store.canSavePrompt(" \n\t"))
+        XCTAssertTrue(store.canSavePrompt(limit))
+        XCTAssertFalse(store.canSavePrompt(limit + "\u{301}"))
+        let seed = try store.beginCustomPrompt()
+        XCTAssertTrue(store.canSavePrompt(seed))
+        store.saveCustomPrompt(seed)
+        XCTAssertFalse(store.canSavePrompt(seed))
+        XCTAssertTrue(store.canSavePrompt(seed + "改"))
+    }
+
     func testChoiceSurvivesBothSources() async throws {
         store.localChoice = (.gemini, "gemini-3.6-flash")
         let bundle = try testBundle(settings: ["llmProvider": "anthropic", "llmModel": "claude-haiku-5-5",
