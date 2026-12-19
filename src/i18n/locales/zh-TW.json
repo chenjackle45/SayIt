@@ -84,6 +84,11 @@
       "preset": "簡易",
       "custom": "自訂",
       "triggerKey": "觸發鍵",
+      "cancelKey": "取消錄音鍵",
+      "cancelHint": "在終端機或 Claude Code 裡使用時，建議改成 F13 這類不常用的鍵，避免 ESC 同時中斷前景程式。",
+      "cancelReset": "取消錄音鍵與觸發鍵的主鍵相同，已將取消錄音鍵重設為 ESC。",
+      "keyConflict": "取消錄音鍵與觸發鍵不能使用相同的主鍵。",
+      "primaryRequired": "請按一個非修飾鍵，可搭配修飾鍵。",
       "customTriggerKey": "自訂觸發鍵",
       "releaseAllHint": "請先放開所有按鍵，再按下想設定的組合",
       "notSet": "未設定",
@@ -571,10 +576,12 @@
       "conflictWarning": "此按鍵（{displayName}）可能與系統快捷鍵衝突，建議選擇其他按鍵",
       "capslockWarning": "CapsLock 在 macOS 的 Hold 模式下可能不穩定，建議使用 Toggle 模式或選擇其他按鍵",
       "presetHint": "此按鍵已在簡易模式中可用，建議切換至簡易模式",
+      "busy": "請先停止錄音，再錄製按鍵。",
+      "cancelRecordingTimeout": "未偵測到按鍵。請嘗試其他按鍵。",
       "recordingTimeout": "未偵測到按鍵。部分系統鍵無法錄製，請嘗試其他按鍵，或在簡易模式選擇支援的按鍵。",
       "unsupportedKey": "不支援此按鍵",
       "keycodeCollision": "此按鍵在 macOS 上與 {target} 共用相同代碼，兩者會同時觸發",
-      "escReserved": "ESC 鍵已保留為全域中斷鍵，無法作為觸發鍵使用"
+      "escReserved": "ESC 不能當觸發鍵，觸發鍵也不能與取消錄音鍵使用相同的主鍵。"
     }
   },
   "format": {

@@ -35,7 +35,8 @@ vi.mock("@tauri-apps/api/window", () => ({
 }));
 vi.mock("../../src/stores/useSettingsStore", () => ({
   useSettingsStore: () => ({
-    loadSettings: vi.fn(async () => {
+    loadSettings: vi.fn(async (isMainWindow: boolean) => {
+      expect(isMainWindow).toBe(true);
       h.order.push("loadSettings");
     }),
     prepareOnboarding: h.prepareOnboarding,

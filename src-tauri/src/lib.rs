@@ -108,10 +108,11 @@ fn update_hotkey_config(
     app: tauri::AppHandle,
     trigger_key: plugins::hotkey_listener::TriggerKey,
     trigger_mode: plugins::hotkey_listener::TriggerMode,
+    cancel_key: plugins::hotkey_listener::CancelKey,
 ) -> Result<(), String> {
     let state = app.state::<plugins::hotkey_listener::HotkeyListenerState>();
     log::info!("[hotkey-listener] Config updated: key={trigger_key:?}, mode={trigger_mode:?}");
-    state.update_config(trigger_key, trigger_mode);
+    state.update_config(trigger_key, trigger_mode, cancel_key);
     Ok(())
 }
 

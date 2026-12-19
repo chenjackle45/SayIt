@@ -84,6 +84,11 @@
       "preset": "Preset",
       "custom": "Custom",
       "triggerKey": "Trigger Key",
+      "cancelKey": "Cancel recording key",
+      "cancelHint": "In a terminal or Claude Code, choose a rarely used key like F13 so ESC won’t also interrupt the foreground app.",
+      "cancelReset": "The primary keys matched. The cancel recording key was reset to ESC.",
+      "keyConflict": "Use different primary keys for triggering and canceling a recording.",
+      "primaryRequired": "Press a non-modifier key, optionally with modifiers.",
       "customTriggerKey": "Custom Trigger Key",
       "releaseAllHint": "Release all keys first, then press the combination you want",
       "notSet": "Not Set",
@@ -571,10 +576,12 @@
       "conflictWarning": "This key ({displayName}) may conflict with system shortcuts. Consider choosing a different key",
       "capslockWarning": "CapsLock may be unstable in Hold mode on macOS. Consider using Toggle mode or choosing a different key",
       "presetHint": "This key is available in Preset mode. Consider switching to Preset mode",
+      "busy": "Stop recording audio before setting a shortcut.",
+      "cancelRecordingTimeout": "No key detected. Try another key.",
       "recordingTimeout": "No key detected. Some system keys cannot be recorded. Try another key, or choose a supported key in Preset mode.",
       "unsupportedKey": "This key is not supported",
       "keycodeCollision": "This key shares the same keycode as {target} on macOS. Both will trigger simultaneously",
-      "escReserved": "ESC is reserved as the global abort key and cannot be used as a trigger key"
+      "escReserved": "ESC cannot trigger a recording. The trigger and cancel shortcuts must also have different primary keys."
     }
   },
   "format": {

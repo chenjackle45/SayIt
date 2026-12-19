@@ -5,6 +5,7 @@ import type { RecordingCapturedPayload, RecordingRejectedPayload } from "../../s
 type Handler<T> = (event: { payload: T }) => void;
 
 // ── 可控的 Tauri 邊界 ──
+let startArgs: unknown;
 const invokeCalls: string[] = [];
 let startDeferred: { resolve: () => void; reject: (e: unknown) => void } | null = null;
 type ListenDeferred = { name: string; ok: () => void; fail: (e: unknown) => void };
@@ -13,9 +14,10 @@ const listeners = new Map<string, Set<Handler<unknown>>>();
 const unlistenSpy = vi.fn();
 
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: (cmd: string) => {
+  invoke: (cmd: string, args: unknown) => {
     invokeCalls.push(cmd);
     if (cmd === "start_hotkey_recording") {
+      startArgs = args;
       return new Promise<void>((resolve, reject) => {
         startDeferred = { resolve, reject };
       });
@@ -112,6 +114,22 @@ describe("useHotkeyRecordingSession（每輪最多一個終態回呼）", () => 
     for (const s of liveSessions.splice(0)) s.stop();
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it("取消鍵錄製允許 Alt+ESC，下一輪觸發鍵仍拒絕 ESC", async () => {
+    const { session, cb } = makeSession();
+    const pending = session.start(true);
+    await settleListeners();
+    expect(startArgs).toEqual({ forCancel: true });
+    startDeferred!.resolve();
+    await pending;
+    domPress("AltRight", "Alt");
+    domPress("Escape", "Escape");
+    expect(cb.onCaptured).toHaveBeenCalledWith({ keycode: 27, modifiers: ["option"], chordKeycodes: [] });
+    await startAndArm(session);
+    expect(startArgs).toEqual({ forCancel: false });
+    domPress("Escape", "Escape");
+    expect(cb.onRejected).toHaveBeenCalledWith(ESC);
   });
 
   it("[P0] start() 當下（尚未 await）DOM 監聽已掛上", () => {
@@ -260,13 +278,26 @@ describe("useHotkeyRecordingSession（每輪最多一個終態回呼）", () => 
     expect(terminalCount(cb)).toBe(1);
   });
 
+  it("錄音中拒絕錄鍵，提示停止錄音並解除 DOM 監聽", async () => {
+    const { session, cb } = makeSession();
+    const pending = session.start(true);
+    await settleListeners();
+    startDeferred!.reject("hotkey_busy");
+    await pending;
+    expect(cb.onStartFailed).toHaveBeenCalledWith("請先停止錄音，再錄製按鍵。");
+    domPress("KeyK", "k");
+    expect(cb.onCaptured).not.toHaveBeenCalled();
+  });
+
   it("[P0] start 失敗 → onStartFailed 一次；captured 與 timeout 都不再觸發", async () => {
     const { session, cb } = makeSession();
     const p = session.start();
     await settleListeners();
-    startDeferred!.reject(new Error("boom"));
+    const failure = new Error("boom");
+    startDeferred!.reject(failure);
     await p;
     expect(cb.onStartFailed).toHaveBeenCalledTimes(1);
+    expect(cb.onStartFailed).toHaveBeenCalledWith(failure);
     emitTauri(CAPTURED_EVENT, CAPTURED_K);
     vi.advanceTimersByTime(10_000);
     expect(terminalCount(cb)).toBe(1);
