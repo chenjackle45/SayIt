@@ -80,10 +80,10 @@ test('同步提示、入口與成功後刷新', () => {
 
 test('來源讀取失敗不顯示過期狀態，只轉錄不警告缺整理金鑰', () => {
   const model = read('App/AppModel.swift');
-  assert.match(model, /source = try store\.source\(\)\s*hasScan = try store\.hasScan\(\)\s*for provider in EnhancementProvider\.allCases[^]*?snapshot = try IosSyncedSettings\.snapshot[^]*?dictionary = try IosSyncedSettings\.dictionary[^]*?catch \{\s*source = nil/);
+  assert.match(model, /let current = try store\.source\(\)\s*source = current\s*hasScan = try store\.hasScan\(\)\s*for provider in EnhancementProvider\.allCases[^]*?settings = try [^\n]*effectiveSettings[^\n]*[^]*?dictionary = try IosSyncedSettings\.dictionary[^]*?catch \{\s*source = nil/);
   assert.match(model, /catch \{\s*source = nil\s*hasScan = false/);
   assert.match(model, /guard let source else [^\n]+\s*consent = try store\.read\(\.consent, expecting: source\)/);
-  assert.match(model, /hasScan = false\s*keyStatuses = \[:\]\s*snapshot = nil\s*dictionary = nil\s*syncProblems\.append\("無法讀取資料來源，請解鎖後重試。"\)/);
+  assert.match(model, /hasScan = false\s*keyStatuses = \[:\]\s*settings = nil\s*dictionary = nil\s*syncProblems\.append\("無法讀取資料來源，請解鎖後重試。"\)/);
   assert.ok(model.includes('if let source { syncProblems.append("無法讀取\\(source.title)的傳送同意：\\(error.localizedDescription)") }'));
   const settings = read('App/SettingsView.swift');
   assert.match(settings, /"掃碼（電腦）"\)\.tag\(true\)\.disabled\(!model\.hasScan\)/);
