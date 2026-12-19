@@ -56,7 +56,7 @@ struct SyncPresentation {
         if network == .closed { return "請在電腦按「顯示同步碼」重掃；碼還在畫面上就先關閉" }
         if requiresPin && network == .failed {
             return total == 0 ? "連不上電腦。換到同一個 Wi-Fi 後，在電腦關閉同步碼，再按「顯示同步碼」重新掃。" :
-                "連不上電腦，請在電腦按「改用多張碼」。若本輪已關閉，請在電腦按「顯示同步碼」。"
+                "連不上電腦。請讓手機和電腦連同一個 Wi-Fi，在電腦關閉同步碼，再按「顯示同步碼」重掃。沒有同一個 Wi-Fi，就按「改用多張碼」。"
         }
         if network == .permissionNeeded { return "尚未取得區網權限。請允許「區域網路」，手機繼續對準螢幕。" }
         if network == .failed || network == .denied {

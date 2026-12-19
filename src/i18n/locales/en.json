@@ -37,7 +37,7 @@
     "fallback": "Can’t connect? Use multiple codes",
     "confirm": "Check your phone to make sure it received everything.",
     "back": "Back to sync",
-    "guide": "In SayIt on your phone, tap “Sync from computer” or go to Settings and tap “Update from computer”. Tap “Start scanning” and allow camera access.",
+    "guide": "In SayIt on your phone, tap “Sync from computer” or go to Settings and tap “Update from computer”. Tap “Start scanning” and allow camera access. Your phone and computer must be on the same Wi-Fi. After you scan, a 4-digit code appears here.",
     "aim": "Keep your camera pointed at the screen until your phone confirms it has all the codes. Missed codes will appear again.",
     "sent": "Sent",
     "wifiOnly": "Your dictionary is large. Connect your phone and computer to the same Wi-Fi network.",

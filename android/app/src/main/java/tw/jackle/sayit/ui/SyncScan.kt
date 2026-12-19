@@ -285,7 +285,7 @@ internal class SyncScan(
                 null -> when {
                     pin != null -> closed()
                     header.n == 0 -> hint = "連不上電腦。換到同一個 Wi-Fi 後，在電腦關閉同步碼，再按「顯示同步碼」重新掃。"
-                    else -> hint = "連不上電腦，請在電腦按「改用多張碼」。若本輪已關閉，請在電腦按「顯示同步碼」。"
+                    else -> hint = "連不上電腦。請讓手機和電腦連同一個 Wi-Fi，在電腦關閉同步碼，再按「顯示同步碼」重掃。沒有同一個 Wi-Fi，就按「改用多張碼」。"
                 }
             }
         }
