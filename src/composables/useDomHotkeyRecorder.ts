@@ -62,8 +62,8 @@ export function createDomRecordingState() {
     snapshot = [];
   }
 
-  function onKeyDown(code: string, key: string): DomRecordingResult {
-    if (code === "Escape") {
+  function onKeyDown(code: string, key: string, forCancel?: boolean): DomRecordingResult {
+    if (code === "Escape" && !forCancel) {
       reset();
       return { kind: "rejected", payload: { reason: "esc_reserved" } };
     }
@@ -103,6 +103,7 @@ export function createDomRecordingState() {
 }
 
 export interface DomHotkeyRecorderCallbacks {
+  forCancel?: boolean;
   onCaptured: (payload: RecordingCapturedPayload) => void;
   onRejected: (payload: RecordingRejectedPayload) => void;
 }
@@ -139,7 +140,7 @@ export function createDomHotkeyRecorder() {
   function onKeyDown(event: KeyboardEvent) {
     event.preventDefault();
     event.stopPropagation();
-    deliver(state.onKeyDown(event.code, event.key));
+    deliver(state.onKeyDown(event.code, event.key, callbacks?.forCancel));
   }
 
   function onKeyUp(event: KeyboardEvent) {

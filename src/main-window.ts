@@ -67,7 +67,7 @@ async function bootstrap() {
   await router.isReady();
 
   const settingsStore = useSettingsStore();
-  await settingsStore.loadSettings();
+  await settingsStore.loadSettings(true);
   const showMigrationNoticeOnStartup = settingsStore.migrationNoticePending;
   await settingsStore.prepareOnboarding();
   await settingsStore.initializeAutoStart();

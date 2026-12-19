@@ -177,6 +177,18 @@ it.each(["esc_reserved", "unsupported"])("錄鍵拒絕%s顯示具體訊息", asy
   expect(document.body.textContent).toContain(reason === "esc_reserved" ? settings.getEscapeReservedMessage() : settings.getHotkeyUnsupportedKeyMessage());
   await action("back").trigger("click"); expect(document.querySelector('[role="alert"]')).toBeNull();
 });
+it("引導錄製與取消鍵同主鍵的組合時保留原觸發鍵並提示", async () => {
+  const { settings } = await render(false, true);
+  await settings.saveCancelKey({ keycode: 124, modifiers: [] });
+  const original = settings.hotkeyConfig?.triggerKey;
+  await action("next").trigger("click");
+  Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === "更換按鍵")!.click();
+  await flushPromises();
+  h.listeners.get("hotkey:recording-captured")!({ payload: { keycode: 124, modifiers: ["shift"], chordKeycodes: [] } });
+  await flushPromises();
+  expect(settings.hotkeyConfig?.triggerKey).toEqual(original);
+  expect(document.body.textContent).toContain("取消錄音鍵與觸發鍵不能使用相同的主鍵");
+});
 it("錄鍵儲存失敗顯示錯誤", async () => {
   await render(false, true); await action("next").trigger("click");
   h.save.mockRejectedValueOnce(new Error("按鍵儲存失敗"));

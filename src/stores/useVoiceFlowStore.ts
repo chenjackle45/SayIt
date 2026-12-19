@@ -1198,6 +1198,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     } catch (error) {
       const errorMessage = await microphonePermissionMessage(getMicrophoneErrorMessage(error), t(isWindowsPlatform() ? "permissionHealth.windowsMicrophone" : "permissionHealth.microphoneDenied"));
       if (probeEpoch !== recordingEpoch) return;
+      // Toggle 沒錄成要歸零，否則後端仍當作錄音中。Hold 可能還按著鍵，歸零會被連發重新觸發。
+      if (useSettingsStore().triggerMode === "toggle") void invoke("reset_hotkey_state").catch(() => {});
       const technicalErrorMessage = extractErrorMessage(error);
       failRecordingFlow(
         errorMessage,

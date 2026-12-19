@@ -98,6 +98,7 @@ impl DoubleTapState {
 /// `held`：錄製期間按下且尚未放開的實體修飾鍵（按下順序）；
 /// `snapshot`：最近一次修飾鍵按下當下同時按著的集合——純修飾鍵全放開時以它決定錄成單鍵還是和弦。
 struct RecordingState {
+    for_cancel: bool,
     is_active: bool,
     held: Vec<u16>,
     snapshot: Vec<u16>,
@@ -106,10 +107,21 @@ struct RecordingState {
 impl RecordingState {
     fn new() -> Self {
         Self {
+            for_cancel: false,
             is_active: false,
             held: Vec::new(),
             snapshot: Vec::new(),
         }
+    }
+
+    fn start(&mut self, for_cancel: bool) {
+        self.reset();
+        self.for_cancel = for_cancel;
+        self.is_active = true;
+    }
+
+    fn rejects_escape(&self, keycode: u16, escape: u16) -> bool {
+        keycode == escape && !self.for_cancel
     }
 
     fn reset(&mut self) {
@@ -155,7 +167,7 @@ impl RecordingState {
         }
     }
 
-    /// 一般鍵按下：以目前 `held` 映射成修飾旗標（左右去重）擷取。ESC 由呼叫端先擋。
+    /// 一般鍵按下：以目前 `held` 映射成修飾旗標（左右去重）擷取。觸發鍵的 ESC 由呼叫端先擋。
     fn on_primary_key_down(
         &mut self,
         keycode: u16,
@@ -186,7 +198,27 @@ struct RecordingRejectedPayload {
     reason: String,
 }
 
+#[derive(Deserialize)]
+pub struct CancelKey {
+    keycode: u16,
+    modifiers: Vec<ModifierFlag>,
+}
+
+impl Default for CancelKey {
+    fn default() -> Self {
+        Self {
+            keycode: if cfg!(target_os = "macos") {
+                macos_keycodes::ESCAPE
+            } else {
+                0x1B
+            },
+            modifiers: vec![],
+        }
+    }
+}
+
 struct HotkeySharedState {
+    cancel_key: CancelKey,
     trigger_key: TriggerKey,
     trigger_mode: TriggerMode,
     active_modifiers: HashSet<ModifierFlag>,
@@ -196,6 +228,31 @@ struct HotkeySharedState {
     double_tap: DoubleTapState,
     recording: RecordingState,
     toggle_long_press_fired: bool,
+}
+
+impl HotkeySharedState {
+    #[cfg(target_os = "macos")]
+    fn cancel_macos_key_down(&mut self, keycode: u16, flags: CGEventFlags, source_pid: i64) -> bool {
+        if source_pid == i64::from(std::process::id()) || keycode != self.cancel_key.keycode {
+            return false;
+        }
+        // 取消後仍按住的修飾鍵不會再送 FlagsChanged。
+        self.active_modifiers = extract_active_modifiers_macos(flags);
+        self.cancel_on_key_down(keycode, true)
+    }
+
+    fn cancel_on_key_down(&mut self, keycode: u16, is_down: bool) -> bool {
+        let required = &self.cancel_key.modifiers;
+        let matches = is_down
+            && self.cancel_key.keycode == keycode
+            && (required.is_empty()
+                || (required.len() == self.active_modifiers.len()
+                    && required.iter().all(|m| self.active_modifiers.contains(m))));
+        if matches {
+            self.double_tap.clear();
+        }
+        matches
+    }
 }
 
 pub struct HotkeyListenerState {
@@ -219,6 +276,18 @@ impl Clone for HotkeyListenerState {
 }
 
 impl HotkeyListenerState {
+    fn start_key_recording(&self, for_cancel: bool) -> Result<(), &'static str> {
+        if let Ok(mut shared) = self.shared.lock() {
+            // 保留 Hold 放開或 Toggle 下次短按的停止路徑。
+            if self.is_pressed.load(Ordering::SeqCst) || self.is_toggled_on.load(Ordering::SeqCst) {
+                return Err("hotkey_busy");
+            }
+            shared.recording.start(for_cancel);
+        }
+        log::info!("[hotkey-listener] Recording mode started");
+        Ok(())
+    }
+
     pub fn reset_key_states(&self) {
         self.is_pressed.store(false, Ordering::SeqCst);
         self.is_toggled_on.store(false, Ordering::SeqCst);
@@ -239,8 +308,9 @@ impl HotkeyListenerState {
         }
     }
 
-    pub fn update_config(&self, key: TriggerKey, mode: TriggerMode) {
+    pub fn update_config(&self, key: TriggerKey, mode: TriggerMode, cancel_key: CancelKey) {
         if let Ok(mut shared) = self.shared.lock() {
+            shared.cancel_key = cancel_key;
             shared.trigger_key = key;
             shared.trigger_mode = mode;
             shared.double_tap.clear();
@@ -570,7 +640,7 @@ use core_foundation::runloop::{kCFRunLoopCommonModes, CFRunLoop};
 #[cfg(target_os = "macos")]
 use core_graphics::event::{
     CGEventFlags, CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement,
-    CGEventType,
+    CGEventType, EventField,
 };
 
 // gh-30：兩平台都要編（`modifier_family_macos` 與測試無條件引用）；ESCAPE 等只在 macOS 用到
@@ -731,7 +801,7 @@ fn family_flag_set_macos(keycode: u16, flags: CGEventFlags) -> bool {
 }
 
 /// Handle non-modifier key events during recording mode (macOS).
-/// gh-30：修飾鍵轉移已在 event tap 第一把鎖內消費；這裡只處理一般鍵：ESC 拒絕、其他鍵以目前 held 擷取。
+/// gh-30：修飾鍵轉移已在 event tap 第一把鎖內消費；這裡只處理一般鍵：錄製觸發鍵時拒絕 ESC、其他鍵以目前 held 擷取。
 #[cfg(target_os = "macos")]
 fn handle_recording_event_macos<R: Runtime>(
     app_handle: &AppHandle<R>,
@@ -751,7 +821,7 @@ fn handle_recording_event_macos<R: Runtime>(
             };
 
             // ESC: reject (reserved key)
-            if keycode == macos_keycodes::ESCAPE {
+            if shared.recording.rejects_escape(keycode, macos_keycodes::ESCAPE) {
                 shared.recording.reset();
                 drop(shared);
                 let _ = app_handle.emit(
@@ -830,6 +900,12 @@ pub(super) fn start_event_tap<R: Runtime>(
 
                 // Recording mode: delegate to recording handler, skip all trigger logic
                 if is_recording {
+                    // 轉錄完成時自家送出的 Cmd+V 不能被錄成按鍵
+                    if event.get_integer_value_field(EventField::EVENT_SOURCE_UNIX_PROCESS_ID)
+                        == i64::from(std::process::id())
+                    {
+                        return None;
+                    }
                     if let Some(payload) = recording_captured {
                         log::info!(
                             "[hotkey-listener] recording captured keycode={} mods=[] chord={:?}",
@@ -856,6 +932,17 @@ pub(super) fn start_event_tap<R: Runtime>(
                         shared.active_modifiers = extract_active_modifiers_macos(flags);
                     }
 
+                    if matches!(event_type, CGEventType::KeyDown)
+                        && shared.cancel_macos_key_down(
+                            keycode,
+                            event.get_flags(),
+                            event.get_integer_value_field(EventField::EVENT_SOURCE_UNIX_PROCESS_ID),
+                        )
+                    {
+                        drop(shared);
+                        let _ = app_handle.emit("escape:pressed", ());
+                        return None;
+                    }
                     let mods = shared.active_modifiers.clone();
                     (
                         shared.trigger_key.clone(),
@@ -915,15 +1002,6 @@ pub(super) fn start_event_tap<R: Runtime>(
                         }
                     }
                     CGEventType::KeyDown => {
-                        // ESC key: always emit, also clears double-tap state
-                        if keycode == macos_keycodes::ESCAPE {
-                            if let Ok(mut shared) = state.shared.lock() {
-                                shared.double_tap.clear();
-                            }
-                            let _ = app_handle.emit("escape:pressed", ());
-                            return None;
-                        }
-
                         // Combo trigger: check primary key + modifiers (using snapshot from initial lock)
                         if let TriggerKey::Combo {
                             ref modifiers,
@@ -1016,13 +1094,11 @@ pub fn reset_hotkey_state(state: tauri::State<'_, HotkeyListenerState>) {
 }
 
 #[tauri::command]
-pub fn start_hotkey_recording(state: tauri::State<'_, HotkeyListenerState>) {
-    if let Ok(mut shared) = state.shared.lock() {
-        shared.recording.reset();
-        shared.recording.is_active = true;
-    }
-    state.is_pressed.store(false, Ordering::SeqCst);
-    log::info!("[hotkey-listener] Recording mode started");
+pub fn start_hotkey_recording(
+    state: tauri::State<'_, HotkeyListenerState>,
+    for_cancel: bool,
+) -> Result<(), &'static str> {
+    state.start_key_recording(for_cancel)
 }
 
 #[tauri::command]
@@ -1051,7 +1127,7 @@ mod windows_hook {
     const VK_RCONTROL: u32 = 0xA3;
     const VK_LMENU: u32 = 0xA4;
     const VK_RMENU: u32 = 0xA5;
-    const VK_ESCAPE: u32 = 0x1B;
+    const VK_ESCAPE: u16 = 0x1B;
     const VK_F23: u32 = 0x86;
 
     type KeyHandler = Box<dyn Fn(bool, &TriggerMode) + Send + Sync>;
@@ -1067,16 +1143,15 @@ mod windows_hook {
 
     static CONTEXT: OnceLock<HookContext> = OnceLock::new();
 
-    /// gh-30：錄製中的一般鍵（非修飾鍵）處理：ESC 拒絕、其他鍵以目前 held 擷取。
+    /// gh-30：錄製中的一般鍵（非修飾鍵）處理：錄製觸發鍵時拒絕 ESC、其他鍵以目前 held 擷取。
     /// 修飾鍵轉移已在 `hook_proc` 第一把鎖內消費；不再讀 `GetKeyState`
     /// （hook 執行緒上讀到的是與紀錄相容的「事件前狀態」：按下讀到沒按、放開讀到還按著）。
-    fn handle_recording_event_windows(ctx: &HookContext, vk: u16, is_key_down: bool) {
+    fn handle_recording_event_windows(ctx: &HookContext, vk: u16, is_key_down: bool, reject_escape: bool) {
         if !is_key_down {
             return;
         }
 
-        // ESC: reject
-        if vk as u32 == VK_ESCAPE {
+        if reject_escape {
             if let Ok(mut shared) = ctx.shared.try_lock() {
                 shared.recording.reset();
             } else {
@@ -1203,7 +1278,7 @@ mod windows_hook {
                     // gh-30：先把這個事件對實體修飾鍵集合的轉移算出來（一把鎖），錄製、和弦、Combo 都只看它；
                     // 同時讀取是否錄製中
                     // 錄製中的修飾鍵轉移在同一把鎖內消費：實體集合與錄製局部不會因第二次取鎖失敗而失同步
-                    let (transition, is_recording, held_snapshot, recording_captured) =
+                    let (transition, is_recording, held_snapshot, recording_captured, reject_escape) =
                         match ctx.shared.try_lock() {
                             Ok(mut s) => {
                                 let t = apply_windows_modifier_event(
@@ -1219,13 +1294,14 @@ mod windows_hook {
                                 } else {
                                     None
                                 };
-                                (t, is_recording, held, captured)
+                                let reject_escape = s.recording.rejects_escape(vk, VK_ESCAPE);
+                                (t, is_recording, held, captured, reject_escape)
                             }
                             Err(_) => {
                                 // gh-30 診斷：只記階段、不記鍵值（一般模式也會經過這裡）；
-                                // 拿不到鎖就當無轉移、非錄製，讓 ESC 與後面的觸發路徑照原本行為走
+                                // 拿不到鎖就當無轉移、非錄製，讓取消鍵與後面的觸發路徑照原本行為走
                                 log::warn!("[hotkey-listener] shared lock busy at recording-check");
-                                (ModifierTransition::default(), false, HashSet::new(), None)
+                                (ModifierTransition::default(), false, HashSet::new(), None, false)
                             }
                         };
                     if is_recording {
@@ -1243,17 +1319,8 @@ mod windows_hook {
                             );
                             (ctx.recording_captured_handler)(payload);
                         } else if modifier_family_windows(vk).is_none() {
-                            handle_recording_event_windows(ctx, vk, is_key_down);
+                            handle_recording_event_windows(ctx, vk, is_key_down, reject_escape);
                         }
-                        return CallNextHookEx(None, n_code, w_param, l_param);
-                    }
-
-                    // ESC key: clear double-tap state, emit escape
-                    if kbd.vkCode == VK_ESCAPE && is_key_down {
-                        if let Ok(mut shared) = ctx.shared.try_lock() {
-                            shared.double_tap.clear();
-                        }
-                        (ctx.escape_handler)();
                         return CallNextHookEx(None, n_code, w_param, l_param);
                     }
 
@@ -1266,6 +1333,11 @@ mod windows_hook {
                             )
                             .into_iter()
                             .collect();
+                            if shared.cancel_on_key_down(vk, is_key_down) {
+                                drop(shared);
+                                (ctx.escape_handler)();
+                                return CallNextHookEx(None, n_code, w_param, l_param);
+                            }
                             let mods = shared.active_modifiers.clone();
                             (
                                 shared.trigger_key.clone(),
@@ -1367,6 +1439,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 
             let state = HotkeyListenerState {
                 shared: Arc::new(Mutex::new(HotkeySharedState {
+                    cancel_key: CancelKey::default(),
                     trigger_key: default_key,
                     trigger_mode: TriggerMode::Hold,
                     active_modifiers: HashSet::new(),
@@ -1415,9 +1488,141 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn card_d_hold_release_survives_both_recorders() {
+        for for_cancel in [false, true] {
+            let state = make_test_state();
+            state.is_pressed.store(true, Ordering::SeqCst);
+            let result = state.start_key_recording(for_cancel);
+            assert!(!state.shared.lock().unwrap().recording.is_active);
+            // 與 Hold 放開時發送 hotkey:released 的條件相同。
+            assert!(state.is_pressed.swap(false, Ordering::SeqCst));
+            assert_eq!(result, Err("hotkey_busy"));
+            assert!(state.start_key_recording(for_cancel).is_ok());
+            assert!(state.shared.lock().unwrap().recording.is_active);
+        }
+    }
+
+    #[test]
+    fn card_d_toggle_next_press_still_stops() {
+        let state = make_test_state();
+        state.shared.lock().unwrap().trigger_mode = TriggerMode::Toggle;
+        assert!(matches!(
+            short_press_action(&state.is_toggled_on),
+            HotkeyAction::Start
+        ));
+        let result = state.start_key_recording(true);
+        assert!(!state.shared.lock().unwrap().recording.is_active);
+        assert_eq!(result, Err("hotkey_busy"));
+        assert!(matches!(
+            short_press_action(&state.is_toggled_on),
+            HotkeyAction::Stop
+        ));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn card_d_ignore_own_copy_paste_only() {
+        let state = make_test_state();
+        let mut shared = state.shared.lock().unwrap();
+        let cmd = CGEventFlags::CGEventFlagCommand;
+        for key in [8, 9] {
+            shared.cancel_key.keycode = key;
+            shared.double_tap.last_hold_start = Some(Instant::now());
+            assert!(!shared.cancel_macos_key_down(key, cmd, i64::from(std::process::id())));
+            assert!(shared.double_tap.last_hold_start.is_some());
+            assert!(shared.cancel_macos_key_down(key, cmd, 0));
+            assert!(shared.cancel_macos_key_down(key, cmd, i64::from(std::process::id()) + 1));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn card_d_option_stays_held_across_reset() {
+        let state = make_test_state();
+        let option = CGEventFlags::CGEventFlagAlternate;
+        {
+            let mut shared = state.shared.lock().unwrap();
+            shared.trigger_key = TriggerKey::Custom { keycode: 105 };
+            shared.cancel_key = CancelKey {
+                keycode: 47,
+                modifiers: vec![ModifierFlag::Option],
+            };
+            shared.active_modifiers.insert(ModifierFlag::Option);
+            assert!(shared.cancel_macos_key_down(47, option, 0));
+        }
+        state.reset_key_states();
+        let mut shared = state.shared.lock().unwrap();
+        assert!(!shared.cancel_macos_key_down(105, option, 0));
+        assert!(shared.active_modifiers.is_empty());
+        assert!(shared.cancel_macos_key_down(47, option, 0));
+        assert!(!shared.cancel_macos_key_down(47, option | CGEventFlags::CGEventFlagShift, 0));
+    }
+
+    #[test]
+    fn cancel_key_recording_allows_escape_only_for_cancel() {
+        let mut rec = RecordingState::new();
+        for esc in [53, 27] {
+            rec.start(true);
+            assert!(rec.is_active);
+            assert!(!rec.rejects_escape(esc, esc));
+            rec.held.push(58);
+            rec.start(false);
+            assert!(rec.held.is_empty());
+            assert!(rec.rejects_escape(esc, esc));
+            assert!(!rec.rejects_escape(124, esc));
+        }
+    }
+
+    #[test]
+    fn cancel_key_default_and_remap_clear_only_on_match() {
+        let state = make_test_state();
+        let (esc, f13) = if cfg!(target_os = "macos") { (53, 105) } else { (27, 124) };
+        {
+            let mut shared = state.shared.lock().unwrap();
+            assert!(shared.cancel_on_key_down(esc, true));
+            for flag in [ModifierFlag::Fn, ModifierFlag::Option] {
+                shared.active_modifiers = HashSet::from([flag]);
+                assert!(shared.cancel_on_key_down(esc, true));
+            }
+        }
+        state.update_config(
+            TriggerKey::Control,
+            TriggerMode::Hold,
+            serde_json::from_value(json!({"keycode":f13,"modifiers":[]})).unwrap(),
+        );
+        let mut shared = state.shared.lock().unwrap();
+        shared.double_tap.last_release_time = Some(Instant::now());
+        shared.active_modifiers.insert(ModifierFlag::Option);
+        assert!(!shared.cancel_on_key_down(esc, true));
+        assert!(!shared.cancel_on_key_down(f13, false));
+        assert!(check_double_tap(&shared));
+        assert!(shared.cancel_on_key_down(f13, true));
+        assert!(!check_double_tap(&shared));
+    }
+
+    #[test]
+    fn cancel_key_combo_requires_exact_modifiers() {
+        let state = make_test_state();
+        let mut shared = state.shared.lock().unwrap();
+        shared.cancel_key = CancelKey {
+            keycode: 47,
+            modifiers: vec![ModifierFlag::Option],
+        };
+        assert!(!shared.cancel_on_key_down(47, true));
+        shared.active_modifiers.insert(ModifierFlag::Shift);
+        assert!(!shared.cancel_on_key_down(47, true));
+        shared.active_modifiers.insert(ModifierFlag::Option);
+        assert!(!shared.cancel_on_key_down(47, true));
+        shared.active_modifiers.remove(&ModifierFlag::Shift);
+        assert!(!shared.cancel_on_key_down(48, true));
+        assert!(shared.cancel_on_key_down(47, true));
+    }
+
     fn make_test_state() -> HotkeyListenerState {
         HotkeyListenerState {
             shared: Arc::new(Mutex::new(HotkeySharedState {
+                cancel_key: CancelKey::default(),
                 trigger_key: TriggerKey::Fn,
                 trigger_mode: TriggerMode::Hold,
                 active_modifiers: HashSet::new(),
@@ -1696,6 +1901,7 @@ mod tests {
     #[test]
     fn test_check_double_tap_within_gap() {
         let shared = HotkeySharedState {
+            cancel_key: CancelKey::default(),
             trigger_key: TriggerKey::Fn,
             trigger_mode: TriggerMode::Hold,
             active_modifiers: HashSet::new(),
@@ -1713,6 +1919,7 @@ mod tests {
     #[test]
     fn test_check_double_tap_toggle_mode_skipped() {
         let shared = HotkeySharedState {
+            cancel_key: CancelKey::default(),
             trigger_key: TriggerKey::Fn,
             trigger_mode: TriggerMode::Toggle,
             active_modifiers: HashSet::new(),
@@ -1730,6 +1937,7 @@ mod tests {
     #[test]
     fn test_check_double_tap_no_previous_release() {
         let shared = HotkeySharedState {
+            cancel_key: CancelKey::default(),
             trigger_key: TriggerKey::Fn,
             trigger_mode: TriggerMode::Hold,
             active_modifiers: HashSet::new(),
@@ -1745,6 +1953,7 @@ mod tests {
     fn test_record_release_long_hold_clears() {
         let long_ago = Instant::now() - std::time::Duration::from_millis(500);
         let mut shared = HotkeySharedState {
+            cancel_key: CancelKey::default(),
             trigger_key: TriggerKey::Fn,
             trigger_mode: TriggerMode::Hold,
             active_modifiers: HashSet::new(),
@@ -1764,6 +1973,7 @@ mod tests {
     fn test_record_release_short_hold_records() {
         let recent = Instant::now() - std::time::Duration::from_millis(100);
         let mut shared = HotkeySharedState {
+            cancel_key: CancelKey::default(),
             trigger_key: TriggerKey::Fn,
             trigger_mode: TriggerMode::Hold,
             active_modifiers: HashSet::new(),
@@ -2086,6 +2296,7 @@ mod tests {
     fn reset_key_states_keeps_held_modifier_keys() {
         let state = HotkeyListenerState {
             shared: Arc::new(Mutex::new(HotkeySharedState {
+                cancel_key: CancelKey::default(),
                 trigger_key: TriggerKey::Fn,
                 trigger_mode: TriggerMode::Hold,
                 active_modifiers: HashSet::new(),
@@ -2249,6 +2460,7 @@ mod tests {
         use macos_keycodes::{OPTION_L, OPTION_R};
         let state = HotkeyListenerState {
             shared: Arc::new(Mutex::new(HotkeySharedState {
+                cancel_key: CancelKey::default(),
                 trigger_key: TriggerKey::Chord {
                     keycodes: vec![OPTION_L, OPTION_R],
                 },

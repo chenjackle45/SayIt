@@ -1105,6 +1105,25 @@ describe("useVoiceFlowStore", () => {
     }
   });
 
+  it.each([["toggle", 1], ["hold", 0]] as const)("%s 開始錄音失敗，重設後端按鍵狀態 %i 次", async (mode, times) => {
+    const original = mockSettingsState.triggerMode;
+    mockSettingsState.triggerMode = mode;
+    try {
+      const base = createMockInvokeHandler({});
+      mockInvoke.mockImplementation(async (command: string) => {
+        if (command === "start_recording") throw Error("microphone busy");
+        return base(command);
+      });
+      const store = useVoiceFlowStore(); await store.initialize();
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.status).toBe("error"));
+      expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "reset_hotkey_state")).toHaveLength(times);
+      store.cleanup();
+    } finally {
+      mockSettingsState.triggerMode = original;
+    }
+  });
+
   it.each(["start", "silent", "hallucination"])("%s 權限查詢晚回，不可破壞 ESC 後的新錄音", async branch => {
     const pending = createDeferredPromise<unknown>();
     const base = createMockInvokeHandler({ transcribeResult: { rawText: branch === "hallucination" ? "測試文字" : "", transcriptionDurationMs: 280, noSpeechProbability: 1 } });

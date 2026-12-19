@@ -22,10 +22,18 @@ vi.mock("../../src/composables/useAudioPreview", () => ({
   }),
 }));
 
+const saveCancelKey = vi.fn();
+const startKeyRecording = vi.fn();
+let timeoutKey: () => void;
+let captureKey: (payload: unknown) => void;
 const stopKeyRecording = vi.fn();
 const isKeyRecording = ref(false);
 vi.mock("../../src/composables/useHotkeyRecordingSession", () => ({
-  useHotkeyRecordingSession: () => ({ isRecording: isKeyRecording, start: vi.fn(), stop: stopKeyRecording }),
+  useHotkeyRecordingSession: (options: { onCaptured: typeof captureKey; onTimeout: typeof timeoutKey }) => {
+    captureKey = options.onCaptured;
+    timeoutKey = options.onTimeout;
+    return { isRecording: isKeyRecording, start: startKeyRecording, stop: stopKeyRecording };
+  },
 }));
 
 let resolveDeviceList: (list: unknown[]) => void = () => {};
@@ -48,6 +56,10 @@ const settingsState = reactive<Record<string, unknown>>({
   selectedAudioInputDeviceName: "",
   hotkeyConfig: { triggerKey: "fn", triggerMode: "hold" },
   customTriggerKey: null,
+  cancelKey: { keycode: 27, modifiers: [] },
+  getTriggerKeyDisplayName: () => "Esc",
+  saveCancelKey,
+  getHotkeyRecordingTimeoutMessage: () => i18n.global.t("errors.hotkey.recordingTimeout"),
   promptMode: "minimal",
   isMuteOnRecordingEnabled: true,
   isSoundEffectsEnabled: true,
@@ -510,4 +522,67 @@ it("只在待核准時於視窗回焦重查，核准後移除提示並開啟開�
   expect(loadAutoStartStatus).toHaveBeenCalledOnce();
   settingsState.autoStartHint = "";
   settingsState.isAutoStartEnabled = false;
+});
+
+it("快捷鍵頁可獨立錄製取消鍵，顯示建議和拒絕原因", async () => {
+  const wrapper = mountTab("hotkey");
+  expect(wrapper.text()).toContain("取消錄音鍵");
+  expect(wrapper.text()).toContain("Esc");
+  expect(wrapper.text()).toContain("Claude Code");
+  await wrapper.findAll("button").find(b => b.text() === i18n.global.t("settings.hotkey.custom"))!.trigger("click");
+  const trigger = wrapper.findAll("button").find(b => b.text() === i18n.global.t("settings.hotkey.record"))!;
+  await trigger.trigger("click");
+  expect(startKeyRecording).toHaveBeenCalledWith(false);
+  isKeyRecording.value = true;
+  await flushPromises();
+  expect(wrapper.get("#cancel-key").attributes("disabled")).toBeDefined();
+  expect(trigger.text()).toBe(i18n.global.t("settings.hotkey.pressKey"));
+  isKeyRecording.value = false;
+  await flushPromises();
+  await wrapper.get("#cancel-key").trigger("click");
+  expect(startKeyRecording).toHaveBeenCalledWith(true);
+  isKeyRecording.value = true;
+  await flushPromises();
+  expect(trigger.attributes("disabled")).toBeDefined();
+  expect(trigger.text()).toBe(i18n.global.t("settings.hotkey.record"));
+  expect(trigger.classes()).not.toContain("animate-pulse");
+  expect(trigger.classes()).not.toContain("bg-destructive");
+  expect(wrapper.get("#cancel-key").classes()).toContain("bg-destructive");
+  expect(wrapper.text()).not.toContain(i18n.global.t("settings.hotkey.releaseAllHint"));
+  expect(wrapper.get("#cancel-key").text()).toBe(i18n.global.t("settings.hotkey.pressKey"));
+  await wrapper.get("#cancel-key").trigger("click");
+  expect(stopKeyRecording).toHaveBeenCalled();
+  isKeyRecording.value = false;
+  await wrapper.get("#cancel-key").trigger("click");
+  saveCancelKey.mockRejectedValueOnce(new Error("主鍵衝突"));
+  const payload = { keycode: 124, modifiers: [], chordKeycodes: [] };
+  captureKey(payload);
+  await flushPromises();
+  expect(settingsState.saveCancelKey).toHaveBeenCalledWith(payload);
+  expect(wrapper.text()).toContain("主鍵衝突");
+  wrapper.unmount();
+});
+
+it("取消鍵逾時五語系只建議換鍵，觸發鍵仍可選簡易模式", async () => {
+  for (const [locale, message] of [
+    ["zh-TW", "未偵測到按鍵。請嘗試其他按鍵。"],
+    ["zh-CN", "未检测到按键。请尝试其他按键。"],
+    ["en", "No key detected. Try another key."],
+    ["ja", "キーが検出されませんでした。別のキーを試してください。"],
+    ["ko", "키가 감지되지 않았습니다. 다른 키를 사용해 보세요."],
+  ] as const) {
+    i18n.global.locale.value = locale;
+    const wrapper = mountTab("hotkey");
+    await wrapper.get("#cancel-key").trigger("click");
+    timeoutKey();
+    await flushPromises();
+    expect(wrapper.text()).toContain(message);
+    expect(wrapper.text()).not.toContain(i18n.global.t("errors.hotkey.recordingTimeout"));
+    await wrapper.findAll("button").find(b => b.text() === i18n.global.t("settings.hotkey.custom"))!.trigger("click");
+    await wrapper.findAll("button").find(b => b.text() === i18n.global.t("settings.hotkey.record"))!.trigger("click");
+    timeoutKey();
+    await flushPromises();
+    expect(wrapper.text()).toContain(i18n.global.t("errors.hotkey.recordingTimeout"));
+    wrapper.unmount();
+  }
 });

@@ -165,6 +165,7 @@ const triggerKeyOptions = computed<{ value: PresetTriggerKey; label: string }[]>
       ]
 );
 
+const recordingCancel = ref(false);
 const hotkeyFeedback = useFeedbackMessage();
 
 // ── 兩層模式切換 ──────────────────────────────────────────
@@ -241,6 +242,14 @@ const currentPresetKey = computed(() => {
 
 // 錄製流程（listener／DOM 第二來源／逾時／終態去重）在 session 裡；這裡只負責保存與提示
 async function handleRecordingCaptured(payload: RecordingCapturedPayload) {
+  if (recordingCancel.value) {
+    try {
+      await settingsStore.saveCancelKey(payload);
+    } catch (err) {
+      hotkeyFeedback.show("error", extractErrorMessage(err));
+    }
+    return;
+  }
   const { keycode, modifiers, chordKeycodes } = payload;
   recordingWarning.value = "";
   recordingHint.value = "";
@@ -324,7 +333,9 @@ const recordingSession = useHotkeyRecordingSession({
   onCaptured: (payload) => void handleRecordingCaptured(payload),
   onRejected: handleRecordingRejected,
   onTimeout: () => {
-    hotkeyFeedback.show("error", settingsStore.getHotkeyRecordingTimeoutMessage());
+    hotkeyFeedback.show("error", recordingCancel.value
+      ? t("errors.hotkey.cancelRecordingTimeout")
+      : settingsStore.getHotkeyRecordingTimeoutMessage());
     recordingFailure.value = { kind: "timeout" };
   },
   onStartFailed: (err) => {
@@ -334,11 +345,12 @@ const recordingSession = useHotkeyRecordingSession({
 });
 const isRecording = recordingSession.isRecording;
 
-function startRecording() {
+function startRecording(forCancel = false) {
+  recordingCancel.value = forCancel;
   recordingWarning.value = "";
   recordingHint.value = "";
   recordingFailure.value = null;
-  void recordingSession.start();
+  void recordingSession.start(forCancel);
 }
 
 function stopKeyRecording() {
@@ -1223,12 +1235,13 @@ onBeforeUnmount(() => {
               </span>
               <span v-else class="text-sm text-muted-foreground">{{ $t("settings.hotkey.notSet") }}</span>
               <Button
-                :variant="isRecording ? 'destructive' : 'outline'"
+                :disabled="isRecording && recordingCancel"
+                :variant="isRecording && !recordingCancel ? 'destructive' : 'outline'"
                 size="sm"
-                :class="{ 'animate-pulse': isRecording }"
+                :class="{ 'animate-pulse': isRecording && !recordingCancel }"
                 @click="isRecording ? stopKeyRecording() : startRecording()"
               >
-                {{ isRecording ? $t('settings.hotkey.pressKey') : $t('settings.hotkey.record') }}
+                {{ isRecording && !recordingCancel ? $t('settings.hotkey.pressKey') : $t('settings.hotkey.record') }}
               </Button>
             </div>
           </div>
@@ -1236,7 +1249,7 @@ onBeforeUnmount(() => {
             {{ $t(isWindows ? "settings.hotkey.systemKeyHintWindows" : "settings.hotkey.systemKeyHint") }}
           </p>
           <!-- gh-30：錄製從空集合起算，錄製前就按住的鍵不算 -->
-          <p v-if="isRecording" class="text-xs text-muted-foreground">
+          <p v-if="isRecording && !recordingCancel" class="text-xs text-muted-foreground">
             {{ $t("settings.hotkey.releaseAllHint") }}
           </p>
 
@@ -1271,6 +1284,27 @@ onBeforeUnmount(() => {
               </p>
             </Transition>
           </div>
+        </div>
+
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <Label for="cancel-key">{{ $t("settings.hotkey.cancelKey") }}</Label>
+            <div class="flex items-center gap-3">
+              <span class="text-sm font-medium text-foreground">
+                {{ settingsStore.getTriggerKeyDisplayName({ combo: settingsStore.cancelKey }) }}
+              </span>
+              <Button
+                id="cancel-key"
+                size="sm"
+                :disabled="isRecording && !recordingCancel"
+                :variant="isRecording && recordingCancel ? 'destructive' : 'outline'"
+                @click="isRecording ? stopKeyRecording() : startRecording(true)"
+              >
+                {{ $t(isRecording && recordingCancel ? "settings.hotkey.pressKey" : "settings.hotkey.record") }}
+              </Button>
+            </div>
+          </div>
+          <p class="text-xs text-muted-foreground">{{ $t("settings.hotkey.cancelHint") }}</p>
         </div>
 
         <!-- 觸發模式 -->

@@ -4,6 +4,7 @@
  * 終態進入前先檢查「仍在錄製且是當輪」，通過即同步完成本地終止再回呼；
  * 晚到的（另一來源、舊輪 callback、舊 timeout、舊 start 的 resolve／reject、舊 listener 註冊）全部被擋或自卸。
  */
+import i18n from "../i18n";
 import { readonly, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
@@ -58,7 +59,7 @@ export function useHotkeyRecordingSession(options: HotkeyRecordingSessionOptions
     deliver();
   }
 
-  async function start(): Promise<void> {
+  async function start(forCancel = false): Promise<void> {
     if (isRecording.value) terminate();
     const requestId = ++requestSeq;
     isRecording.value = true;
@@ -66,6 +67,7 @@ export function useHotkeyRecordingSession(options: HotkeyRecordingSessionOptions
     if (options.enableDomSource) {
       // 立刻掛上：blur 從按下「錄製」這一刻就在聽，等待 Tauri listener 註冊期間切走也算失焦
       const armed = domRecorder.start({
+        forCancel,
         onCaptured: (payload) =>
           finish(requestId, () => {
             console.info(`${LOG_PREFIX} dom captured keycode=0x${payload.keycode.toString(16)}`);
@@ -113,11 +115,11 @@ export function useHotkeyRecordingSession(options: HotkeyRecordingSessionOptions
     console.info(`${LOG_PREFIX} listeners ready`);
 
     try {
-      await invoke("start_hotkey_recording");
+      await invoke("start_hotkey_recording", { forCancel });
     } catch (err) {
       finish(requestId, () => {
         console.info(`${LOG_PREFIX} start failed`);
-        options.onStartFailed(err);
+        options.onStartFailed(err === "hotkey_busy" ? i18n.global.t("errors.hotkey.busy") : err);
       });
       return;
     }
