@@ -228,7 +228,7 @@ final class KeyboardSurface: UIView {
         case text(String), period, delete, clearOrUndo, cursor(Int), returnKey, microphone, cancel, insert
         case retry
         case mode(KeyboardPresentation.Mode), shift, characters(Int)
-        case typing, acceptConsent, dismissConsent, hideKeyboard
+        case typing, acceptConsent, dismissConsent, hideKeyboard, openApp
     }
     var onAction: ((Action) -> Void)?
     var onGlobe: ((UIButton) -> Void)?
@@ -367,15 +367,33 @@ final class KeyboardSurface: UIView {
         let headerNotice = enhancementNotice ?? (mode == .voice && state == .idle && issue == nil && prompt == nil ? notice : nil)
         if pendingDuration == nil && headerNotice == nil && KeyboardPresentation.showsBrand(mode: mode, badge: badge) {
             let brand = UIButton(type: .custom)
+            // 光放 logo 看不出能按（使用者 2026-12-19 實機回饋）：待機時攤開成有底色、有文字的按鈕。
+            let expanded = KeyboardPresentation.expandsBrand(mode: mode, state: state)
+            var brandWidth = mode == .voice ? L.touchHeight : L.brandSize
+            if expanded {
+                let title = label("開啟 App", size: F.tab)
+                title.font = .systemFont(ofSize: F.tab, weight: UIFont.Weight(rawValue: F.semibold))
+                title.textColor = KeyboardColors.ink
+                let titleWidth = ceil(title.intrinsicContentSize.width)
+                brandWidth = L.brandInset + L.brandSize + L.brandTitleGap + titleWidth + L.brandTitleEnd
+                let track = UIView()
+                track.isUserInteractionEnabled = false
+                track.backgroundColor = KeyboardColors.value(\.toggleTrack)
+                track.layer.cornerRadius = L.toggleRadius
+                place(track, in: brand, x: 0, y: L.toggleTrackY, width: brandWidth, height: L.toggleTrackHeight)
+                place(title, in: brand, x: L.brandInset + L.brandSize + L.brandTitleGap, y: L.toggleTrackY,
+                      width: titleWidth, height: L.toggleTrackHeight)
+            }
             let icon = UIImageView(image: UIImage(named: "KeyboardBrand"))
             icon.clipsToBounds = true
             icon.layer.cornerRadius = L.brandRadius
             icon.layer.borderWidth = L.brandBorder
             icon.layer.borderColor = UIColor.black.withAlphaComponent(CGFloat(L.brandBorderOpacity)).cgColor
             icon.contentMode = .scaleAspectFit
-            place(icon, in: brand, x: 0, y: (L.touchHeight - L.brandSize) / 2, width: L.brandSize, height: L.brandSize)
-            brand.accessibilityLabel = "SayIt"
-            brand.widthAnchor.constraint(equalToConstant: L.brandSize).isActive = true
+            place(icon, in: brand, x: expanded ? L.brandInset : 0, y: (L.touchHeight - L.brandSize) / 2, width: L.brandSize, height: L.brandSize)
+            brand.accessibilityLabel = "開啟 SayIt"
+            brand.addAction(UIAction { [weak self] _ in self?.onAction?(.openApp) }, for: .touchUpInside)
+            brand.widthAnchor.constraint(equalToConstant: brandWidth).isActive = true
             brand.heightAnchor.constraint(equalToConstant: L.touchHeight).isActive = true
             #if SAYIT_EXPERIMENT
             brand.accessibilityHint = "長按開啟實驗面板"

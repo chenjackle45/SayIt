@@ -244,6 +244,22 @@ final class KeyboardViewController: UIInputViewController {
         case .cancel: invalidate(reason: .cancelled); render()
         case .insert: insertResult(); render()
         case .typing: mode = .typing; render()
+        case .openApp:
+            var responder = next
+            while let current = responder {
+                if let application = current as? UIApplication {
+                    application.open(URL(string: "sayit://open")!, options: [:]) { success in
+                        #if SAYIT_EXPERIMENT
+                        print(success ? "開啟 SayIt：成功" : "開啟 SayIt：失敗")
+                        #endif
+                    }
+                    return
+                }
+                responder = current.next
+            }
+            #if SAYIT_EXPERIMENT
+            print("開啟 SayIt：找不到 UIApplication")
+            #endif
         case .hideKeyboard: dismissKeyboard()
         case .acceptConsent: answer(true)
         case .dismissConsent: answer(false)

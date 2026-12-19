@@ -61,6 +61,7 @@ data class KeyboardUiState(
 )
 
 interface KeyboardCallbacks {
+    fun onOpenApp()
     fun onRescan()
     fun onKeepPhoneKey(provider: EnhancementProvider)
     fun onToggleMode(mode: KeyboardMode)
@@ -104,6 +105,8 @@ class SayItKeyboardView(
     // Header
     private val headerRow = LinearLayout(context)
     private val brandIcon = ImageView(context)
+    private val brandTitle = TextView(context)
+    private val brandButton = LinearLayout(context)
     private val recordingTime = TextView(context)
     private val statusLabel = TextView(context)
     private val readyBar = LinearLayout(context)
@@ -354,6 +357,21 @@ class SayItKeyboardView(
         brandIcon.clipToOutline = true
         brandIcon.layoutParams = LayoutParams(dp(28), dp(28))
 
+        // 光放 logo 看不出能按（使用者 2026-12-19 實機回饋）：待機時攤開成有底色、有文字的按鈕。
+        brandTitle.text = "開啟 App"
+        brandTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+        brandTitle.setTypeface(null, Typeface.BOLD)
+        brandTitle.maxLines = 1
+        brandTitle.setPadding(dp(6), 0, dp(8), 0)
+        brandButton.orientation = HORIZONTAL
+        brandButton.gravity = Gravity.CENTER_VERTICAL
+        brandButton.contentDescription = "開啟 SayIt"
+        brandButton.setOnClickListener { callbacks.onOpenApp() }
+        brandButton.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, touchSize)
+        brandButton.minimumWidth = touchSize
+        brandButton.addView(brandIcon)
+        brandButton.addView(brandTitle)
+
         statusLabel.layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
             marginStart = dp(8)
             marginEnd = dp(8)
@@ -413,7 +431,7 @@ class SayItKeyboardView(
         modeToggle.addView(voiceToggleBtn)
         modeToggle.addView(typingToggleBtn)
 
-        headerRow.addView(brandIcon)
+        headerRow.addView(brandButton)
         headerRow.addView(statusLabel)
         headerRow.addView(typingTabRow)
         headerRow.addView(modeToggle)
@@ -710,7 +728,14 @@ class SayItKeyboardView(
         // 打字頁平常顯示分頁；有暫時提示（例如插入失敗）時先讓提示蓋過分頁，提示消失再換回來。
         val showBanner = state.transientBanner != null
         typingTabRow.visibility = if (voiceSelected || showBanner) GONE else VISIBLE
-        brandIcon.visibility = if (voiceSelected) VISIBLE else GONE
+        brandButton.visibility = if (voiceSelected) VISIBLE else GONE
+        // 插入完成後已可再錄，跟待機一樣攤開
+        val expanded = (state.sessionState is SessionState.Idle || state.sessionState is SessionState.Inserted) && !showBanner
+        brandTitle.visibility = if (expanded) VISIBLE else GONE
+        brandTitle.setTextColor(palette.ink)
+        brandButton.background = if (expanded) InsetDrawable(rounded(palette.toggleTrack, dp(21), palette.line, 1), 0, dp(4), 0, dp(4)) else null
+        // 設底圖會把內距清掉，順序不能對調
+        brandButton.setPadding(if (expanded) dp(5) else 0, 0, if (expanded) dp(4) else 0, 0)
         statusLabel.visibility = if (voiceSelected || showBanner) VISIBLE else GONE
         val ready = state.sessionState as? SessionState.ReadyToInsert
         if (ready != null && !ready.automatically) {
@@ -720,7 +745,7 @@ class SayItKeyboardView(
             readyBar.visibility = GONE
         }
         statusLabel.setTextColor(if (state.transientBanner != null) palette.warning else palette.ink)
-        statusLabel.text = state.transientBanner ?: "SayIt"
+        statusLabel.text = state.transientBanner ?: if (expanded) "" else "SayIt"
     }
 
     private fun renderVoicePanel(state: KeyboardUiState) {

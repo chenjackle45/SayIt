@@ -39,19 +39,24 @@ internal fun requestsSync(action: String?, flags: Int): Boolean =
 class MainActivity : ComponentActivity() {
     private lateinit var controller: AppController
 
+    private var homeRequested by mutableStateOf(false)
+
     private var syncRequested by mutableStateOf(false)
 
     private var keySettingsRequested by mutableStateOf(false)
 
     companion object {
+        const val ACTION_HOME = "tw.jackle.sayit.HOME"
         const val ACTION_GROQ_SETTINGS = "tw.jackle.sayit.GROQ_SETTINGS"
         const val ACTION_SYNC = "tw.jackle.sayit.SYNC"
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (requestsSync(intent.action, intent.flags)) syncRequested = true
-        if (intent.action == ACTION_GROQ_SETTINGS) keySettingsRequested = true
+        // 只保留最新的導覽請求，尚未處理的舊請求不能把使用者再帶離首頁。
+        homeRequested = intent.action == ACTION_HOME
+        syncRequested = requestsSync(intent.action, intent.flags)
+        keySettingsRequested = intent.action == ACTION_GROQ_SETTINGS
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,6 +72,14 @@ class MainActivity : ComponentActivity() {
             val state by controller.state.collectAsState()
             val nav = rememberNavController()
             val session = viewModel { SyncSession(app.controller.sync, app::newSyncScan) }
+            LaunchedEffect(homeRequested) {
+                if (homeRequested) {
+                    // 驗證寫入期間 close 不會執行回呼，畫面留在同步頁。
+                    session.close { nav.popBackStack("home", inclusive = false) }
+                    homeRequested = false
+                }
+            }
+
             LaunchedEffect(syncRequested) {
                 if (syncRequested) {
                     if (state.onboardingCompleted) nav.navigate("settings") { launchSingleTop = true }

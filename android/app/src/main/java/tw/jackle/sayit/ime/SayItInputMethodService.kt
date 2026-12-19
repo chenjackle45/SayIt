@@ -168,6 +168,13 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
 
     // ── KeyboardCallbacks ──────────────────────────────────
 
+    override fun onOpenApp() {
+        startActivity(Intent(this, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_HOME
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        })
+    }
+
     override fun onRescan() {
         startActivity(Intent(this, MainActivity::class.java).apply {
             action = MainActivity.ACTION_SYNC

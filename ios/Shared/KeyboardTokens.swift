@@ -140,6 +140,9 @@ enum KeyboardTokens {
         static let headerGap: CGFloat = 8
         static let brandSize: CGFloat = 26
         static let brandRadius: CGFloat = 7
+        static let brandInset: CGFloat = 5
+        static let brandTitleGap: CGFloat = 6
+        static let brandTitleEnd: CGFloat = 12
         static let brandBorder: CGFloat = 0.5
         static let brandBorderOpacity: Float = 0.25
         static let touchHeight: CGFloat = 44

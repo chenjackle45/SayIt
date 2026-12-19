@@ -133,6 +133,20 @@ class ImeE2eTest {
     }
 
     @Test
+    fun brandIconOpensAppHome() {
+        val original = app.preferences.onboardingCompleted
+        app.preferences.onboardingCompleted = true
+        try {
+            openKeyboard()
+            device.findObject(By.desc("開啟 SayIt")).click()
+            assertTrue(device.wait(Until.hasObject(By.desc("設定").pkg(PACKAGE)), TIMEOUT_MS))
+            assertTrue(device.hasObject(By.text("詞庫")))
+        } finally {
+            app.preferences.onboardingCompleted = original
+        }
+    }
+
+    @Test
     @SdkSuppress(minSdkVersion = 29)
     fun keyboardLayoutFitsWindowAndUsesVectorIcons() {
         for (palette in listOf(KeyboardPalette.Light, KeyboardPalette.Dark)) {
@@ -887,9 +901,11 @@ class ImeE2eTest {
         try {
             fun read(): String { var t = ""; compose.onActivity { t = it.value.text }; return t }
             for (value in listOf("甲😀乙", "首" + "甲".repeat(10_000))) {
-                compose.onActivity { it.setText(value) }
+                // 先點再填字：長文字鋪滿畫面時，點一下會把游標移到中間，全刪只刪游標前的字
                 device.click(200, 400)
                 key(MIC)
+                compose.onActivity { it.setText(value) }
+                device.waitForIdle()
                 key("全刪").click()
                 waitUntil("Compose 全刪清空（${value.length} 字）") { read().isEmpty() }
                 SystemClock.sleep(800)

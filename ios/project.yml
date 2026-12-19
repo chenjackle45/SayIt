@@ -40,6 +40,8 @@ targets:
       properties:
         CFBundleShortVersionString: "1.0.4"
         CFBundleVersion: "5"
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [sayit]
         ITSAppUsesNonExemptEncryption: false
         SayItKeychainAccessGroup: $(AppIdentifierPrefix)tw.jackle.sayit.shared
         CFBundleDisplayName: SayIt

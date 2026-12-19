@@ -5,6 +5,7 @@ struct MainAppView: View {
     @StateObject private var model = AppModel()
     @AppStorage("appOnboardingCompleted") private var onboardingCompleted = false
     @AppStorage("appearance") private var appearance = "系統"
+    @State private var homeID = UUID()
     @State private var selection = 0
 
     var body: some View {
@@ -15,6 +16,13 @@ struct MainAppView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .background(AppStyle.background)
+        }
+        .id(homeID)
+        .onOpenURL { url in
+            guard onboardingCompleted, url.absoluteString == "sayit://open" else { return }
+            selection = 0
+            // 以目的頁閉包建立的 NavigationLink 沒有綁定路徑，重建堆疊才能清掉所有層級。
+            homeID = UUID()
         }
         .tint(AppStyle.ink)
         .preferredColorScheme(appearance == "淺色" ? .light : appearance == "深色" ? .dark : nil)

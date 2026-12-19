@@ -182,6 +182,8 @@ final class KeyboardPresentationTests: XCTestCase {
             XCTAssertEqual(KeyboardPresentation.badge(for: state), badge)
             XCTAssertTrue(KeyboardPresentation.showsBrand(mode: .voice, badge: badge))
             XCTAssertEqual(KeyboardPresentation.showsBrand(mode: .typing, badge: badge), badge == .none)
+            XCTAssertEqual(KeyboardPresentation.expandsBrand(mode: .voice, state: state), state == .idle || state == .inserted)
+            XCTAssertFalse(KeyboardPresentation.expandsBrand(mode: .typing, state: state))
         }
     }
 

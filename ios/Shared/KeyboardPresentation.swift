@@ -19,6 +19,11 @@ enum KeyboardPresentation {
         mode == .voice || badge == .none
     }
 
+    /// 插入完成後已可再錄，跟待機一樣攤開。
+    static func expandsBrand(mode: Mode, state: RecordingSession.State) -> Bool {
+        mode == .voice && (state == .idle || state == .inserted)
+    }
+
     // UIReturnKeyType 的公開 rawValue；Shared 也能在 macOS XCTest 執行。
     static func returnTitle(rawValue: Int?) -> String {
         switch rawValue {
