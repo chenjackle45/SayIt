@@ -1,6 +1,7 @@
 package tw.jackle.sayit
 
 import android.app.Application
+import tw.jackle.sayit.core.api.EnhancementPrompts
 import tw.jackle.sayit.core.api.GroqKeyValidator
 import tw.jackle.sayit.core.api.GroqTranscriptionClient
 import tw.jackle.sayit.core.api.TextEnhancementClient
@@ -12,10 +13,16 @@ import tw.jackle.sayit.core.storage.KeyStoreVault
 import tw.jackle.sayit.core.storage.LocalRecordStore
 import tw.jackle.sayit.core.storage.VocabularyStore
 import tw.jackle.sayit.core.sync.SyncFiles
+import tw.jackle.sayit.floating.FloatingRecording
 import tw.jackle.sayit.ui.AppController
 import java.io.File
 
 class SayItApplication : Application() {
+    internal val prompts = EnhancementPrompts {
+        assets.open("prompts.json").bufferedReader().use { it.readText() }
+    }
+
+    internal val floating by lazy { FloatingRecording(this) }
     val controller by lazy { AppController(this) }
     internal lateinit var syncFiles: SyncFiles
         private set

@@ -21,6 +21,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import tw.jackle.sayit.ui.AboutSettingsScreen
 import tw.jackle.sayit.ui.AppController
+import tw.jackle.sayit.ui.FloatingMicScreen
 import tw.jackle.sayit.ui.GeneralSettingsScreen
 import tw.jackle.sayit.ui.HomeScreen
 import tw.jackle.sayit.ui.KeyboardSettingsScreen
@@ -43,9 +44,16 @@ class MainActivity : ComponentActivity() {
 
     private var syncRequested by mutableStateOf(false)
 
-    private var keySettingsRequested by mutableStateOf(false)
+    private var settingsRoute by mutableStateOf<String?>(null)
+
+    private fun settingsDestination(action: String?) = when (action) {
+        ACTION_GROQ_SETTINGS -> "settings/transcription?rejected=true"
+        ACTION_FLOATING_MIC -> if (android.os.Build.VERSION.SDK_INT >= 33) "settings/floating" else null
+        else -> null
+    }
 
     companion object {
+        const val ACTION_FLOATING_MIC = "tw.jackle.sayit.FLOATING_MIC"
         const val ACTION_HOME = "tw.jackle.sayit.HOME"
         const val ACTION_GROQ_SETTINGS = "tw.jackle.sayit.GROQ_SETTINGS"
         const val ACTION_SYNC = "tw.jackle.sayit.SYNC"
@@ -56,14 +64,15 @@ class MainActivity : ComponentActivity() {
         // 只保留最新的導覽請求，尚未處理的舊請求不能把使用者再帶離首頁。
         homeRequested = intent.action == ACTION_HOME
         syncRequested = requestsSync(intent.action, intent.flags)
-        keySettingsRequested = intent.action == ACTION_GROQ_SETTINGS
+        settingsRoute = settingsDestination(intent.action)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         syncRequested = savedInstanceState == null && requestsSync(intent.action, intent.flags)
-        keySettingsRequested = savedInstanceState == null && intent.action == ACTION_GROQ_SETTINGS &&
-            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            settingsRoute = settingsDestination(intent.action)
+        }
         enableEdgeToEdge()
         val app = application as SayItApplication
         controller = app.controller
@@ -88,10 +97,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(keySettingsRequested) {
-                if (keySettingsRequested) {
-                    nav.navigate("settings/transcription?rejected=true") { launchSingleTop = true }
-                    keySettingsRequested = false
+            LaunchedEffect(settingsRoute) {
+                settingsRoute?.let {
+                    nav.navigate(it) { launchSingleTop = true }
+                    settingsRoute = null
                 }
             }
 
@@ -165,9 +174,16 @@ class MainActivity : ComponentActivity() {
                         }),
                     ) { entry ->
                         KeyboardSettingsScreen(
+                            onOpenFloating = { nav.navigate("settings/floating") },
                             focusTrial = entry.arguments!!.getBoolean("trial"),
                             state = state,
                             controller = controller,
+                            onBack = { nav.popBackStack() },
+                        )
+                    }
+                    composable("settings/floating") {
+                        FloatingMicScreen(state, controller,
+                            onOpenKey = { nav.navigate("settings/transcription") },
                             onBack = { nav.popBackStack() },
                         )
                     }

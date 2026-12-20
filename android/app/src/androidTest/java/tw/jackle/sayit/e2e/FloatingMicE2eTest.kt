@@ -1,0 +1,458 @@
+package tw.jackle.sayit.e2e
+
+import android.Manifest
+import android.app.UiAutomation
+import android.graphics.Rect
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.text.InputType
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.view.inspector.WindowInspector
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.EditText
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import tw.jackle.sayit.MainActivity
+import tw.jackle.sayit.SayItApplication
+import tw.jackle.sayit.core.api.GroqTranscriptionClient
+import tw.jackle.sayit.core.audio.AudioRecorder
+import tw.jackle.sayit.core.storage.ImeEnvironmentHelper
+import tw.jackle.sayit.core.text.EnhancementProvider
+import tw.jackle.sayit.floating.FloatingMicView
+import tw.jackle.sayit.testhost.ImeTestHostActivity
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** 限專用模擬器。保留 Gboard 與真的無障礙服務，只替換錄音與轉錄。 */
+@RunWith(AndroidJUnit4::class)
+@SdkSuppress(minSdkVersion = 33)
+class FloatingMicE2eTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val automation get() = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+    private val app = instrumentation.targetContext.applicationContext as SayItApplication
+    private val service = "tw.jackle.sayit/.floating.FloatingMicService"
+    private val sayIt = "tw.jackle.sayit/.ime.SayItInputMethodService"
+    private val audio get() = app.recordStore.floatingRecordingsDir
+    private val original = mutableMapOf<String, String>()
+    private lateinit var gboard: String
+    private lateinit var host: ActivityScenario<ImeTestHostActivity>
+
+    private fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(
+        automation.executeShellCommand(command)
+    ).bufferedReader().use { it.readText().trim() }
+
+    private fun waitFor(condition: () -> Boolean) {
+        val deadline = SystemClock.uptimeMillis() + 8000
+        while (!condition()) {
+            check(SystemClock.uptimeMillis() < deadline) { "等待浮動麥克風或輸入框逾時" }
+            SystemClock.sleep(50)
+        }
+    }
+
+    @Before fun prepare() {
+        OnboardingKeyImportE2eTest.checkOnlyTestKeys(app)
+        gboard = shell("ime list -a -s").lines().first { it.startsWith("com.google.android.inputmethod.latin/") }
+        for (key in listOf("default_input_method", "enabled_input_methods", "show_ime_with_hard_keyboard",
+            "enabled_accessibility_services", "accessibility_enabled")) {
+            original[key] = shell("settings get secure $key")
+        }
+        FakeRecorder.reset()
+        FakeGroq.reset()
+        app.recorderFactory = { FakeRecorder }
+        app.groqClient = GroqTranscriptionClient(FakeGroq.client)
+        app.preferences.groqAudioConsent = true
+        app.preferences.enhancementEnabled = false
+        app.vault.saveKey(EnhancementProvider.GROQ, "gsk_e2e_fake_key_never_sent")
+        app.getSharedPreferences("floating_position", 0).edit().clear().commit()
+        shell("settings put secure show_ime_with_hard_keyboard 1")
+        shell("ime enable $gboard")
+        shell("ime set $gboard")
+    }
+
+    private fun open(consent: Boolean = true, grantMic: Boolean = true) {
+        if (grantMic) automation.grantRuntimePermission(app.packageName, Manifest.permission.RECORD_AUDIO)
+        instrumentation.runOnMainSync { app.controller.setFloatingConsent(consent) }
+        shell("settings put secure enabled_accessibility_services $service")
+        shell("settings put secure accessibility_enabled 1")
+        waitFor {
+            var connected = false
+            instrumentation.runOnMainSync { connected = app.floating.refresh != null }
+            connected
+        }
+        host = ActivityScenario.launch(ImeTestHostActivity::class.java)
+        host.onActivity { it.showKeyboard() }
+    }
+
+    @After fun restore() {
+        if (original.isEmpty()) return
+        FakeGroq.holdResponse?.countDown()
+        if (::host.isInitialized) host.close()
+        instrumentation.runOnMainSync {
+            app.controller.setFloatingConsent(false)
+            app.floating.discard()
+            app.controller.clearMessage()
+        }
+        for ((key, value) in original) {
+            if (value == "null" || value.isEmpty()) shell("settings delete secure $key")
+            else shell("settings put secure $key '$value'")
+        }
+        app.recorderFactory = { AudioRecorder() }
+        app.groqClient = GroqTranscriptionClient()
+        app.vault.deleteKey(EnhancementProvider.GROQ)
+    }
+
+    private fun button(title: String? = null): Rect? {
+        var bounds: Rect? = null
+        instrumentation.runOnMainSync {
+            val view = WindowInspector.getGlobalWindowViews().filterIsInstance<FloatingMicView>().singleOrNull()
+            if (view != null && view.isShown && view.width > 0 &&
+                (title == null || view.contentDescription.toString().startsWith(title))) {
+                val xy = IntArray(2)
+                view.getLocationOnScreen(xy)
+                bounds = Rect(xy[0], xy[1], xy[0] + view.width, xy[1] + view.height)
+            }
+        }
+        return bounds
+    }
+
+    private fun locate(title: String): Rect {
+        // 鍵盤滑入時按鈕會跟著移動，停住後再點，免得點到鍵盤上的鍵。
+        var previous: Rect? = null
+        var since = 0L
+        waitFor {
+            val current = button(title)
+            if (current == null || current != previous) since = SystemClock.uptimeMillis()
+            previous = current
+            current != null && SystemClock.uptimeMillis() - since > 400
+        }
+        return previous!!
+    }
+
+    private fun tap(title: String, drag: Int = 0, cancel: Boolean = false) {
+        val rect = locate(title)
+        val x = if (cancel) rect.left + rect.height() / 2 else rect.right - rect.height() / 2
+        val now = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP)) {
+            val dx = if (action == MotionEvent.ACTION_DOWN) 0 else drag
+            val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, (x + dx).toFloat(), rect.exactCenterY(), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            assertTrue(automation.injectInputEvent(event, true))
+            event.recycle()
+            // 停一下再放開，避免系統預測軌跡多滑一段。
+            if (drag != 0) SystemClock.sleep(100)
+        }
+    }
+
+    private fun record() {
+        val count = FakeRecorder.runs.size
+        tap("浮動麥克風")
+        waitFor { FakeRecorder.runs.size > count }
+        assertTrue(FakeRecorder.runs.last().emit(ByteArray(32000) { FakeGroq.A_BYTE }))
+    }
+
+    private fun hold() {
+        record()
+        FakeGroq.holdResponse = CountDownLatch(1)
+        tap("停止並送出")
+        waitFor { FakeGroq.uploadedPcm.isNotEmpty() }
+    }
+
+    private fun expectText(text: String) {
+        waitFor {
+            var matches = false
+            host.onActivity { matches = it.editor.text.toString() == text }
+            matches
+        }
+    }
+
+    @Test fun gboardInsertAndDragAcrossReopen() {
+        open()
+        val initial = locate("浮動麥克風")
+        assertTrue(initial.width() >= 48 * app.resources.displayMetrics.density - 1)
+        tap("浮動麥克風", drag = -initial.width())
+        assertEquals(initial.left - initial.width(), locate("浮動麥克風").left)
+        assertTrue(FakeRecorder.runs.isEmpty())
+        host.onActivity { it.hideKeyboard() }
+        waitFor { button() == null }
+        host.onActivity { it.showKeyboard() }
+        assertEquals(initial.left - initial.width(), locate("浮動麥克風").left)
+        record()
+        tap("停止並送出")
+        expectText("alpha")
+        assertEquals(gboard, shell("settings get secure default_input_method"))
+        assertTrue(audio.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun consentHidePasswordAndKeyboardSwitchPreserveRecording() {
+        open(consent = false)
+        waitFor {
+            var shown = false
+            host.onActivity {
+                shown = it.editor.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true
+            }
+            shown
+        }
+        assertNull(button())
+        instrumentation.runOnMainSync { app.controller.setFloatingConsent(true) }
+        for (step in 0..3) {
+            record()
+            when (step) {
+                0 -> host.onActivity { it.hideKeyboard() }
+                1 -> host.onActivity { it.editor.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
+                2 -> instrumentation.runOnMainSync { app.controller.setFloatingConsent(false) }
+                3 -> {
+                    shell("ime enable $sayIt")
+                    shell("ime set $sayIt")
+                }
+            }
+            waitFor { button() == null && FakeRecorder.runs.last().stopRequested }
+            assertEquals(32000L, audio.listFiles()!!.single().length())
+            when (step) {
+                1 -> host.onActivity { it.editor.inputType = InputType.TYPE_CLASS_TEXT }
+                2 -> instrumentation.runOnMainSync { app.controller.setFloatingConsent(true) }
+                3 -> shell("ime set $gboard")
+            }
+            host.onActivity { it.showKeyboard() }
+            tap("重送", cancel = true)
+        }
+        assertTrue(FakeGroq.uploadedPcm.isEmpty())
+    }
+
+    @Test fun cancelAndRetrySameAudio() {
+        open()
+        record()
+        tap("停止並送出", cancel = true)
+        locate("浮動麥克風")
+        assertTrue(audio.listFiles()!!.isEmpty())
+        assertTrue(FakeGroq.uploadedPcm.isEmpty())
+        record()
+        FakeGroq.statusQueue.add(429)
+        tap("停止並送出")
+        tap("重送 · Groq 請求過多或額度已用完（429）")
+        tap("點此插入")
+        expectText("alpha")
+        assertArrayEquals(FakeGroq.uploadedPcm.first(), FakeGroq.uploadedPcm.last())
+    }
+
+    @Test fun sameIdNewEditorRequiresExplicitInsert() {
+        open()
+        hold()
+        lateinit var other: EditText
+        var before = ""
+        host.onActivity {
+            before = app.floating.input.token
+            other = EditText(it).apply { id = it.editor.id }
+            (it.editor.parent as ViewGroup).addView(other)
+            other.requestFocus()
+            it.getSystemService(InputMethodManager::class.java).showSoftInput(other, 0)
+        }
+        waitFor {
+            var changed = false
+            host.onActivity { changed = app.floating.input.token != before }
+            changed
+        }
+        FakeGroq.holdResponse!!.countDown()
+        tap("點此插入")
+        waitFor {
+            var inserted = false
+            host.onActivity { inserted = other.text.toString() == "alpha" && it.editor.text.isEmpty() }
+            inserted
+        }
+    }
+
+    @Test fun webRestartRequiresExplicitInsert() {
+        open()
+        lateinit var web: WebView
+        host.onActivity { activity ->
+            web = WebView(activity)
+            activity.setContentView(web)
+            web.settings.javaScriptEnabled = true
+            web.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    web.requestFocus()
+                    web.evaluateJavascript("document.querySelector('input').focus()", null)
+                    activity.getSystemService(InputMethodManager::class.java).showSoftInput(web, 0)
+                }
+            }
+            web.loadData("<input><input id='b'>", "text/html", "UTF-8")
+        }
+        waitFor { hostEditorIsWeb(web) }
+        hold()
+        var before = ""
+        host.onActivity {
+            before = app.floating.input.token
+            web.evaluateJavascript("document.getElementById('b').focus()", null)
+        }
+        waitFor {
+            var changed = false
+            host.onActivity { changed = app.floating.input.token != before }
+            changed
+        }
+        FakeGroq.holdResponse!!.countDown()
+        locate("點此插入")
+        fun values(): String {
+            val ready = CountDownLatch(1)
+            var result = ""
+            host.onActivity {
+                web.evaluateJavascript("Array.from(document.querySelectorAll('input'), i => i.value)") { json ->
+                    result = json
+                    ready.countDown()
+                }
+            }
+            assertTrue(ready.await(2, TimeUnit.SECONDS))
+            return result
+        }
+        assertEquals("""["",""]""", values())
+        tap("點此插入")
+        waitFor { values() == """["","alpha"]""" }
+    }
+
+    private fun hostEditorIsWeb(web: WebView): Boolean {
+        var active = false
+        host.onActivity { active = it.getSystemService(InputMethodManager::class.java).isActive(web) }
+        return active
+    }
+
+    @Test fun selectionIsReplacedOnlyAfterTap() {
+        open()
+        host.onActivity { it.editor.setText("原文") }
+        hold()
+        host.onActivity { it.editor.selectAll() }
+        instrumentation.waitForIdleSync()
+        FakeGroq.holdResponse!!.countDown()
+        locate("點此插入")
+        expectText("原文")
+        tap("點此插入")
+        expectText("alpha")
+    }
+
+    @Test fun cancelDuringUploadIgnoresLateResult() {
+        open()
+        hold()
+        tap("正在處理錄音", cancel = true)
+        locate("浮動麥克風")
+        FakeGroq.holdResponse!!.countDown()
+        waitFor { FakeGroq.client.dispatcher.runningCallsCount() == 0 }
+        instrumentation.waitForIdleSync()
+        locate("浮動麥克風")
+        assertTrue(audio.listFiles().orEmpty().isEmpty())
+        expectText("")
+    }
+
+    @Test fun hiddenDuringUploadRequiresTapAfterReopen() {
+        open()
+        hold()
+        host.onActivity { it.hideKeyboard() }
+        waitFor { button() == null }
+        FakeGroq.holdResponse!!.countDown()
+        host.onActivity { it.showKeyboard() }
+        locate("點此插入")
+        expectText("")
+        tap("點此插入", cancel = true)
+        locate("浮動麥克風")
+        assertTrue(audio.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun revokeDuringUploadKeepsAudioForRetry() {
+        open()
+        hold()
+        instrumentation.runOnMainSync { app.controller.setFloatingConsent(false) }
+        waitFor { button() == null }
+        FakeGroq.holdResponse!!.countDown()
+        instrumentation.runOnMainSync { app.controller.setFloatingConsent(true) }
+        locate("重送")
+        expectText("")
+        assertEquals(32000L, audio.listFiles()!!.single { it.extension == "pcm" }.length())
+    }
+
+    @Test fun withdrawingGroqConsentStopsTheUpload() {
+        open()
+        hold()
+        instrumentation.runOnMainSync {
+            app.controller.setGroqAudioConsent(false)
+            assertNotNull(app.floating.session.pendingDurationSeconds)
+        }
+        FakeGroq.holdResponse!!.countDown()
+        instrumentation.runOnMainSync {
+            app.controller.setGroqAudioConsent(true)
+            app.floating.refresh!!.invoke()
+        }
+        locate("重送")
+        expectText("")
+    }
+
+    @Test fun deleteAllWaitsForLateResponse() {
+        open()
+        app.preferences.savesRecords = true
+        hold()
+        instrumentation.runOnMainSync {
+            app.controller.clearMessage()
+            app.controller.deleteAllRecords()
+        }
+        assertNull(app.controller.state.value.message)
+        FakeGroq.holdResponse!!.countDown()
+        waitFor { app.controller.state.value.message == "已刪除全部本機記錄" }
+        assertTrue(audio.listFiles().orEmpty().isEmpty())
+        assertTrue(app.recordingsDir.listFiles().orEmpty().isEmpty())
+        assertTrue(app.recordStore.list(app.preferences.recordRetention).isEmpty())
+        expectText("")
+    }
+
+    private fun expectSettings(title: String) {
+        tap(title)
+        waitFor {
+            var opened = false
+            instrumentation.runOnMainSync {
+                opened = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .any { it is MainActivity && it.intent.action == MainActivity.ACTION_FLOATING_MIC }
+            }
+            opened
+        }
+        // 預設旗標會停掉其他無障礙服務，連同受測的浮動麥克風。
+        Configurator.getInstance().uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        assertTrue(UiDevice.getInstance(instrumentation).wait(Until.hasObject(By.textContains("無障礙")), 8000))
+        assertTrue(FakeRecorder.runs.isEmpty())
+    }
+
+    @Test fun missingKey() {
+        app.vault.deleteKey(EnhancementProvider.GROQ)
+        open()
+        expectSettings("尚未設定 Groq 金鑰")
+    }
+
+    @Test fun missingEnhancementConsent() {
+        app.preferences.enhancementEnabled = true
+        app.preferences.enhancementProvider = EnhancementProvider.GROQ
+        app.preferences.clearAllEnhancementConsents()
+        open()
+        expectSettings("尚未同意傳送文字")
+    }
+
+    @Test fun missingConsent() {
+        app.preferences.groqAudioConsent = false
+        open()
+        expectSettings("尚未同意傳送錄音")
+    }
+
+    /** 需在第一次授權前單跑，測試程序內撤銷麥克風會終止自身。 */
+    @Test fun missingMic() {
+        Assume.assumeFalse(ImeEnvironmentHelper.hasMicrophonePermission(app))
+        open(grantMic = false)
+        expectSettings("尚未允許麥克風權限")
+    }
+}

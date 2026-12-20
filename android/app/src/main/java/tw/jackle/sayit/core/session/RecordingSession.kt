@@ -243,6 +243,7 @@ class RecordingSession(
         currentDocumentToken: String? = null,
         hasSelection: Boolean = false,
         currentSelection: IntRange? = null,
+        requireUnmovedCursor: Boolean = true,
     ): Boolean {
         if (id != sessionId || state != SessionState.Transcribing) return false
         ledger.receive(sessionId, text)
@@ -251,9 +252,7 @@ class RecordingSession(
             documentToken == currentDocumentToken &&
             isInsertionContextUnchanged &&
             !hasSelection &&
-            start != null &&
-            start.first == start.last && // 只有單一游標才自動插入，避免蓋掉選取的字
-            start == currentSelection
+            (!requireUnmovedCursor || (start != null && start.first == start.last && start == currentSelection))
         state = SessionState.ReadyToInsert(automatically = autoInsert, previewText = text)
         return true
     }

@@ -1,6 +1,14 @@
 package tw.jackle.sayit.core.api
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -9,12 +17,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import tw.jackle.sayit.core.session.SessionFailure
 import tw.jackle.sayit.core.text.EnhancementProvider
+import java.net.InetAddress
+import java.net.ServerSocket
 
 class ApiClientsTest {
     private val offline = okhttp3.OkHttpClient.Builder().addInterceptor {
         throw AssertionError("不應發送請求")
     }.build()
     private val invalidMessage = "金鑰格式不對，請重新複製"
+
+    /** 伺服器收了連線卻不回應時，取消要馬上中斷連線，而不是等逾時。 */
+    @Test fun cancellingStopsTheUpload() = runBlocking {
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+            val call = OkHttpClient().newCall(Request.Builder().url("http://127.0.0.1:${server.localPort}").build())
+            val job = launch(Dispatchers.IO) { runCatching { call.executeCancellable { it.code } } }
+            withContext(Dispatchers.IO) { server.accept() }.use { socket ->
+                socket.soTimeout = 3000
+                val input = socket.getInputStream()
+                while (input.read() != '\n'.code) Unit
+                withTimeout(3000) { job.cancelAndJoin() }
+                assertTrue(call.isCanceled())
+                while (input.read() != -1) Unit // 連線真的關閉；沒關會逾時失敗
+            }
+        }
+    }
 
     @Test fun validationRejectsMalformedKeysBeforeBuildingHeaders() = runTest {
         assertTrue("!~".isVisibleApiKey())

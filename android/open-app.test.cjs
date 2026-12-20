@@ -16,7 +16,8 @@ test('冷啟動由首頁分流引導，設定和記錄詳情收到新 Intent 退
   const activity = read('MainActivity');
   assert.match(activity, /const val ACTION_HOME = "tw.jackle.sayit.HOME"/);
   assert.match(activity, /private var homeRequested by mutableStateOf\(false\)/);
-  assert.match(activity, /override fun onNewIntent[^}]*homeRequested = intent.action == ACTION_HOME\s*syncRequested = requestsSync\(intent.action, intent.flags\)\s*keySettingsRequested = intent.action == ACTION_GROQ_SETTINGS/);
+  assert.match(activity, /override fun onNewIntent[^}]*homeRequested = intent.action == ACTION_HOME\s*syncRequested = requestsSync\(intent.action, intent.flags\)\s*settingsRoute = settingsDestination\(intent.action\)/);
+  assert.match(activity, /ACTION_GROQ_SETTINGS -> "settings\/transcription\?rejected=true"/);
   assert.match(activity, /LaunchedEffect\(homeRequested\) \{\s*if \(homeRequested\) \{\s*(?:\/\/[^\n]*\s*)?session.close \{ nav.popBackStack\("home", inclusive = false\) \}\s*homeRequested = false/);
   assert.match(activity, /startDestination = "home"\) \{\s*composable\("home"\) \{\s*if \(!state.onboardingCompleted\) \{\s*OnboardingScreen[^}]*\} else \{\s*HomeScreen/);
 });

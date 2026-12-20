@@ -240,6 +240,10 @@ class AppPreferences internal constructor(private val prefs: SharedPreferences) 
         get() = RecordRetention.fromId(prefs.getString("record_retention", null))
         set(value) { prefs.edit().putString("record_retention", value.id).apply() }
 
+    var floatingMicConsent: Boolean
+        get() = prefs.getBoolean("floating_mic_consent", false)
+        set(value) { prefs.edit().putBoolean("floating_mic_consent", value).apply() }
+
     var groqAudioConsent: Boolean
         get() = prefs.getBoolean("groq_audio_consent", false)
         set(value) { prefs.edit().putBoolean("groq_audio_consent", value).apply() }

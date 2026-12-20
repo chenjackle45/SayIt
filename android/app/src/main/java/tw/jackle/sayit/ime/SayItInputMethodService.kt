@@ -22,11 +22,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import tw.jackle.sayit.MainActivity
 import tw.jackle.sayit.SayItApplication
-import tw.jackle.sayit.core.api.EnhancementPrompts
-import tw.jackle.sayit.core.api.GroqHttpException
+import tw.jackle.sayit.core.session.processRecording
 import tw.jackle.sayit.core.audio.AudioRecorder
 import tw.jackle.sayit.core.audio.PcmRecorder
 import tw.jackle.sayit.core.session.InputChangeKind
@@ -37,10 +35,8 @@ import tw.jackle.sayit.core.session.SessionState
 import tw.jackle.sayit.core.storage.EnvironmentIssue
 import tw.jackle.sayit.core.storage.ImeEnvironmentHelper
 import tw.jackle.sayit.core.storage.KeyReadResult
-import tw.jackle.sayit.core.storage.LocalRecord
 import tw.jackle.sayit.core.text.EnhancementProvider
 import java.io.File
-import java.io.IOException
 import java.util.UUID
 
 /**
@@ -48,10 +44,6 @@ import java.util.UUID
  * 與主 App 共用同一程序、AndroidKeyStore 金鑰、OpenCC 字表、詞庫與本機記錄。
  */
 class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
-    private val prompts = EnhancementPrompts {
-        assets.open("prompts.json").bufferedReader().use { it.readText() }
-    }
-
     private val app: SayItApplication
         get() = application as SayItApplication
 
@@ -564,96 +556,23 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         refreshUi()
 
         activeUploadJob = serviceScope.launch {
-            // Re-read consent & key right before sending
-            if (!app.preferences.groqAudioConsent) {
-                session.fail(sessionId, SessionFailure.UNKNOWN, "傳送同意已撤回，未送出")
+            val record = app.processRecording(session, sessionId, pcmFile, recordDurationMs, onEnhancing = {
+                uiState = uiState.copy(isEnhancingPhase = true)
                 refreshUi()
-                return@launch
-            }
-            val groqKey = when (val res = app.vault.readKey(EnhancementProvider.GROQ)) {
-                is KeyReadResult.Present -> res.value
-                is KeyReadResult.NotFound -> {
-                    session.fail(sessionId, SessionFailure.UNAUTHORIZED, "尚未設定 Groq 金鑰，請在 SayIt App 設定後重送")
-                    refreshUi()
-                    return@launch
-                }
-                is KeyReadResult.Failure -> {
-                    session.fail(sessionId, SessionFailure.UNKNOWN, res.message)
-                    refreshUi()
-                    return@launch
-                }
-            }
-
-            val language = app.preferences.transcriptLanguage
-            val vocabulary = try {
-                withContext(Dispatchers.IO) { app.vocabularyStore.merged() }
-            } catch (e: IOException) {
-                session.fail(sessionId, SessionFailure.UNKNOWN, e.message.orEmpty())
-                refreshUi()
-                return@launch
-            }
-
-            val transcription = try {
-                app.groqClient.transcribe(
-                    pcmFile = pcmFile,
-                    apiKey = groqKey,
-                    whisperModel = app.preferences.whisperModel.id,
-                    whisperPrompt = withContext(Dispatchers.Default) { vocabulary.buildWhisperPrompt() }.ifEmpty { null },
-                    languageCode = language.whisperCode,
+            }) { outcome ->
+                uiState = uiState.copy(isEnhancingPhase = false)
+                val accepted = session.receive(
+                    sessionId = sessionId,
+                    text = outcome.text,
+                    currentDocumentToken = currentDocToken,
+                    hasSelection = hasActiveSelection(),
+                    currentSelection = currentAbsoluteSelection(),
                 )
-            } catch (e: GroqHttpException) {
-                session.fail(sessionId, e.failure, e.userMessage)
-                refreshUi()
-                return@launch
-            } catch (e: Exception) {
-                session.fail(sessionId, SessionFailure.UNKNOWN, e.message ?: "轉文字失敗")
-                refreshUi()
-                return@launch
-            }
-
-            // Enhancement stage
-            uiState = uiState.copy(isEnhancingPhase = true)
-            refreshUi()
-
-            val enhanceConfig = prompts.config(app.preferences, language, vocabulary)
-            val provider = enhanceConfig.provider
-            val enhanceKey = (app.vault.readKey(provider) as? KeyReadResult.Present)?.value
-            val outcome = app.enhancementClient.process(
-                rawTranscript = transcription.text,
-                config = enhanceConfig,
-                enhancementEnabled = app.preferences.enhancementEnabled,
-                hasConsent = app.preferences.enhancementConsentFor(provider),
-                apiKey = enhanceKey,
-                isStillCurrent = { session.id == sessionId && session.state == SessionState.Transcribing },
-                convertToTraditional = { text -> withContext(Dispatchers.Default) { app.openCc.convert(text) } },
-            )
-
-            uiState = uiState.copy(isEnhancingPhase = false)
-
-            val accepted = session.receive(
-                sessionId = sessionId,
-                text = outcome.text,
-                currentDocumentToken = currentDocToken,
-                hasSelection = hasActiveSelection(),
-                currentSelection = currentAbsoluteSelection(),
-            )
-            if (!accepted) {
-                refreshUi()
-                return@launch
-            }
-
-            if (outcome.fallbackReason != null) {
-                showBanner("使用原文（${outcome.fallbackReason}）")
-            }
-
-            val record = LocalRecord(
-                rawText = outcome.rawText,
-                finalText = if (outcome.wasEnhanced) outcome.text else null,
-                wasEnhanced = outcome.wasEnhanced,
-                recordMs = recordDurationMs,
-                transcribeMs = transcription.transcribeMs,
-                enhanceMs = outcome.enhanceMs,
-            )
+                if (accepted && outcome.fallbackReason != null) {
+                    showBanner("使用原文（${outcome.fallbackReason}）")
+                }
+                accepted
+            } ?: return@launch refreshUi()
 
             val ready = session.state as? SessionState.ReadyToInsert
             if (ready != null && ready.automatically) {

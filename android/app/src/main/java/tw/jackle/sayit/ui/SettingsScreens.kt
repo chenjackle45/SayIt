@@ -1,6 +1,8 @@
 package tw.jackle.sayit.ui
 
 import android.Manifest
+import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -63,6 +65,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -71,8 +74,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import tw.jackle.sayit.BuildConfig
+import tw.jackle.sayit.R
 import tw.jackle.sayit.core.api.KeyValidationResult
 import tw.jackle.sayit.core.storage.AppearanceMode
+import tw.jackle.sayit.core.storage.EnvironmentIssue
 import tw.jackle.sayit.core.storage.ImeEnvironmentHelper
 import tw.jackle.sayit.core.storage.RecordRetention
 import tw.jackle.sayit.core.text.EnhancementProvider
@@ -587,10 +592,86 @@ fun TranscriptionSettingsScreen(
 }
 
 @Composable
+fun FloatingMicScreen(
+    state: AppUiState,
+    controller: AppController,
+    onOpenKey: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val c = LocalSayItColors.current
+    val context = LocalContext.current
+    val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        controller.refresh()
+        if (!granted) {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.fromParts("package", context.packageName, null)))
+        }
+    }
+    SettingsPageShell(title = "浮動麥克風", onBack = onBack) {
+        val divider = @Composable { HorizontalDivider(Modifier.padding(start = 52.dp), color = c.line) }
+        Text(stringResource(R.string.floating_mic_summary), color = c.secondary, fontSize = 15.sp, lineHeight = 22.sp)
+        SectionHeader("使用方式")
+        AppPanel {
+            AppRow("打開任何鍵盤，右側會出現麥克風", "留在原本的鍵盤，不用切換；密碼欄不會出現", Icons.Rounded.Keyboard)
+            divider()
+            AppRow("按一下開始說，再按一下寫進去", "按住可以拖到不擋畫面的地方", Icons.Rounded.Mic)
+        }
+        SectionHeader("會用到的權限與資料")
+        AppPanel {
+            AppRow("無障礙權限", "只用來知道鍵盤和輸入框在哪裡，並把你說的話寫進去；不讀取也不保存畫面內容", Icons.Rounded.Security)
+            divider()
+            AppRow("錄音和詞庫", "按下麥克風才開始錄音，送到 Groq 轉成文字；使用整理功能時，文字會送到你選的服務", Icons.Rounded.AutoAwesome)
+        }
+        Spacer(Modifier.height(18.dp))
+        if (!state.floatingEnabled) {
+            AppPrimaryButton(if (state.floatingConsent) "前往開啟無障礙服務" else "同意並前往開啟") {
+                controller.setFloatingConsent(true)
+                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            Text("在系統清單找到「SayIt 浮動麥克風」並開啟。", color = c.secondary, fontSize = 14.sp,
+                modifier = Modifier.padding(top = 8.dp))
+        }
+        if (state.floatingConsent) {
+            TextButton(onClick = { controller.setFloatingConsent(false) }) { Text("停用", color = c.danger) }
+        } else {
+            TextButton(onClick = onBack) { Text("不同意", color = c.secondary) }
+        }
+        val keyStatus = state.keyStatuses[EnhancementProvider.GROQ]
+        val provider = state.enhancementProvider
+        val asksEnhancement = state.enhancementEnabled && state.enhancementConsent == null &&
+            state.keyStatuses[provider] == "已設定"
+        if (state.hasMicPermission && keyStatus == "已設定" && state.groqAudioConsent && !asksEnhancement) return@SettingsPageShell
+        SectionHeader("還差這些才能使用")
+        AppPanel {
+            if (!state.hasMicPermission) {
+                AppRow(EnvironmentIssue.MICROPHONE_DENIED.title, "點此允許錄音", chevron = true,
+                    onClick = { mic.launch(Manifest.permission.RECORD_AUDIO) })
+            }
+            if (keyStatus != "已設定") {
+                val issue = if (keyStatus == "讀取失敗") EnvironmentIssue.KEY_READ_FAILED else EnvironmentIssue.KEY_MISSING
+                AppRow(issue.title, "前往設定金鑰", chevron = true, onClick = onOpenKey)
+            }
+            if (!state.groqAudioConsent) {
+                AppRow("尚未同意傳送錄音", "將錄音與詞庫送到 Groq 轉成文字", trailing = {
+                    TextButton(onClick = { controller.setGroqAudioConsent(true) }) { Text("同意") }
+                })
+            }
+            if (asksEnhancement) {
+                AppRow("要用 ${provider.displayName} 整理文字嗎？", "同意後，轉出的文字會送到 ${provider.displayName}", trailing = {
+                    TextButton(onClick = controller::useTranscriptionOnly) { Text("只轉文字") }
+                    TextButton(onClick = { controller.setEnhancementConsent(true) }) { Text("同意") }
+                })
+            }
+        }
+    }
+}
+
+@Composable
 fun KeyboardSettingsScreen(
     focusTrial: Boolean,
     state: AppUiState,
     controller: AppController,
+    onOpenFloating: () -> Unit,
     onBack: () -> Unit,
 ) {
     val c = LocalSayItColors.current
@@ -628,6 +709,16 @@ fun KeyboardSettingsScreen(
                 onClick = { if (!state.hasMicPermission) micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
             )
             HorizontalDivider(Modifier.padding(start = 52.dp), color = c.line)
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                AppRow(
+                    title = "浮動麥克風",
+                    icon = Icons.Rounded.Mic,
+                    subtitle = if (state.floatingEnabled) "已開啟" else "未開啟",
+                    chevron = true,
+                    onClick = onOpenFloating,
+                )
+                HorizontalDivider(Modifier.padding(start = 52.dp), color = c.line)
+            }
             AppRow(
                 title = "觸覺回饋",
                 icon = Icons.Rounded.Vibration,

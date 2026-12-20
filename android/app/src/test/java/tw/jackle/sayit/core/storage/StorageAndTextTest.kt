@@ -93,7 +93,11 @@ class StorageAndTextTest {
         // Delete all also removes pending recordings
         val recDir = File(base, "recordings").apply { mkdirs() }
         val pcm = File(recDir, "pending.pcm").apply { writeBytes(ByteArray(100)) }
+        val floating = File(base, "recordings-floating").apply { mkdirs() }
+        File(floating, "pending.pcm").writeBytes(ByteArray(100))
+        File(floating, "pending.multipart").writeBytes(ByteArray(100))
         store.deleteAll()
+        assertTrue(floating.listFiles()!!.isEmpty())
         assertEquals(0, store.list(RecordRetention.FOREVER).size)
         assertFalse(pcm.exists())
     }

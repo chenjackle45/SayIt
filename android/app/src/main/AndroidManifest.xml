@@ -48,5 +48,19 @@
                 android:name="android.view.im"
                 android:resource="@xml/method" />
         </service>
+
+        <service
+            android:name=".floating.FloatingMicService"
+            android:enabled="@bool/floating_mic_supported"
+            android:exported="true"
+            android:label="@string/floating_mic_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/floating_mic" />
+        </service>
     </application>
 </manifest>

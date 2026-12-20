@@ -54,7 +54,7 @@ class GroqTranscriptionClient(
                 .post(spec.file.asRequestBody(contentType))
                 .build()
 
-            client.newCall(request).execute().use { response ->
+            client.newCall(request).executeCancellable { response ->
                 val body = response.body?.string().orEmpty()
                 val text = parseResponse(body, response.code)
                 TranscriptionResult(

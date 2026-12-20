@@ -614,7 +614,7 @@ class OnboardingKeyImportE2eTest {
                     keyStatuses = mapOf(EnhancementProvider.GROQ to "已設定"))
                 SayItTheme(empty.appearance) {
                     if (trial.value) {
-                        KeyboardSettingsScreen(true, empty, app.controller) { trial.value = false }
+                        KeyboardSettingsScreen(true, empty, app.controller, onOpenFloating = {}) { trial.value = false }
                     } else {
                         HomeScreen(empty, app.controller, {}, {}, { trial.value = it }, {}, {}, {})
                     }

@@ -69,7 +69,7 @@ class LocalRecordStore(
     private val nowMs: () -> Long = { System.currentTimeMillis() },
 ) {
     private val recordsDir: File get() = File(baseDir, "records")
-    private val recordingsDir: File get() = File(baseDir, "recordings")
+    internal val floatingRecordingsDir get() = File(baseDir, "recordings-floating")
 
     fun append(record: LocalRecord, savesRecords: Boolean, retention: RecordRetention): Boolean {
         removeExpired(retention)
@@ -158,7 +158,7 @@ class LocalRecordStore(
         if (recordsDir.exists()) {
             recordsDir.listFiles().orEmpty().filter { it.extension == "json" }.forEach { it.delete() }
         }
-        if (recordingsDir.exists()) {
+        for (recordingsDir in listOf(File(baseDir, "recordings"), floatingRecordingsDir)) {
             recordingsDir.listFiles().orEmpty()
                 .filter { it.extension == "pcm" || it.extension == "multipart" }
                 .forEach { it.delete() }

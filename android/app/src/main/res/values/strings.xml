@@ -3,4 +3,7 @@
     <string name="app_name">SayIt</string>
     <string name="ime_name">SayIt 語音鍵盤</string>
     <string name="ime_subtype_zh_tw">SayIt 語音（繁體中文）</string>
+    <string name="floating_mic_name">SayIt 浮動麥克風</string>
+    <string name="floating_mic_summary">用其他鍵盤也能按一下錄音，把說的話寫進輸入框。</string>
+    <string name="floating_mic_description">SayIt 只用「無障礙」權限知道鍵盤和輸入框在哪裡，並把你說的話寫進去。不讀取也不保存畫面內容。只有你按下麥克風才會開始錄音。錄音和詞庫會送到 Groq 轉成文字。使用整理功能時，文字會送到你選的服務。</string>
 </resources>

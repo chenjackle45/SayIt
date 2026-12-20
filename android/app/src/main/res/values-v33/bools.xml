@@ -1,0 +1,3 @@
+<resources>
+    <bool name="floating_mic_supported">true</bool>
+</resources>

@@ -1,5 +1,7 @@
 package tw.jackle.sayit.ui
 
+import android.content.ComponentName
+import android.provider.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,6 +36,8 @@ data class AppUiState(
     val hapticFeedback: Boolean = true,
     val keyboardEnabled: Boolean = false,
     val keyboardSelected: Boolean = false,
+    val floatingConsent: Boolean = false,
+    val floatingEnabled: Boolean = false,
     val hasMicPermission: Boolean = false,
     val keyStatuses: Map<EnhancementProvider, String> = emptyMap(),
     val whisperModel: WhisperModel = WhisperModel.LARGE_V3,
@@ -93,6 +97,12 @@ class AppController(private val app: SayItApplication) {
                 hapticFeedback = prefs.hapticFeedback,
                 keyboardEnabled = ImeEnvironmentHelper.isKeyboardEnabled(app),
                 keyboardSelected = ImeEnvironmentHelper.isKeyboardSelected(app),
+                floatingConsent = prefs.floatingMicConsent,
+                floatingEnabled = prefs.floatingMicConsent && Settings.Secure.getString(
+                    app.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                ).orEmpty().split(':').any { name ->
+                    ComponentName.unflattenFromString(name) == ComponentName(app, "tw.jackle.sayit.floating.FloatingMicService")
+                },
                 hasMicPermission = ImeEnvironmentHelper.hasMicrophonePermission(app),
                 keyStatuses = keyStatuses,
                 whisperModel = prefs.whisperModel,
@@ -271,8 +281,20 @@ class AppController(private val app: SayItApplication) {
 
     // ── Privacy & Records ──────────────────────────────────
 
+    fun setFloatingConsent(agreed: Boolean) {
+        app.preferences.floatingMicConsent = agreed
+        app.floating.refresh?.invoke()
+        refresh()
+    }
+
+    fun useTranscriptionOnly() {
+        app.preferences.setEnhancementConsent(app.preferences.enhancementProvider, false)
+        refresh()
+    }
+
     fun setGroqAudioConsent(agreed: Boolean) {
         app.preferences.groqAudioConsent = agreed
+        if (!agreed) app.floating.hide(disabled = true)
         refresh()
     }
 
@@ -310,7 +332,7 @@ class AppController(private val app: SayItApplication) {
 
     fun deleteAllRecords() {
         scope.launch {
-            withContext(Dispatchers.IO) { app.recordStore.deleteAll() }
+            app.floating.deleteAll()
             reloadDataAsync()
             showMessage("已刪除全部本機記錄")
         }

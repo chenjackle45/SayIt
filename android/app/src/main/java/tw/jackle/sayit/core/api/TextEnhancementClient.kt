@@ -162,7 +162,7 @@ class TextEnhancementClient(
         }
     }
 
-    private fun execute(prepared: PreparedHttpRequest): Pair<Int, String> {
+    private suspend fun execute(prepared: PreparedHttpRequest): Pair<Int, String> {
         val client = baseClient.newBuilder()
             .connectTimeout(prepared.timeoutSeconds, TimeUnit.SECONDS)
             .readTimeout(prepared.timeoutSeconds, TimeUnit.SECONDS)
@@ -176,8 +176,8 @@ class TextEnhancementClient(
         for ((k, v) in prepared.headers) {
             builder.header(k, v)
         }
-        client.newCall(builder.build()).execute().use { response ->
-            return response.code to (response.body?.string().orEmpty())
+        return client.newCall(builder.build()).executeCancellable { response ->
+            response.code to (response.body?.string().orEmpty())
         }
     }
 
