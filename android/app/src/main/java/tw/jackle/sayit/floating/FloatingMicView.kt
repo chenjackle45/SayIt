@@ -2,6 +2,7 @@ package tw.jackle.sayit.floating
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Outline
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -10,6 +11,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -47,7 +49,7 @@ internal class FloatingMicView(
     private val wave = WaveformView(context)
     private val label = TextView(context)
     private val send = ImageView(context)
-    private val mic = ImageView(context)
+    private val logo = ImageView(context)
     private val spinner = ProgressBar(context)
 
     init {
@@ -74,9 +76,12 @@ internal class FloatingMicView(
         send.setImageResource(R.drawable.ic_kb_send)
         send.setPadding(dp(9), dp(9), dp(9), dp(9))
         pill.addView(send, LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(6) })
-        mic.setImageResource(R.drawable.ic_kb_mic)
-        mic.setPadding(dp(12), dp(12), dp(12), dp(12))
-        pill.addView(mic, dp(48), dp(48))
+        logo.setImageResource(R.drawable.sayit_seal)
+        logo.clipToOutline = true
+        logo.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) = outline.setOval(0, 0, view.width, view.height)
+        }
+        pill.addView(logo, LayoutParams(dp(48) - 2 * dp(1), dp(48) - 2 * dp(1)).apply { setMargins(dp(1), dp(1), dp(1), dp(1)) }) // 外圍留給框線
         spinner.setPadding(dp(4), dp(14), dp(16), dp(14))
         pill.addView(spinner, dp(40), dp(48))
         setOnClickListener { tap() }
@@ -112,7 +117,8 @@ internal class FloatingMicView(
         wave.setAnimating(live)
         show(label, title.isNotEmpty())
         show(send, ready || (retry && issue == null))
-        show(mic, !busy && title.isEmpty())
+        val idle = !busy && title.isEmpty()
+        show(logo, idle)
         show(spinner, busy)
         label.text = title
         label.setPadding(
@@ -120,7 +126,7 @@ internal class FloatingMicView(
             if (send.visibility == VISIBLE) dp(10) else dp(18), 0,
         )
         val fill = if (live) colors.recording else colors.primary
-        for (icon in listOf(cancel, mic)) icon.setColorFilter(colors.primaryInk)
+        cancel.setColorFilter(colors.primaryInk)
         label.setTextColor(colors.primaryInk)
         wave.setBarColor(colors.primaryInk)
         spinner.indeterminateTintList = ColorStateList.valueOf(colors.primaryInk)
@@ -133,7 +139,8 @@ internal class FloatingMicView(
             cornerRadius = dp(24).toFloat()
             setColor(fill)
             // 深色背景上也看得出邊界；半透明的框線會讓系統不畫陰影，所以先混好
-            setStroke(dp(1), ColorUtils.blendARGB(fill, colors.primaryInk, 0.14f))
+            // Logo 是淺色底，固定用中間灰，深淺背景都看得出邊界
+            setStroke(dp(1), if (idle) 0xFF9A968C.toInt() else ColorUtils.blendARGB(fill, colors.primaryInk, 0.14f))
         }
     }
 

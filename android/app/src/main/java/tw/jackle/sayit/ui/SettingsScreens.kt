@@ -644,11 +644,11 @@ fun FloatingMicScreen(
                 if (controller.agreeToFloating()) openSystemPage()
             }
             Text(
-                "按下麥克風才會錄音。錄音和詞庫會送到 Groq 轉成文字；使用整理功能時，文字會送到你選的服務。",
+                "按下「言」按鈕才會錄音。錄音和詞庫會送到 Groq 轉成文字；使用整理功能時，文字會送到你選的服務。",
                 color = c.secondary, fontSize = 13.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 10.dp),
             )
         } else {
-            AppPanel { AppRow("已開啟", "用其他鍵盤時，麥克風會出現在旁邊", Icons.Rounded.CheckCircle) }
+            AppPanel { AppRow("已開啟", "用其他鍵盤時，「言」按鈕會出現在旁邊", Icons.Rounded.CheckCircle) }
         }
         val keyStatus = state.keyStatuses[EnhancementProvider.GROQ]
         val provider = state.enhancementProvider
@@ -682,7 +682,7 @@ fun FloatingMicScreen(
             var sample by rememberSaveable { mutableStateOf("") }
             OutlinedTextField(
                 value = sample, onValueChange = { sample = it }, shape = AppFieldShape, colors = appFieldColors(),
-                placeholder = { Text("點這裡，再按旁邊的麥克風說話") },
+                placeholder = { Text("點這裡，再按旁邊的「言」按鈕說話") },
                 minLines = 2, modifier = Modifier.fillMaxWidth(),
             )
             Text(
@@ -693,7 +693,7 @@ fun FloatingMicScreen(
         }
         if (state.floatingEnabled && state.floatingShortcut) {
             Text(
-                "螢幕邊緣的「言」圖示是系統捷徑，點到會關掉浮動麥克風。到系統設定把「捷徑」關掉，它就會消失。",
+                "貼在螢幕邊緣、只露出半個的「言」是系統捷徑，點到會關掉浮動麥克風。到系統設定把「捷徑」關掉，它就會消失。",
                 color = c.warning, fontSize = 14.sp, lineHeight = 21.sp,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
                     .background(c.warningBackground, RoundedCornerShape(16.dp))
