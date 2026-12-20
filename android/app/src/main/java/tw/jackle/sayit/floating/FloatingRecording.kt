@@ -2,6 +2,7 @@ package tw.jackle.sayit.floating
 
 import kotlinx.coroutines.*
 import tw.jackle.sayit.SayItApplication
+import tw.jackle.sayit.core.audio.AudioRecorder
 import tw.jackle.sayit.core.audio.PcmRecorder
 import tw.jackle.sayit.core.session.*
 import tw.jackle.sayit.core.storage.ImeEnvironmentHelper
@@ -15,6 +16,7 @@ internal class FloatingRecording(private val app: SayItApplication) {
     val session = RecordingSession(app.recordStore.floatingRecordingsDir)
     val input = FloatingInput()
     var refresh: (() -> Unit)? = null
+    @Volatile var level: ((Double) -> Unit)? = null
     var error: String? = null
         private set
     private val jobs = SupervisorJob()
@@ -95,7 +97,8 @@ internal class FloatingRecording(private val app: SayItApplication) {
         recorder = capture
         capture.start(
             onStarted = { session.markStarted(id) },
-            onChunk = { bytes, length, _ ->
+            onChunk = { bytes, length, rms ->
+                level?.invoke(AudioRecorder.waveLevel(rms))
                 session.appendPcm(id, bytes, length) && !session.hasReachedLimit
             },
             onStopped = { reason ->

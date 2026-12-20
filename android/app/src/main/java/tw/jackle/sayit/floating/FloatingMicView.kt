@@ -3,19 +3,23 @@ package tw.jackle.sayit.floating
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import tw.jackle.sayit.R
 import tw.jackle.sayit.core.session.SessionState
 import tw.jackle.sayit.ime.KeyboardPalette
+import tw.jackle.sayit.ime.WaveformView
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -26,46 +30,66 @@ internal class FloatingMicView(
     private val move: () -> Unit,
 ) : LinearLayout(context) {
     private val density = resources.displayMetrics.density
-    private val size = (48 * density).roundToInt()
+    private fun dp(value: Int) = (value * density).roundToInt()
+    private val halo = dp(6) // 留給陰影
+    private val size = dp(48) + 2 * halo
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val position = context.getSharedPreferences("floating_position", Context.MODE_PRIVATE)
-    private var rightGap = position.getInt("right", (12 * density).roundToInt())
-    private var above = position.getInt("above", (72 * density).roundToInt())
+    private var rightGap = position.getInt("right", dp(6))
+    private var above = position.getInt("above", dp(66))
     private var downX = 0f
     private var downY = 0f
     private var initialRight = 0
     private var initialAbove = 0
     private var dragging = false
+    private val pill = LinearLayout(context)
     private val cancel = ImageView(context)
+    private val wave = WaveformView(context)
     private val label = TextView(context)
+    private val send = ImageView(context)
     private val mic = ImageView(context)
     private val spinner = ProgressBar(context)
 
     init {
-        gravity = Gravity.CENTER
+        setPadding(halo, halo, halo, halo)
+        clipToPadding = false
+        pill.gravity = Gravity.CENTER_VERTICAL
+        pill.elevation = dp(4).toFloat()
+        addView(pill, LayoutParams(LayoutParams.WRAP_CONTENT, dp(48)))
         cancel.setImageResource(R.drawable.ic_kb_close)
+        cancel.setPadding(dp(13), dp(14), dp(11), dp(14))
+        cancel.imageAlpha = 180
         cancel.contentDescription = "取消浮動語音輸入"
         cancel.setOnClickListener { discard() }
-        addView(cancel, size, size)
-        label.gravity = Gravity.CENTER
+        pill.addView(cancel, dp(44), dp(48))
+        wave.barCount = 9
+        pill.addView(wave, dp(59), dp(24))
+        label.gravity = Gravity.CENTER_VERTICAL
         label.textSize = 14f
+        label.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        label.fontFeatureSettings = "tnum"
         label.setSingleLine()
         label.ellipsize = TextUtils.TruncateAt.END
-        label.setPadding(size / 4, 0, size / 4, 0)
-        addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, size))
+        pill.addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, dp(48)))
+        send.setImageResource(R.drawable.ic_kb_send)
+        send.setPadding(dp(9), dp(9), dp(9), dp(9))
+        pill.addView(send, LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(6) })
         mic.setImageResource(R.drawable.ic_kb_mic)
-        addView(mic, size, size)
-        spinner.setPadding(size / 4, size / 4, size / 4, size / 4)
-        addView(spinner, size, size)
+        mic.setPadding(dp(12), dp(12), dp(12), dp(12))
+        pill.addView(mic, dp(48), dp(48))
+        spinner.setPadding(dp(4), dp(14), dp(16), dp(14))
+        pill.addView(spinner, dp(40), dp(48))
         setOnClickListener { tap() }
     }
+
+    fun updateLevel(level: Double) = wave.updateLevel(level)
 
     fun render(recording: FloatingRecording, issue: String?, colors: KeyboardPalette) {
         val session = recording.session
         val state = session.state
         val retry = session.pendingDurationSeconds != null
         val title = when (state) {
-            SessionState.Recording -> "■  ${session.elapsedSeconds} 秒"
+            SessionState.Recording -> session.elapsedSeconds.let { "%d:%02d".format(it / 60, it % 60) }
             SessionState.Transcribing -> ""
             is SessionState.ReadyToInsert -> "點此插入"
             else -> issue ?: when {
@@ -80,24 +104,41 @@ internal class FloatingMicView(
             else -> title.ifEmpty { "浮動麥克風" }
         }
         val busy = state == SessionState.Transcribing
-        cancel.visibility = if (retry || busy || state == SessionState.Recording ||
-            state is SessionState.ReadyToInsert) VISIBLE else GONE
-        spinner.visibility = if (busy) VISIBLE else GONE
-        label.visibility = if (title.isEmpty()) GONE else VISIBLE
-        mic.visibility = if (!busy && title.isEmpty()) VISIBLE else GONE
+        val live = state == SessionState.Recording
+        val ready = live || state is SessionState.ReadyToInsert
+        fun show(view: View, visible: Boolean) { view.visibility = if (visible) VISIBLE else GONE }
+        show(cancel, retry || busy || ready)
+        show(wave, live)
+        wave.setAnimating(live)
+        show(label, title.isNotEmpty())
+        show(send, ready || (retry && issue == null))
+        show(mic, !busy && title.isEmpty())
+        show(spinner, busy)
         label.text = title
+        label.setPadding(
+            if (live) dp(10) else if (cancel.visibility == VISIBLE) 0 else dp(18), 0,
+            if (send.visibility == VISIBLE) dp(10) else dp(18), 0,
+        )
+        val fill = if (live) colors.recording else colors.primary
+        for (icon in listOf(cancel, mic)) icon.setColorFilter(colors.primaryInk)
         label.setTextColor(colors.primaryInk)
-        cancel.setColorFilter(colors.primaryInk)
-        mic.setColorFilter(colors.primaryInk)
+        wave.setBarColor(colors.primaryInk)
         spinner.indeterminateTintList = ColorStateList.valueOf(colors.primaryInk)
-        background = GradientDrawable().apply {
-            cornerRadius = size / 2f
-            setColor(if (state == SessionState.Recording) colors.recording else colors.primary)
+        send.setColorFilter(fill)
+        send.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(colors.primaryInk)
+        }
+        pill.background = GradientDrawable().apply {
+            cornerRadius = dp(24).toFloat()
+            setColor(fill)
+            // 深色背景上也看得出邊界；半透明的框線會讓系統不畫陰影，所以先混好
+            setStroke(dp(1), ColorUtils.blendARGB(fill, colors.primaryInk, 0.14f))
         }
     }
 
     fun place(params: WindowManager.LayoutParams, screen: Rect, keyboardTop: Int) {
-        label.maxWidth = screen.width() - if (cancel.visibility == VISIBLE) size else 0
+        label.maxWidth = screen.width() - 2 * halo - dp(86) // 取消與送出鍵
         measure(MeasureSpec.makeMeasureSpec(screen.width(), MeasureSpec.AT_MOST),
             MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY))
         params.width = measuredWidth
@@ -131,6 +172,8 @@ internal class FloatingMicView(
             }
             MotionEvent.ACTION_UP -> {
                 if (dragging) position.edit().putInt("right", rightGap).putInt("above", above).apply()
+                // ✕ 外圍的陰影也算取消，免得想取消卻送出
+                else if (cancel.visibility == VISIBLE && event.x < halo + cancel.width) cancel.performClick()
                 else performClick()
                 dragging = false
             }

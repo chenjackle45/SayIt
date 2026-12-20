@@ -33,7 +33,8 @@ class FloatingMicService : AccessibilityService() {
     private val manager by lazy { getSystemService(WindowManager::class.java)!! }
     private val params = LayoutParams(
         LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-        LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            LayoutParams.FLAG_HARDWARE_ACCELERATED, // 陰影與聲波動畫需要
         PixelFormat.TRANSLUCENT,
     ).apply {
         gravity = Gravity.TOP or Gravity.LEFT
@@ -51,6 +52,7 @@ class FloatingMicService : AccessibilityService() {
 
     override fun onServiceConnected() {
         recording.refresh = ::refresh
+        recording.level = { level -> handler.post { button?.updateLevel(level) } }
         contentResolver.registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD), false, imeObserver)
         refresh()
     }
@@ -82,6 +84,7 @@ class FloatingMicService : AccessibilityService() {
     override fun onUnbind(intent: Intent): Boolean {
         contentResolver.unregisterContentObserver(imeObserver)
         recording.refresh = null
+        recording.level = null
         recording.input.change(0, -1, -1)
         refresh()
         return super.onUnbind(intent)

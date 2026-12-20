@@ -145,7 +145,7 @@ class FloatingMicE2eTest {
 
     private fun tap(title: String, drag: Int = 0, cancel: Boolean = false) {
         val rect = locate(title)
-        val x = if (cancel) rect.left + rect.height() / 2 else rect.right - rect.height() / 2
+        val x = if (cancel) rect.left + 4 else rect.right - rect.height() / 2
         val now = SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP)) {
             val dx = if (action == MotionEvent.ACTION_DOWN) 0 else drag
