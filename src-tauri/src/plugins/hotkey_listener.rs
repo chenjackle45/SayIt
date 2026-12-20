@@ -232,7 +232,12 @@ struct HotkeySharedState {
 
 impl HotkeySharedState {
     #[cfg(target_os = "macos")]
-    fn cancel_macos_key_down(&mut self, keycode: u16, flags: CGEventFlags, source_pid: i64) -> bool {
+    fn cancel_macos_key_down(
+        &mut self,
+        keycode: u16,
+        flags: CGEventFlags,
+        source_pid: i64,
+    ) -> bool {
         if source_pid == i64::from(std::process::id()) || keycode != self.cancel_key.keycode {
             return false;
         }
@@ -630,7 +635,11 @@ fn handle_key_event<R: Runtime>(
 // 正式入口與測試共用原子翻轉及短按判定。
 fn short_press_action(is_toggled_on: &AtomicBool) -> HotkeyAction {
     let was_on = is_toggled_on.fetch_xor(true, Ordering::SeqCst);
-    if was_on { HotkeyAction::Stop } else { HotkeyAction::Start }
+    if was_on {
+        HotkeyAction::Stop
+    } else {
+        HotkeyAction::Start
+    }
 }
 
 // ========== macOS Implementation ==========
@@ -821,7 +830,10 @@ fn handle_recording_event_macos<R: Runtime>(
             };
 
             // ESC: reject (reserved key)
-            if shared.recording.rejects_escape(keycode, macos_keycodes::ESCAPE) {
+            if shared
+                .recording
+                .rejects_escape(keycode, macos_keycodes::ESCAPE)
+            {
                 shared.recording.reset();
                 drop(shared);
                 let _ = app_handle.emit(
@@ -867,7 +879,10 @@ pub(super) fn start_event_tap<R: Runtime>(
                 CGEventType::KeyUp,
             ],
             move |_proxy, event_type, event| {
-                if matches!(event_type, CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput) {
+                if matches!(
+                    event_type,
+                    CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput
+                ) {
                     callback_ticket.disabled();
                     return None;
                 }
@@ -1146,7 +1161,12 @@ mod windows_hook {
     /// gh-30：錄製中的一般鍵（非修飾鍵）處理：錄製觸發鍵時拒絕 ESC、其他鍵以目前 held 擷取。
     /// 修飾鍵轉移已在 `hook_proc` 第一把鎖內消費；不再讀 `GetKeyState`
     /// （hook 執行緒上讀到的是與紀錄相容的「事件前狀態」：按下讀到沒按、放開讀到還按著）。
-    fn handle_recording_event_windows(ctx: &HookContext, vk: u16, is_key_down: bool, reject_escape: bool) {
+    fn handle_recording_event_windows(
+        ctx: &HookContext,
+        vk: u16,
+        is_key_down: bool,
+        reject_escape: bool,
+    ) {
         if !is_key_down {
             return;
         }
@@ -1278,32 +1298,43 @@ mod windows_hook {
                     // gh-30：先把這個事件對實體修飾鍵集合的轉移算出來（一把鎖），錄製、和弦、Combo 都只看它；
                     // 同時讀取是否錄製中
                     // 錄製中的修飾鍵轉移在同一把鎖內消費：實體集合與錄製局部不會因第二次取鎖失敗而失同步
-                    let (transition, is_recording, held_snapshot, recording_captured, reject_escape) =
-                        match ctx.shared.try_lock() {
-                            Ok(mut s) => {
-                                let t = apply_windows_modifier_event(
-                                    &mut s.held_modifier_keys,
-                                    vk,
-                                    is_key_down,
-                                );
-                                let held = s.held_modifier_keys.clone();
-                                let is_recording = s.recording.is_active;
-                                // 非修飾鍵在 apply_* 就回空轉移，這裡只看「錄製中且有轉移」
-                                let captured = if is_recording && !t.is_empty() {
-                                    s.recording.on_modifier_transition(&t)
-                                } else {
-                                    None
-                                };
-                                let reject_escape = s.recording.rejects_escape(vk, VK_ESCAPE);
-                                (t, is_recording, held, captured, reject_escape)
-                            }
-                            Err(_) => {
-                                // gh-30 診斷：只記階段、不記鍵值（一般模式也會經過這裡）；
-                                // 拿不到鎖就當無轉移、非錄製，讓取消鍵與後面的觸發路徑照原本行為走
-                                log::warn!("[hotkey-listener] shared lock busy at recording-check");
-                                (ModifierTransition::default(), false, HashSet::new(), None, false)
-                            }
-                        };
+                    let (
+                        transition,
+                        is_recording,
+                        held_snapshot,
+                        recording_captured,
+                        reject_escape,
+                    ) = match ctx.shared.try_lock() {
+                        Ok(mut s) => {
+                            let t = apply_windows_modifier_event(
+                                &mut s.held_modifier_keys,
+                                vk,
+                                is_key_down,
+                            );
+                            let held = s.held_modifier_keys.clone();
+                            let is_recording = s.recording.is_active;
+                            // 非修飾鍵在 apply_* 就回空轉移，這裡只看「錄製中且有轉移」
+                            let captured = if is_recording && !t.is_empty() {
+                                s.recording.on_modifier_transition(&t)
+                            } else {
+                                None
+                            };
+                            let reject_escape = s.recording.rejects_escape(vk, VK_ESCAPE);
+                            (t, is_recording, held, captured, reject_escape)
+                        }
+                        Err(_) => {
+                            // gh-30 診斷：只記階段、不記鍵值（一般模式也會經過這裡）；
+                            // 拿不到鎖就當無轉移、非錄製，讓取消鍵與後面的觸發路徑照原本行為走
+                            log::warn!("[hotkey-listener] shared lock busy at recording-check");
+                            (
+                                ModifierTransition::default(),
+                                false,
+                                HashSet::new(),
+                                None,
+                                false,
+                            )
+                        }
+                    };
                     if is_recording {
                         // gh-30 診斷：只在錄製中記鍵值，回報者一鍵回報即可看到 hook 有沒有收到
                         log::info!(
@@ -1577,7 +1608,11 @@ mod tests {
     #[test]
     fn cancel_key_default_and_remap_clear_only_on_match() {
         let state = make_test_state();
-        let (esc, f13) = if cfg!(target_os = "macos") { (53, 105) } else { (27, 124) };
+        let (esc, f13) = if cfg!(target_os = "macos") {
+            (53, 105)
+        } else {
+            (27, 124)
+        };
         {
             let mut shared = state.shared.lock().unwrap();
             assert!(shared.cancel_on_key_down(esc, true));
@@ -1655,17 +1690,37 @@ mod tests {
         assert!(!state.is_pressed.load(Ordering::SeqCst));
         {
             let shared = state.shared.lock().unwrap();
-            assert!(!matches_combo_trigger(40, &[ModifierFlag::Command], 40, &shared.active_modifiers));
+            assert!(!matches_combo_trigger(
+                40,
+                &[ModifierFlag::Command],
+                40,
+                &shared.active_modifiers
+            ));
             assert!(shared.held_modifier_keys.is_empty());
             assert!(shared.recording.held.is_empty());
             assert!(shared.recording.snapshot.is_empty());
             assert!(!shared.toggle_long_press_fired);
         }
-        state.run_loop_ref.ensure(|t| { std::thread::spawn(move || { assert!(t.publish(core_foundation::runloop::CFRunLoop::get_current())); }); }).unwrap();
-        state.shared.lock().unwrap().active_modifiers.insert(ModifierFlag::Command);
+        state
+            .run_loop_ref
+            .ensure(|t| {
+                std::thread::spawn(move || {
+                    assert!(t.publish(core_foundation::runloop::CFRunLoop::get_current()));
+                });
+            })
+            .unwrap();
+        state
+            .shared
+            .lock()
+            .unwrap()
+            .active_modifiers
+            .insert(ModifierFlag::Command);
         state.shared.lock().unwrap().held_modifier_keys.insert(55);
         state.is_pressed.store(true, Ordering::SeqCst);
-        state.run_loop_ref.ensure(|_| state.prepare_tap_recovery()).unwrap();
+        state
+            .run_loop_ref
+            .ensure(|_| state.prepare_tap_recovery())
+            .unwrap();
         assert!(state.is_pressed.load(Ordering::SeqCst));
         let shared = state.shared.lock().unwrap();
         assert!(shared.active_modifiers.contains(&ModifierFlag::Command));
@@ -1784,14 +1839,22 @@ mod tests {
         let mut events = vec![];
         let mut samples = vec![7; 16000 * 600 - 3];
         super::super::audio_recorder::append_recording_samples(
-            &mut samples, &[1, 2], 16000 * 600, &should_stop, &state,
+            &mut samples,
+            &[1, 2],
+            16000 * 600,
+            &should_stop,
+            &state,
             |event| events.push(event.to_string()),
         );
         assert!(events.is_empty());
         assert!(!should_stop.load(Ordering::SeqCst));
         assert!(state.is_toggled_on.load(Ordering::SeqCst));
         super::super::audio_recorder::append_recording_samples(
-            &mut samples, &[3, 4, 5], 16000 * 600, &should_stop, &state,
+            &mut samples,
+            &[3, 4, 5],
+            16000 * 600,
+            &should_stop,
+            &state,
             |event| events.push(event.to_string()),
         );
         assert_eq!(samples.len(), 9_600_000);
@@ -1801,7 +1864,11 @@ mod tests {
         assert!(!state.is_pressed.load(Ordering::SeqCst));
         assert!(!state.is_toggled_on.load(Ordering::SeqCst));
         super::super::audio_recorder::append_recording_samples(
-            &mut samples, &[9; 100], 16000 * 600, &should_stop, &state,
+            &mut samples,
+            &[9; 100],
+            16000 * 600,
+            &should_stop,
+            &state,
             |event| events.push(event.to_string()),
         );
         assert_eq!(*samples.last().unwrap(), 3);
@@ -1810,7 +1877,10 @@ mod tests {
         let action = short_press_action(&state.is_toggled_on);
         assert!(matches!(action, HotkeyAction::Start));
         assert!(state.is_toggled_on.load(Ordering::SeqCst));
-        assert!(matches!(short_press_action(&state.is_toggled_on), HotkeyAction::Stop));
+        assert!(matches!(
+            short_press_action(&state.is_toggled_on),
+            HotkeyAction::Stop
+        ));
         assert!(!state.is_toggled_on.load(Ordering::SeqCst));
     }
 
