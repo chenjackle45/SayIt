@@ -42,6 +42,8 @@ internal class FloatingMicView(
     context: Context,
     tap: () -> Unit,
     discard: () -> Unit,
+    hold: () -> Unit,
+    private val drag: () -> Unit,
     private val move: () -> Unit,
 ) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
@@ -62,6 +64,13 @@ internal class FloatingMicView(
     private var initialRight = 0
     private var initialAbove = 0
     private var dragging = false
+    private var held = false
+    private val holdTimer = Runnable { // 變形途中按在膠囊另一頭的，「言」已經不在手指底下
+        if (downX >= anchor.left - halo && downX <= anchor.right + halo) held = performLongClick()
+    } // 成功時系統會輕震一下
+    val isIdle get() = logo in wanted
+    /** 按鈕目前（變形完成後）在螢幕上的位置，給旁邊的小按鈕對齊。 */
+    val anchor = Rect()
 
     private val pill = Pill(context)
     private val cancel = ImageView(context)
@@ -114,6 +123,7 @@ internal class FloatingMicView(
         add(logo, dp(LOGO), dp(LOGO)) // 外圍留給框線
         for (view in parts) view.visibility = INVISIBLE
         setOnClickListener { tap() }
+        setOnLongClickListener { isIdle.also { if (it) hold() } }
     }
 
     fun updateLevel(level: Double) = wave.updateLevel(level)
@@ -150,6 +160,7 @@ internal class FloatingMicView(
             if (idle) add(logo)
             if (busy) add(spinner)
         }
+        isLongClickable = idle
         if (live) wave.setAnimating(true)
         val fill = if (idle) 0xFFDDDDDD.toInt() else if (live) colors.recording else colors.primary // Logo 邊緣的紙色
         // Logo 是淺色底，固定用中間灰，深淺背景都看得出邊界
@@ -310,6 +321,7 @@ internal class FloatingMicView(
         params.width = frame.width() + 2 * halo
         params.height = size
         params.y = (keyboardTop - above - size).coerceIn(screen.top, maxOf(screen.top, screen.bottom - size))
+        anchor.set(target.left, params.y + halo, target.right, params.y + size - halo)
         if (dragging) {
             rightGap = actualRight
             above = keyboardTop - params.y - size
@@ -331,6 +343,7 @@ internal class FloatingMicView(
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        removeCallbacks(holdTimer)
         morph?.cancel()
         morph = null
     }
@@ -357,12 +370,18 @@ internal class FloatingMicView(
                 initialRight = actualRight
                 initialAbove = above
                 dragging = false
+                held = false
+                if (isIdle) postDelayed(holdTimer, maxOf(HOLD_MS, ViewConfiguration.getLongPressTimeout().toLong()))
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.rawX - downX
                 val dy = event.rawY - downY
                 if (dragging || hypot(dx, dy) > slop) {
-                    morph?.end()
+                    if (!dragging) {
+                        removeCallbacks(holdTimer)
+                        morph?.end()
+                        drag()
+                    }
                     dragging = true
                     rightGap = initialRight - dx.roundToInt()
                     above = initialAbove - dy.roundToInt()
@@ -370,14 +389,16 @@ internal class FloatingMicView(
                 }
             }
             MotionEvent.ACTION_UP -> {
+                removeCallbacks(holdTimer)
                 if (dragging) position.edit().putInt("right", rightGap).putInt("above", above).apply()
-                else if (downKey != null && downKey == keyAt(event)) {
+                else if (!held && downKey != null && downKey == keyAt(event)) {
                     if (cancel in wanted && onCancel(event)) cancel.performClick() else performClick()
                 }
                 if (morph == null) press(1f)
                 dragging = false
             }
             MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(holdTimer)
                 press(1f)
                 dragging = false
             }
@@ -402,6 +423,7 @@ internal class FloatingMicView(
 
     private companion object {
         const val SECOND_TAP_MS = 400L // 要比收回動畫久
+        const val HOLD_MS = 500L
         const val CANCEL = 44
         const val WAVE = 59
         const val SEND = 36

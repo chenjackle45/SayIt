@@ -33,6 +33,7 @@ import tw.jackle.sayit.core.api.GroqTranscriptionClient
 import tw.jackle.sayit.core.audio.AudioRecorder
 import tw.jackle.sayit.core.storage.ImeEnvironmentHelper
 import tw.jackle.sayit.core.text.EnhancementProvider
+import tw.jackle.sayit.floating.FloatingChip
 import tw.jackle.sayit.floating.FloatingMicView
 import tw.jackle.sayit.testhost.ImeTestHostActivity
 import java.util.concurrent.CountDownLatch
@@ -261,6 +262,119 @@ class FloatingMicE2eTest {
             locate("浮動麥克風")
             assertEquals(it + 1, FakeRecorder.runs.size)
         }
+    }
+
+    private fun chip(): Pair<FloatingChip.Kind, Rect>? {
+        var found: Pair<FloatingChip.Kind, Rect>? = null
+        instrumentation.runOnMainSync {
+            val view = WindowInspector.getGlobalWindowViews().filterIsInstance<FloatingChip>().singleOrNull()
+            if (view != null && view.width > 0) {
+                val xy = IntArray(2)
+                view.getLocationOnScreen(xy)
+                found = view.kind to Rect(xy[0], xy[1], xy[0] + view.width, xy[1] + view.height)
+            }
+        }
+        return found
+    }
+
+    private fun tapChip(kind: FloatingChip.Kind) {
+        waitFor { chip()?.first == kind }
+        SystemClock.sleep(400) // 出場動畫
+        val rect = chip()!!.second
+        assertFalse(Rect.intersects(Rect(rect).apply { inset(12, 12) }, Rect(button()!!).apply { inset(12, 12) }))
+        quickTap(rect.centerX(), rect.centerY())
+    }
+
+    private fun touch(action: Int, x: Int, y: Int, downAt: Long) {
+        val event = MotionEvent.obtain(downAt, SystemClock.uptimeMillis(), action, x.toFloat(), y.toFloat(), 0)
+        event.source = InputDevice.SOURCE_TOUCHSCREEN
+        assertTrue(automation.injectInputEvent(event, true))
+        event.recycle()
+    }
+
+    @Test fun undoRemovesOnlyInsertedTextAndHintComesOnce() {
+        open()
+        host.onActivity { it.editor.setText("前後"); it.editor.setSelection(1) }
+        record(); tap("停止並送出")
+        expectText("前alpha後")
+        tapChip(FloatingChip.Kind.UNDO)
+        expectText("前後")
+        tapChip(FloatingChip.Kind.TIP) // 長按的說明只說一次
+        waitFor { chip() == null }
+
+        // 插入後自己再打字：「復原」消失
+        record(); tap("停止並送出")
+        expectText("前alpha後")
+        waitFor { chip()?.first == FloatingChip.Kind.UNDO }
+        host.onActivity { it.editor.text.insert(it.editor.selectionStart, "字") }
+        waitFor { chip() == null }
+        record(); tap("停止並送出")
+        waitFor { chip()?.first == FloatingChip.Kind.UNDO }
+        waitFor { chip() == null } // 6 秒後自己消失
+        expectText("前alpha字alpha後")
+    }
+
+    @Test fun noUndoWhenFieldRejectsTextOrKeyboardReopens() {
+        open()
+        host.onActivity { it.editor.inputType = InputType.TYPE_CLASS_NUMBER; it.editor.setText("123456"); it.editor.setSelection(0) }
+        record(); tap("停止並送出")
+        waitFor { chip()?.first == FloatingChip.Kind.TIP } // 數字欄不收文字
+        host.onActivity { it.editor.setSelection(5) }
+        SystemClock.sleep(500)
+        assertNotEquals(FloatingChip.Kind.UNDO, chip()?.first)
+
+        host.onActivity { it.editor.inputType = InputType.TYPE_CLASS_TEXT; it.editor.setText("") }
+        record(); tap("停止並送出")
+        waitFor { chip()?.first == FloatingChip.Kind.UNDO }
+        host.onActivity { it.hideKeyboard() }
+        waitFor { button() == null && chip() == null }
+        host.onActivity { it.showKeyboard() }
+        locate("浮動麥克風")
+        assertNull(chip())
+
+        // 變成別的狀態再回來（例如離線）：也不會冒出來
+        record(); tap("停止並送出")
+        waitFor { chip()?.first == FloatingChip.Kind.UNDO }
+        app.preferences.groqAudioConsent = false
+        instrumentation.runOnMainSync { app.floating.refresh!!.invoke() }
+        app.preferences.groqAudioConsent = true
+        instrumentation.runOnMainSync { app.floating.refresh!!.invoke() }
+        locate("浮動麥克風")
+        assertNull(chip())
+    }
+
+    @Test fun holdOpensKeyboardMenuAndMovingTurnsIntoDrag() {
+        shell("ime disable $sayIt")
+        open()
+        val rect = locate("浮動麥克風")
+        val x = rect.centerX(); val y = rect.centerY()
+        fun press(hold: Long, dx: Int) {
+            val at = SystemClock.uptimeMillis()
+            touch(MotionEvent.ACTION_DOWN, x, y, at)
+            SystemClock.sleep(hold)
+            assertEquals(if (hold > 500) FloatingChip.Kind.KEYBOARD else null, chip()?.first)
+            if (dx != 0) for (part in 1..2) {
+                touch(MotionEvent.ACTION_MOVE, x + dx * part / 2, y, at)
+                SystemClock.sleep(100) // 避免系統預測軌跡多滑一段
+            }
+            SystemClock.sleep(700) // 拖曳途中停住也不會跳出選單
+            assertEquals(if (dx == 0) FloatingChip.Kind.KEYBOARD else null, chip()?.first)
+            touch(MotionEvent.ACTION_UP, x + dx, y, at)
+        }
+        for (hold in listOf(100L, 800L)) {
+            press(hold, -rect.width())
+            assertEquals(rect.left - rect.width(), locate("浮動麥克風").left)
+            tap("浮動麥克風", drag = rect.width())
+            locate("浮動麥克風")
+        }
+        press(800, 0)
+        quickTap(x, rect.top - 200) // 點旁邊就收起
+        waitFor { chip() == null }
+        press(800, 0)
+        tapChip(FloatingChip.Kind.KEYBOARD)
+        waitFor { shell("settings get secure default_input_method") == sayIt }
+        waitFor { button() == null && chip() == null }
+        assertTrue(FakeRecorder.runs.isEmpty())
     }
 
     @Test fun quickSecondTapDoesNothing() {

@@ -636,7 +636,7 @@ fun FloatingMicScreen(
                 }
             }
             Text(
-                "「無障礙」權限只用來知道鍵盤、輸入框和游標在哪裡、是不是密碼欄，並把你說的話寫進去。不讀取也不保存畫面內容。",
+                "「無障礙」權限只用來知道鍵盤、輸入框和游標在哪裡、是不是密碼欄，並把你說的話寫進去。你按「復原」時，刪掉剛寫的那段；按「SayIt 鍵盤」時，啟用並切到它。不讀取也不保存畫面內容。",
                 color = c.secondary, fontSize = 14.sp, lineHeight = 21.sp,
             )
             Spacer(Modifier.height(14.dp))
@@ -687,7 +687,7 @@ fun FloatingMicScreen(
             )
             Text(
                 if (state.keyboardSelected) "現在用的是 SayIt 鍵盤，切換到其他鍵盤才會出現。"
-                else "按一下開始說，再按一下寫進去。按住可以拖到別的位置。密碼欄不會出現。",
+                else "按一下開始說，再按一下寫進去。按住不動可以切到 SayIt 鍵盤，直接拖可以換位置。密碼欄不會出現。",
                 color = c.secondary, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 8.dp),
             )
         }

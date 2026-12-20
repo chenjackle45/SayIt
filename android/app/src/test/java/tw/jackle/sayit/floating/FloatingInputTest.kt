@@ -57,4 +57,43 @@ class FloatingInputTest {
         assertFalse(auto { input.change(TYPE_CLASS_TEXT, 0, 0) })
         assertFalse(auto { input.change(TYPE_NULL, 0, 0) })
     }
+
+    private fun insertAt(start: Int, end: Int = start) {
+        input.change(TYPE_CLASS_TEXT, start, end)
+        input.willInsert("一段話")
+    }
+
+    @Test fun undoOnlyWhileCursorStaysRightAfterInsertedText() {
+        insertAt(2)
+        assertFalse(input.canUndo)
+        input.select(2, 2) // 插入前最後一次回報晚到
+        input.select(5, 5)
+        assertTrue(input.canUndo)
+        assertEquals(3, input.takeUndo())
+        assertEquals(0, input.takeUndo())
+
+        // 打字、選取、換輸入框後都不再提供；游標回到原處也一樣
+        for (change in listOf({ input.select(6, 6) }, { input.select(4, 5) },
+            { input.select(5, 5, composing = true) }, { input.change(TYPE_CLASS_TEXT, 5, 5) })) {
+            insertAt(2)
+            input.select(5, 5)
+            change()
+            assertFalse(input.canUndo)
+            input.select(5, 5)
+            assertFalse(input.canUndo)
+        }
+        // 還沒回報插入完成就先動到別處
+        insertAt(2); input.select(9, 9); input.select(5, 5)
+        assertFalse(input.canUndo)
+    }
+
+    @Test fun noUndoWhenSelectionWasReplacedOrCursorUnknown() {
+        insertAt(0, 3); input.select(3, 3)
+        assertFalse(input.canUndo)
+        insertAt(-1); input.select(2, 2)
+        assertFalse(input.canUndo)
+        // 金額欄有 123，寫入「4。」被改成 1,234：游標剛好多兩格
+        input.change(TYPE_CLASS_NUMBER, 3, 3); input.willInsert("4。"); input.select(5, 5)
+        assertFalse(input.canUndo)
+    }
 }

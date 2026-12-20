@@ -38,7 +38,7 @@ enum class EnvironmentIssue(
 }
 
 object ImeEnvironmentHelper {
-    private const val IME_SERVICE_SUFFIX = "tw.jackle.sayit/.ime.SayItInputMethodService"
+    const val IME_SERVICE_SUFFIX = "tw.jackle.sayit/.ime.SayItInputMethodService"
 
     fun isKeyboardEnabled(context: Context): Boolean {
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
