@@ -207,16 +207,18 @@ class AppController(private val app: SayItApplication) {
         refresh = ::refresh,
     )
 
-    fun saveApiKey(provider: EnhancementProvider, rawKey: String) {
+    fun saveApiKey(provider: EnhancementProvider, rawKey: String): Boolean {
         try {
             app.vault.saveKey(provider, rawKey)
             refresh()
             showMessage("已加密儲存 ${provider.displayName} 金鑰")
+            return true
         } catch (_: IllegalArgumentException) {
             showMessage(INVALID_KEY_MESSAGE)
         } catch (_: Exception) {
             showMessage("加密儲存失敗")
         }
+        return false
     }
 
     fun deleteApiKey(provider: EnhancementProvider) {

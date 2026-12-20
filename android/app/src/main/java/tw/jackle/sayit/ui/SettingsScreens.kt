@@ -302,9 +302,12 @@ fun TranscriptionSettingsScreen(
 
     val keyFocus = remember { FocusRequester() }
     var focusKey by remember { mutableStateOf(false) }
-    var selectedKeyProvider by remember { mutableStateOf(EnhancementProvider.GROQ) }
     var rejected by rememberSaveable { mutableStateOf(groqRejected) }
     val statuses = state.transcriptionKeyStatuses(rejected)
+    // 金鑰格先顯示正在用的整理服務；Groq 金鑰沒設或被拒時先顯示 Groq，轉錄要用到它
+    var selectedKeyProvider by remember {
+        mutableStateOf(if (statuses[EnhancementProvider.GROQ] == "已設定") state.enhancementProvider else EnhancementProvider.GROQ)
+    }
     val hasKey = state.keyStatuses[selectedKeyProvider] == "已設定"
     var replacing by remember(selectedKeyProvider) { mutableStateOf(false) }
     var keyInput by remember(selectedKeyProvider) { mutableStateOf("") }
@@ -382,9 +385,13 @@ fun TranscriptionSettingsScreen(
                             }
                         }
                     } else {
-                        controller.saveApiKey(selectedKeyProvider, keyInput)
-                        keyInput = ""
-                        replacing = false
+                        // 手機上手動存整理服務的金鑰，就是要拿來整理：存成功就改用它
+                        if (controller.saveApiKey(selectedKeyProvider, keyInput)) {
+                            // 已經在用同一家（可能是跟電腦同步來的）就不改寫，免得斷掉「跟電腦一致」
+                            if (state.enhancementProvider != selectedKeyProvider) controller.setEnhancementProvider(selectedKeyProvider)
+                            keyInput = ""
+                            replacing = false
+                        }
                     }
                 }
                 if (selectedKeyProvider == EnhancementProvider.GROQ) GroqLinks()

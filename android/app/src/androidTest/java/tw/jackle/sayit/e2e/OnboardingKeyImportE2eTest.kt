@@ -52,6 +52,7 @@ import tw.jackle.sayit.core.sync.SyncBundle
 import tw.jackle.sayit.core.sync.SyncRunState
 import tw.jackle.sayit.core.sync.DesktopVocabularySnapshot
 import tw.jackle.sayit.core.text.EnhancementProvider
+import tw.jackle.sayit.core.text.ModelCatalog
 import tw.jackle.sayit.ui.syncNetworks
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
@@ -629,7 +630,9 @@ class OnboardingKeyImportE2eTest {
     }
 
     @Test
-    fun rejectedKeyStaysOpenUntilReplacementSucceeds() {
+    fun rejectedKeyStaysOpenUntilReplacementSucceeds() = keepEnhancementPrefs {
+        // 整理用 OpenAI 時，Groq 被拒仍要先顯示 Groq；換好 Groq 後整理服務不變
+        app.preferences.enhancementProvider = EnhancementProvider.OPENAI
         app.vault.saveKey(EnhancementProvider.GROQ, FOUR_KEYS.getValue(EnhancementProvider.GROQ))
         scenario = ActivityScenario.launch(Intent(app, MainActivity::class.java).apply {
             action = MainActivity.ACTION_GROQ_SETTINGS
@@ -668,10 +671,12 @@ class OnboardingKeyImportE2eTest {
         find("更換金鑰")
         assertFalse(device.hasObject(By.text(warning)))
         assertSaved(mapOf(EnhancementProvider.GROQ to replacement))
+        assertEquals(EnhancementProvider.OPENAI, app.preferences.enhancementProvider)
     }
 
     @Test
-    fun savedKeyStaysCollapsedUntilReplacement() {
+    fun savedKeyStaysCollapsedUntilReplacement() = keepEnhancementPrefs {
+        app.preferences.enhancementProvider = EnhancementProvider.GROQ
         app.preferences.onboardingCompleted = true
         app.vault.saveKey(EnhancementProvider.GROQ, FOUR_KEYS.getValue(EnhancementProvider.GROQ))
         scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -696,6 +701,82 @@ class OnboardingKeyImportE2eTest {
         find("切換服務商").click()
         find("Groq · 已設定").click()
         find("更換金鑰")
+    }
+
+    @Test
+    fun savingKeyFromServicePickerUsesItAndKeyCardShowsItAgain() {
+        keepEnhancementPrefs {
+            app.preferences.onboardingCompleted = true
+            app.preferences.enhancementEnabled = true
+            app.preferences.enhancementProvider = EnhancementProvider.GROQ
+            app.vault.saveKey(EnhancementProvider.GROQ, FOUR_KEYS.getValue(EnhancementProvider.GROQ))
+            scenario = ActivityScenario.launch(MainActivity::class.java)
+            device.wait(Until.findObject(By.desc("設定")), TIMEOUT_MS)!!.click()
+            find("轉錄與整理").click()
+            find("刪除 Groq 金鑰")
+            device.findObject(By.scrollable(true))
+                .scrollUntil(androidx.test.uiautomator.Direction.DOWN, Until.findObject(By.text("整理服務商")))
+            find("整理服務商")
+            find("OpenAI").click()
+            find("儲存 OpenAI 金鑰")
+            device.findObject(By.clazz("android.widget.EditText")).text = FOUR_KEYS.getValue(EnhancementProvider.OPENAI)
+            find("儲存 OpenAI 金鑰").click()
+            assertTrue(device.wait(Until.gone(By.text("儲存 OpenAI 金鑰")), TIMEOUT_MS))
+            assertEquals(EnhancementProvider.OPENAI, app.preferences.enhancementProvider)
+            repeat(3) { if (!device.wait(Until.hasObject(By.text("從電腦更新")), 1500)) device.pressBack() }
+            find("轉錄與整理").click()
+            find("刪除 OpenAI 金鑰")
+            assertEquals(EnhancementProvider.OPENAI, app.preferences.enhancementProvider)
+        }
+    }
+
+    @Test
+    fun savingKeyFromKeyCardUsesItAndFailedSaveKeepsCurrentService() {
+        keepEnhancementPrefs {
+            app.preferences.onboardingCompleted = true
+            app.preferences.enhancementEnabled = true
+            app.preferences.enhancementProvider = EnhancementProvider.GROQ
+            app.vault.saveKey(EnhancementProvider.GROQ, FOUR_KEYS.getValue(EnhancementProvider.GROQ))
+            scenario = ActivityScenario.launch(MainActivity::class.java)
+            device.wait(Until.findObject(By.desc("設定")), TIMEOUT_MS)!!.click()
+            find("轉錄與整理").click()
+            find("切換服務商").click()
+            find("OpenAI · 未設定").click()
+            device.findObject(By.clazz("android.widget.EditText")).text = "test中"
+            find("儲存 OpenAI 金鑰").click()
+            find("好").click()
+            assertEquals(EnhancementProvider.GROQ, app.preferences.enhancementProvider)
+            assertTrue(find("儲存 OpenAI 金鑰").isEnabled)
+            device.findObject(By.clazz("android.widget.EditText")).text = FOUR_KEYS.getValue(EnhancementProvider.OPENAI)
+            find("儲存 OpenAI 金鑰").click()
+            assertTrue(device.wait(Until.gone(By.text("儲存 OpenAI 金鑰")), TIMEOUT_MS))
+            assertEquals(EnhancementProvider.OPENAI, app.preferences.enhancementProvider)
+            repeat(3) { if (!device.wait(Until.hasObject(By.text("從電腦更新")), 1500)) device.pressBack() }
+            find("轉錄與整理").click()
+            find("刪除 OpenAI 金鑰")
+        }
+    }
+
+    @Test
+    fun keyCardShowsGroqFirstAndSameServiceKeyKeepsFollowingComputer() {
+        keepEnhancementPrefs {
+            app.preferences.onboardingCompleted = true
+            app.preferences.enhancementEnabled = true
+            prefs.edit().remove("local_enhancement_provider").remove("local_enhancement_model")
+                .putString("enhancement_provider", EnhancementProvider.OPENAI.id)
+                .putString("enhancement_model", ModelCatalog.defaultModelFor(EnhancementProvider.OPENAI).id).commit()
+            scenario = ActivityScenario.launch(MainActivity::class.java)
+            device.wait(Until.findObject(By.desc("設定")), TIMEOUT_MS)!!.click()
+            find("轉錄與整理").click()
+            find("驗證並儲存 Groq 金鑰")
+            find("切換服務商").click()
+            find("OpenAI · 未設定").click()
+            device.findObject(By.clazz("android.widget.EditText")).text = FOUR_KEYS.getValue(EnhancementProvider.OPENAI)
+            find("儲存 OpenAI 金鑰").click()
+            assertTrue(device.wait(Until.gone(By.text("儲存 OpenAI 金鑰")), TIMEOUT_MS))
+            assertEquals(EnhancementProvider.OPENAI, app.preferences.enhancementProvider)
+            assertFalse(prefs.contains("local_enhancement_provider"))
+        }
     }
 
     @Test
@@ -1127,6 +1208,20 @@ class OnboardingKeyImportE2eTest {
 
     private fun assertNothingSaved() {
         EnhancementProvider.entries.forEach { assertEquals(it.displayName, KeyReadResult.NotFound, app.vault.readKey(it)) }
+    }
+
+    /** 測試會改整理服務設定，結束時還原。 */
+    private fun keepEnhancementPrefs(block: () -> Unit) {
+        val fields = listOf("enhancement_enabled", "enhancement_provider", "enhancement_model", "local_enhancement_provider", "local_enhancement_model")
+        val original = prefs.all.filterKeys { it in fields }
+        try {
+            block()
+        } finally {
+            prefs.edit().apply {
+                fields.forEach { remove(it) }
+                original.forEach { (k, v) -> if (v is Boolean) putBoolean(k, v) else putString(k, v as String) }
+            }.commit()
+        }
     }
 
     private fun scrollToBottom() {
