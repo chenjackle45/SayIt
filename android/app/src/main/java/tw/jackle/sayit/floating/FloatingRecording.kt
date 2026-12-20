@@ -17,6 +17,8 @@ internal class FloatingRecording(private val app: SayItApplication) {
     val input = FloatingInput()
     var refresh: (() -> Unit)? = null
     @Volatile var level: ((Double) -> Unit)? = null
+    /** 從說明頁去系統設定時，開好就帶使用者回來。 */
+    var returnAfterEnabling = false
     var error: String? = null
         private set
     private val jobs = SupervisorJob()

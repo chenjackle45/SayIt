@@ -198,6 +198,37 @@ class FloatingMicE2eTest {
         assertTrue(audio.listFiles().orEmpty().isEmpty())
     }
 
+    @Test fun returnsToGuideOnlyAfterGoingFromGuide() {
+        open()
+        app.preferences.onboardingCompleted = true
+        host.close()
+        Configurator.getInstance().uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        val device = UiDevice.getInstance(instrumentation)
+        fun reconnect() {
+            shell("settings put secure enabled_accessibility_services null")
+            waitFor { app.floating.refresh == null }
+            device.pressHome()
+        }
+        fun connect() = shell("settings put secure enabled_accessibility_services $service")
+
+        // 按了同意又反悔，之後才開服務：不跳回 App
+        reconnect()
+        instrumentation.runOnMainSync { app.controller.agreeToFloating(); app.controller.setFloatingConsent(false) }
+        connect()
+        assertFalse(device.wait(Until.hasObject(By.text("浮動麥克風")), 3000))
+
+        // 從說明頁去開：跳回來，試用框可以直接說話
+        reconnect()
+        instrumentation.runOnMainSync { assertTrue(app.controller.agreeToFloating()) }
+        connect()
+        val field = device.wait(Until.findObject(By.textContains("點這裡")), 8000)!!
+        instrumentation.runOnMainSync { assertFalse(app.controller.agreeToFloating()) } // 已開著就不再去系統設定
+        field.click()
+        locate("浮動麥克風"); record(); tap("停止並送出")
+        assertTrue(device.wait(Until.hasObject(By.text("alpha")), 8000))
+        host = ActivityScenario.launch(ImeTestHostActivity::class.java)
+    }
+
     @Test fun consentHidePasswordAndKeyboardSwitchPreserveRecording() {
         open(consent = false)
         waitFor {
@@ -425,7 +456,7 @@ class FloatingMicE2eTest {
         }
         // 預設旗標會停掉其他無障礙服務，連同受測的浮動麥克風。
         Configurator.getInstance().uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
-        assertTrue(UiDevice.getInstance(instrumentation).wait(Until.hasObject(By.textContains("無障礙")), 8000))
+        assertTrue(UiDevice.getInstance(instrumentation).wait(Until.hasObject(By.text("還差這些才能使用")), 8000))
         assertTrue(FakeRecorder.runs.isEmpty())
     }
 

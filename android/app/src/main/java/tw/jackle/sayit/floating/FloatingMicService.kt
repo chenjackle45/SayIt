@@ -55,6 +55,11 @@ class FloatingMicService : AccessibilityService() {
         recording.level = { level -> handler.post { button?.updateLevel(level) } }
         contentResolver.registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD), false, imeObserver)
         refresh()
+        if (recording.returnAfterEnabling) {
+            recording.returnAfterEnabling = false
+            // 系統設定頁疊在說明頁上面，要收掉才看得到
+            openGuide(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
     }
 
     override fun onCreateInputMethod(): InputMethod = object : InputMethod(this) {
@@ -148,14 +153,16 @@ class FloatingMicService : AccessibilityService() {
             else -> when (issue) {
                 null -> recording.startOrRetry()
                 EnvironmentIssue.OFFLINE.title -> return
-                else -> startActivity(Intent(this, MainActivity::class.java).apply {
-                    action = MainActivity.ACTION_FLOATING_MIC
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                })
+                else -> openGuide()
             }
         }
         refresh()
     }
+
+    private fun openGuide(flags: Int = 0) = startActivity(Intent(this, MainActivity::class.java).apply {
+        action = MainActivity.ACTION_FLOATING_MIC
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or flags)
+    })
 
     private fun insert(text: String): Boolean {
         val connection = inputMethod?.currentInputConnection ?: return false

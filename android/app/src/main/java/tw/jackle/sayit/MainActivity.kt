@@ -222,6 +222,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 沒開就自己回來了，之後再開服務不用跳回說明頁
+        (application as SayItApplication).floating.returnAfterEnabling = false
         if (::controller.isInitialized) {
             controller.refresh()
         }

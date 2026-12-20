@@ -38,6 +38,7 @@ data class AppUiState(
     val keyboardSelected: Boolean = false,
     val floatingConsent: Boolean = false,
     val floatingEnabled: Boolean = false,
+    val floatingShortcut: Boolean = false,
     val hasMicPermission: Boolean = false,
     val keyStatuses: Map<EnhancementProvider, String> = emptyMap(),
     val whisperModel: WhisperModel = WhisperModel.LARGE_V3,
@@ -98,11 +99,9 @@ class AppController(private val app: SayItApplication) {
                 keyboardEnabled = ImeEnvironmentHelper.isKeyboardEnabled(app),
                 keyboardSelected = ImeEnvironmentHelper.isKeyboardSelected(app),
                 floatingConsent = prefs.floatingMicConsent,
-                floatingEnabled = prefs.floatingMicConsent && Settings.Secure.getString(
-                    app.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-                ).orEmpty().split(':').any { name ->
-                    ComponentName.unflattenFromString(name) == ComponentName(app, "tw.jackle.sayit.floating.FloatingMicService")
-                },
+                floatingEnabled = prefs.floatingMicConsent &&
+                    secureListHasFloatingMic(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
+                floatingShortcut = secureListHasFloatingMic("accessibility_button_targets"),
                 hasMicPermission = ImeEnvironmentHelper.hasMicrophonePermission(app),
                 keyStatuses = keyStatuses,
                 whisperModel = prefs.whisperModel,
@@ -281,8 +280,22 @@ class AppController(private val app: SayItApplication) {
 
     // ── Privacy & Records ──────────────────────────────────
 
+    private fun secureListHasFloatingMic(key: String) =
+        // 捷徑清單不是公開設定，讀不到就當沒開。
+        runCatching { Settings.Secure.getString(app.contentResolver, key) }.getOrNull().orEmpty().split(':').any {
+            ComponentName.unflattenFromString(it) == ComponentName(app, "tw.jackle.sayit.floating.FloatingMicService")
+        }
+
+    /** 系統服務本來就開著時，同意後就能用，不必再去系統設定。 */
+    fun agreeToFloating(): Boolean {
+        setFloatingConsent(true)
+        app.floating.returnAfterEnabling = !state.value.floatingEnabled
+        return app.floating.returnAfterEnabling
+    }
+
     fun setFloatingConsent(agreed: Boolean) {
         app.preferences.floatingMicConsent = agreed
+        app.floating.returnAfterEnabling = false
         app.floating.refresh?.invoke()
         refresh()
     }

@@ -1,6 +1,7 @@
 package tw.jackle.sayit.ui
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Laptop
@@ -85,6 +88,7 @@ import tw.jackle.sayit.core.text.ModelCatalog
 import tw.jackle.sayit.core.text.PromptPreset
 import tw.jackle.sayit.core.text.TranscriptLanguage
 import tw.jackle.sayit.core.text.WhisperModel
+import tw.jackle.sayit.floating.FloatingMicService
 import tw.jackle.sayit.ui.theme.AppFieldShape
 import tw.jackle.sayit.ui.theme.AppPanel
 import tw.jackle.sayit.ui.theme.AppPrimaryButton
@@ -607,42 +611,52 @@ fun FloatingMicScreen(
                 android.net.Uri.fromParts("package", context.packageName, null)))
         }
     }
+    // 原生 Android 會捲到 SayIt 那一列並標色；不認得這個參數的手機照常開啟設定頁。
+    val openSystemPage = {
+        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).putExtra(":settings:fragment_args_key",
+            ComponentName(context, FloatingMicService::class.java).flattenToString()))
+    }
     SettingsPageShell(title = "浮動麥克風", onBack = onBack) {
-        val divider = @Composable { HorizontalDivider(Modifier.padding(start = 52.dp), color = c.line) }
-        Text(stringResource(R.string.floating_mic_summary), color = c.secondary, fontSize = 15.sp, lineHeight = 22.sp)
-        SectionHeader("使用方式")
-        AppPanel {
-            AppRow("打開任何鍵盤，右側會出現麥克風", "留在原本的鍵盤，不用切換；密碼欄不會出現", Icons.Rounded.Keyboard)
-            divider()
-            AppRow("按一下開始說，再按一下寫進去", "按住可以拖到不擋畫面的地方", Icons.Rounded.Mic)
-        }
-        SectionHeader("會用到的權限與資料")
-        AppPanel {
-            AppRow("無障礙權限", "只用來知道鍵盤和輸入框在哪裡，並把你說的話寫進去；不讀取也不保存畫面內容", Icons.Rounded.Security)
-            divider()
-            AppRow("錄音和詞庫", "按下麥克風才開始錄音，送到 Groq 轉成文字；使用整理功能時，文字會送到你選的服務", Icons.Rounded.AutoAwesome)
-        }
-        Spacer(Modifier.height(18.dp))
         if (!state.floatingEnabled) {
-            AppPrimaryButton(if (state.floatingConsent) "前往開啟無障礙服務" else "同意並前往開啟") {
-                controller.setFloatingConsent(true)
-                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            Text("用原本的鍵盤也能說話。只要設定一次。", color = c.secondary, fontSize = 15.sp, lineHeight = 22.sp)
+            SectionHeader("等一下在系統設定這樣按")
+            AppPanel(Modifier.padding(bottom = 14.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    // 各家系統設定長得不一樣，只靠服務名稱和「最上面的開關」認路。
+                    FloatingStep(1, "找到「SayIt 浮動麥克風」，點進去",
+                        "沒看到的話，滑到最下面，先點「下載的應用程式」或「已安裝的應用程式」")
+                    FloatingStep(2, "打開最上面的開關，再按「允許」", "系統會警告「完全控制」，這是 Android 的固定文字。開好會自動回到這裡")
+                    Column(
+                        Modifier.fillMaxWidth().background(c.secondaryBackground, RoundedCornerShape(14.dp)),
+                    ) {
+                        FloatingSwitch("使用「SayIt 浮動麥克風」", "打開這個", true)
+                        HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = c.line)
+                        FloatingSwitch("捷徑", "不用開", false)
+                    }
+                }
             }
-            Text("在系統清單找到「SayIt 浮動麥克風」並開啟。", color = c.secondary, fontSize = 14.sp,
-                modifier = Modifier.padding(top = 8.dp))
-        }
-        if (state.floatingConsent) {
-            TextButton(onClick = { controller.setFloatingConsent(false) }) { Text("停用", color = c.danger) }
+            Text(
+                "「無障礙」權限只用來知道鍵盤、輸入框和游標在哪裡、是不是密碼欄，並把你說的話寫進去。不讀取也不保存畫面內容。",
+                color = c.secondary, fontSize = 14.sp, lineHeight = 21.sp,
+            )
+            Spacer(Modifier.height(14.dp))
+            AppPrimaryButton(if (state.floatingConsent) "前往開啟無障礙服務" else "同意並前往開啟") {
+                if (controller.agreeToFloating()) openSystemPage()
+            }
+            Text(
+                "按下麥克風才會錄音。錄音和詞庫會送到 Groq 轉成文字；使用整理功能時，文字會送到你選的服務。",
+                color = c.secondary, fontSize = 13.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 10.dp),
+            )
         } else {
-            TextButton(onClick = onBack) { Text("不同意", color = c.secondary) }
+            AppPanel { AppRow("已開啟", "用其他鍵盤時，麥克風會出現在旁邊", Icons.Rounded.CheckCircle) }
         }
         val keyStatus = state.keyStatuses[EnhancementProvider.GROQ]
         val provider = state.enhancementProvider
         val asksEnhancement = state.enhancementEnabled && state.enhancementConsent == null &&
             state.keyStatuses[provider] == "已設定"
-        if (state.hasMicPermission && keyStatus == "已設定" && state.groqAudioConsent && !asksEnhancement) return@SettingsPageShell
-        SectionHeader("還差這些才能使用")
-        AppPanel {
+        val ready = state.hasMicPermission && keyStatus == "已設定" && state.groqAudioConsent && !asksEnhancement
+        if (!ready) SectionHeader("還差這些才能使用")
+        if (!ready) AppPanel {
             if (!state.hasMicPermission) {
                 AppRow(EnvironmentIssue.MICROPHONE_DENIED.title, "點此允許錄音", chevron = true,
                     onClick = { mic.launch(Manifest.permission.RECORD_AUDIO) })
@@ -663,6 +677,62 @@ fun FloatingMicScreen(
                 })
             }
         }
+        if (state.floatingEnabled && ready) {
+            SectionHeader("試試看")
+            var sample by rememberSaveable { mutableStateOf("") }
+            OutlinedTextField(
+                value = sample, onValueChange = { sample = it }, shape = AppFieldShape, colors = appFieldColors(),
+                placeholder = { Text("點這裡，再按旁邊的麥克風說話") },
+                minLines = 2, modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                if (state.keyboardSelected) "現在用的是 SayIt 鍵盤，切換到其他鍵盤才會出現。"
+                else "按一下開始說，再按一下寫進去。按住可以拖到別的位置。密碼欄不會出現。",
+                color = c.secondary, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        if (state.floatingEnabled && state.floatingShortcut) {
+            Text(
+                "螢幕邊緣的「言」圖示是系統捷徑，點到會關掉浮動麥克風。到系統設定把「捷徑」關掉，它就會消失。",
+                color = c.warning, fontSize = 14.sp, lineHeight = 21.sp,
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
+                    .background(c.warningBackground, RoundedCornerShape(16.dp))
+                    .clickable(onClick = openSystemPage).padding(14.dp),
+            )
+        }
+        if (state.floatingConsent) {
+            TextButton(onClick = { controller.setFloatingConsent(false) }) { Text("停用", color = c.danger) }
+        } else {
+            TextButton(onClick = onBack) { Text("不同意", color = c.secondary) }
+        }
+    }
+}
+
+@Composable
+private fun FloatingStep(number: Int, title: String, note: String) {
+    val c = LocalSayItColors.current
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(26.dp).background(c.ink, CircleShape), contentAlignment = Alignment.Center) {
+            Text("$number", color = c.inverse, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Column {
+            Text(title, color = c.ink, fontSize = 16.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
+            Text(note, color = c.secondary, fontSize = 13.5.sp, lineHeight = 19.sp)
+        }
+    }
+}
+
+/** 系統設定頁的示意，不能按。 */
+@Composable
+private fun FloatingSwitch(title: String, note: String, on: Boolean) {
+    val c = LocalSayItColors.current
+    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (on) c.ink else c.secondary, fontSize = 15.sp)
+            Text(note, color = if (on) c.good else c.secondary, fontSize = 13.5.sp,
+                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+        }
+        Switch(checked = on, onCheckedChange = null)
     }
 }
 
