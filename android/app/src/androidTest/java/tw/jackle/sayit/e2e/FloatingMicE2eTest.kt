@@ -229,6 +229,51 @@ class FloatingMicE2eTest {
         host = ActivityScenario.launch(ImeTestHostActivity::class.java)
     }
 
+    @Test fun quickSecondTapDoesNothing() {
+        open()
+        fun quickTap(x: Int, y: Int, release: Int = x, releaseY: Int = y) {
+            val now = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action,
+                    (if (action == MotionEvent.ACTION_UP) release else x).toFloat(),
+                    (if (action == MotionEvent.ACTION_UP) releaseY else y).toFloat(), 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                assertTrue(automation.injectInputEvent(event, true))
+                event.recycle()
+            }
+        }
+        // 第二下落在剛變形時，和快收完、視窗還沒縮回時
+        for ((round, gap) in listOf(120L, 310L, 120L, 310L).withIndex()) {
+            if (round == 2) tap("浮動麥克風", drag = -app.resources.displayMetrics.widthPixels) // 靠左時往右展開，✕ 在 Logo 原位
+            val idle = locate("浮動麥克風")
+            val right = idle.right - idle.height() / 2
+            val y = idle.centerY()
+            // 連點 Logo：只開始錄音，不會馬上送出
+            quickTap(right, y); SystemClock.sleep(120); quickTap(right, y)
+            val live = locate("停止並送出")
+            assertEquals(round * 2 + 1, FakeRecorder.runs.size)
+            assertFalse(FakeRecorder.runs.last().stopRequested)
+            // 送出後點原本 ✕ 的位置：錄音照常送出
+            assertTrue(FakeRecorder.runs.last().emit(ByteArray(32000) { FakeGroq.A_BYTE }))
+            quickTap(live.right - live.height() / 2, y); SystemClock.sleep(gap); quickTap(live.left + 40, y)
+            expectText("alpha".repeat(round + 1))
+            // 取消後再點原本 ✕ 的位置：不會又開始一段
+            locate("浮動麥克風"); record()
+            val left = locate("停止並送出").left + 40
+            // 按在 ✕ 邊緣、滑到旁邊才放開：不取消也不送出
+            val edge = left - 40 + (50 * app.resources.displayMetrics.density).toInt()
+            quickTap(edge - 4, y, release = edge + 4); quickTap(edge + 4, y, release = edge - 4)
+            // 放開時已經在按鈕外面：也不算（位移比拖曳門檻小）
+            val top = y - live.height() / 2
+            quickTap(left, top + 3, releaseY = top - 4); quickTap(live.right - live.height() / 2, top + 3, releaseY = top - 4)
+            assertFalse(FakeRecorder.runs.last().stopRequested)
+            SystemClock.sleep(250)
+            quickTap(left, y); SystemClock.sleep(gap); quickTap(left, y)
+            locate("浮動麥克風")
+            assertEquals(round * 2 + 2, FakeRecorder.runs.size)
+        }
+    }
+
     @Test fun consentHidePasswordAndKeyboardSwitchPreserveRecording() {
         open(consent = false)
         waitFor {
