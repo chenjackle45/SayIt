@@ -79,7 +79,10 @@ class FloatingMicService : AccessibilityService() {
 
     override fun onCreateInputMethod(): InputMethod = object : InputMethod(this) {
         override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
-            recording.input.change(attribute.inputType, attribute.initialSelStart, attribute.initialSelEnd)
+            // 使用者可能跳過 App 的說明頁、直接在系統設定開服務：同意前不記輸入框類型與游標
+            if (app.preferences.floatingMicConsent) {
+                recording.input.change(attribute.inputType, attribute.initialSelStart, attribute.initialSelEnd)
+            }
             refresh()
         }
 
@@ -89,6 +92,7 @@ class FloatingMicService : AccessibilityService() {
         }
 
         override fun onUpdateSelection(oldStart: Int, oldEnd: Int, start: Int, end: Int, from: Int, to: Int) {
+            if (!app.preferences.floatingMicConsent) return
             val couldUndo = recording.input.canUndo
             recording.input.select(start, end, composing = from in 0..<to)
             if (recording.input.canUndo != couldUndo) updateChip()

@@ -422,6 +422,7 @@ class FloatingMicE2eTest {
         }
         assertNull(button())
         instrumentation.runOnMainSync { app.controller.setFloatingConsent(true) }
+        reconnectInput()
         for (step in 0..3) {
             record()
             when (step) {
@@ -437,7 +438,10 @@ class FloatingMicE2eTest {
             assertEquals(32000L, audio.listFiles()!!.single().length())
             when (step) {
                 1 -> host.onActivity { it.editor.inputType = InputType.TYPE_CLASS_TEXT }
-                2 -> instrumentation.runOnMainSync { app.controller.setFloatingConsent(true) }
+                2 -> {
+                    instrumentation.runOnMainSync { app.controller.setFloatingConsent(true) }
+                    reconnectInput()
+                }
                 3 -> shell("ime set $gboard")
             }
             host.onActivity { it.showKeyboard() }
@@ -588,6 +592,9 @@ class FloatingMicE2eTest {
         waitFor { button() == null }
         FakeGroq.holdResponse!!.countDown()
         instrumentation.runOnMainSync { app.controller.setFloatingConsent(true) }
+        SystemClock.sleep(1000)
+        assertNull(button()) // 撤回時已清掉輸入框狀態
+        reconnectInput()
         locate("重送")
         expectText("")
         assertEquals(32000L, audio.listFiles()!!.single { it.extension == "pcm" }.length())
@@ -654,6 +661,26 @@ class FloatingMicE2eTest {
         app.preferences.clearAllEnhancementConsents()
         open()
         expectSettings("尚未同意傳送文字")
+    }
+
+    /** 使用者跳過 App 的說明頁、直接在系統設定開服務：同意前不記輸入框狀態，同意後要重新點輸入框才出現 */
+    @Test fun noInputStateBeforeConsent() {
+        open(consent = false)
+        waitFor {
+            var shown = false
+            host.onActivity { shown = it.editor.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true }
+            shown
+        }
+        instrumentation.runOnMainSync { app.controller.setFloatingConsent(true) }
+        SystemClock.sleep(1500)
+        assertNull(button())
+        reconnectInput()
+        waitFor { button() != null }
+    }
+
+    /** 同意前不記輸入框，按同意後要等輸入框重新連線（實際使用是點下一個輸入框）。 */
+    private fun reconnectInput() = host.onActivity {
+        it.getSystemService(android.view.inputmethod.InputMethodManager::class.java).restartInput(it.editor)
     }
 
     @Test fun missingConsent() {

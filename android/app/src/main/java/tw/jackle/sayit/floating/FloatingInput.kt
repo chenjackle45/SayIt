@@ -44,6 +44,7 @@ internal class FloatingInput {
 
     fun forgetUndo() {
         undoLength = 0
+        undoFrom = 0
         canUndo = false
     }
 

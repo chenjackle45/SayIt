@@ -244,6 +244,11 @@ class AppPreferences internal constructor(private val prefs: SharedPreferences) 
         get() = prefs.getBoolean("floating_mic_consent", false)
         set(value) { prefs.edit().putBoolean("floating_mic_consent", value).apply() }
 
+    /** 看過浮動麥克風推薦（引導頁或首頁卡片，選了設定或跳過都算），之後兩處都不再推薦。 */
+    var floatingIntroSeen: Boolean
+        get() = prefs.getBoolean("floating_intro_seen", false)
+        set(value) { prefs.edit().putBoolean("floating_intro_seen", value).apply() }
+
     var groqAudioConsent: Boolean
         get() = prefs.getBoolean("groq_audio_consent", false)
         set(value) { prefs.edit().putBoolean("groq_audio_consent", value).apply() }

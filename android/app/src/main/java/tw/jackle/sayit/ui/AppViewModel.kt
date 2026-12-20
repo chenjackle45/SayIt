@@ -38,6 +38,7 @@ data class AppUiState(
     val keyboardSelected: Boolean = false,
     val floatingConsent: Boolean = false,
     val floatingEnabled: Boolean = false,
+    val floatingIntroSeen: Boolean = false,
     val floatingShortcut: Boolean = false,
     val hasMicPermission: Boolean = false,
     val keyStatuses: Map<EnhancementProvider, String> = emptyMap(),
@@ -65,6 +66,10 @@ data class AppUiState(
     val lastVoiceInsertionId: String? = null,
     val message: String? = null,
 )
+
+/** 浮動麥克風需要 Android 13 以上；還沒開、也還沒看過推薦時才推薦。 */
+val AppUiState.shouldSuggestFloating: Boolean
+    get() = android.os.Build.VERSION.SDK_INT >= 33 && !floatingEnabled && !floatingIntroSeen
 
 internal fun AppUiState.withShortText(prefs: AppPreferences) = copy(
     shortTextThreshold = prefs.shortTextThreshold,
@@ -99,6 +104,7 @@ class AppController(private val app: SayItApplication) {
                 keyboardEnabled = ImeEnvironmentHelper.isKeyboardEnabled(app),
                 keyboardSelected = ImeEnvironmentHelper.isKeyboardSelected(app),
                 floatingConsent = prefs.floatingMicConsent,
+                floatingIntroSeen = prefs.floatingIntroSeen,
                 floatingEnabled = prefs.floatingMicConsent &&
                     secureListHasFloatingMic(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
                 floatingShortcut = secureListHasFloatingMic("accessibility_button_targets"),
@@ -143,6 +149,11 @@ class AppController(private val app: SayItApplication) {
     fun completeOnboarding() {
         app.preferences.onboardingCompleted = true
         refresh()
+    }
+
+    fun dismissFloatingIntro() {
+        app.preferences.floatingIntroSeen = true
+        _state.update { it.copy(floatingIntroSeen = true) }
     }
 
     fun clearMessage() {
@@ -295,6 +306,8 @@ class AppController(private val app: SayItApplication) {
 
     fun setFloatingConsent(agreed: Boolean) {
         app.preferences.floatingMicConsent = agreed
+        // 撤回同意就清掉記下的輸入框狀態；重新同意後，要等下一次點輸入框才出現按鈕
+        if (!agreed) app.floating.input.change(0, -1, -1)
         app.floating.returnAfterEnabling = false
         app.floating.refresh?.invoke()
         refresh()

@@ -81,6 +81,7 @@ internal fun OnboardingScreen(
     session: SyncSession,
     state: AppUiState,
     controller: AppController,
+    onSetUpFloating: () -> Unit,
 ) {
     val c = LocalSayItColors.current
     val context = LocalContext.current
@@ -166,7 +167,12 @@ internal fun OnboardingScreen(
         if (state.hasMicPermission) "麥克風已就緒" else "允許使用麥克風",
         if (showSavedKey) "Groq 金鑰" else "貼上 Groq 金鑰",
         "試著說一句話",
+        "用原本的鍵盤\n也能說話",
     )
+    // 試完一句後，符合條件才多一頁推薦浮動麥克風；不符合就直接完成。
+    fun finishTrial() {
+        if (state.shouldSuggestFloating) step = 5 else controller.completeOnboarding()
+    }
 
     Column(
         modifier = Modifier
@@ -343,6 +349,16 @@ internal fun OnboardingScreen(
                         Text(othersNote, color = c.secondary, fontSize = 13.sp, lineHeight = 19.sp)
                     }
                 }
+                5 -> {
+                    Text(
+                        "不想換鍵盤的時候，SayIt 可以在你原本的鍵盤旁邊放一個「言」按鈕。按一下開始說，再按一下，文字就寫進去。",
+                        color = c.secondary,
+                        fontSize = 16.sp,
+                        lineHeight = 24.sp,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text("要到系統設定開一次。現在不設也可以，之後在「設定 → 鍵盤 → 浮動麥克風」打開。", color = c.secondary, fontSize = 14.sp, lineHeight = 21.sp)
+                }
             }
         }
 
@@ -421,11 +437,22 @@ internal fun OnboardingScreen(
                     }
                 }
                 4 -> {
-                    AppPrimaryButton("完成", enabled = trialSucceeded || testText.isNotBlank()) {
-                        controller.completeOnboarding()
+                    AppPrimaryButton("完成", enabled = trialSucceeded || testText.isNotBlank()) { finishTrial() }
+                    TextButton(onClick = { finishTrial() }) {
+                        Text(if (state.shouldSuggestFloating) "略過試說" else "略過，直接進入主畫面", color = c.secondary)
                     }
-                    TextButton(onClick = { controller.completeOnboarding() }) {
-                        Text("略過，直接進入主畫面", color = c.secondary)
+                }
+                5 -> {
+                    AppPrimaryButton("設定浮動麥克風") {
+                        controller.dismissFloatingIntro()
+                        controller.completeOnboarding()
+                        onSetUpFloating()
+                    }
+                    TextButton(onClick = {
+                        controller.dismissFloatingIntro()
+                        controller.completeOnboarding()
+                    }) {
+                        Text("先跳過", color = c.secondary)
                     }
                 }
             }

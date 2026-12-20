@@ -108,7 +108,8 @@ class MainActivity : ComponentActivity() {
                 NavHost(navController = nav, startDestination = "home") {
                     composable("home") {
                         if (!state.onboardingCompleted) {
-                            OnboardingScreen(state = state, controller = controller, session = session)
+                            OnboardingScreen(state = state, controller = controller, session = session,
+                                onSetUpFloating = { nav.navigate("settings/floating") })
                         } else {
                             HomeScreen(
                                 state = state,
@@ -119,6 +120,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenTranscriptionSettings = { nav.navigate("settings/transcription") },
                                 onOpenPrivacySettings = { nav.navigate("settings/privacy") },
                                 onOpenRecord = { id -> nav.navigate("record/$id") },
+                                onOpenFloating = { nav.navigate("settings/floating") },
                             )
                         }
                     }

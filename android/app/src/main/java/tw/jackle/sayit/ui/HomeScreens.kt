@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.FileDownload
@@ -91,6 +92,7 @@ fun HomeScreen(
     onOpenTranscriptionSettings: () -> Unit,
     onOpenPrivacySettings: () -> Unit,
     onOpenRecord: (String) -> Unit,
+    onOpenFloating: () -> Unit = {},
 ) {
     val c = LocalSayItColors.current
     var tab by remember { mutableIntStateOf(0) }
@@ -132,6 +134,11 @@ fun HomeScreen(
                 onOpenTranscriptionSettings = onOpenTranscriptionSettings,
                 onOpenPrivacySettings = onOpenPrivacySettings,
                 onOpenRecord = onOpenRecord,
+                onOpenFloating = {
+                    controller.dismissFloatingIntro()
+                    onOpenFloating()
+                },
+                onDismissFloating = controller::dismissFloatingIntro,
             )
         } else {
             DictionaryTab(state = state, controller = controller)
@@ -146,6 +153,8 @@ private fun RecordsTab(
     onOpenTranscriptionSettings: () -> Unit,
     onOpenPrivacySettings: () -> Unit,
     onOpenRecord: (String) -> Unit,
+    onOpenFloating: () -> Unit,
+    onDismissFloating: () -> Unit,
 ) {
     val c = LocalSayItColors.current
     var showStats by remember { mutableStateOf(false) }
@@ -197,6 +206,10 @@ private fun RecordsTab(
                     }
                 }
             }
+        }
+
+        if (state.shouldSuggestFloating) {
+            item { FloatingSuggestion(onOpen = onOpenFloating, onDismiss = onDismissFloating) }
         }
 
         if (state.statistics.count > 0) {
@@ -550,5 +563,28 @@ private fun DictionaryTab(
         }
 
         item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+/** 舊使用者更新後在首頁看到一次的新功能推薦；點進去或關掉都不再出現。 */
+@Composable
+private fun FloatingSuggestion(onOpen: () -> Unit, onDismiss: () -> Unit) {
+    val c = LocalSayItColors.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = c.secondaryBackground,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp)) {
+            AppSeal(size = 36.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("新功能：用原本的鍵盤也能說話", color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                Text("鍵盤旁邊會多一個「言」按鈕，按一下就能說。點這裡設定", color = c.secondary, fontSize = 12.5.sp, lineHeight = 18.sp)
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(Icons.Rounded.Close, contentDescription = "不再顯示", tint = c.secondary)
+            }
+        }
     }
 }
