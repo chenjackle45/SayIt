@@ -25,7 +25,7 @@ import {
   getKeyDisplayName,
   getComboTriggerKeyDisplayName,
   getChordTriggerKeyDisplayName,
-  getDomCodeByKeycode,
+  getTriggerKeycodes,
   getPlatformKeycode,
   isPresetEquivalentKey,
   getDangerousKeyWarning,
@@ -94,11 +94,6 @@ const IS_MACOS = navigator.userAgent.includes("Mac");
 
 type CancelKey = ComboTriggerKey["combo"];
 const DEFAULT_CANCEL_KEY: CancelKey = { keycode: getPlatformKeycode("Escape")!, modifiers: [] };
-
-function getPrimaryKey(key: TriggerKey) {
-  if (isCustomTriggerKey(key)) return key.custom.keycode;
-  if (isComboTriggerKey(key)) return key.combo.keycode;
-}
 
 function showCancelReset() {
   toast.warning(i18n.global.t("settings.hotkey.cancelReset"), { duration: Infinity, closeButton: true });
@@ -502,7 +497,7 @@ export const useSettingsStore = defineStore("settings", () => {
         DEFAULT_COPY_TRANSCRIPTION_TO_CLIPBOARD;
 
       const savedCancel = await store.get<CancelKey>("hotkeyCancelKey") ?? DEFAULT_CANCEL_KEY;
-      const conflict = getPrimaryKey(key) === savedCancel.keycode;
+      const conflict = getTriggerKeycodes(key).includes(savedCancel.keycode);
       cancelKey.value = conflict ? DEFAULT_CANCEL_KEY : savedCancel;
       // HUD 也載入設定，只有主視窗寫回並提示。
       if (conflict && isMainWindow) {
@@ -547,26 +542,27 @@ export const useSettingsStore = defineStore("settings", () => {
     migrationNoticePending.value = false;
   }
 
-  function checkRecordingConflict(keycode: number | undefined, cancelCode: number) {
-    if (keycode === cancelCode) {
+  function checkRecordingConflict(key: TriggerKey, cancelCode: number) {
+    if (getTriggerKeycodes(key).includes(cancelCode)) {
       throw new Error(i18n.global.t("settings.hotkey.keyConflict"));
     }
   }
 
-  async function saveCancelKey({ keycode, modifiers }: CancelKey) {
-    const code = getDomCodeByKeycode(keycode);
-    if (code === "Fn" || (code && isPresetEquivalentKey(code))) {
+  async function saveCancelKey({
+    keycode, modifiers, chordKeycodes = [],
+  }: CancelKey & { chordKeycodes?: number[] }) {
+    if (chordKeycodes.length >= 2) {
       throw new Error(i18n.global.t("settings.hotkey.primaryRequired"));
     }
     const key = hotkeyConfig.value?.triggerKey ?? getDefaultTriggerKey();
-    checkRecordingConflict(getPrimaryKey(key), keycode);
+    checkRecordingConflict(key, keycode);
     await saveHotkeyConfig(key, triggerMode.value, { keycode, modifiers });
   }
 
   async function saveHotkeyConfig(key: TriggerKey, mode: TriggerMode, cancel = cancelKey.value) {
     try {
       const store = await load(STORE_NAME);
-      const conflict = getPrimaryKey(key) === cancel.keycode;
+      const conflict = getTriggerKeycodes(key).includes(cancel.keycode);
       const nextCancel = conflict ? DEFAULT_CANCEL_KEY : cancel;
       await store.set("hotkeyCancelKey", nextCancel);
       await store.set("hotkeyTriggerKey", key);
@@ -606,8 +602,8 @@ export const useSettingsStore = defineStore("settings", () => {
     domCode: string,
     mode: TriggerMode,
   ) {
-    checkRecordingConflict(keycode, cancelKey.value.keycode);
     const customKey: CustomTriggerKey = { custom: { keycode } };
+    checkRecordingConflict(customKey, cancelKey.value.keycode);
     try {
       // Persist custom key independently (survives mode switching)
       const store = await load(STORE_NAME);
@@ -639,7 +635,7 @@ export const useSettingsStore = defineStore("settings", () => {
     domCode: string,
     mode: TriggerMode,
   ) {
-    checkRecordingConflict(getPrimaryKey(comboKey), cancelKey.value.keycode);
+    checkRecordingConflict(comboKey, cancelKey.value.keycode);
     try {
       const store = await load(STORE_NAME);
       await store.set("customTriggerKey", comboKey);

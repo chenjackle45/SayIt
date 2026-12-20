@@ -947,7 +947,9 @@ pub(super) fn start_event_tap<R: Runtime>(
                         shared.active_modifiers = extract_active_modifiers_macos(flags);
                     }
 
-                    if matches!(event_type, CGEventType::KeyDown)
+                    // 修飾鍵沒有 KeyDown，看實體轉移
+                    if (matches!(event_type, CGEventType::KeyDown)
+                        || transition.added.contains(&keycode))
                         && shared.cancel_macos_key_down(
                             keycode,
                             event.get_flags(),

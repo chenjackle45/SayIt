@@ -45,7 +45,8 @@ vi.mock("../../src/lib/errorUtils", () => ({
   getHotkeyPresetHint: () => "",
 }));
 vi.mock("../../src/lib/sentry", () => ({ captureError: vi.fn() }));
-vi.mock("../../src/lib/keycodeMap", () => ({
+vi.mock(import("../../src/lib/keycodeMap"), async (importOriginal) => ({
+  ...await importOriginal(),
   getKeyDisplayName: () => "",
   getPlatformKeycode: () => 0,
   isPresetEquivalentKey: () => false,

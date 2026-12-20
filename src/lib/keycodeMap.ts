@@ -490,9 +490,33 @@ const MAC_KEYCODE_COLLISION_KEYS: Set<string> = new Set([
   "Pause", // keycode 113 = F15
 ]);
 
-// ─── Modifier display symbols ───────────────────────────────
+import type {
+  ChordTriggerKey,
+  ComboTriggerKey,
+  ModifierFlag,
+  PresetTriggerKey,
+  TriggerKey,
+} from "../types/settings";
 
-import type { ChordTriggerKey, ComboTriggerKey, ModifierFlag } from "../types/settings";
+const PRESET_CODES: Record<PresetTriggerKey, string> = {
+  fn: "Fn",
+  option: "AltLeft",
+  rightOption: "AltRight",
+  command: "MetaLeft",
+  rightAlt: "AltRight",
+  leftAlt: "AltLeft",
+  control: "ControlLeft",
+  rightControl: "ControlRight",
+  shift: "ShiftLeft",
+};
+
+export function getTriggerKeycodes(key: TriggerKey) {
+  if (typeof key === "string") return [getPlatformKeycode(PRESET_CODES[key])];
+  if ("chord" in key) return key.chord.keycodes;
+  return ["combo" in key ? key.combo.keycode : key.custom.keycode];
+}
+
+// ─── Modifier display symbols ───────────────────────────────
 
 const MODIFIER_DISPLAY_SYMBOLS: Record<ModifierFlag, string> = {
   command: "⌘",
