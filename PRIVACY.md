@@ -1,6 +1,6 @@
 # SayIt 隱私權政策 / Privacy Policy
 
-最後更新：2026-12-16
+最後更新：2026-12-20
 
 ## 中文
 
@@ -41,7 +41,9 @@ SayIt（Mac、Windows、iOS 鍵盤、Android 鍵盤）是把你說的話轉成�
 ### Android 版
 - 需要的權限：麥克風（錄音）、相機（掃同步碼）、網路（送出錄音與文字、區網同步）。
 - 金鑰用 Android Keystore 加密後存在 App 私有空間。App 已關閉 Android 雲端備份，金鑰、設定、詞庫與記錄都不會被備份出去。
-- 口述記錄（原文與整理後文字）存在這支手機，不上傳、不同步。錄音只在送出失敗時暫存供重送，成功插入或取消後刪除。
+- 口述記錄（原文與整理後文字）存在這支手機，不上傳、不同步。錄音會暫存在 App 私有空間；中斷、送出失敗或尚未插入文字時留著供重送，成功插入、取消或刪除全部記錄後移除。
+- 轉錄時，Groq 會收到錄音與詞庫裡的正確寫法（有詞庫時）。
+- **浮動麥克風（選用，預設關閉，Android 13 以上）**：需要你在 App 內同意，再到系統設定開啟「無障礙」服務。SayIt 用這個權限知道鍵盤是否開著、鍵盤的位置、輸入框的類型（用來避開密碼欄）與是否有選取文字，並把你說的話寫進輸入框。SayIt 不讀取、不保存、也不傳送畫面內容或你打的字。只有你按下麥克風才會開始錄音。你可以隨時在 App 按「停用」，或在系統設定關閉。
 - 掃碼使用 Google Play 服務的條碼辨識（ML Kit），辨識在手機上進行；Google Play 服務本身的資料處理依 Google 政策。
 
 ### 不做的事
@@ -91,7 +93,9 @@ SayIt (Mac, Windows, iOS keyboard, and Android keyboard) turns your speech into 
 ### Android
 - Permissions: microphone (recording), camera (scanning the sync code), network (sending audio and text, local-network sync).
 - API keys are encrypted with Android Keystore and stored in the app's private storage. Android cloud backup is disabled, so keys, settings, vocabulary, and records are not backed up off the device.
-- Dictation records (original and cleaned-up text) stay on this phone and are not uploaded or synced. Audio is kept temporarily only when sending fails, so you can retry; it is deleted after a successful insert or when you cancel.
+- Dictation records (original and cleaned-up text) stay on this phone and are not uploaded or synced. Audio is stored temporarily in the app's private storage. If recording is interrupted, sending fails, or the text has yet to be inserted, it stays so you can retry; it is removed after a successful insert, when you cancel, or when you delete all records.
+- For transcription, Groq receives the audio and, if you have a vocabulary, its correct spellings.
+- **Floating mic (optional, off by default, Android 13 and later)**: you agree in the app first, then turn on the accessibility service in system settings. SayIt uses this permission to know whether a keyboard is open, where it is, what type of text field is active (to stay away from password fields), and whether text is selected, and to insert what you said into the field. SayIt does not read, store, or send screen content or anything you type. Recording starts only when you tap the mic. You can turn it off at any time in the app or in system settings.
 - Scanning uses Google Play services barcode scanning (ML Kit), which runs on the phone; Google Play services' own data handling follows Google's policies.
 
 ### What SayIt does not do

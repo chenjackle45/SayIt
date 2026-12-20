@@ -300,4 +300,4 @@
 - 主視窗隱藏時健康檢查可能不重建監聽（`usePermissionStatusStore.ts:70-84`、`permission_health.rs:370-374`）——現有程式同樣存在。
 第 4 版設計要點（重啟時的起點）：只在 Rust 自有的「錄音中輪次編號」atomic 非 0 時吞鍵（stream.play 成功時設、所有停止路徑 CAS 清）；前端啟動中收到取消先記「待取消」；tap 任何原因停用都安全停止並送出錄音；按鍵週期由 hook 自管；macOS 升 core-graphics 0.25、觸發鍵 tap 改可攔截、用 `CallbackResult::Drop`，`.mach_port` 改 `mach_port()`。要重啟時先解上面三條。
 - **Android「切過來就錄音、講完自動切回」**（12/20 封測回饋）：founder 決定先不做。模擬器實測切到 SayIt 約 0.04–0.08 秒出現，慢的是長按空白鍵與選鍵盤，不是啟動。iPhone 只能切到「下一個」鍵盤，無法保證切回原本的。
-- **Gboard 點地球鍵切不到 SayIt**（12/20 founder 回饋）：模擬器（Android 16、Gboard 15.1）重現。Gboard 裝兩種以上語言時，點地球鍵只在自己的語言間輪流；SayIt 已宣告 `supportsSwitchingToNextInputMethod`，系統輪替清單也有它，但 Gboard 不會輪到。關掉 Google 語音輸入後按 Gboard 麥克風也不會開 SayIt。長按地球鍵會列出 SayIt，共兩步。待 founder 選做法。
+- **Gboard 點地球鍵切不到 SayIt**（12/20 founder 回饋）：模擬器（Android 16、Gboard 15.1）重現。Gboard 裝兩種以上語言時，點地球鍵只在自己的語言間輪流；SayIt 已宣告 `supportsSwitchingToNextInputMethod`，系統輪替清單也有它，但 Gboard 不會輪到。關掉 Google 語音輸入後按 Gboard 麥克風也不會開 SayIt。長按地球鍵會列出 SayIt，共兩步。founder 決定這一版做浮動麥克風，見 `docs/plan-android-floating-mic.md`。
