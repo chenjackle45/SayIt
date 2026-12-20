@@ -87,7 +87,7 @@
       "custom": "自定义",
       "triggerKey": "触发键",
       "cancelKey": "取消录音键",
-      "cancelHint": "在终端或 Claude Code 中使用时，建议改用 F13 这类不常用的键，避免 ESC 同时中断前台程序。",
+      "cancelHint": "可以用单键，或搭配修饰键。在终端或 Claude Code 中使用时，建议改用 F13 这类不常用的键，避免 ESC 同时中断前台程序。",
       "cancelReset": "取消录音键与触发键的主键相同，已将取消录音键重置为 ESC。",
       "keyConflict": "取消录音键与触发键不能使用相同的主键。",
       "primaryRequired": "请按一个非修饰键，可搭配修饰键。",

@@ -87,7 +87,7 @@
       "custom": "Custom",
       "triggerKey": "Trigger Key",
       "cancelKey": "Cancel recording key",
-      "cancelHint": "In a terminal or Claude Code, choose a rarely used key like F13 so ESC won’t also interrupt the foreground app.",
+      "cancelHint": "Use a single key, with or without modifiers. In a terminal or Claude Code, choose a rarely used key like F13 so ESC won’t also interrupt the foreground app.",
       "cancelReset": "The primary keys matched. The cancel recording key was reset to ESC.",
       "keyConflict": "Use different primary keys for triggering and canceling a recording.",
       "primaryRequired": "Press a non-modifier key, optionally with modifiers.",

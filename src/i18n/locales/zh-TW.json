@@ -87,7 +87,7 @@
       "custom": "自訂",
       "triggerKey": "觸發鍵",
       "cancelKey": "取消錄音鍵",
-      "cancelHint": "在終端機或 Claude Code 裡使用時，建議改成 F13 這類不常用的鍵，避免 ESC 同時中斷前景程式。",
+      "cancelHint": "可以用單鍵，或搭配修飾鍵。在終端機或 Claude Code 裡使用時，建議改成 F13 這類不常用的鍵，避免 ESC 同時中斷前景程式。",
       "cancelReset": "取消錄音鍵與觸發鍵的主鍵相同，已將取消錄音鍵重設為 ESC。",
       "keyConflict": "取消錄音鍵與觸發鍵不能使用相同的主鍵。",
       "primaryRequired": "請按一個非修飾鍵，可搭配修飾鍵。",

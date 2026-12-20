@@ -288,3 +288,4 @@
 - 主視窗隱藏時健康檢查可能不重建監聽（`usePermissionStatusStore.ts:70-84`、`permission_health.rs:370-374`）——現有程式同樣存在。
 第 4 版設計要點（重啟時的起點）：只在 Rust 自有的「錄音中輪次編號」atomic 非 0 時吞鍵（stream.play 成功時設、所有停止路徑 CAS 清）；前端啟動中收到取消先記「待取消」；tap 任何原因停用都安全停止並送出錄音；按鍵週期由 hook 自管；macOS 升 core-graphics 0.25、觸發鍵 tap 改可攔截、用 `CallbackResult::Drop`，`.mach_port` 改 `mach_port()`。要重啟時先解上面三條。
 - **Android「切過來就錄音、講完自動切回」**（12/20 封測回饋）：founder 決定先不做。模擬器實測切到 SayIt 約 0.04–0.08 秒出現，慢的是長按空白鍵與選鍵盤，不是啟動。iPhone 只能切到「下一個」鍵盤，無法保證切回原本的。
+- **取消鍵設成單獨一個修飾鍵**（12/20 founder 提出：按一個修飾鍵錄音、再按一個修飾鍵取消）：延到下一版。規則是「單獨按一下再放開」，做法與測試在本機分支 `wip/cancel-single-modifier`（f82d587），審查意見在該分支 `docs/drafts/cancel-single-modifier-review.md`。四次實作審查都還有 HIGH；最後一次剩 Windows 錄製時 Ctrl＋數字鍵盤 Enter 會誤存成左 Ctrl，另有一條 MED 會影響現有使用者：按住 Fn 錄音時，其他程式模擬 ⌘＋V 會讓錄音提早停止。重啟時先解這兩條，並先在 Mac 實機記錄真實的按鍵事件再改碼。
