@@ -56,11 +56,11 @@ class FloatingMicE2eTest {
         automation.executeShellCommand(command)
     ).bufferedReader().use { it.readText().trim() }
 
-    private fun waitFor(condition: () -> Boolean) {
+    private fun waitFor(poll: Long = 50, condition: () -> Boolean) {
         val deadline = SystemClock.uptimeMillis() + 8000
         while (!condition()) {
             check(SystemClock.uptimeMillis() < deadline) { "等待浮動麥克風或輸入框逾時" }
-            SystemClock.sleep(50)
+            SystemClock.sleep(poll)
         }
     }
 
@@ -165,11 +165,15 @@ class FloatingMicE2eTest {
         assertTrue(FakeRecorder.runs.last().emit(ByteArray(32000) { FakeGroq.A_BYTE }))
     }
 
-    private fun hold() {
+    private fun hold(byTouch: Boolean = true) {
+        val uploads = FakeGroq.uploadedPcm.size
         record()
         FakeGroq.holdResponse = CountDownLatch(1)
-        tap("停止並送出")
-        waitFor { FakeGroq.uploadedPcm.isNotEmpty() }
+        if (byTouch) tap("停止並送出")
+        else instrumentation.runOnMainSync {
+            WindowInspector.getGlobalWindowViews().filterIsInstance<FloatingMicView>().single().performClick()
+        }
+        waitFor { FakeGroq.uploadedPcm.size > uploads }
     }
 
     private fun expectText(text: String) {
@@ -229,19 +233,38 @@ class FloatingMicE2eTest {
         host = ActivityScenario.launch(ImeTestHostActivity::class.java)
     }
 
+    private fun quickTap(x: Int, y: Int, release: Int = x, releaseY: Int = y) {
+        val now = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action,
+                (if (action == MotionEvent.ACTION_UP) release else x).toFloat(),
+                (if (action == MotionEvent.ACTION_UP) releaseY else y).toFloat(), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            assertTrue(automation.injectInputEvent(event, true))
+            event.recycle()
+        }
+    }
+
+    @Test fun touchBesideShrinkingButtonDoesNothing() {
+        open()
+        val density = app.resources.displayMetrics.density
+        val idle = locate("浮動麥克風")
+        repeat(3) {
+            hold(byTouch = false) // 最後一次點到的是 Logo
+            locate("正在處理錄音")
+            FakeGroq.holdResponse!!.countDown()
+            waitFor(5) { button("浮動麥克風") != null }
+            // 快收完時，按在 Logo 外側的透明處，滑進 Logo 才放開
+            SystemClock.sleep(200)
+            val outside = idle.left - (9 * density).toInt()
+            repeat(3) { quickTap(outside, idle.centerY(), release = outside + (7 * density).toInt()) }
+            locate("浮動麥克風")
+            assertEquals(it + 1, FakeRecorder.runs.size)
+        }
+    }
+
     @Test fun quickSecondTapDoesNothing() {
         open()
-        fun quickTap(x: Int, y: Int, release: Int = x, releaseY: Int = y) {
-            val now = SystemClock.uptimeMillis()
-            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-                val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action,
-                    (if (action == MotionEvent.ACTION_UP) release else x).toFloat(),
-                    (if (action == MotionEvent.ACTION_UP) releaseY else y).toFloat(), 0)
-                event.source = InputDevice.SOURCE_TOUCHSCREEN
-                assertTrue(automation.injectInputEvent(event, true))
-                event.recycle()
-            }
-        }
         // 第二下落在剛變形時，和快收完、視窗還沒縮回時
         for ((round, gap) in listOf(120L, 310L, 120L, 310L).withIndex()) {
             if (round == 2) tap("浮動麥克風", drag = -app.resources.displayMetrics.widthPixels) // 靠左時往右展開，✕ 在 Logo 原位

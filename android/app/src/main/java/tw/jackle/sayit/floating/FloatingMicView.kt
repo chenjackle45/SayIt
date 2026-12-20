@@ -56,6 +56,7 @@ internal class FloatingMicView(
     private var downX = 0f
     private var downY = 0f
     private var downKey: String? = null // 按下時碰到的鍵；放開時要還在同一個鍵上才算
+    private var ignored = false
     private var pressedCancel = false
     private var shapeSince = 0L
     private var initialRight = 0
@@ -337,18 +338,21 @@ internal class FloatingMicView(
     override fun onInterceptTouchEvent(event: MotionEvent) = true // 點到哪裡由下面統一判斷
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (ignored && event.actionMasked != MotionEvent.ACTION_DOWN) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = event.rawX
                 downY = event.rawY
-                val key = keyAt(event) ?: return false // 收回途中的透明處
+                val key = keyAt(event)
+                ignored = key == null // 收回途中的透明處：整段手勢都不算
+                if (ignored) return false
                 // 剛換形狀時的第二下是連點，不是要按新出現的鍵
                 val settled = event.eventTime - shapeSince > SECOND_TAP_MS
                 downKey = if (settled) key else null
                 if (downKey != null) {
                     pressedCancel = cancel in wanted && onCancel(event)
                     arrange()
-                    press(0.92f)
+                    if (morph == null) press(0.92f) // 變形途中由變形決定大小
                 }
                 initialRight = actualRight
                 initialAbove = above
@@ -433,7 +437,6 @@ private class Pill(context: Context) : FrameLayout(context) {
     fun paint(fill: Int, line: Int) {
         this.fill = fill
         this.line = line
-        invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
