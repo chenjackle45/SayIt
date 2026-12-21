@@ -298,6 +298,46 @@ final class FakeSyncKeychain: SyncKeychain {
         XCTAssertEqual(missing.reason, "未設定 OpenAI 金鑰")
     }
 
+    func testManualKeySaveUsesThatServiceUnlessAlreadyInUse() throws {
+        try store.saveKeyAndUse("test", for: .groq, expecting: .iCloud)
+        XCTAssertNil(store.localChoice)
+        let openaiDefault = try XCTUnwrap(store.resources.get().catalog.llm["openai"]?.first(where: \.isDefault)?.id)
+        try store.saveKeyAndUse("test", for: .openai, expecting: .iCloud)
+        XCTAssertEqual(store.localChoice?.provider, .openai)
+        XCTAssertEqual(store.localChoice?.model, openaiDefault)
+        XCTAssertEqual(try store.effectiveSettings(expecting: .iCloud).snapshot.provider, .openai)
+        XCTAssertEqual(try store.read(EnhancementProvider.openai.keyAccount, expecting: .iCloud), "test")
+        // 寫入失敗：拋錯，原本的服務不變
+        vault.failWrite = true
+        XCTAssertThrowsError(try store.saveKeyAndUse("bad", for: .anthropic, expecting: .iCloud))
+        vault.failWrite = false
+        XCTAssertEqual(store.localChoice?.provider, .openai)
+        // 同一家換金鑰不改寫選擇（自選的模型留著）
+        store.localChoice = (.openai, "gpt-5.6-luna")
+        try store.saveKeyAndUse("again", for: .openai, expecting: .iCloud)
+        XCTAssertEqual(store.localChoice?.model, "gpt-5.6-luna")
+        // 存 Groq 金鑰不動整理服務
+        try store.saveKeyAndUse("again", for: .groq, expecting: .iCloud)
+        XCTAssertEqual(store.localChoice?.provider, .openai)
+        // 選了只轉錄時加整理金鑰，不自動打開整理
+        store.localChoice = (.transcriptionOnly, "")
+        try store.saveKeyAndUse("test", for: .gemini, expecting: .iCloud)
+        XCTAssertEqual(store.localChoice?.provider, .transcriptionOnly)
+        // 讀不到目前設定：整個失敗，金鑰也不寫
+        vault.values[.snapshot] = "broken"
+        XCTAssertThrowsError(try store.saveKeyAndUse("new", for: .anthropic, expecting: .iCloud))
+        XCTAssertNil(try store.read(EnhancementProvider.anthropic.keyAccount, expecting: .iCloud))
+    }
+
+    func testManualKeyForSyncedServiceKeepsFollowingComputer() async throws {
+        try await apply(testBundle(settings: ["llmProvider": "openai", "llmModel": "gpt-6-luna"]))
+        try store.saveKeyAndUse("mine", for: .openai, expecting: try store.source())
+        XCTAssertNil(store.localChoice)
+        // 電腦之後改用別家，手機照樣跟著
+        try await apply(testBundle(settings: ["llmProvider": "gemini", "llmModel": "gemini-3.6-flash"]))
+        XCTAssertEqual(try store.effectiveSettings(expecting: try store.source()).snapshot.provider, .gemini)
+    }
+
     func testRetiredModelUsesMarkedDefaultRegardlessOfOrder() throws {
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: syncFixture("sync-ios/models")) as? [String: Any])
         var llm = try XCTUnwrap(json["llm"] as? [String: [[String: Any]]])

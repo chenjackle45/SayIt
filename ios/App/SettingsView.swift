@@ -60,6 +60,7 @@ struct TranscriptionSettingsView: View {
     var back = "設定"
     @State private var apiKey = ""
     @State private var provider = EnhancementProvider.groq
+    @State private var pickedKeyProvider = false
     @State private var confirmsDelete = false
     @FocusState private var editingKey: Bool
     @AppStorage(RecordPreferences.forceTraditionalChineseKey, store: UserDefaults(suiteName: RecordPreferences.group)) private var forcesTraditionalChinese = false
@@ -98,13 +99,14 @@ struct TranscriptionSettingsView: View {
                 }
                 Picker("服務", selection: $provider) { ForEach(EnhancementProvider.allCases, id: \.self) { Text($0.displayName).tag($0) } }.padding(.horizontal, 16)
                     .disabled(model.source == nil)
+                    .onChange(of: provider) { apiKey = "" } // 換服務就清掉輸入，免得把上一家的金鑰存到這一家
                 SecureField("貼上金鑰", text: $apiKey).focused($editingKey).textInputAutocapitalization(.never).autocorrectionDisabled().padding(16)
                     .disabled(model.source == nil)
                 if provider == .groq {
                     Link("到 Groq 申請金鑰 ↗", destination: AppStyle.groqKeysURL).frame(minHeight: 44)
                     Link("看圖文教學", destination: AppStyle.groqKeyTutorialURL).frame(minHeight: 44)
                 }
-                Button("儲存金鑰") { model.saveKey(apiKey, provider: provider); apiKey = "" }.frame(minHeight: 44)
+                Button("儲存金鑰") { if model.saveKey(apiKey, provider: provider) { apiKey = "" } }.frame(minHeight: 44)
                     .disabled(model.source == nil || apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button { confirmsDelete = true } label: { AppRow(title: "刪除 \(provider.displayName) 金鑰", subtitle: model.source?.deleteHint ?? "", chevron: true, destructive: true) }
                     .disabled(model.source == nil)
@@ -121,7 +123,6 @@ struct TranscriptionSettingsView: View {
                         let selected = settings.snapshot.provider == service
                         Button {
                             if hint != nil {
-                                if provider != service { apiKey = "" }
                                 provider = service
                                 editingKey = true
                             } else if let item = catalog.llm[service.rawValue]?.first(where: \.isDefault) {
@@ -211,6 +212,14 @@ struct TranscriptionSettingsView: View {
         .confirmationDialog("刪除 \(provider.displayName) 金鑰？\(model.source?.deleteHint ?? "")", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("刪除金鑰", role: .destructive) { model.deleteKey(provider) }
                 .disabled(model.source == nil)
+        }
+        .onAppear {
+            // 金鑰欄先選正在用的整理服務；Groq 金鑰還沒設時先選 Groq，轉錄要用到它
+            guard !pickedKeyProvider else { return }
+            model.refresh()
+            guard model.snapshot != nil else { return }
+            pickedKeyProvider = true
+            if model.keyStatuses[.groq] == "已設定", let current = model.snapshot?.provider, current != .transcriptionOnly { provider = current }
         }
     }
 }

@@ -138,9 +138,16 @@ final class AppModel: ObservableObject {
         refresh()
         return result
     }
-    func saveKey(_ value: String, provider: EnhancementProvider = .groq) {
-        do { try store.setKey(value.trimmingCharacters(in: .whitespacesAndNewlines), for: provider); refresh() }
-        catch { message = error.localizedDescription }
+    func saveKey(_ value: String, provider: EnhancementProvider = .groq) -> Bool {
+        guard let source else { return false }
+        do {
+            try store.saveKeyAndUse(value.trimmingCharacters(in: .whitespacesAndNewlines), for: provider, expecting: source)
+            refresh()
+            return true
+        } catch {
+            message = error.localizedDescription
+            return false
+        }
     }
     func deleteKey(_ provider: EnhancementProvider) {
         do { try store.setKey(nil, for: provider); refresh() }

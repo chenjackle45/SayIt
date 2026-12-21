@@ -179,6 +179,17 @@ extension SharedKeychain: SyncKeychain {}
         try save(item)
     }
 
+    /// 手機上手動存整理服務的金鑰，就是要拿來整理：存好就改用它。
+    /// 已經在用同一家（可能跟電腦同步來的）就不改寫，免得斷掉「跟電腦一致」；選了只轉錄也不改。
+    func saveKeyAndUse(_ value: String, for provider: EnhancementProvider, expecting source: SyncSource) throws {
+        // 先讀目前設定再寫金鑰：讀不到就整個失敗，不會只存了金鑰卻沒換服務（Groq 只管轉錄，不看整理設定）
+        let current = provider == .groq ? nil : try effectiveSettings(expecting: source).snapshot.provider
+        try setKey(value, for: provider)
+        guard let current, current != provider, current != .transcriptionOnly,
+              let model = try? resources.get().catalog.llm[provider.rawValue]?.first(where: \.isDefault)?.id else { return }
+        localChoice = (provider, model)
+    }
+
     func setKey(_ value: String?, for provider: EnhancementProvider) throws {
         let account = try provider.keyAccount
         if var item = try local(), item.usesScan {
