@@ -43,6 +43,8 @@ on:
 jobs:
   unit-test:
     runs-on: ubuntu-latest
+    # 平常 2 分鐘內跑完；12/21 測試卡住空等到 6 小時上限才被取消
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
