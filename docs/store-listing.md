@@ -2,13 +2,12 @@
 
 > 2026-12-17 建立。改商店文案只改這一份，再分別貼到 App Store Connect 與 Play Console。
 > 兩邊共用同一套段落與用字；只有平台真的不同的地方分開寫（標 【iPhone】／【Android】）。
-> App Store 目前上架的是 1.0.x 舊版文案，下次送審 iPhone 新版時換成本檔的【iPhone】版。
+> 2026-12-23：iPhone 1.1.0 起可在手機上選整理服務與模型，相關段落已更新；App Store 說明要跟著下一個 iPhone 版本一起送審才會換上。
 
 ## 平台差異（為什麼分開寫）
 
 | 段落 | iPhone | Android |
 |---|---|---|
-| 整理服務從哪來 | 照電腦版的設定（iPhone 本身不能選整理服務） | App 裡可以自己選 Groq／OpenAI／Anthropic／Gemini |
 | 電腦設定怎麼帶過來 | Mac：iCloud 自動同步；Windows：掃碼 | Mac 或 Windows：掃碼 |
 | 啟用鍵盤 | 設定 > 一般 > 鍵盤，要「允許完整取用」 | 系統鍵盤設定（App 會帶你去）＋允許麥克風 |
 
@@ -32,11 +31,10 @@ SayIt 是語音鍵盤：在任何 App 切到 SayIt 鍵盤，點麥克風說話�
 
 ■ 口誤贅字自動整理好
 「呃、那個」自動拿掉，說錯又改口，只留最後那個說法。
-【iPhone】整理方式照你在電腦版 SayIt 的設定；不想整理時，也可以只轉文字。
-【Android】整理可以用 Groq、OpenAI、Anthropic 或 Google Gemini；不想整理時，也可以只轉文字。
+整理可以用 Groq、OpenAI、Anthropic 或 Google Gemini，貼上那一家的金鑰，在手機上就能選服務和模型，也能寫自己的整理指示。不想整理時，也可以只轉文字。
 
 ■ 電腦上的設定直接帶過來
-【iPhone】Mac 和 iPhone 登入同一個 Apple 帳號，在 Mac 加的詞、改的整理方式、填好的金鑰，iPhone 自動跟上。用 Windows 的話，在電腦版打開「同步到手機」，用 iPhone 掃畫面上的碼，一次帶過來。說過的話和錄音不會同步。
+【iPhone】Mac 和 iPhone 登入同一個 Apple 帳號，在 Mac 加的詞、改的整理方式、填好的金鑰，iPhone 自動跟上。用 Windows 的話，在電腦版打開「同步到手機」，用 iPhone 掃畫面上的碼，再輸入電腦顯示的 4 位數，就一次帶過來。整理服務和模型如果在 iPhone 上自己選過，就以 iPhone 選的為準。說過的話和錄音不會同步。
 【Android】在電腦版 SayIt（Mac 或 Windows）打開「同步到手機」，用手機掃畫面上的碼，金鑰、整理方式和詞庫一次帶過來。資料在電腦和手機之間直接加密傳送，不經過任何伺服器。說過的話和錄音不會同步。
 
 ■ 標點一點就有，打錯一鍵全刪

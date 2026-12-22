@@ -6,6 +6,7 @@ on:
     paths:
       - "android/**"
       - "tests/fixtures/sync-alignment/**"
+      - "tests/fixtures/repeated-sentence.json"
       - "scripts/prepare-android-opencc.mjs"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -25,6 +26,7 @@ on:
     paths:
       - "android/**"
       - "tests/fixtures/sync-alignment/**"
+      - "tests/fixtures/repeated-sentence.json"
       - "scripts/prepare-android-opencc.mjs"
       - "package.json"
       - "pnpm-lock.yaml"
