@@ -623,7 +623,8 @@
     },
     "upgradeNotice": {
       "title": "What's New in SayIt",
-      "item1": "No more doubled sentences — speech recognition occasionally writes a whole sentence twice; SayIt now keeps just one copy",
+      "item1": "Choose your own cancel key — stop a recording with something other than ESC: a single key, a key combination, or just ⌥ or Ctrl on its own",
+      "item2": "Safer phone sync — after scanning, you enter the 4-digit code shown on your computer before anything is sent (requires version 1.1.0 on your phone)",
       "dismiss": "Got it"
     },
     "status": {
