@@ -25,32 +25,40 @@ final class SpeechTrimTests: XCTestCase {
             malloc_zone_statistics(nil, &stats)
             return Double(stats.size_in_use) / 1_048_576
         }
-        func measurePeakDelta(seconds: UInt64) async throws -> Double {
+        func measureHeap(seconds: UInt64) async throws -> (level: Double, peak: Double) {
             let handle = try FileHandle(forWritingTo: file)
             try handle.truncate(atOffset: seconds * 32_000)
             try handle.close()
             let queue = DispatchQueue(label: "speech-memory-sampler")
-            var peak = 0.0
+            var samples: [Double] = []
             let timer = DispatchSource.makeTimerSource(queue: queue)
             timer.schedule(deadline: .now(), repeating: .milliseconds(2))
-            timer.setEventHandler { peak = max(peak, heapMB()) }
-            let before = heapMB()
-            peak = before
+            timer.setEventHandler { samples.append(heapMB()) }
             timer.resume()
             defer { timer.cancel(); queue.sync {} }
             let ranges = try await SpeechTrim.analyze(file)
             timer.cancel()
-            let delta = queue.sync { max(peak, heapMB()) - before }
             XCTAssertEqual(ranges, [])
-            return delta
+            let levels = queue.sync { samples }
+            guard levels.count >= 50 else {
+                XCTFail("只抽到 \(levels.count) 個樣本，量不準")
+                return (0, 0)
+            }
+            // level 是連續 5 個樣本取中位數，再取最高：偶爾有一瞬間多配 3 MiB，長短錄音都會遇到，不算進來。
+            let level = (0...(levels.count - 5)).map { levels[$0..<($0 + 5)].sorted()[2] }.max()!
+            return (level, levels.max()!)
         }
-        let shortDelta = try await measurePeakDelta(seconds: 60)
-        let longDelta = try await measurePeakDelta(seconds: 300)
-        let difference = longDelta - shortDelta
-        let message = "分析 heap 峰值增量：60 秒 \(shortDelta) MiB；300 秒 \(longDelta) MiB；差值 \(difference) MiB"
+        // 比絕對值，不減起點：前一次分析的記憶體有時還沒釋放完，起點會偏高 3 到 12 MiB。
+        let short = try await measureHeap(seconds: 60)
+        let long = try await measureHeap(seconds: 300)
+        let difference = long.level - short.level
+        let spike = long.peak - short.level
+        let message = "分析時的 heap：60 秒 \(short.level) MiB；300 秒 \(long.level) MiB；差值 \(difference) MiB；瞬間最高多 \(spike) MiB"
         print(message)
         // 比較長短錄音，消除與長度無關、隨環境變動的固定成本。
         XCTAssertLessThan(difference, 3, message)
+        // 一次讀進 300 秒的錄音會多約 9 MiB，就算只留一瞬間也要抓到；平常的瞬間突波約 3 MiB。
+        XCTAssertLessThan(spike, 6, message)
     }
 
     func testFiveMinuteUploadMemoryStaysBounded() async throws {

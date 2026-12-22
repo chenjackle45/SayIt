@@ -60,7 +60,10 @@ jobs:
         run: node ios/Tools/check-opencc-bundle.mjs
 
       - name: Shared tests on macOS
+        id: shared
         run: bash scripts/test-ios-macos.sh
 
+      # 上一步紅了也照跑，一次看到全部結果；更前面的安裝失敗時 shared 是 skipped，就不跑
       - name: Simulator tests
+        if: ${{ !cancelled() && steps.shared.outcome != 'skipped' }}
         run: bash scripts/test-ios-simulator.sh
