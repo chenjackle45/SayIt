@@ -277,7 +277,7 @@ sqlite3 %APPDATA%\com.sayit.app\app.db
 
 ## 八、Pre-commit Checklist
 
-> 這是 commit 前的機械檢查；閘門（codex 雙閘、雙向追溯閘）與整條流程見 [`development-process.md`](./development-process.md)。
+> 這是 commit 前的機械檢查；閘門（依風險分軌、雙向追溯閘）與整條流程見 [`development-process.md`](./development-process.md)。
 
 ```
 □ pnpm test                  全部單元測試通過
