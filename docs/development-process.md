@@ -1,7 +1,7 @@
 # SayIt 開發流程
 
 > 建立：2026-09-11（參考 NoWayLM 規則體系，依 SayIt 尺度調整：單人維護、有社群 PR、桌面 App 發版、一次一個 session）。
-> 這份講「怎麼走」；「怎麼寫」在 `CLAUDE.md` 與 `.claude/rules/`；「改什麼檔」在 `development-guide.md`。
+> 這份講「怎麼走」；「怎麼寫」在 `AGENTS.md` 與 `.claude/rules/`；「改什麼檔」在 `development-guide.md`。
 
 ## 主線
 

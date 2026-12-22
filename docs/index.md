@@ -90,7 +90,8 @@
 
 ### 4.1 規範性文件（authoritative · 必讀）
 
-- [`CLAUDE.md`](../CLAUDE.md) — 全 repo 規則入口（架構、禁忌、Hooks）；細則依路徑載入 `.claude/rules/{ipc,ui,i18n,release,windows}.md`
+- [`AGENTS.md`](../AGENTS.md) — 全 repo 共用規則入口（架構、禁忌、指令）；細則依路徑讀 `.claude/rules/{ipc,ui,i18n,release,windows}.md`
+- [`CLAUDE.md`](../CLAUDE.md) — Claude Code 專用設定（引入 `AGENTS.md`，另加 Hooks 與 Subagent）
 - [`development-process.md`](./development-process.md) — **開發流程**：需求→分流→計畫→實作→閘門→commit→發版→回承諾；社群 PR 接法
 - [`community-commitments.md`](./community-commitments.md) — 對外承諾追蹤表（發版前必對帳）
 - [`_bmad-output/project-context.md`](../_bmad-output/project-context.md) — 323 條實作規則，**2026-09-11 起為歷史參考、不再新增**
@@ -132,14 +133,14 @@
 | 改 hotkey / paste 機制            | `architecture-backend.md` §4.1 / §4.4 + `_bmad-output/project-context.md` |
 | 發版                              | `development-process.md` §發版 + `.claude/rules/release.md` + `scripts/release.sh` |
 | 接社群 PR、回 issue               | `development-process.md` §社群 PR + `community-commitments.md`        |
-| 看實作規則                        | `CLAUDE.md` + `.claude/rules/`（323 條舊表在 `_bmad-output/project-context.md`，歷史參考） |
+| 看實作規則                        | `AGENTS.md` + `.claude/rules/`（323 條舊表在 `_bmad-output/project-context.md`，歷史參考） |
 | 看 IPC 契約表                     | `.claude/rules/ipc.md`（authoritative）                               |
 
 ---
 
 ## 六、Hard Rules（最常違反的，必看）
 
-> 完整規則見 `CLAUDE.md` 與 `.claude/rules/`。本節只列「最容易踩」。
+> 完整規則見 `AGENTS.md` 與 `.claude/rules/`。本節只列「最容易踩」。
 
 1. **❌ 瀏覽器原生 `fetch`** → ✅ `@tauri-apps/plugin-http`
 2. **❌ Options API** → ✅ `<script setup lang="ts">`
