@@ -63,6 +63,7 @@ import {
   detectEnhancementAnomaly,
   detectSemanticDrift,
 } from "../lib/hallucinationDetector";
+import { dropRepeatedSentence } from "../lib/repeatedSentence";
 import type { HudStatus, HudTargetPosition } from "../types";
 import type { VoiceFlowStateChangedPayload } from "../types/events";
 import { useSettingsStore } from "./useSettingsStore";
@@ -79,7 +80,7 @@ const EDIT_MODE_MAX_TOKENS = 4096;
  * 判斷轉錄結果是否為空（無內容可貼上）。
  *
  * 設計決策：只攔截「完全沒有文字」的情況。
- * Whisper 幻聽（如「谢谢大家」、重複片語）不攔截，直接貼上讓使用者自行判斷。
+ * Whisper 幻聽（如「谢谢大家」）不攔截，直接貼上讓使用者自行判斷；整句重複另由 dropRepeatedSentence 處理。
  * 理由：攔截 + 顯示「未偵測到語音」會讓使用者以為麥克風或系統有問題；
  * 直接貼上則讓使用者看到是模型的輸出品質問題，可自行 Cmd+Z 重來。
  */
@@ -1453,6 +1454,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         return;
       }
 
+      result.rawText = dropRepeatedSentence(result.rawText, recordingDurationMs);
+
       // 剪貼簿後備可能還在等按鍵放開（轉錄比後備快時）：判定模式前先等它完成
       if (pendingSelectionCapture) {
         await pendingSelectionCapture;
@@ -1909,6 +1912,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         isRetryAttempt.value = false;
         return;
       }
+
+      result.rawText = dropRepeatedSentence(result.rawText, recordingDurationMs);
 
       // 重送成功 → 進入 AI 整理 → 貼上流程
       if (

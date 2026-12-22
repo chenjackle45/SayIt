@@ -150,3 +150,8 @@ test('整理方式只在啟用整理時出現，草稿跨頁保留，儲存鈕�
   assert.match(view, /disabled\(!model.store.canSavePrompt\(text.wrappedValue\)\)/);
   assert.match(read('App/OnboardingView.swift'), /model.settings.map \{[^]*?hasSync \? "已帶入.*: "使用內建指示"\s*\} \?\? "尚未收到設定"/);
 });
+
+test('轉文字結果先去掉整句重複，再交給整理（#103）', () => {
+  assert.match(controller, /self\.enhance\(text: RepeatedSentence\.drop\(text, recordingDurationMs: self\.recordDurationMs\), id: id\)/);
+  assert.equal(controller.match(/self\.enhance\(text:/g).length, 1);
+});
