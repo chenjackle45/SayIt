@@ -65,7 +65,7 @@ xcodebuild -project ios/SayIt.xcodeproj -scheme SayIt -configuration Release \
 
 ⑥保留 WebKit 既有失敗原文；⑦最後一筆為網路目前狀態，其餘為每次回呼時間；⑧按「讀取」看當下尺寸與安全區；⑨關閉面板按原「換行」再開，讀 return 原始值與上下文的即時／下一個 main loop 差異（長度差及相等性，不顯示正文）。是否送出／搜尋另由使用者目視，下一個 main loop 也不保證宿主已更新。完整四個 App 操作與空白結果表見 `docs/plan-ios-release.md` 末尾。
 
-無模擬器時的 macOS XCTest（不接觸真實鑰匙圈）：
+無模擬器時的 macOS XCTest（不接觸真實鑰匙圈）。正式版直接跑 `bash scripts/test-ios-macos.sh`；要加實驗旗標或單跑一條時用下面這段：
 
 ```sh
 node scripts/prepare-ios-opencc.mjs
@@ -90,7 +90,7 @@ xcrun xctest -XCTest SayItSharedTests.TraditionalChineseConverterTests/testMemor
 node --test ios/Tests/web-audio-capture.test.cjs
 ```
 
-移除 `-D SAYIT_EXPERIMENT` 再執行同一段，可驗正式版既有 Swift 測試；macOS 測試驗共用資料／請求契約、Swift 逐字向量與注入式非同步整理／插入交錯，不能取代鍵盤／WebKit／Network／iCloud 鑰匙圈的實機觀察。
+macOS 測試驗共用資料／請求契約、Swift 逐字向量與注入式非同步整理／插入交錯，不能取代鍵盤／WebKit／Network／iCloud 鑰匙圈的實機觀察。
 
 ## 實機驗收（Release、不接 Xcode）
 1. 加入鍵盤：第一次從「設定 → 一般 → 鍵盤 → 鍵盤 → 新增鍵盤」；之後主 App「前往設定加入鍵盤」可直達開關完整取用。

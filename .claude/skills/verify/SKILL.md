@@ -1,40 +1,18 @@
 ---
 name: verify
-description: 完整驗證 — ESLint + 型別檢查 + 單元測試 + Rust clippy + 編譯檢查。在提交前或完成功能開發後使用。
+description: 完整驗證 — 依改到的檔案跑型別、ESLint、單元測試、Rust、Android、iPhone 檢查。在提交前或完成功能開發後使用。
 ---
 
 # 完整驗證流程
 
-依序執行以下五個檢查，任何一步失敗就停下來修正：
+在 repo 根目錄執行：
 
-## 1. ESLint 檢查
 ```bash
-npx eslint .
-```
-
-## 2. TypeScript 型別檢查
-```bash
-npx vue-tsc --noEmit
-```
-
-## 3. Vitest 單元測試
-```bash
-pnpm test
-```
-
-## 4. Rust clippy 靜態分析
-```bash
-cd src-tauri && cargo clippy -- -D warnings
-```
-
-## 5. Rust 編譯檢查
-```bash
-cd src-tauri && cargo check
+node scripts/pre-merge-check.mjs
 ```
 
 ## 行為規則
 
-- 五步全過才算驗證通過
-- 任何一步失敗時，報告完整錯誤訊息並嘗試修正
-- 修正後重新跑失敗的步驟（不需要從頭跑）
-- 全部通過後回報簡潔摘要
+- 最後一行是「結果：通過」才算驗證通過；「結果：沒有需要跑的檢查」代表只改了文件，照實回報即可
+- 失敗時報告完整錯誤訊息並嘗試修正，修完整支重跑
+- 回報時貼「合併前檢查」整段，「未測」也要照抄

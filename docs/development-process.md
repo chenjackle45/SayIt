@@ -15,7 +15,7 @@
 | 2 分流 | 做不做、排哪版、走哪一軌（見「風險分軌」）；**只要對外說了「會做」就記進 `community-commitments.md`** | 承諾表一行 |
 | 3 計畫 | 高風險寫 `docs/plan-<slug>.md`（要解決什麼、範圍、不做、動工前要驗），交 codex 計劃閘；一般軌不必寫計畫檔，也不跑計劃閘；大改版的拍板 demo 複製進 `docs/demos/<主題>/`（小 UI 改動不需設計稿，做完截圖給使用者看） | 計畫檔、demo |
 | 4 實作 | 依 rules；hooks 自動跑型別檢查與 lint | diff |
-| 5 閘門 | 雙向追溯閘 → codex 實作閘（高風險審兩次；一般審一次，審出 high 才再審一次）→ `pnpm test`、`vue-tsc`、clippy、`cargo test` 全綠 | 閘門紀錄 |
+| 5 閘門 | 雙向追溯閘 → codex 實作閘（高風險審兩次；一般審一次，審出 high 才再審一次）→ 合併前檢查（`node scripts/pre-merge-check.mjs`）通過 | 閘門紀錄 |
 | 6 commit | 列檔案清單等授權；conventional commit；社群 PR 接手時 squash 並保留 `Co-authored-by` | commit |
 | 7 發版 | 見下「發版」 | tag、Release |
 | 8 回承諾 | 關 PR、逐串通知、承諾表銷帳 | 留言 |
@@ -56,6 +56,15 @@
   - 一般：審一次。審出 high 才在修完後換全新 context 再審一次。
 - **停止條件**：同一張卡的計劃閘或實作閘審到第二次仍有 high，就停下來交使用者裁決，不開第三次。
 
+### 合併前檢查
+
+`node scripts/pre-merge-check.mjs`，一支指令涵蓋桌面前端、Rust、Android、iPhone。
+
+- 比較基準是 HEAD 與 `origin/main` 的共同祖先。它依實際依賴選組：共用測試資料、字表腳本、套件版本變動時，用到的平台都會跑；對不到規則的檔案全部都跑。
+- 有未提交的變更時，輸出會標「含未提交變更」，不算那個提交已通過。提交後重跑一次，拿到提交編號才算。跑的途中不要改檔，改了結果會作廢。
+- 輸出裡的「未測」要照抄進回報，不能寫成通過。
+- 本機通過不代表 Windows 通過，Windows 看 GitHub 的 `rust-check`。
+
 ### 雙向追溯閘（2026-09-11 自 NoWayLM 搬入，進實作閘前 30 秒）
 
 實作者附一張「原始需求／症狀 ↔ diff 行」對照：
@@ -73,7 +82,7 @@
 ### 同時開多張卡
 
 - 一張卡一個工作目錄（`git worktree`）、一個分支，最多同時 3 條線
-- 一次只合一筆進 local main；下一筆先更新到最新的 main、重跑檢查，再合
+- 一次只合一筆進 local main；下一筆先更新到最新的 main、重跑合併前檢查，再合
 
 ## 社群 PR
 

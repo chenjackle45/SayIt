@@ -112,11 +112,12 @@
 | `pnpm test:coverage` | 覆蓋率報告 |
 | `npx vue-tsc --noEmit` | 型別檢查 |
 | `cd src-tauri && cargo clippy --workspace --all-targets -- -D warnings && cargo test` | Rust 檢查（與 CI 同條件） |
+| `node scripts/pre-merge-check.mjs` | 合併前檢查：依改到的檔案跑桌面前端、Rust、Android、iPhone |
 | `./scripts/release.sh X.Y.Z` | 發版（bump 四處版本 + commit + tag + push；需使用者授權） |
 
 ## 閘門與 git（摘要，細則見流程文件與全域準則）
 
-- 高風險改動（金鑰、鍵盤攔截、貼上時序、資料庫變更、跨裝置同步、簽章與發版）：codex 計劃閘（動工前）→ 實作 → 雙向追溯閘（30 秒自檢）→ codex 審兩次，各用乾淨 context → 測試全綠 → 列檔案等 commit 授權
+- 高風險改動（金鑰、鍵盤攔截、貼上時序、資料庫變更、跨裝置同步、簽章與發版）：codex 計劃閘（動工前）→ 實作 → 雙向追溯閘（30 秒自檢）→ codex 審兩次，各用乾淨 context → 合併前檢查通過 → 列檔案等 commit 授權
 - 一般改動：不跑計劃閘，實作後審一次，審出 high 才在修完後再審一次，其餘步驟相同。純 i18n key、純文件、純設定檔、1 到 2 行錯字不審，但碰到高風險項目時照高風險走
 - 上面兩條優先於全域準則的計劃閘規則。審到第二次仍有 high 就停下，交使用者裁決
 - 一張卡一個工作目錄，最多同時 3 條線，一次只合一筆

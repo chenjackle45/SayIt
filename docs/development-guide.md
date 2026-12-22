@@ -280,14 +280,18 @@ sqlite3 %APPDATA%\com.sayit.app\app.db
 > 這是 commit 前的機械檢查；閘門（依風險分軌、雙向追溯閘）與整條流程見 [`development-process.md`](./development-process.md)。
 
 ```
-□ pnpm test                  全部單元測試通過
-□ npx vue-tsc --noEmit       無型別錯誤
-□ cargo clippy --workspace --all-targets -- -D warnings && cargo test（src-tauri，與 CI 同條件）
-□ pnpm exec eslint src       ESLint 無錯（hook 已自動跑）
+□ node scripts/pre-merge-check.mjs   依改到的檔案跑型別、ESLint、單元測試、clippy、cargo test、Android、iPhone
 □ 若改 IPC：用 tauri-reviewer subagent 雙端對齊審查
 □ 若改 UI：大改版對照拍板 demo；小改動做完 `pnpm tauri dev` 截圖給使用者看
 □ 若改 SQL schema：寫 v(N+1) migration 不改舊 migration
 ```
+
+`pre-merge-check.mjs` 缺環境會直接失敗，不會略過。需要：
+
+- 全部：Node 24（用它附的 `corepack` 呼叫 pnpm）
+- Rust：跟得上 CI 的 stable。版本太舊時用 `RUSTUP_TOOLCHAIN=<版本>` 指定
+- Android：JDK 17，並設 `ANDROID_HOME` 或 `android/local.properties`
+- iPhone：macOS 與 Xcode
 
 ---
 
