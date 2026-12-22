@@ -59,6 +59,8 @@ object FakeGroq : Interceptor {
     val statusQueue = ConcurrentLinkedQueue<Int>()
     /** 設了就在回應前等它放行，用來模擬「轉錄中」。 */
     @Volatile var holdResponse: CountDownLatch? = null
+    /** 設了就固定回這段文字，不看聲音內容。 */
+    @Volatile var fixedText: String? = null
 
     val client: OkHttpClient = OkHttpClient.Builder().addInterceptor(this).build()
 
@@ -66,6 +68,7 @@ object FakeGroq : Interceptor {
         uploadedPcm.clear()
         statusQueue.clear()
         holdResponse = null
+        fixedText = null
     }
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -75,7 +78,7 @@ object FakeGroq : Interceptor {
         uploadedPcm += pcm
         holdResponse?.let { check(it.await(15, TimeUnit.SECONDS)) { "測試沒在 15 秒內放行轉錄回應" } }
         val status = statusQueue.poll() ?: 200
-        val json = if (status == 200) """{"text":"${textFor(pcm)}"}""" else """{"error":{"message":"fake"}}"""
+        val json = if (status == 200) """{"text":"${fixedText ?: textFor(pcm)}"}""" else """{"error":{"message":"fake"}}"""
         return Response.Builder()
             .request(request)
             .protocol(Protocol.HTTP_1_1)

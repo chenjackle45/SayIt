@@ -856,6 +856,19 @@ class ImeE2eTest {
         waitUntil("插入後錄音檔要清掉") { pcmCount() == 0 }
     }
 
+    // 同一句真的講兩次：兩句都要貼出來（#103 的第一版規則會刪掉一句，已撤回）
+    @Test
+    fun sentenceSaidTwiceIsInsertedTwice() {
+        val twice = "今天下午三點開會。今天下午三點開會。"
+        FakeGroq.fixedText = twice
+        openKeyboard()
+        setText("", 0, 0)
+        recordOnce(FakeGroq.B_BYTE)
+        waitUntil("輸入框要有文字") { text().isNotEmpty() }
+        assertEquals(twice, text())
+        assertEquals(listOf(twice), commits())
+    }
+
     // 2. 錄音中游標被移走：不自動插入，點了才插在新位置
     @Test
     fun cursorMovedDuringRecordingWaitsForTap() {
