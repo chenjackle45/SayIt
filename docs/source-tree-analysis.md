@@ -20,7 +20,6 @@ say-it/
 ├── scripts/                # 發版腳本
 │   └── release.sh          #   版本同步 + commit + tag + push
 ├── assets/                 # 共用靜態資源
-├── _bmad/                  # BMad framework（不入版本記錄）
 ├── _bmad-output/           # BMad 規劃 / 實作 / 測試產出物
 │   ├── project-context.md  #   AI Agent 必讀規則（323 條）
 │   ├── planning-artifacts/ #   PRD / Architecture / UX-UI Spec

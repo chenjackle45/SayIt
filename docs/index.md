@@ -212,7 +212,7 @@ pnpm tauri dev
 
 | 欄位             | 值                                              |
 | ---------------- | ----------------------------------------------- |
-| 工作流           | `bmad-document-project`（v1.2.0）               |
+| 工作流           | `bmad-document-project`（v1.2.0，已從 repo 移除） |
 | 模式             | `initial_scan`                                  |
 | Scan level       | `exhaustive`                                    |
 | 開始時間         | 2026-05-08 14:14:11 +08:00                      |

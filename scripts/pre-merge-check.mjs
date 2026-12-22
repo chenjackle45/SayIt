@@ -14,7 +14,7 @@ const ALL = [WEB, RUST, ANDROID, IOS];
 const RULES = [
   // iPhone 測試直接讀這份 demo 的色票
   [/^docs\/demos\/ios-keyboard\/v2\.html$/, [IOS]],
-  [/^(docs|assets|_bmad|_bmad-output|\.claude|\.agents)\//, []],
+  [/^(docs|assets|_bmad-output|\.claude)\//, []],
   [/^[^/]+\.md$|^(LICENSE|design\.pen|\.gitignore)$/, []],
 
   // 三端共用的測試資料
