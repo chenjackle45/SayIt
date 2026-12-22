@@ -870,17 +870,21 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     sentAudioDurationMs?: number;
     unenhancedReason?: string;
   }) {
+    // 等貼上回覆時可能已開始新一輪：文字照記，但不得改新一輪的錄音狀態與畫面
+    const pasteEpoch = recordingEpoch;
     try {
       const settingsStore = useSettingsStore();
       await invoke("paste_text", {
         text: params.text,
         restoreClipboard: !settingsStore.isCopyTranscriptionToClipboardEnabled,
       });
-      isRecording.value = false;
-      pastedCharacterCount.value = params.text.length;
-      pasteUnenhancedReason.value = params.unenhancedReason ?? null;
-      transitionTo("success", params.successMessage);
-      startQualityMonitorAfterPaste();
+      if (pasteEpoch === recordingEpoch) {
+        isRecording.value = false;
+        pastedCharacterCount.value = params.text.length;
+        pasteUnenhancedReason.value = params.unenhancedReason ?? null;
+        transitionTo("success", params.successMessage);
+        startQualityMonitorAfterPaste();
+      }
       // api_usage FK 依賴 transcriptions — 必須等 transcription 寫入後才存 usage
       // retry 路徑使用 updateTranscriptionOnRetrySuccess，不走 INSERT
       if (!params.skipRecordSaving) {
@@ -894,11 +898,13 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       updateVocabularyWeightsAfterPaste(finalText);
 
       // 修正偵測（fire-and-forget，需 LLM API key）
-      startCorrectionDetectionFlow(params.text, params.record.id);
+      if (pasteEpoch === recordingEpoch) startCorrectionDetectionFlow(params.text, params.record.id);
     } catch (pasteError) {
-      if (!params.skipRecordSaving) {
-        retryHintRecordSave = saveTranscriptionRecord({ ...params.record, status: "failed" });
-      }
+      const failedRecordSave = params.skipRecordSaving
+        ? null
+        : saveTranscriptionRecord({ ...params.record, status: "failed" });
+      if (pasteEpoch !== recordingEpoch) return;
+      retryHintRecordSave = failedRecordSave;
       isRecording.value = false;
       failRecordingFlow(
         t("voiceFlow.pasteFailed"),
@@ -1011,13 +1017,6 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
   }
 
   function applyDoubleTapModeSwitch() {
-    isRecording.value = false;
-    // 世代 +1：這輪錄音被雙擊靜默取消，途中的選取偵測回呼全部失效
-    recordingEpoch += 1;
-    pendingClipboardSelectionCheck = false;
-    pendingSelectionCapture = null;
-    discardScreenContext();
-
     // Toggle prompt mode: minimal ↔ active
     const settingsStore = useSettingsStore();
     const currentMode = settingsStore.promptMode;
@@ -1046,11 +1045,16 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       );
     });
 
-    // After display duration, clear label and transition to idle (triggers collapse + hide)
+    // 到期收提示。錄音或重送還在進行、或這段期間已換過狀態時，不動狀態，由那一輪自己收尾
+    const transitionId = hudTransitionCount;
     modeSwitchLabelTimer = setTimeout(() => {
       modeSwitchLabel.value = "";
       modeSwitchLabelTimer = null;
-      transitionTo("idle");
+      const isBusy =
+        isRecording.value ||
+        status.value === "transcribing" ||
+        status.value === "enhancing";
+      if (!isBusy && hudTransitionCount === transitionId) transitionTo("idle");
     }, MODE_SWITCH_LABEL_DURATION_MS);
 
     writeInfoLog(
@@ -1228,6 +1232,12 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         clearDelayedMuteTimer();
         void restoreSystemAudio();
         void invoke("stop_recording").catch(() => {});
+        // 世代 +1：這輪錄音被雙擊靜默取消，途中的選取偵測回呼全部失效
+        recordingEpoch += 1;
+        isRecording.value = false;
+        pendingClipboardSelectionCheck = false;
+        pendingSelectionCapture = null;
+        discardScreenContext();
         applyDoubleTapModeSwitch();
         return;
       }
@@ -1349,6 +1359,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       const whisperTermList = await vocabularyStore.getWhisperTermList(settingsStore.isSmartDictionaryEnabled);
       const hasVocabulary = whisperTermList.length > 0;
 
+      // 後端只有一格錄音：等金鑰／詞庫時已換新一輪的話，送出會取走新一輪的錄音
+      if (stopEpoch !== recordingEpoch) return;
       const transcription = invoke<TranscriptionResult>("transcribe_audio", {
         apiKey,
         vocabularyTermList: hasVocabulary ? whisperTermList : null,
@@ -1535,7 +1547,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             llmApiKey,
             enhanceOptions,
           );
-          if (isAborted.value) return;
+          if (stopEpoch !== recordingEpoch) return;
 
           // 增強後長度爆炸偵測（含重試機制）
           let retryCount = 0;
@@ -1558,7 +1570,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
                 ? enhanceOptions
                 : { ...enhanceOptions, screenContext: undefined },
             );
-            if (isAborted.value) return;
+            if (stopEpoch !== recordingEpoch) return;
           }
 
           // 空回應：enhanceText 已退回原文，守衛看不出來，不能記成已整理（#94）
@@ -1623,7 +1635,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             )}, enhancementDurationMs=${Math.round(enhancementDurationMs)}${retryCount > 0 ? `, enhancementRetryCount=${retryCount}` : ""}`,
           );
         } catch (enhanceError) {
-          if (isAborted.value) return;
+          if (stopEpoch !== recordingEpoch) return;
           const fallbackEnhancementDurationMs =
             performance.now() - enhancementStartTime;
           const enhanceErrorDetail = getEnhancementErrorMessage(enhanceError);
@@ -1729,6 +1741,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     sentAudioDurationMs?: number;
     audioFilePath: string | null;
   }) {
+    const editEpoch = recordingEpoch;
     transitionTo("editing", t("voiceFlow.editing"));
     const editStartTime = performance.now();
 
@@ -1750,7 +1763,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         signal: abortController?.signal,
         maxTokens: EDIT_MODE_MAX_TOKENS,
       });
-      if (isAborted.value) return;
+      if (editEpoch !== recordingEpoch) return;
       if (editResult.isRawFallback) {
         // 空回應：選取文字原封不動，不能當成編輯成功貼回去（#94）
         const failedRecord = buildTranscriptionRecord({
@@ -1801,7 +1814,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         `useVoiceFlowStore: edit mode completed, instruction="${params.voiceInstruction}", editDurationMs=${Math.round(editDurationMs)}`,
       );
     } catch (editError) {
-      if (isAborted.value) return;
+      if (editEpoch !== recordingEpoch) return;
       writeErrorLog(
         `useVoiceFlowStore: edit mode failed: ${extractErrorMessage(editError)}`,
       );
@@ -1821,7 +1834,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         editError,
       );
     } finally {
-      editSourceText.value = null;
+      if (editEpoch === recordingEpoch) editSourceText.value = null;
     }
   }
 
@@ -1839,6 +1852,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     }
 
     isAborted.value = false;
+    // ESC、開始新一輪都會讓世代 +1；重送途中可直接按快捷鍵錄新一輪，isAborted 看不出來
+    const retryEpoch = recordingEpoch;
     abortController = new AbortController();
     isRetryAttempt.value = true;
     clearAutoHideTimer();
@@ -1851,6 +1866,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     try {
       const settingsStore = useSettingsStore();
       const apiKey = await settingsStore.readApiKeyForRequest();
+      if (retryEpoch !== recordingEpoch) return;
 
       if (!apiKey) {
         transitionTo("error", t("errors.apiKeyMissing"));
@@ -1874,7 +1890,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
           language: settingsStore.getWhisperLanguageCode(),
         },
       );
-      if (isAborted.value) return;
+      if (retryEpoch !== recordingEpoch) return;
 
       // #39：同主路徑，重送轉錄後也套用簡→繁
       result.rawText = applyTranscriptTextTransforms(result.rawText);
@@ -1935,7 +1951,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             promptLocale: settingsStore.getAiPromptLocale(),
             isRevisedBuiltinPrompt: settingsStore.promptMode === "minimal",
           });
-          if (isAborted.value) return;
+          if (retryEpoch !== recordingEpoch) return;
 
           // 重送路徑同樣套用守衛（長度爆炸 / 語意飄走 #43）→ fallback 到 rawText
           const resendAnomaly = detectEnhancementAnomaly({
@@ -2015,7 +2031,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
               ),
             );
         } catch (enhanceError) {
-          if (isAborted.value) return;
+          if (retryEpoch !== recordingEpoch) return;
           const fallbackEnhancementDurationMs =
             performance.now() - enhancementStartTime;
           writeErrorLog(
@@ -2118,7 +2134,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       lastFailedRecordingDurationMs.value = 0;
       isRetryAttempt.value = false;
     } catch (error) {
-      if (isAborted.value) return;
+      if (retryEpoch !== recordingEpoch) return;
       // 重送也失敗（API 錯誤等）→ 不再提供重送
       transitionTo("error", error instanceof ApiKeyReadError || extractErrorMessage(error).includes("KEYCHAIN_READ_ERROR") ? t("errors.keychainReadFailed") : t("voiceFlow.retryFailed"));
       playSoundIfEnabled("play_error_sound");

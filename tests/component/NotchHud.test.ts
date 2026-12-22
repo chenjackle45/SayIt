@@ -323,6 +323,20 @@ describe("NotchHud", () => {
       expect(wrapper.find(".notch-hud").classes()).toContain("notch-hud-expanded");
     });
 
+    it.each([
+      ["recording", "0:03"],
+      ["transcribing", "轉錄中"],
+    ])("模式切換提示收掉後，%s 還在進行就回到原本的畫面", async (status, text) => {
+      vi.useFakeTimers();
+      const wrapper = mountNotchHud({ status, recordingElapsedSeconds: 3, message: "", modeSwitchLabel: "" });
+      expect(wrapper.text()).toContain(text);
+      await wrapper.setProps({ modeSwitchLabel: "已切換至積極模式" });
+      expect(wrapper.text()).toBe("已切換至積極模式");
+      await wrapper.setProps({ modeSwitchLabel: "" });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(wrapper.text()).toContain(text);
+    });
+
     it("沒有導流提示的錯誤照原本的具體文案（即使 canRetry 仍為 true）", () => {
       const wrapper = mountNotchHud({ status: "error", recordingElapsedSeconds: 0, message: "需要輔助使用權限", canRetry: true });
       expect(wrapper.find(".error-message").text()).toBe("需要輔助使用權限");
