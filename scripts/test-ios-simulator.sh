@@ -5,7 +5,6 @@ set -euo pipefail
 
 # 已知失敗、先略過的測試，格式「類別/方法｜原因」。只能逐條列；修好一條就拿掉一條。
 SKIPPED=(
-  "KeyboardSurfaceTests/testOnlyTranscribingCapsuleShowsIndeterminateBottomSweep｜App 待修：轉錄中的動畫寬度是 0，畫面上看不到"
   "RecordingUploadTests/testRecordingFilesUseUnlessOpenProtectionAndAppendThroughOpenHandle｜只能在實機驗：模擬器讀不到檔案的加密保護屬性"
 )
 

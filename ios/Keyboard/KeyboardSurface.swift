@@ -130,23 +130,35 @@ final class KeyboardKey: UIButton {
     }
     override func layoutSubviews() {
         super.layoutSubviews()
-        if let progress {
-            let sweep = progress.subviews[0]
-            sweep.frame = CGRect(x: -progress.bounds.width * L.progressWidthRatio,
-                                 y: progress.bounds.height - L.progressHeight,
-                                 width: progress.bounds.width * L.progressWidthRatio, height: L.progressHeight)
-            let animation = CABasicAnimation(keyPath: "transform.translation.x")
-            animation.fromValue = 0
-            animation.toValue = progress.bounds.width * (1 + L.progressWidthRatio)
-            animation.duration = L.progressDuration
-            animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            animation.repeatCount = .infinity
-            sweep.layer.add(animation, forKey: "sweep")
-        }
+        layoutProgress(reduceMotion: UIAccessibility.isReduceMotionEnabled)
         if capsule {
             fitCapsule?(cap.bounds.width)
             cap.layer.shadowPath = UIBezierPath(roundedRect: cap.bounds.insetBy(dx: -L.capsuleShadowSpread, dy: -L.capsuleShadowSpread), cornerRadius: L.capsuleRadius).cgPath
         }
+    }
+    func layoutProgress(reduceMotion: Bool) {
+        guard let sweep = progress?.subviews.first else { return }
+        // 進度容器貼齊 cap，但這時還沒排版、寬度是 0，所以量 cap
+        let width = cap.bounds.width * L.progressWidthRatio
+        let y = cap.bounds.height - L.progressHeight
+        // 系統開了「減少動態效果」就停在中間，跟波形一樣不動
+        if reduceMotion {
+            sweep.layer.removeAnimation(forKey: "sweep")
+            sweep.frame = CGRect(x: (cap.bounds.width - width) / 2, y: y, width: width, height: L.progressHeight)
+            return
+        }
+        // 寬度沒變、動畫也還在就不重加，不然每次排版都會重頭播放
+        if sweep.bounds.width == width, sweep.layer.animation(forKey: "sweep") != nil { return }
+        sweep.frame = CGRect(x: -width, y: y, width: width, height: L.progressHeight)
+        let animation = CABasicAnimation(keyPath: "transform.translation.x")
+        animation.fromValue = 0
+        animation.toValue = cap.bounds.width * (1 + L.progressWidthRatio)
+        animation.duration = L.progressDuration
+        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        animation.repeatCount = .infinity
+        // 不設的話，進背景或離開視窗時系統會拿掉動畫，回來線就停在畫面外
+        animation.isRemovedOnCompletion = false
+        sweep.layer.add(animation, forKey: "sweep")
     }
     func showTranscribingProgress() {
         let track = UIView(); track.isUserInteractionEnabled = false

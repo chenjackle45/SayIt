@@ -323,6 +323,7 @@ final class KeyboardSurfaceTests: XCTestCase {
     }
 
     func testOnlyTranscribingCapsuleShowsIndeterminateBottomSweep() throws {
+        XCTAssertFalse(UIAccessibility.isReduceMotionEnabled, "模擬器開了減少動態效果，請關掉再跑")
         let states: [RecordingSession.State] = [.idle, .recording, .transcribing,
             .readyToInsert(automatically: false), .inserted, .error(.timeout)]
         for state in states {
@@ -348,8 +349,67 @@ final class KeyboardSurfaceTests: XCTestCase {
                 XCTAssertEqual(animation.toValue as? CGFloat, cap.bounds.width * 1.4)
                 XCTAssertEqual(animation.repeatCount, .infinity)
                 XCTAssertEqual(animation.timingFunction, CAMediaTimingFunction(name: .easeInEaseOut))
+                // 換成有記號的動畫再排版一次：寬度沒變，記號要還在，表示沒有重頭播放
+                let marked = CABasicAnimation(keyPath: "transform.translation.x")
+                marked.duration = 99
+                sweep.layer.add(marked, forKey: "sweep")
+                let key = try XCTUnwrap(cap.superview)
+                key.setNeedsLayout(); key.layoutIfNeeded()
+                XCTAssertEqual(sweep.layer.animation(forKey: "sweep")?.duration, 99)
             }
         }
+    }
+
+    private func transcribingSweep(_ surface: KeyboardSurface) throws -> (key: KeyboardKey, cap: UIView, sweep: UIView) {
+        let sweep = try XCTUnwrap(descendants(surface, of: UIView.self).first { $0.accessibilityIdentifier == "transcribingProgressSweep" })
+        let cap = try XCTUnwrap(sweep.superview?.superview)
+        return (try XCTUnwrap(cap.superview as? KeyboardKey), cap, sweep)
+    }
+
+    func testTranscribingSweepStopsInMiddleWhenReduceMotionIsOn() throws {
+        let (key, cap, sweep) = try transcribingSweep(surface(width: 393, state: .transcribing))
+        key.layoutProgress(reduceMotion: true)
+        XCTAssertNil(sweep.layer.animation(forKey: "sweep"))
+        XCTAssertEqual(sweep.frame.midX, cap.bounds.midX, accuracy: 0.1)
+        XCTAssertEqual(sweep.frame.width, cap.bounds.width * 0.4, accuracy: 0.1)
+        XCTAssertEqual(sweep.frame.maxY, cap.bounds.height, accuracy: 0.1)
+        // 關掉設定後要恢復：從左邊外面開始跑
+        key.layoutProgress(reduceMotion: false)
+        XCTAssertNotNil(sweep.layer.animation(forKey: "sweep"))
+        XCTAssertEqual(sweep.frame.minX, -sweep.frame.width, accuracy: 0.1)
+    }
+
+    func testTranscribingSweepFollowsNewWidth() throws {
+        XCTAssertFalse(UIAccessibility.isReduceMotionEnabled, "模擬器開了減少動態效果，請關掉再跑")
+        let surface = surface(width: 393, state: .transcribing)
+        let (_, cap, sweep) = try transcribingSweep(surface)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        window.isHidden = false
+        window.addSubview(surface); window.layoutIfNeeded()
+        let oldWidth = sweep.frame.width
+        surface.frame.size.width = 320
+        window.layoutIfNeeded()
+        XCTAssertLessThan(sweep.frame.width, oldWidth)
+        XCTAssertEqual(sweep.frame.width, cap.bounds.width * 0.4, accuracy: 0.1)
+        let animation = try XCTUnwrap(sweep.layer.animation(forKey: "sweep") as? CABasicAnimation)
+        XCTAssertEqual(animation.toValue as? CGFloat, cap.bounds.width * 1.4)
+    }
+
+    func testTranscribingSweepSurvivesLeavingWindowAndReturnsAfterRemoval() throws {
+        XCTAssertFalse(UIAccessibility.isReduceMotionEnabled, "模擬器開了減少動態效果，請關掉再跑")
+        let surface = surface(width: 393, state: .transcribing)
+        let (key, _, sweep) = try transcribingSweep(surface)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        window.isHidden = false
+        window.addSubview(surface); window.layoutIfNeeded(); CATransaction.flush()
+        surface.removeFromSuperview(); CATransaction.flush()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        window.addSubview(surface)
+        // 故意不排版：回到畫面時系統不一定會再排版一次
+        XCTAssertNotNil(sweep.layer.animation(forKey: "sweep"))
+        sweep.layer.removeAnimation(forKey: "sweep")
+        key.setNeedsLayout(); key.layoutIfNeeded()
+        XCTAssertNotNil(sweep.layer.animation(forKey: "sweep"))
     }
 
     func testHeaderConstraintsAndFunctionTouchTargetsFit261Points() throws {
