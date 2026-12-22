@@ -26,7 +26,6 @@ import {
   type EnhanceWithGuardResult,
 } from "../lib/enhancer";
 import { applyTranscriptTextTransforms } from "../lib/transcriptTextTransforms";
-import { dropRepeatedSentence } from "../lib/repeatedSentence";
 import { detectHallucination } from "../lib/hallucinationDetector";
 import { useSettingsStore } from "./useSettingsStore";
 import { useVocabularyStore } from "./useVocabularyStore";
@@ -760,8 +759,6 @@ export const useHistoryStore = defineStore("history", () => {
     if (isEmpty || hallucination.isHallucination) {
       return { ok: false, errorKey: "history.retranscribeFailed" };
     }
-
-    result.rawText = dropRepeatedSentence(result.rawText, record.recordingDurationMs);
 
     const charCount = result.rawText.length;
     const transcriptionDurationMs = Math.round(result.transcriptionDurationMs);

@@ -1244,56 +1244,6 @@ describe("useVoiceFlowStore", () => {
     expect(store.status).toBe("success");
   });
 
-  it("#103 Whisper 整句重複且語速不合理時，只貼一份、紀錄也只存一份", async () => {
-    mockInvoke.mockImplementation(
-      createMockInvokeHandler({
-        transcribeResult: {
-          rawText: "今天中午我吃得飽，謝謝你今天中午我吃得飽，謝謝你",
-          transcriptionDurationMs: 280,
-          noSpeechProbability: 0.05,
-        },
-        stopRecordingResult: { recordingDurationMs: 4000, peakEnergyLevel: 0.5, rmsEnergyLevel: 0.1 },
-      }),
-    );
-    const store = useVoiceFlowStore();
-    await store.initialize();
-
-    triggerHotkeyEvent("hotkey:pressed");
-    await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("start_recording", { deviceName: "" }));
-    triggerHotkeyEvent("hotkey:released");
-    await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("paste_text", expect.anything()));
-
-    expect(mockInvoke).toHaveBeenCalledWith("paste_text", expect.objectContaining({ text: "今天中午我吃得飽，謝謝你" }));
-    await vi.waitFor(() =>
-      expect(mockAddTranscription).toHaveBeenCalledWith(expect.objectContaining({ rawText: "今天中午我吃得飽，謝謝你" })),
-    );
-  });
-
-  it("#103 Whisper 整句重複且錄音夠長（語速正常）時，兩份都留著", async () => {
-    mockInvoke.mockImplementation(
-      createMockInvokeHandler({
-        transcribeResult: {
-          rawText: "今天中午我吃得飽，謝謝你今天中午我吃得飽，謝謝你",
-          transcriptionDurationMs: 280,
-          noSpeechProbability: 0.05,
-        },
-        stopRecordingResult: { recordingDurationMs: 8000, peakEnergyLevel: 0.5, rmsEnergyLevel: 0.1 },
-      }),
-    );
-    const store = useVoiceFlowStore();
-    await store.initialize();
-
-    triggerHotkeyEvent("hotkey:pressed");
-    await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("start_recording", { deviceName: "" }));
-    triggerHotkeyEvent("hotkey:released");
-    await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("paste_text", expect.anything()));
-
-    expect(mockInvoke).toHaveBeenCalledWith("paste_text", expect.objectContaining({ text: "今天中午我吃得飽，謝謝你今天中午我吃得飽，謝謝你" }));
-    await vi.waitFor(() =>
-      expect(mockAddTranscription).toHaveBeenCalledWith(expect.objectContaining({ rawText: "今天中午我吃得飽，謝謝你今天中午我吃得飽，謝謝你" })),
-    );
-  });
-
   it("[P0] 正常語音應正常貼上", async () => {
     mockInvoke.mockImplementation(
       createMockInvokeHandler({
@@ -3648,7 +3598,6 @@ describe("useVoiceFlowStore", () => {
   describe("重送轉錄", () => {
     async function setupFailedTranscription(
       store: ReturnType<typeof useVoiceFlowStore>,
-      recordingDurationMs = 2500,
     ) {
       // 模擬空轉錄結果觸發失敗
       mockInvoke.mockImplementation(
@@ -3658,7 +3607,6 @@ describe("useVoiceFlowStore", () => {
             transcriptionDurationMs: 280,
             noSpeechProbability: 0.95,
           },
-          stopRecordingResult: { recordingDurationMs, peakEnergyLevel: 0.5, rmsEnergyLevel: 0.1 },
         }),
       );
 
@@ -3682,44 +3630,6 @@ describe("useVoiceFlowStore", () => {
       await setupFailedTranscription(store);
 
       expect(store.canRetry).toBe(true);
-    });
-
-    it("#103 重送結果整句重複且語速不合理時，只貼一份", async () => {
-      const store = useVoiceFlowStore();
-      await store.initialize();
-      await setupFailedTranscription(store);
-      mockInvoke.mockImplementation(
-        createMockInvokeHandler({
-          retranscribeResult: {
-            rawText: "今天中午我吃得飽，謝謝你今天中午我吃得飽，謝謝你",
-            transcriptionDurationMs: 350,
-            noSpeechProbability: 0.02,
-          },
-        }),
-      );
-
-      await store.handleRetryTranscription();
-
-      expect(mockInvoke).toHaveBeenCalledWith("paste_text", expect.objectContaining({ text: "今天中午我吃得飽，謝謝你" }));
-    });
-
-    it("#103 重送結果整句重複且錄音夠長（語速正常）時，兩份都留著", async () => {
-      const store = useVoiceFlowStore();
-      await store.initialize();
-      await setupFailedTranscription(store, 8000);
-      mockInvoke.mockImplementation(
-        createMockInvokeHandler({
-          retranscribeResult: {
-            rawText: "今天中午我吃得飽，謝謝你今天中午我吃得飽，謝謝你",
-            transcriptionDurationMs: 350,
-            noSpeechProbability: 0.02,
-          },
-        }),
-      );
-
-      await store.handleRetryTranscription();
-
-      expect(mockInvoke).toHaveBeenCalledWith("paste_text", expect.objectContaining({ text: "今天中午我吃得飽，謝謝你今天中午我吃得飽，謝謝你" }));
     });
 
     it("[P0] 重送成功應呼叫 retranscribe_from_file、paste_text，並更新 DB", async () => {

@@ -139,26 +139,6 @@ describe("useHistoryStore retry", () => {
       expect(h.mockInvoke).toHaveBeenCalledWith("retranscribe_from_file", expect.objectContaining({ vocabularyTermList: ["WhisperOnly"] }));
     });
 
-    it("#103 重新辨識結果整句重複且語速不合理 → 只存一份", async () => {
-      h.mockInvoke.mockResolvedValue({ ...GOOD_TRANSCRIBE_RESULT, rawText: "今天中午我吃得飽，謝謝你今天中午我吃得飽，謝謝你" });
-      const store = useHistoryStore();
-      const record = createRecord();
-      store.transcriptionList.push(record);
-      expect((await store.retranscribeRecord(record)).ok).toBe(true);
-      expect(store.transcriptionList[0].rawText).toBe("今天中午我吃得飽，謝謝你");
-      expect(store.transcriptionList[0].charCount).toBe(12);
-    });
-
-    it("#103 重新辨識結果整句重複，但錄音夠長（語速正常）→ 兩份都留著", async () => {
-      const rawText = "今天中午我吃得飽，謝謝你今天中午我吃得飽，謝謝你";
-      h.mockInvoke.mockResolvedValue({ ...GOOD_TRANSCRIBE_RESULT, rawText });
-      const store = useHistoryStore();
-      const record = { ...createRecord(), recordingDurationMs: 8000 };
-      store.transcriptionList.push(record);
-      expect((await store.retranscribeRecord(record)).ok).toBe(true);
-      expect(store.transcriptionList[0].rawText).toBe(rawText);
-    });
-
     it("[P1] 無錄音檔 → 不呼叫後端並回 noRecordingFile", async () => {
       const store = useHistoryStore();
       const record = createRecord({ audioFilePath: null });
