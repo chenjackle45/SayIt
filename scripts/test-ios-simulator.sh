@@ -5,16 +5,7 @@ set -euo pipefail
 
 # 已知失敗、先略過的測試，格式「類別/方法｜原因」。只能逐條列；修好一條就拿掉一條。
 SKIPPED=(
-  "KeyboardSurfaceTests/testCardActionsKeepSampleFontAndOutlineAcrossAppearances｜測試過時：還在找已拿掉的「前往設定」按鈕"
-  "KeyboardSurfaceTests/testNoAccessCardKeepsTitleAndActionIconsBesideCaptions｜測試過時：還在找已拿掉的「前往設定」按鈕"
-  "KeyboardSurfaceTests/testToggleSendsOwnModeAndClearlyMarksSelection｜測試過時：切換鈕已改成只放圖示，測試還在找「ABC」"
-  "KeyboardSurfaceTests/testHeaderConstraintsAndFunctionTouchTargetsFit261Points｜待查：寬 320 時按鍵排到 339、「空白」鍵寬 40"
-  "KeyboardSurfaceTests/testThirdRowLettersShareWidthAtPhoneAndTabletSizes｜待查：字母鍵寬度比預期多 0.03 到 0.2"
-  "KeyboardSurfaceTests/testOnlyTranscribingCapsuleShowsIndeterminateBottomSweep｜待查：轉錄中的動畫位置是 0"
-  "KeyboardSurfaceTests/testPeriodHoldCommitsOnlyAtEndAndCancelsOnRender｜待查：句號鍵裡找不到圖示"
-  "KeyboardSurfaceTests/testReturnUpdateKeepsOtherKeysAndHeldDeleteAlive｜待查：Return 鍵讀不到更新後的文字"
-  "KeyboardSurfaceTests/testVoicePunctuationHasSevenMarksAndClear｜待查：標點鍵的位置是 0"
-  "KeyboardSurfaceTests/testVoiceRowWidthsAndActions｜待查：句號鍵讀不到長按時間"
+  "KeyboardSurfaceTests/testOnlyTranscribingCapsuleShowsIndeterminateBottomSweep｜App 待修：轉錄中的動畫寬度是 0，畫面上看不到"
   "RecordingUploadTests/testRecordingFilesUseUnlessOpenProtectionAndAppendThroughOpenHandle｜只能在實機驗：模擬器讀不到檔案的加密保護屬性"
 )
 

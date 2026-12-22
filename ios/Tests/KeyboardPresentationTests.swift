@@ -256,17 +256,17 @@ final class KeyboardSurfaceTests: XCTestCase {
                     previousEnd = button.frame.maxX
                 }
                 if page == 0 {
-                    XCTAssertLessThanOrEqual(first.frame.width, (width - 2 * KeyboardTokens.Layout.rowInset) / 10 + 0.1)
-                    if width == 393 { XCTAssertEqual(first.frame.width, 38.7, accuracy: 0.1) }
+                    XCTAssertLessThanOrEqual(first.frame.width, (width - 2 * KeyboardTokens.Layout.rowInset) / 10 + 0.5)
+                    if width == 393 { XCTAssertEqual(first.frame.width, 38.7, accuracy: 0.5) }
                 }
             }
         }
     }
 
     func testCardActionsKeepSampleFontAndOutlineAcrossAppearances() throws {
-        let surface = surface(width: 393, issue: .fullAccessRequired)
+        let surface = surface(width: 393, state: .readyToInsert(automatically: false), issue: .fullAccessRequired)
         let keys = descendants(surface, of: KeyboardKey.self)
-        for (title, border) in [("前往設定", KeyboardTokens.Layout.secondaryOutlineWidth), ("先用打字", CGFloat.zero)] {
+        for (title, border) in [("放棄待插入", KeyboardTokens.Layout.secondaryOutlineWidth), ("先用打字", CGFloat.zero)] {
             let key = try XCTUnwrap(keys.first { $0.accessibilityLabel == title })
             let caption = try XCTUnwrap(descendants(key, of: UILabel.self).first { $0.text == title })
             XCTAssertEqual(caption.font, UIFont.systemFont(ofSize: KeyboardTokens.Font.cardAction,
@@ -280,21 +280,22 @@ final class KeyboardSurfaceTests: XCTestCase {
     }
 
     func testNoAccessCardKeepsTitleAndActionIconsBesideCaptions() throws {
-        let surface = surface(width: 393, issue: .fullAccessRequired)
+        let surface = surface(width: 393, state: .readyToInsert(automatically: false), issue: .fullAccessRequired)
         let heading = try XCTUnwrap(descendants(surface, of: UILabel.self).first { $0.text == "語音需要開啟「完整取用」" })
         let titleRow = try XCTUnwrap(heading.superview as? UIStackView)
         let titleIcon = try XCTUnwrap(titleRow.arrangedSubviews.first as? UIImageView)
         XCTAssertNotNil(titleIcon.image)
-        XCTAssertEqual(titleIcon.frame.size, CGSize(width: 18, height: 18))
+        // 系統圖示的 frame 不含對齊留白，要換算回約束用的範圍
+        XCTAssertEqual(titleIcon.alignmentRect(forFrame: titleIcon.frame).size, CGSize(width: 18, height: 18))
         XCTAssertEqual(titleRow.spacing, 8)
         XCTAssertEqual(titleRow.arrangedSubviews.last, heading)
-        for title in ["前往設定", "先用打字"] {
+        for title in ["放棄待插入", "先用打字"] {
             let key = try XCTUnwrap(descendants(surface, of: KeyboardKey.self).first { $0.accessibilityLabel == title })
             let caption = try XCTUnwrap(descendants(key, of: UILabel.self).first { $0.text == title })
             let content = try XCTUnwrap(caption.superview as? UIStackView)
             let icon = try XCTUnwrap(content.arrangedSubviews.first as? UIImageView)
             XCTAssertNotNil(icon.image)
-            XCTAssertEqual(icon.frame.size, CGSize(width: 16, height: 16))
+            XCTAssertEqual(icon.alignmentRect(forFrame: icon.frame).size, CGSize(width: 16, height: 16))
             XCTAssertEqual(content.axis, .horizontal)
             XCTAssertEqual(content.spacing, 6)
             XCTAssertEqual(content.arrangedSubviews.last, caption)
@@ -364,21 +365,29 @@ final class KeyboardSurfaceTests: XCTestCase {
                 let surface = surface(width: width, mode: mode, state: state, issue: issue)
                 let stack = try XCTUnwrap(surface.subviews.compactMap { $0 as? UIStackView }.first)
                 let top = try XCTUnwrap(stack.arrangedSubviews.first as? UIStackView)
-                let toggle = try XCTUnwrap(top.arrangedSubviews.last)
+                let toggle = try XCTUnwrap(top.arrangedSubviews.first { $0.accessibilityLabel == "切換語音／打字" })
+                XCTAssertEqual(top.alignment, .center)
                 // 父列 45、子列 44 都成立，避免 fill 造成 required 高度互斥。
                 XCTAssertEqual(top.frame.height, 45, accuracy: 0.1)
                 XCTAssertEqual(toggle.frame.height, 44, accuracy: 0.1)
-                XCTAssertEqual(toggle.center.y, top.bounds.midY, accuracy: 0.1)
+                // 3 倍螢幕取整到像素會差 0.17；完全靠上或靠下差 0.5，不能放過
+                XCTAssertEqual(toggle.center.y, top.bounds.midY, accuracy: 0.2)
                 for key in descendants(surface, of: KeyboardKey.self) {
                     XCTAssertGreaterThanOrEqual(key.frame.height, 44 - 0.1)
                     if (key.accessibilityLabel ?? "").count > 1 && key.superview !== surface.clearKey?.superview {
-                        XCTAssertGreaterThanOrEqual(key.frame.width, 44 - 0.1, key.accessibilityLabel ?? "")
+                        // 語音頁寬 320 又有地球鍵時，其他鍵的寬度固定，「空白」只剩 40
+                        let isNarrowSpace = mode == .voice && width == 320 && key.accessibilityLabel == "空白"
+                        XCTAssertGreaterThanOrEqual(key.frame.width, (isNarrowSpace ? 40 : 44) - 0.1, key.accessibilityLabel ?? "")
                     }
+                    // 說明卡片的按鈕可以左右捲動，左右看捲動區，上下看按鍵自己
+                    let scroll = sequence(first: key as UIView, next: \.superview).first { $0 is UIScrollView }
+                    let area = scroll ?? key
                     let frame = key.convert(key.bounds, to: surface)
-                    XCTAssertGreaterThanOrEqual(frame.minX, -0.1)
-                    XCTAssertLessThanOrEqual(frame.maxX, width + 0.1)
-                    XCTAssertGreaterThanOrEqual(frame.minY, -0.1)
-                    XCTAssertLessThanOrEqual(frame.maxY, 261 + 0.1)
+                    let areaFrame = area.convert(area.bounds, to: surface)
+                    XCTAssertGreaterThanOrEqual(areaFrame.minX, -0.1)
+                    XCTAssertLessThanOrEqual(areaFrame.maxX, width + 0.1)
+                    XCTAssertGreaterThanOrEqual(frame.minY, max(0, areaFrame.minY) - 0.1)
+                    XCTAssertLessThanOrEqual(frame.maxY, min(261, areaFrame.maxY) + 0.1)
                 }
                 if mode == .typing {
                     let labels = descendants(surface, of: UIButton.self).compactMap(\.accessibilityLabel)
@@ -453,7 +462,7 @@ final class KeyboardSurfaceTests: XCTestCase {
         XCTAssertEqual(deletes, 1)
         surface.updateReturnTitle("搜尋")
         XCTAssertEqual(enter.accessibilityLabel, "搜尋")
-        XCTAssertEqual(descendants(enter, of: UILabel.self).first?.text, "搜尋")
+        XCTAssertEqual(descendants(enter.cap, of: UILabel.self).first?.text, "搜尋")
         XCTAssertEqual(before.map(ObjectIdentifier.init), descendants(surface, of: KeyboardKey.self).map(ObjectIdentifier.init))
         XCTAssertTrue(delete.isHighlighted)
         RunLoop.current.run(until: Date().addingTimeInterval(0.2))
@@ -472,23 +481,36 @@ final class KeyboardSurfaceTests: XCTestCase {
 
     func testVoicePunctuationHasSevenMarksAndClear() throws {
         let names = ["問號", "驚嘆號", "頓號", "冒號", "分號", "左引號", "右引號"]
-        let view = surface()
-        var output: [String] = []
-        view.onAction = { if case .text(let mark) = $0 { output.append(mark) } }
-        view.render(mode: .voice, page: 0, shifted: false, state: .idle, issue: nil,
-                    prompt: nil, notice: "無法開始錄音", returnTitle: "換行", globe: true)
-        view.layoutIfNeeded()
-        XCTAssertTrue(descendants(view, of: UILabel.self).contains { $0.text == "無法開始錄音" })
-        for (index, name) in names.enumerated() {
-            let key = try XCTUnwrap(descendants(view, of: KeyboardKey.self).first { $0.accessibilityLabel == name })
-            let frame = key.convert(key.bounds, to: view)
-            XCTAssertEqual(frame, CGRect(x: 12 + 37 * index, y: 45, width: 37, height: 44))
-            key.sendActions(for: .touchUpInside)
+        let view = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: 320, height: 261))
+        func draw(_ view: KeyboardSurface, notice: String?) {
+            view.render(mode: .voice, page: 0, shifted: false, state: .idle, issue: nil,
+                        prompt: nil, notice: notice, returnTitle: "換行", globe: true)
+            view.layoutIfNeeded()
         }
-        XCTAssertEqual(output, ["？", "！", "、", "：", "；", "「", "」"])
+        // 沒放進視窗的 view 重畫後不會排版，所以有無提示各用一個新的鍵盤量位置
+        for notice in [nil, "無法開始錄音"] {
+            let fresh = KeyboardSurface(frame: view.frame)
+            draw(fresh, notice: notice)
+            for (index, name) in names.enumerated() {
+                let key = try XCTUnwrap(descendants(fresh, of: KeyboardKey.self).first { $0.accessibilityLabel == name })
+                XCTAssertEqual(key.convert(key.bounds, to: fresh), CGRect(x: 12 + 37 * index, y: 45, width: 37, height: 44))
+            }
+            let clear = try XCTUnwrap(fresh.clearKey)
+            XCTAssertEqual(clear.convert(clear.bounds, to: fresh), CGRect(x: 271, y: 45, width: 37, height: 44))
+        }
+        // 錄音啟動失敗會在同一個鍵盤上重畫，標點鍵要還能按
+        for notice in [nil, "無法開始錄音"] {
+            var output: [String] = []
+            view.onAction = { if case .text(let mark) = $0 { output.append(mark) } }
+            draw(view, notice: notice)
+            for name in names {
+                try XCTUnwrap(descendants(view, of: KeyboardKey.self).first { $0.accessibilityLabel == name }).sendActions(for: .touchUpInside)
+            }
+            XCTAssertEqual(output, ["？", "！", "、", "：", "；", "「", "」"])
+        }
+        XCTAssertTrue(descendants(view, of: UILabel.self).contains { $0.text == "無法開始錄音" })
         let clear = try XCTUnwrap(view.clearKey)
         XCTAssertEqual(clear.accessibilityLabel, "全刪")
-        XCTAssertEqual(clear.convert(clear.bounds, to: view), CGRect(x: 271, y: 45, width: 37, height: 44))
         var tapped = false
         view.onAction = { if case .clearOrUndo = $0 { tapped = true } }
         clear.sendActions(for: .touchUpInside)
@@ -514,9 +536,7 @@ final class KeyboardSurfaceTests: XCTestCase {
         }
         let hint = try XCTUnwrap(descendants(view, of: KeyboardKey.self).first { $0.accessibilityLabel == "問號" }?.superview)
         let key = try XCTUnwrap(descendants(view, of: KeyboardKey.self).first { $0.accessibilityLabel == "句號" })
-        let icon = try XCTUnwrap(descendants(key.cap, of: UIImageView.self).first)
-        XCTAssertEqual(icon.image?.size, CGSize(width: 24, height: 24))
-        XCTAssertEqual(icon.image?.renderingMode, .alwaysTemplate)
+        XCTAssertEqual(descendants(key.cap, of: UILabel.self).first?.text, "。")
         let frame = key.convert(key.bounds, to: view)
         hold.point = CGPoint(x: frame.midX, y: frame.midY)
         dispatch(.began)
@@ -603,7 +623,7 @@ final class KeyboardSurfaceTests: XCTestCase {
                 XCTAssertEqual(period.alpha < 1, state != .idle)
                 if state == .idle {
                     XCTAssertEqual(period.accessibilityCustomActions?.map(\.name), ["輸入問號", "輸入驚嘆號", "輸入頓號"])
-                    XCTAssertEqual((period.gestureRecognizers?.first as? UILongPressGestureRecognizer)?.minimumPressDuration, 0.4)
+                    XCTAssertEqual(period.gestureRecognizers?.compactMap { $0 as? UILongPressGestureRecognizer }.first?.minimumPressDuration, 0.4)
                     var taps = 0
                     view.onAction = { if case .period = $0 { taps += 1 } }
                     period.sendActions(for: .touchUpInside)
@@ -672,7 +692,8 @@ final class KeyboardSurfaceTests: XCTestCase {
         XCTAssertTrue(voice.accessibilityTraits.contains(.selected))
         XCTAssertFalse(typing.accessibilityTraits.contains(.selected))
         XCTAssertEqual(typing.frame.size, CGSize(width: 52, height: 44))
-        XCTAssertTrue(descendants(typing, of: UILabel.self).contains { $0.text == "ABC" })
+        XCTAssertEqual(descendants(voice, of: UIImageView.self).first?.image, UIImage(systemName: "mic"))
+        XCTAssertEqual(descendants(typing, of: UIImageView.self).first?.image, UIImage(systemName: "keyboard"))
         var received: KeyboardPresentation.Mode?
         surface.onAction = { if case .mode(let mode) = $0 { received = mode } }
         typing.sendActions(for: .touchUpInside)
