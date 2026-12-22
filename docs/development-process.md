@@ -63,7 +63,7 @@
 - 比較基準是 HEAD 與 `origin/main` 的共同祖先。它依實際依賴選組：共用測試資料、字表腳本、套件版本變動時，用到的平台都會跑；對不到規則的檔案全部都跑。
 - 有未提交的變更時，輸出會標「含未提交變更」，不算那個提交已通過。提交後重跑一次，拿到提交編號才算。跑的途中不要改檔，改了結果會作廢。
 - 輸出裡的「未測」要照抄進回報，不能寫成通過。
-- 本機通過不代表 Windows 通過，Windows 看 GitHub 的 `rust-check`。iPhone 的畫面測試與 App／鍵盤編譯也不在這支裡，看 GitHub 的 `iOS` 檢查。
+- 本機通過不代表 Windows 通過，Windows 看 GitHub 的 `rust-check`。iPhone 的畫面測試與 App／鍵盤編譯也不在這支裡，跑 `bash scripts/test-ios-simulator.sh`。
 
 ### 雙向追溯閘（2026-09-11 自 NoWayLM 搬入，進實作閘前 30 秒）
 
@@ -83,6 +83,16 @@
 
 - 一張卡一個工作目錄（`git worktree`）、一個分支，最多同時 3 條線
 - 一次只合一筆進 local main；下一筆先更新到最新的 main、重跑合併前檢查，再合
+
+### 自己的改動不開 PR（2026-12-23 拍板，比照 NoWayLM）
+
+只有一個人開發，所以不推分支、不開 PR，草稿也不開。工具預設的收尾流程要求開草稿 PR 時，這個 repo 不照做。
+
+1. 分支審完，併進最新的 main，對併好的版本跑合併前檢查；改到 iPhone 時再跑 `bash scripts/test-ios-simulator.sh`
+2. 都通過才更新 local main，經使用者授權後推上 GitHub
+3. 推上去後看 GitHub 對 main 跑的檢查，Windows 只有那裡驗得到。紅了就先修，修好才發版。iPhone 檢查排不到機器時，以本機模擬器的結果為準
+
+外部貢獻者的 PR 照「社群 PR」段走。
 
 ## 社群 PR
 
