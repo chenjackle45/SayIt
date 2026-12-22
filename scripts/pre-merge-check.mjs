@@ -10,7 +10,7 @@ const ANDROID = "Android";
 const IOS = "iPhone";
 const ALL = [WEB, RUST, ANDROID, IOS];
 
-// 由上往下，第一條符合的生效。改 .github/workflows/android.yml 的 paths 或 ios/project.yml 的來源時，這裡要跟著改。
+// 由上往下，第一條符合的生效。改 .github/workflows/android.yml、ios.yml 的 paths 或 ios/project.yml 的來源時，這裡要跟著改。
 const RULES = [
   // iPhone 測試直接讀這份 demo 的色票
   [/^docs\/demos\/ios-keyboard\/v2\.html$/, [IOS]],
@@ -23,14 +23,15 @@ const RULES = [
   // 字表由 node_modules 的 opencc-js 產生，套件或 Node 版本一變，兩支手機都要重跑
   [/^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc)$/, [WEB, ANDROID, IOS]],
   [/^scripts\/prepare-android-opencc\.mjs$/, [ANDROID]],
-  [/^scripts\/(prepare-ios-opencc\.mjs|test-ios-macos\.sh)$/, [IOS]],
+  [/^scripts\/(prepare-ios-opencc\.mjs|test-ios-(macos|simulator)\.sh)$/, [IOS]],
 
   // Android 對齊桌面組出的請求，清單同 android.yml
   [/^src\/(lib\/(enhanceMessages|enhancer|vocabularySelection|vocabularyMatching|transcriptTextTransforms|llmProvider)|i18n\/prompts|stores\/(useVocabularyStore|useVoiceFlowStore))\.ts$/, [WEB, ANDROID]],
   [/^src-tauri\/src\/plugins\/transcription\//, [WEB, RUST, ANDROID]],
 
-  // 這兩份是上面規則的依據，前端測試會拿它們核對規則有沒有漏
+  // 這三份是上面規則的依據，前端測試會拿它們核對規則有沒有漏
   [/^\.github\/workflows\/android\.yml$/, [WEB, ANDROID]],
+  [/^\.github\/workflows\/ios\.yml$/, [WEB, IOS]],
   [/^ios\/project\.yml$/, [WEB, IOS]],
   [/^android\//, [ANDROID]],
   [/^ios\//, [IOS]],
@@ -79,7 +80,7 @@ const UNTESTED = {
   [WEB]: "Playwright 端對端測試（tests/e2e）；Mac 簽章描述檔的內容核對，要另外提供隔離的鑰匙圈才會跑",
   [RUST]: "Windows 專用程式碼在 Mac 不會編譯，要看 GitHub 的 windows 檢查",
   [ANDROID]: "需要模擬器或實機的測試（androidTest）",
-  [IOS]: "畫面類測試與 App／鍵盤的編譯，需要 iOS 模擬器；實驗版（SAYIT_EXPERIMENT）的測試",
+  [IOS]: "畫面類測試與 App／鍵盤的編譯，需要 iOS 模擬器：看 GitHub 的 iOS 檢查，或跑 bash scripts/test-ios-simulator.sh（已知失敗、先略過的清單也在裡面）；實驗版（SAYIT_EXPERIMENT）的測試",
 };
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 }).trim();

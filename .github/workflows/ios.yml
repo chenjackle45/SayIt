@@ -1,0 +1,66 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "tests/fixtures/**"
+      - "docs/demos/ios-keyboard/v2.html"
+      - "scripts/prepare-ios-opencc.mjs"
+      - "scripts/test-ios-macos.sh"
+      - "scripts/test-ios-simulator.sh"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".nvmrc"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "tests/fixtures/**"
+      - "docs/demos/ios-keyboard/v2.html"
+      - "scripts/prepare-ios-opencc.mjs"
+      - "scripts/test-ios-macos.sh"
+      - "scripts/test-ios-simulator.sh"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".nvmrc"
+      - ".github/workflows/ios.yml"
+
+jobs:
+  unit-test:
+    # macos-latest 只有 Xcode 26；App 用 Xcode 27 建置，要用這個映像檔
+    runs-on: xcode-27
+    # Android 測試曾卡住空等到 6 小時上限，這裡先設上限；本機整套約 4 分鐘（2026-12-22，不含安裝）
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+
+      - uses: pnpm/action-setup@v4
+
+      # 繁簡字表由 node_modules 的 opencc-js 編譯（lockfile 鎖版本），不進 git
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # 版本下限寫在 ios/project.yml 的 minimumXcodeGenVersion，太舊時 generate 會失敗
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Wiring tests
+        run: node --test ios/Tests/*.test.cjs
+
+      - name: OpenCC bundle check
+        run: node ios/Tools/check-opencc-bundle.mjs
+
+      - name: Shared tests on macOS
+        run: bash scripts/test-ios-macos.sh
+
+      - name: Simulator tests
+        run: bash scripts/test-ios-simulator.sh

@@ -43,6 +43,7 @@ paths:
 
 - CI 的 `rust-check` 跑 `cargo clippy --workspace --all-targets -- -D warnings`，toolchain 是 `dtolnay/rust-toolchain@stable`，**會隨 stable 升級帶進新 lint**（2026-09-10 clippy 1.98 的 `chunks_exact_to_as_chunks` 擋過一次）；本機 clippy 綠不代表 CI 綠，push 後要看
 - windows runner 是 `#[cfg(target_os = "windows")]` 區塊唯一的編譯驗證
+- `ios.yml` 只在 iPhone 相關檔案變動時跑（路徑清單與 `scripts/pre-merge-check.mjs` 的 iPhone 規則一致），用 `xcode-27` 執行機，因為 `macos-latest` 只有 Xcode 26。它不簽章、不上架
 
 ## 發版硬規則
 

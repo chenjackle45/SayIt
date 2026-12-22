@@ -35,7 +35,8 @@ OpenCC 依已安裝版本的 `configs.s2tw` 匯出 `cn2tw.bin`（緊湊 trie）�
 測試：
 - 真正 `Bundle.main` 路徑：`node ios/Tools/check-opencc-bundle.mjs`。在暫存目錄編譯純 Foundation/Swift `.app`，用獨立 ID 直接執行 binary（不經 LaunchServices、不碰鑰匙圈／API）；驗三例與 Mac golden 相同，並驗真正整理入口的背景轉換、延後載入與重用、非繁中不載入、門檻／拒絕退路先轉原文。另編譯預設 URL=nil 與移除背景 Task 變體，兩者必須被檢查攔下。
 - JS 收音邏輯：`node ios/Tests/web-audio-capture.test.cjs`
-- 共用 Swift（Ledger、WAV、multipart、錄音狀態、鑰匙圈純契約）：在 macOS 用 `swiftc -emit-library` 將 `ios/Shared/*.swift` 與 `ios/Tests/*Tests.swift` 編成 XCTest bundle，再用 `xcrun xctest` 執行。鑰匙圈測試只組查詢／轉換結果與注入假寫入，不接觸真實鑰匙圈。字表測試依 repo 路徑讀取（只有鍵盤 target 包字表），目前不支援在 iOS 裝置／模擬器執行這組字表測試。
+- 共用 Swift（Ledger、WAV、multipart、錄音狀態、鑰匙圈純契約）：在 macOS 用 `swiftc -emit-library` 將 `ios/Shared/*.swift` 與 `ios/Tests/*Tests.swift` 編成 XCTest bundle，再用 `xcrun xctest` 執行。鑰匙圈測試只組查詢／轉換結果與注入假寫入，不接觸真實鑰匙圈。字表測試依 repo 路徑讀取（只有鍵盤 target 包字表），實機讀不到。
+- 鍵盤畫面與正式版的 Swift 測試（不含實驗版和只能在 macOS 跑的）：`bash scripts/test-ios-simulator.sh`，在 iOS 模擬器執行，會一併編譯主 App 與鍵盤。需要先裝 iOS 17 以上的模擬器。已知失敗、先略過的測試逐條列在腳本開頭，修好一條就拿掉一條；檔案保護那條只能在實機驗，會一直留著。如果清單真的清空，要連同名稱核對和略過參數那段一起拿掉，否則 macOS 內建的 bash 會中止。改到 iPhone 的檔案時，GitHub 的 `iOS` 檢查會跑同一支。
 
 ## 2a 實驗版本（不進正式版）
 所有實驗程式以 `#if SAYIT_EXPERIMENT` 隔離；`project.yml` 不預設開啟。從 repo 根目錄建置（兩個 DerivedData 分開，避免裝錯版本）：
