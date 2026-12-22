@@ -19,7 +19,7 @@ test('冷啟動由首頁分流引導，設定和記錄詳情收到新 Intent 退
   assert.match(activity, /override fun onNewIntent[^}]*homeRequested = intent.action == ACTION_HOME\s*syncRequested = requestsSync\(intent.action, intent.flags\)\s*settingsRoute = settingsDestination\(intent.action\)/);
   assert.match(activity, /ACTION_GROQ_SETTINGS -> "settings\/transcription\?rejected=true"/);
   assert.match(activity, /LaunchedEffect\(homeRequested\) \{\s*if \(homeRequested\) \{\s*(?:\/\/[^\n]*\s*)?session.close \{ nav.popBackStack\("home", inclusive = false\) \}\s*homeRequested = false/);
-  assert.match(activity, /startDestination = "home"\) \{\s*composable\("home"\) \{\s*if \(!state.onboardingCompleted\) \{\s*OnboardingScreen[\s\S]*?\} else \{\s*HomeScreen/);
+  assert.match(activity, /startDestination = "home"\) \{\s*composable\("home"\) \{\s*if \(!state.onboardingCompleted\) \{\s*OnboardingScreen\((?:[^{}]|\{[^{}]*\})*\)\s*\} else \{\s*HomeScreen/);
 });
 
 test('整理方式單選，草稿不跟同步刷新，儲存按鈕獨立於捲動文字框', () => {
