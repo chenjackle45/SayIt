@@ -20,40 +20,37 @@ final class RecordingUploadTests: XCTestCase {
         try FileManager.default.attributesOfItem(atPath: file.path)[.protectionKey] as? FileProtectionType
     }
 
-    /// 不經過 App 程式，直接問系統留不留得住這個保護等級。GitHub 的虛擬 Mac 留不住就略過；其他機器留不住算失敗。
-    private func supportsFileProtection() throws -> Bool {
-        let probe = FileManager.default.temporaryDirectory.appendingPathComponent("protection-probe-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: probe) }
-        try Data([0]).write(to: probe)
-        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUnlessOpen], ofItemAtPath: probe.path)
-        let actual = try protection(of: probe)
-        if actual == .completeUnlessOpen { return true }
-        let reason = "系統留不住 completeUnlessOpen，讀回來是 \(actual?.rawValue ?? "nil")"
-        guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else {
-            XCTFail(reason)
-            return false
-        }
-        print("⚠️ 未測：錄音檔的保護等級｜\(reason)")
-        return false
-    }
-
-    func testRecordingFilesUseUnlessOpenProtectionAndAppendThroughOpenHandle() throws {
-        var session = recordingSession()
+    private func recordedPCM(_ session: inout RecordingSession) throws -> URL {
         let id = UUID()
         XCTAssertTrue(session.begin(id: id))
         session.started(id: id)
         XCTAssertTrue(session.append(id: id, chunk: Data([1, 0])))
         XCTAssertTrue(session.append(id: id, chunk: Data([2, 0])))
-        let pcm = try XCTUnwrap(session.audioURL)
-        let checksProtection = try supportsFileProtection()
-        if checksProtection {
-            XCTAssertEqual(try protection(of: pcm), .completeUnlessOpen)
-        }
-        XCTAssertEqual(try Data(contentsOf: pcm), Data([1, 0, 2, 0]))
+        return try XCTUnwrap(session.audioURL)
+    }
+
+    func testRecordingFilesUseUnlessOpenProtection() throws {
+        // 不經過 App 程式，直接問系統留不留得住這個保護等級。GitHub 的虛擬 Mac 留不住就略過；其他機器留不住算失敗。
+        let probe = FileManager.default.temporaryDirectory.appendingPathComponent("protection-probe-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: probe) }
+        try Data([0]).write(to: probe)
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUnlessOpen], ofItemAtPath: probe.path)
+        let actual = try protection(of: probe)
+        try XCTSkipIf(actual != .completeUnlessOpen && ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true",
+                      "⚠️ 未測：系統留不住 completeUnlessOpen，讀回來是 \(actual?.rawValue ?? "nil")")
+        XCTAssertEqual(actual, .completeUnlessOpen, "系統留不住這個保護等級，下面的檢查不可信")
+
+        var session = recordingSession()
+        let pcm = try recordedPCM(&session)
+        XCTAssertEqual(try protection(of: pcm), .completeUnlessOpen)
         let upload = try GroqTranscription.makeUpload(pcmURL: pcm, key: "fixture", boundary: "privacy")
-        if checksProtection {
-            XCTAssertEqual(try protection(of: upload.file), .completeUnlessOpen)
-        }
+        XCTAssertEqual(try protection(of: upload.file), .completeUnlessOpen)
+    }
+
+    func testRecordingFileAppendsThroughOpenHandle() throws {
+        var session = recordingSession()
+        let pcm = try recordedPCM(&session)
+        XCTAssertEqual(try Data(contentsOf: pcm), Data([1, 0, 2, 0]))
         let handle = try FileHandle(forWritingTo: pcm)
         defer { try? handle.close() }
         try handle.seekToEnd()

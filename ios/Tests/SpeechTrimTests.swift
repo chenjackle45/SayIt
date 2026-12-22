@@ -25,7 +25,7 @@ final class SpeechTrimTests: XCTestCase {
             malloc_zone_statistics(nil, &stats)
             return Double(stats.size_in_use) / 1_048_576
         }
-        func measureHighLevel(seconds: UInt64) async throws -> Double {
+        func measureHeap(seconds: UInt64) async throws -> (level: Double, peak: Double) {
             let handle = try FileHandle(forWritingTo: file)
             try handle.truncate(atOffset: seconds * 32_000)
             try handle.close()
@@ -42,19 +42,23 @@ final class SpeechTrimTests: XCTestCase {
             let levels = queue.sync { samples }
             guard levels.count >= 50 else {
                 XCTFail("只抽到 \(levels.count) 個樣本，量不準")
-                return 0
+                return (0, 0)
             }
-            // 連續 5 個樣本取中位數，再取最高：偶爾有一瞬間多配 3 MiB，長短錄音都會遇到，不算進來。
-            return (0...(levels.count - 5)).map { levels[$0..<($0 + 5)].sorted()[2] }.max()!
+            // level 是連續 5 個樣本取中位數，再取最高：偶爾有一瞬間多配 3 MiB，長短錄音都會遇到，不算進來。
+            let level = (0...(levels.count - 5)).map { levels[$0..<($0 + 5)].sorted()[2] }.max()!
+            return (level, levels.max()!)
         }
         // 比絕對值，不減起點：前一次分析的記憶體有時還沒釋放完，起點會偏高 3 到 12 MiB。
-        let shortLevel = try await measureHighLevel(seconds: 60)
-        let longLevel = try await measureHighLevel(seconds: 300)
-        let difference = longLevel - shortLevel
-        let message = "分析時的 heap：60 秒 \(shortLevel) MiB；300 秒 \(longLevel) MiB；差值 \(difference) MiB"
+        let short = try await measureHeap(seconds: 60)
+        let long = try await measureHeap(seconds: 300)
+        let difference = long.level - short.level
+        let spike = long.peak - short.level
+        let message = "分析時的 heap：60 秒 \(short.level) MiB；300 秒 \(long.level) MiB；差值 \(difference) MiB；瞬間最高多 \(spike) MiB"
         print(message)
         // 比較長短錄音，消除與長度無關、隨環境變動的固定成本。
         XCTAssertLessThan(difference, 3, message)
+        // 一次讀進 300 秒的錄音會多約 9 MiB，就算只留一瞬間也要抓到；平常的瞬間突波約 3 MiB。
+        XCTAssertLessThan(spike, 6, message)
     }
 
     func testFiveMinuteUploadMemoryStaysBounded() async throws {
