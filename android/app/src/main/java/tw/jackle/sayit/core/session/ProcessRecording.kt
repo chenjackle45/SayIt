@@ -8,7 +8,6 @@ import tw.jackle.sayit.core.api.GroqHttpException
 import tw.jackle.sayit.core.storage.KeyReadResult
 import tw.jackle.sayit.core.storage.LocalRecord
 import tw.jackle.sayit.core.text.EnhancementProvider
-import tw.jackle.sayit.core.text.dropRepeatedSentence
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -68,8 +67,7 @@ internal suspend fun SayItApplication.processRecording(
     val provider = enhanceConfig.provider
     val enhanceKey = (vault.readKey(provider) as? KeyReadResult.Present)?.value
     val outcome = enhancementClient.process(
-        // 用實際收到的音訊長度算語速；重送時傳進來的 recordDurationMs 只精確到秒。
-        rawTranscript = dropRepeatedSentence(transcription.text, session.sampleCount * 1000L / RecordingSession.SAMPLE_RATE),
+        rawTranscript = transcription.text,
         config = enhanceConfig,
         enhancementEnabled = preferences.enhancementEnabled,
         hasConsent = preferences.enhancementConsentFor(provider),

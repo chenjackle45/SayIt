@@ -375,7 +375,7 @@ final class KeyboardViewController: UIInputViewController {
                         else {
                             do {
                                 let text = try GroqTranscription.readResponse(data: data, status: http.statusCode)
-                                self.enhance(text: RepeatedSentence.drop(text, recordingDurationMs: self.recordDurationMs), id: id)
+                                self.enhance(text: text, id: id)
                             } catch {
                                 if error.localizedDescription == "未辨識到文字，請重新錄音" {
                                     self.recording.fail(id: id, reason: .noSpeech)
