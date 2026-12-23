@@ -107,7 +107,7 @@ struct RecordsView: View {
                             HStack {
                                 Text(record.createdAt, format: .dateTime.hour().minute()).font(.system(size: 13.5)).foregroundStyle(AppStyle.secondary)
                                 Spacer()
-                                Text(record.wasEnhanced ? "已整理" : "原文").font(.system(size: 13, weight: .semibold))
+                                Text(record.isEdit == true ? "已修改" : record.wasEnhanced ? "已整理" : "原文").font(.system(size: 13, weight: .semibold))
                                     .padding(.horizontal, 9).padding(.vertical, 2)
                                     .foregroundStyle(record.wasEnhanced ? AppStyle.good : AppStyle.secondary)
                                     .background(record.wasEnhanced ? AppStyle.goodBackground : AppStyle.secondaryBackground, in: Capsule())
@@ -167,27 +167,30 @@ struct RecordDetailView: View {
     var body: some View {
         AppPage(title: "", back: "記錄") {
             Text(record.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.system(size: 15)).foregroundStyle(AppStyle.secondary)
-            if record.wasEnhanced { AppSegments(titles: ["整理後", "原文"], selection: $version) }
+            if record.wasEnhanced { AppSegments(titles: record.isEdit == true ? ["修改後", "說的指令"] : ["整理後", "原文"], selection: $version) }
             else { Text("原文 · 沒有整理").font(.system(size: 13)).foregroundStyle(AppStyle.secondary) }
             Text(text).font(.system(size: 18)).lineSpacing(7).textSelection(.enabled)
                 .frame(maxWidth: .infinity, minHeight: 140, alignment: .topLeading).padding(16)
                 .background(AppStyle.card, in: RoundedRectangle(cornerRadius: 18))
             AppPrimaryButton(title: copied ? "已複製" : "複製") { UIPasteboard.general.string = text; copied = true }
-            Button {
-                consentPrompt = model.reprocessPrompt()
-                if consentPrompt == nil { model.reprocess(record) }
-            } label: {
-                HStack(spacing: 8) {
-                    if isReprocessing { ProgressView() } else { Image(systemName: "sparkles") }
-                    Text(isReprocessing ? "整理中…" : record.wasEnhanced ? "重新整理" : "整理這段文字")
-                }.font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 54)
-                    .foregroundStyle(AppStyle.ink).background(AppStyle.card, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppStyle.line))
-            }.disabled(isReprocessing)
+            // 修改的記錄，原文是說的指令；拿去整理會把改好的字換成指令
+            if record.isEdit != true {
+                Button {
+                    consentPrompt = model.reprocessPrompt()
+                    if consentPrompt == nil { model.reprocess(record) }
+                } label: {
+                    HStack(spacing: 8) {
+                        if isReprocessing { ProgressView() } else { Image(systemName: "sparkles") }
+                        Text(isReprocessing ? "整理中…" : record.wasEnhanced ? "重新整理" : "整理這段文字")
+                    }.font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 54)
+                        .foregroundStyle(AppStyle.ink).background(AppStyle.card, in: RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppStyle.line))
+                }.disabled(isReprocessing)
+            }
             if let reason = model.reprocessErrors[record.id] {
                 Label("沒有整理：\(reason)", systemImage: "exclamationmark.circle").font(.system(size: 14)).foregroundStyle(AppStyle.warning)
             }
-            Text("\(record.rawText.utf16.count) 字 · 錄音 \(AppStyle.duration(record.recordMs)) · 轉文字 \(AppStyle.duration(record.transcribeMs))\(record.enhanceMs.map { " · 整理 \(AppStyle.duration($0))" } ?? "")")
+            Text("\(record.rawText.utf16.count) 字 · 錄音 \(AppStyle.duration(record.recordMs)) · 轉文字 \(AppStyle.duration(record.transcribeMs))\(record.enhanceMs.map { " · \(record.isEdit == true ? "修改" : "整理") \(AppStyle.duration($0))" } ?? "")")
                 .font(.system(size: 13.5)).foregroundStyle(AppStyle.secondary)
             Button("刪除這筆記錄", role: .destructive) { confirmsDelete = true }.frame(minHeight: 44).foregroundStyle(AppStyle.danger)
         }

@@ -30,6 +30,7 @@ struct SyncPrompts {
     let catalog: Catalog
     struct Content: Decodable {
         let autoByUiLocale, byLocale: [String: [String: String]]
+        let editByUiLocale: [String: String]
     }
     let content: Content
 
@@ -46,6 +47,12 @@ struct SyncPrompts {
     }
 
     static let bundled = Result { try load(from: .main) }
+
+    /// 修改選取文字的指示。App 目前只有繁中介面，所以用繁中那份；輸出語言由使用者說的指令決定。
+    func editPrompt(instruction: String) throws -> String {
+        guard let prompt = content.editByUiLocale["zh-TW"] else { throw SyncError.invalidData }
+        return "\(prompt)\n\n<instruction>\n\(instruction)\n</instruction>"
+    }
 
     func convert(_ bundle: SyncBundle, previous: SyncContent?, at date: Date) throws -> (content: SyncContent, invalidPair: Bool) {
         let patch = bundle.settings

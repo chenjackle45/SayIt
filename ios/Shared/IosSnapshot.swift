@@ -81,6 +81,20 @@ enum IosSyncedSettings {
         return nil
     }
 
+    /// 能不能把選取的字交給這家服務，記在同一筆（`edit:openai`／`noedit:openai`）；nil＝還沒問過。
+    static func hasAgreedToEdit(provider: EnhancementProvider, value: String?) -> Bool? {
+        let entries = (value ?? "").components(separatedBy: ",")
+        if entries.contains("noedit:\(provider.rawValue)") { return false }
+        return entries.contains("edit:\(provider.rawValue)") ? true : nil
+    }
+
+    static func recordingEditConsent(_ value: String?, provider: EnhancementProvider, agreed: Bool) -> String {
+        let others = (value ?? "").components(separatedBy: ",").filter {
+            !$0.isEmpty && $0 != "edit:\(provider.rawValue)" && $0 != "noedit:\(provider.rawValue)"
+        }
+        return (others + [agreed ? "edit:\(provider.rawValue)" : "noedit:\(provider.rawValue)"]).joined(separator: ",")
+    }
+
     static func needsEnhancementConsent(provider: EnhancementProvider, value: String?) -> Bool {
         provider != .transcriptionOnly && hasAgreed(provider: provider, value: value) == nil
     }

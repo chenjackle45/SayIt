@@ -189,13 +189,23 @@ final class EnhancementSurfaceTests: XCTestCase {
         }
     }
 
+    /// 上一次插入成功後，下一次被擋下也要看得到原因。
+    func testBlockedReasonAppearsWhetherOrNotSomethingWasJustInserted() {
+        for state: RecordingSession.State in [.idle, .inserted] {
+            let surface = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: 393, height: 261))
+            surface.render(mode: .voice, page: 0, shifted: false, state: state, issue: nil, prompt: nil,
+                           notice: SelectionReading.incompleteMessage, returnTitle: "換行", globe: true)
+            XCTAssertTrue(descendants(surface).contains { ($0 as? UILabel)?.text == SelectionReading.incompleteMessage })
+        }
+    }
+
     func testEnhancementConsentCardNamesProviderAndBothChoices() {
         let surface = KeyboardSurface(frame: CGRect(x: 0, y: 0, width: 393, height: 261))
         surface.render(mode: .voice, page: 0, shifted: false, state: .idle,
                        issue: nil, prompt: .enhancement(.iCloud, .groq), notice: nil,
                        returnTitle: "換行", globe: true)
         let views = descendants(surface)
-        XCTAssertTrue(views.compactMap { $0 as? UILabel }.contains { ($0.text ?? "").contains("Groq 會收到逐字稿與整理指示（含自訂指示）") })
+        XCTAssertTrue(views.compactMap { $0 as? UILabel }.contains { ($0.text ?? "").contains("Groq 會收到逐字稿、整理指示（含自訂指示），以及你選來修改的文字") })
         for title in ["同意", "只轉文字、不整理"] { XCTAssertTrue(views.contains { $0.accessibilityLabel == title }) }
     }
 

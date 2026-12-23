@@ -52,7 +52,7 @@ test('主 App、鍵盤及實驗面板不得直接存取可同步的鑰匙圈帳�
 
 test('錄音檔、重送、上傳與整理共用固定來源，整理按來源決定是否保留原檔', () => {
   assert.match(controller, /recording\.begin\(id: id, source: source/);
-  assert.match(controller, /prepare\(\.retry\(file\)\)/);
+  assert.match(controller, /prepare\(\.retry\(file\), selection: recording\.editTarget/);
   assert.match(controller, /guard request\.prompt == nil else \{ render\(\); return \}/);
   assert.match(controller, /if try request\.answer\(agreed\) \{ resume\(request\) \}/);
   assert.match(controller, /read: speech\.read, network: network, snapshot: speech\.transcriptionSnapshot/);
@@ -171,4 +171,27 @@ test('詞庫讀不到時不能加詞；語言可以回到跟電腦一致', () =>
 test('從記錄重新整理也照手機選的語言輸出，跟錄音用同一條規則', () => {
   const reprocess = read('App/AppModel.swift').split('func reprocess(')[1];
   assert.match(reprocess, /TextEnhancement\.reprocess\([^]*?hasSync: store\.usesTranscriptLocale\(hasSync: settings\.hasSync\)/);
+});
+
+test('修改選取的字：按下當時讀選取，確認寫完才刪錄音和給復原，確認中不收按鍵', () => {
+  assert.match(controller, /pressedDocument = inputDocument\s*prepare\(\.record, selection: currentSelection\)/);
+  assert.match(controller, /documentIdentifier: editTarget == nil \? inputDocument : pressedDocument, editTarget: editTarget/);
+  assert.match(controller, /private func prepare\([^)]*\) \{\s*invalidate/);
+  assert.match(controller, /if recording\.isEdit \{ return editSelection\(/);
+  assert.match(controller, /private func insertResult\(\) \{\s*if recording\.isEdit \{ return replaceSelection\(\) \}/);
+  assert.match(controller, /if isWritten \{\s*self\.recording\.insertResult\(into: document\) \{ _ in \}\s*self\.editUndo = replacement\s*\} else \{\s*self\.recording\.preserve\(\)/);
+  assert.match(controller, /private func perform\([^)]*\) \{\s*if writing != nil \{/);
+  assert.match(controller, /func textDidChange\([^)]*\) \{[^}]*?recording\.observe\(\.text\)/);
+  assert.match(controller, /func selectionDidChange\([^)]*\) \{[^}]*?recording\.observe\(\.selection\)/);
+  assert.match(controller, /if recording\.editTarget == nil, currentSelection != \.none \{ return flash\(/);
+  assert.match(controller, /moveCursor: \{ if self\.inputDocument == document \{/);
+  assert.match(controller, /offersEditUndo = editUndo\.map\(isWritten\) \?\? false/);
+  assert.match(controller, /if offersEditUndo, let undo = editUndo \{\s*let allowed = isWritten\(undo\)\s*editUndo = nil\s*if allowed/);
+});
+
+test('修改的記錄顯示說的指令，不能重新整理', () => {
+  const pages = read('App/MainAppView.swift');
+  assert.match(pages, /record\.isEdit == true \? "已修改"/);
+  assert.match(pages, /record\.isEdit == true \? \["修改後", "說的指令"\]/);
+  assert.match(pages, /if record\.isEdit != true \{\s*Button \{\s*consentPrompt = model\.reprocessPrompt\(\)/);
 });

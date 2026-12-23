@@ -4,10 +4,12 @@ enum SyncSource: Equatable {
     case iCloud
     case scan(UUID)
 
-    func pcmName(_ id: UUID) -> String {
+    /// 修改指令的錄音在編號後面加記號；放在別處會認不出來源。
+    func pcmName(_ id: UUID, isEdit: Bool = false) -> String {
+        let name = isEdit ? "\(id)\(RecordingSession.editSuffix)" : "\(id)"
         switch self {
-        case .iCloud: return "\(id).c.pcm"
-        case .scan(let version): return "\(id).s.\(version).pcm"
+        case .iCloud: return "\(name).c.pcm"
+        case .scan(let version): return "\(name).s.\(version).pcm"
         }
     }
 
@@ -235,9 +237,16 @@ extension SharedKeychain: SyncKeychain {}
         try keychain.write("v2:agreed", for: .consent)
     }
 
+    /// 同意視窗已經寫明會收到選來修改的字，所以同意時兩種一起記。
     func setEnhancementConsent(_ agreed: Bool, provider: EnhancementProvider) throws {
+        var value = IosSyncedSettings.recordingConsent(try keychain.read(.enhanceConsent), provider: provider, agreed: agreed)
+        if agreed { value = IosSyncedSettings.recordingEditConsent(value, provider: provider, agreed: true) }
+        try keychain.write(value, for: .enhanceConsent)
+    }
+
+    func setEditConsent(_ agreed: Bool, provider: EnhancementProvider) throws {
         let previous = try keychain.read(.enhanceConsent)
-        try keychain.write(IosSyncedSettings.recordingConsent(previous, provider: provider, agreed: agreed), for: .enhanceConsent)
+        try keychain.write(IosSyncedSettings.recordingEditConsent(previous, provider: provider, agreed: agreed), for: .enhanceConsent)
     }
 
     /// 錄音與重送確認後帶入固定來源，在上傳和整理前分別重讀。
@@ -251,7 +260,9 @@ extension SharedKeychain: SyncKeychain {}
                 return value == "v2:agreed" || (expected == .iCloud && value == "agreed") ? "agreed" : nil
             }
             if account == .enhanceConsent, expected != .iCloud {
-                return value?.split(separator: ",").filter { $0.hasPrefix("declined:") || $0.hasPrefix("v2:") }.joined(separator: ",")
+                return value?.split(separator: ",").filter { entry in
+                    ["declined:", "v2:", "edit:", "noedit:"].contains { entry.hasPrefix($0) }
+                }.joined(separator: ",")
             }
             return value
         }

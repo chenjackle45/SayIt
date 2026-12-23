@@ -34,6 +34,7 @@ enum RecordingEndReason: Equatable {
 /// MainActor 上的單段工作階段；音訊只存 App Group PCM，UUID 與 ledger 隔離晚到結果。
 struct RecordingSession {
     static let sampleRate = 16_000
+    static let editSuffix = "-edit"
     static let maximumSamples = 600 * sampleRate
 
     enum Failure: CaseIterable {
@@ -56,7 +57,10 @@ struct RecordingSession {
 
     private(set) var state: State = .idle
     private(set) var id: UUID?
-    private(set) var audioURL: URL?
+    private(set) var audioURL: URL? { didSet { if audioURL == nil { editTarget = nil } } }
+    /// 這段錄音要修改的字；鍵盤重開後就沒有了，只剩檔名看得出是指令。
+    private(set) var editTarget: EditTarget?
+    var isEdit: Bool { audioURL?.lastPathComponent.components(separatedBy: ".")[0].hasSuffix(Self.editSuffix) == true }
     private(set) var sampleCount = 0
     private(set) var lastError: String?
     private var directory: URL?
@@ -117,7 +121,8 @@ struct RecordingSession {
     }
 
     @discardableResult
-    mutating func begin(id: UUID, source: SyncSource? = nil, documentIdentifier: UUID? = nil) -> Bool {
+    mutating func begin(id: UUID, source: SyncSource? = nil, documentIdentifier: UUID? = nil,
+                        editTarget: EditTarget? = nil) -> Bool {
         guard canBegin else { return false }
         removeAudio()
         lastError = nil
@@ -125,9 +130,10 @@ struct RecordingSession {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try excludeFromBackup(directory)
-            let file = directory.appendingPathComponent(source?.pcmName(id) ?? "\(id.uuidString).pcm")
+            let file = directory.appendingPathComponent(source?.pcmName(id, isEdit: editTarget != nil) ?? "\(id.uuidString).pcm")
             try Data().write(to: file, options: .completeFileProtectionUnlessOpen)
             audioURL = file
+            self.editTarget = editTarget
         } catch { lastError = "無法建立錄音檔：\(error.localizedDescription)"; return false }
         self.id = id
         self.documentIdentifier = documentIdentifier
@@ -216,6 +222,15 @@ struct RecordingSession {
     }
 
     mutating func observe(_ change: InputChange) {
+        if editTarget != nil {
+            // 要取代的是錄音前選的字，所以從錄音開始就要盯。改選到另一處一樣的字，讀回來分不出來，所以有通知就算。
+            switch change {
+            case .document(let current): if current != documentIdentifier { isInsertionContextUnchanged = false }
+            case .key: if state == .transcribing { isInsertionContextUnchanged = false }
+            case .text, .selection: isInsertionContextUnchanged = false
+            }
+            return
+        }
         guard state == .transcribing else { return }
         switch change {
         case .document(let current) where current == documentIdentifier: break
@@ -223,11 +238,11 @@ struct RecordingSession {
         }
     }
 
-    mutating func receive(id: UUID, text: String, documentIdentifier: UUID? = nil, hasSelection: Bool = false) -> Bool {
+    mutating func receive(id: UUID, text: String, documentIdentifier: UUID? = nil, selection: SelectionReading = .none, hasSelection: Bool = false) -> Bool {
         guard self.id == id, state == .transcribing else { return false }
         ledger.receive(id: id, text: text)
         state = .readyToInsert(automatically: self.documentIdentifier != nil
-            && self.documentIdentifier == documentIdentifier && isInsertionContextUnchanged && !hasSelection)
+            && self.documentIdentifier == documentIdentifier && isInsertionContextUnchanged && (editTarget.map { selection == .complete($0) } ?? !hasSelection))
         return true // HTTP 成功仍保留 PCM，直到確實插入或放棄。
     }
 
@@ -245,6 +260,9 @@ struct RecordingSession {
         ledger.begin(id: id)
         return audioURL
     }
+
+    /// 等著插入的字。修改選取的字時，要先寫進去、確認寫完，才算插入。
+    var readyText: String? { ledger.text }
 
     mutating func consume(id: UUID) -> String? {
         let text = ledger.consume(id: id)
