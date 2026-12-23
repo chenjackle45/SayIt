@@ -863,8 +863,9 @@ class ImeE2eTest {
         FakeGroq.fixedText = twice
         openKeyboard()
         setText("", 0, 0)
-        // 3 秒講 16 個字：真人講得出來，撤回的規則（每秒超過 4.5 字就刪）仍會刪掉一句
-        recordOnce(FakeGroq.B_BYTE, durationMs = 3_000)
+        // 16 個字錄 1.95 秒，是真人盡量講快的長度：Cheng & Xu（Interspeech 2009）量到四位台灣華語使用者
+        // 盡量講快時平均每秒 9.3 個音節，16 個字約 1.72 秒，再加按鍵前後約 0.23 秒
+        recordOnce(FakeGroq.B_BYTE, durationMs = 1_950)
         waitUntil("輸入框要有文字") { text().isNotEmpty() }
         assertEquals(twice, text())
         assertEquals(listOf(twice), commits())
