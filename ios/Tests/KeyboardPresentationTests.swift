@@ -48,6 +48,30 @@ final class KeyboardPresentationTests: XCTestCase {
         }
     }
 
+    /// 系統把編號宣告成一定有值，輸入框被收走時卻回傳空值；直接讀會當掉。
+    func testDocumentIdentifierToleratesMissingValue() {
+        final class Proxy: NSObject { @objc dynamic var documentIdentifier: NSUUID? }
+        let proxy = Proxy()
+        XCTAssertNil(KeyboardPresentation.documentIdentifier(of: proxy))
+        let id = UUID()
+        proxy.documentIdentifier = id as NSUUID
+        XCTAssertEqual(KeyboardPresentation.documentIdentifier(of: proxy), id)
+    }
+
+    func testMissingDocumentNeverClearsOrRestores() throws {
+        XCTAssertNil(ClearUndo(document: nil, selected: nil, after: nil, read: { "甲" }, delete: { XCTFail("沒有編號不可刪字") }))
+        var text = "甲"
+        let undo = try XCTUnwrap(ClearUndo(document: UUID(), selected: nil, after: nil, read: { text }, delete: { text.removeLast() }))
+        XCTAssertTrue(text.isEmpty)
+        XCTAssertFalse(undo.matches(document: nil, before: "", after: nil, selected: nil))
+    }
+
+    func testMissingDocumentDropsVoiceComma() throws {
+        XCTAssertNil(VoiceComma(document: nil, text: "甲，", previous: "前", after: "前甲，"))
+        let mark = try XCTUnwrap(VoiceComma(document: UUID(), text: "甲，", previous: "前", after: "前甲，"))
+        XCTAssertNil(mark.revalidated(document: nil, before: "前甲，", selected: nil))
+    }
+
     func testClearStopsAfterFiftyBatchesOrIdenticalContext() {
         let distinct = String((0..<51).map { Character(UnicodeScalar(0x4E00 + $0)!) })
         for (original, remaining, width) in [(distinct, String(distinct.prefix(1)), 1),
@@ -195,7 +219,7 @@ final class KeyboardPresentationTests: XCTestCase {
         XCTAssertTrue(KeyboardPresentation.movesEditingKeysToBottom(issue: nil, consent: true))
         XCTAssertFalse(KeyboardPresentation.movesEditingKeysToBottom(issue: nil, consent: false))
         XCTAssertEqual(KeyboardPresentation.settingsPath(for: .fullAccessRequired), "設定 › 一般 › 鍵盤 › 鍵盤 › SayIt › 允許完整取用")
-        XCTAssertEqual(KeyboardPresentation.settingsPath(for: .microphoneDenied), "設定 › SayIt › 麥克風")
+        XCTAssertEqual(KeyboardPresentation.settingsPath(for: .microphoneDenied), "設定 › App › SayIt › 麥克風（沒有「App」就直接找 SayIt）")
         XCTAssertEqual(KeyboardPresentation.settingsPath(for: .keyMissing), "打開 SayIt App › 右上角齒輪 › 轉錄與整理")
         XCTAssertEqual(KeyboardPresentation.settingsPath(for: .keyReadFailed("原因")), "打開 SayIt App › 右上角齒輪 › 轉錄與整理")
         XCTAssertEqual(KeyboardPresentation.settingsPath(for: .offline), "連上網路後再試；也可以先用打字")
@@ -827,7 +851,7 @@ final class KeyboardSurfaceTests: XCTestCase {
             typing.sendActions(for: .touchUpInside)
             XCTAssertTrue(switchedToTyping)
         }
-        XCTAssertTrue(descendants(surface(issue: .microphoneDenied), of: UILabel.self).contains { $0.text == "設定 › SayIt › 麥克風" })
+        XCTAssertTrue(descendants(surface(issue: .microphoneDenied), of: UILabel.self).contains { $0.text == "設定 › App › SayIt › 麥克風（沒有「App」就直接找 SayIt）" })
     }
 
     func testPendingOfflineCardRetainsInsertAndCancel() throws {

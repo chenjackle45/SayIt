@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -92,9 +93,15 @@ class ApiClientsTest {
     @Test
     fun groqKeyValidatorClassifiesStatusCodes() {
         assertEquals(KeyValidationResult.Verified, GroqKeyValidator.classifyStatus(200))
-        assertTrue(GroqKeyValidator.classifyStatus(401) is KeyValidationResult.Failed)
-        assertTrue(GroqKeyValidator.classifyStatus(429) is KeyValidationResult.SavedUnverified)
-        assertTrue(GroqKeyValidator.classifyStatus(503) is KeyValidationResult.Failed)
+        assertEquals(
+            KeyValidationResult.Failed("這把 Groq 金鑰無效（HTTP 401），請確認是否複製完整"),
+            GroqKeyValidator.classifyStatus(401),
+        )
+        assertEquals(
+            KeyValidationResult.SavedUnverified("已儲存金鑰；Groq 目前限流（429），稍後錄音時會自動生效"),
+            GroqKeyValidator.classifyStatus(429),
+        )
+        assertEquals(KeyValidationResult.Failed("Groq 服務暫時異常（HTTP 503），請稍後再試"), GroqKeyValidator.classifyStatus(503))
     }
 
     @Test
@@ -222,5 +229,39 @@ class ApiClientsTest {
         assertTrue(ok.wasEnhanced)
         assertNull(ok.fallbackReason)
         assertEquals("這是一段超過八個字的語音", ok.text)
+    }
+
+    @Test
+    fun groqForbiddenExplainsConnectionInsteadOfBlamingKey() = runBlocking {
+        val blocked = "Groq 拒絕了這次連線（HTTP 403）。金鑰本身可能沒問題，請關掉 VPN 或換一個網路再試。"
+        fun answer(body: String, padding: Long = 0) = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+            // 真的走一次連線；padding > 0 時宣告的長度比實際多，讀到一半就斷線
+            val reply = kotlin.concurrent.thread {
+                server.accept().use { socket ->
+                    val reader = socket.getInputStream().bufferedReader()
+                    while (reader.readLine().isNotEmpty()) Unit
+                    val bytes = body.toByteArray()
+                    socket.getOutputStream().write("HTTP/1.1 403 Forbidden\r\nContent-Length: ${bytes.size + padding}\r\n\r\n".toByteArray() + bytes)
+                }
+            }
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().url("http://127.0.0.1:${server.localPort}/").build())
+            }.dns(object : Dns {
+                override fun lookup(hostname: String): Nothing = error("測試不得連外：$hostname")
+            }).build()
+            runBlocking { GroqKeyValidator(client).validate("gsk_fake") }.also { reply.join(2000) } as KeyValidationResult.Failed
+        }
+
+        assertEquals(
+            KeyValidationResult.Failed("$blocked\nGroq 的說明：Access denied. Check your network settings.", isConnectionBlocked = true),
+            answer("""{"error":{"message":" Access denied. Check your network settings. "}}"""),
+        )
+        assertEquals("$blocked\nGroq 的說明：${"長".repeat(200)}…", answer("""{"error":{"message":"${"長".repeat(201)}"}}""").reason)
+        listOf(
+            "", "<html>blocked</html>", "[]", """{"error":"no"}""", """{"error":{}}""",
+            """{"error":{"message":403}}""", """{"error":{"message":null}}""", """{"error":{"message":"  "}}""",
+            """{"error":{"message":"太大不讀"},"x":"${"x".repeat(9000)}"}""",
+        ).forEach { assertEquals(it.take(60), KeyValidationResult.Failed(blocked, isConnectionBlocked = true), answer(it)) }
+        assertEquals("讀到一半斷線", KeyValidationResult.Failed(blocked, isConnectionBlocked = true), answer("""{"error":{"mess""", padding = 50))
     }
 }

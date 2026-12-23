@@ -52,7 +52,7 @@ struct RecordingSession {
         case idle, recording, transcribing, inserted, error(Failure)
         case readyToInsert(automatically: Bool)
     }
-    enum InputChange { case document(UUID), text, selection, key }
+    enum InputChange { case document(UUID?), text, selection, key }
 
     private(set) var state: State = .idle
     private(set) var id: UUID?
@@ -252,8 +252,9 @@ struct RecordingSession {
         return text
     }
 
-    mutating func insertResult(insertText: (String) -> Void) {
-        guard let id, let text = consume(id: id) else { return }
+    /// 沒有輸入框時字進不去，結果和錄音都留著，等下次再插入或重送。
+    mutating func insertResult(into document: UUID?, insertText: (String) -> Void) {
+        guard document != nil, let id, let text = consume(id: id) else { return }
         insertText(text)
         removeAudio()
     }

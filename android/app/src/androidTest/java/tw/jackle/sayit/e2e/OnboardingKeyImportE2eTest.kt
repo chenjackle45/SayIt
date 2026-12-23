@@ -89,6 +89,7 @@ class OnboardingKeyImportE2eTest {
     private val snapshot = app.filesDir.resolve("desktop-vocab.json")
 
     @Volatile private var groqStatus = 200
+    @Volatile private var groqBody = "{}"
     private var originalTutorialSeen = false
     private var originalFloatingIntroSeen = false
 
@@ -98,7 +99,7 @@ class OnboardingKeyImportE2eTest {
             .protocol(Protocol.HTTP_1_1)
             .code(groqStatus)
             .message("fake")
-            .body("{}".toResponseBody("application/json".toMediaType()))
+            .body(groqBody.toResponseBody("application/json".toMediaType()))
             .build()
     }
 
@@ -270,6 +271,25 @@ class OnboardingKeyImportE2eTest {
         assertSaved(FOUR_KEYS)
         assertEquals(4, (app.controller.sync.runState.value as SyncRunState.Done).result.keyCount)
         assertEquals("已設定", app.controller.state.value.keyStatuses[EnhancementProvider.GROQ])
+    }
+
+    // 1b. Groq 403：是連線被拒絕，不能叫人去檢查金鑰；一樣什麼都不存、可以重掃
+    @Test
+    fun groqForbiddenBlamesConnectionAndSavesNothing() {
+        groqStatus = 403
+        groqBody = LONG_403
+        scanFromKeyStep(FOUR_KEYS)
+        val shown = device.wait(Until.findObject(By.textContains("請關掉 VPN 或換一個網路再試")), TIMEOUT_MS)?.text ?: error("沒有顯示 403 的說明")
+        assertTrue(shown, shown.contains("Groq 的說明：Access denied.") && shown.endsWith("這次沒有儲存任何資料。換好網路後，再重新掃碼。"))
+        find("同步沒有完成")
+        assertFalse(device.hasObject(By.textContains("金鑰無效")) || device.hasObject(By.text("Groq 金鑰驗證失敗")))
+        assertNothingSaved()
+        assertEquals(originalLocale, prefs.getString("ui_locale", null))
+        assertTrue(!snapshot.exists())
+        groqStatus = 200
+        find("重新掃碼").click()
+        find("繼續首次設定").click()
+        assertSaved(FOUR_KEYS)
     }
 
     // 2. Groq 429：四家都存，按「繼續首次設定」前進
@@ -651,6 +671,14 @@ class OnboardingKeyImportE2eTest {
         find("這把 Groq 金鑰無效（HTTP 401），請確認是否複製完整")
         find("好").click()
         find(warning)
+        groqStatus = 403
+        groqBody = LONG_403
+        find("驗證並儲存 Groq 金鑰").click()
+        val shown = device.wait(Until.findObject(By.textContains("請關掉 VPN 或換一個網路再試")), TIMEOUT_MS)?.text ?: error("沒有顯示 403 的說明")
+        assertTrue(shown, shown.contains("Groq 的說明：Access denied."))
+        find("好").click()
+        find(warning)
+        assertSaved(mapOf(EnhancementProvider.GROQ to FOUR_KEYS.getValue(EnhancementProvider.GROQ)))
         val release = CountDownLatch(1)
         app.keyValidator = GroqKeyValidator(OkHttpClient.Builder().addInterceptor {
             release.await(15, TimeUnit.SECONDS)
@@ -1261,6 +1289,7 @@ class OnboardingKeyImportE2eTest {
         private const val PACKAGE = "tw.jackle.sayit"
         private const val TIMEOUT_MS = 10_000L
         private const val SCAN_BUTTON = "從電腦同步（推薦）"
+        private val LONG_403 = """{"error":{"message":"${"Access denied. ".repeat(20)}"}}"""
         private val FOUR_KEYS = mapOf(
             EnhancementProvider.GROQ to "gsk_e2e_fake_never_sent",
             EnhancementProvider.OPENAI to "sk-e2e-fake",
