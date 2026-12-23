@@ -15,3 +15,6 @@ pub mod permission_health;
 
 pub mod vad;
 pub mod window_context;
+
+#[cfg(all(test, target_os = "windows"))]
+mod windows_key_tests;

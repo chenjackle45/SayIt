@@ -31,9 +31,12 @@ import Foundation
 
     let action: Action
     let source: SyncSource
-    let hasSync: Bool
+    /// 輸出要不要照語言轉成繁體：同步過，或在手機上選了語言
+    let usesTranscriptLocale: Bool
     let snapshotResult: Result<IosSnapshot?, Error>
     var snapshot: IosSnapshot? { try? snapshotResult.get() }
+    /// 組轉文字請求前才讀手機詞庫：錄音中才加詞或隱藏也要生效。
+    var transcriptionSnapshot: IosSnapshot? { snapshot.map { store.applyingPhoneVocabulary(to: $0, expecting: source) } }
     private let store: SyncStore
     private(set) var prompt: Prompt?
 
@@ -44,10 +47,10 @@ import Foundation
         self.source = source
         do {
             let settings = try store.effectiveSettings(expecting: source)
-            hasSync = settings.hasSync
+            usesTranscriptLocale = store.usesTranscriptLocale(hasSync: settings.hasSync)
             snapshotResult = .success(settings.snapshot)
         } catch where source == .iCloud && !(error is SyncError) {
-            hasSync = false
+            usesTranscriptLocale = false
             snapshotResult = .failure(error)
         }
         if case .retry(let file) = action, source.needsConfirmation(for: file),

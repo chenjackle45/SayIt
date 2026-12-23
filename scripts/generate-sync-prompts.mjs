@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { LANGUAGE_OPTIONS } from "../src/i18n/languageConfig.ts";
 import {
-  MINIMAL_PROMPTS, getAutoLanguagePrompt, getPromptForModeAndLocale, getVocabularyNoteForLocale,
+  MINIMAL_PROMPTS, getAutoLanguagePrompt, getEditModePromptForLocale, getPromptForModeAndLocale, getVocabularyNoteForLocale,
 } from "../src/i18n/prompts.ts";
 
 const byLocale = {};
@@ -25,8 +25,14 @@ for (const locale of LANGUAGE_OPTIONS.map(({ locale }) => locale).sort()) {
   };
 }
 
+// 手機「選字後用說的改」用電腦版同一份編輯指示。
+const editByUiLocale = {};
+for (const locale of LANGUAGE_OPTIONS.map(({ locale }) => locale).sort()) {
+  editByUiLocale[locale] = getEditModePromptForLocale(locale);
+}
+
 // SHA-256 輸入為依檔內鍵順序、無縮排或尾端換行的 content UTF-8 JSON。
-const content = { byLocale, autoByUiLocale };
+const content = { byLocale, autoByUiLocale, editByUiLocale };
 const sha256 = createHash("sha256").update(JSON.stringify(content)).digest("hex");
 export const promptsJson = JSON.stringify({ sha256, content }, null, 2) + "\n";
 

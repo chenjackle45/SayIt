@@ -267,10 +267,25 @@ class AppPreferences internal constructor(private val prefs: SharedPreferences) 
 
     fun setEnhancementConsent(provider: EnhancementProvider, agreed: Boolean) {
         rawEnhancementConsent = ConsentCodec.record(rawEnhancementConsent, provider, agreed)
+        // 現在的整理同意文字已經寫明包含「你選來修改的文字」
+        if (agreed) setEditConsent(provider, true)
     }
+
+    /** 送出選取文字的同意。另外存，舊版 App 讀原本的整理同意時意思才不會變；null 代表還沒問過。 */
+    fun editConsentFor(provider: EnhancementProvider): Boolean? =
+        ConsentCodec.hasAgreed(provider, prefs.getString("edit_consent_map", ""))
+
+    fun setEditConsent(provider: EnhancementProvider, agreed: Boolean) {
+        prefs.edit().putString("edit_consent_map",
+            ConsentCodec.record(prefs.getString("edit_consent_map", ""), provider, agreed)).apply()
+    }
+
+    fun canSendSelection(provider: EnhancementProvider): Boolean =
+        enhancementConsentFor(provider) == true && editConsentFor(provider) == true
 
     fun clearAllEnhancementConsents() {
         rawEnhancementConsent = ""
+        prefs.edit().remove("edit_consent_map").apply()
     }
 
     fun hasAnyEnhancementConsent(): Boolean {

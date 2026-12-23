@@ -4,11 +4,11 @@ struct LocalRecord: Codable, Equatable {
     let id: UUID
     let createdAt: Date
     let rawText: String
-    let finalText: String?
-    let wasEnhanced: Bool
+    var finalText: String?
+    var wasEnhanced: Bool
     let recordMs: Int
     let transcribeMs: Int
-    let enhanceMs: Int?
+    var enhanceMs: Int?
 }
 
 enum RecordRetention: String, CaseIterable {
@@ -97,6 +97,14 @@ struct LocalRecordStore {
         try removeExpired(retention: retention)
         guard preferences.savesRecords, preferences.retention != .none else { return false }
         try writeData(JSONEncoder().encode(record), url(for: record.id), .atomic)
+        return true
+    }
+
+    /// 只更新還在的那一筆：等待整理時被刪除或過期的記錄，不可以再寫回來。
+    func update(_ record: LocalRecord, retention: RecordRetention) throws -> Bool {
+        let file = url(for: record.id)
+        guard FileManager.default.fileExists(atPath: file.path), retention.includes(record.createdAt, now: now()) else { return false }
+        try writeData(JSONEncoder().encode(record), file, .atomic)
         return true
     }
 

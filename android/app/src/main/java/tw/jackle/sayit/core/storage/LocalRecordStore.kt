@@ -15,6 +15,8 @@ data class LocalRecord(
     val recordMs: Long,
     val transcribeMs: Long,
     val enhanceMs: Long?,
+    /** 選字後用說的改：原文是說出的指令，結果是改好的字。 */
+    val isEdit: Boolean = false,
 ) {
     val displayText: String
         get() = finalText ?: rawText
@@ -28,6 +30,7 @@ data class LocalRecord(
         put("recordMs", recordMs)
         put("transcribeMs", transcribeMs)
         if (enhanceMs != null) put("enhanceMs", enhanceMs) else put("enhanceMs", JSONObject.NULL)
+        put("isEdit", isEdit)
     }
 
     companion object {
@@ -43,6 +46,7 @@ data class LocalRecord(
                 recordMs = json.getLong("recordMs"),
                 transcribeMs = json.getLong("transcribeMs"),
                 enhanceMs = enhanceRaw,
+                isEdit = json.optBoolean("isEdit"),
             )
         }
     }
@@ -75,6 +79,22 @@ class LocalRecordStore(
         removeExpired(retention)
         if (!savesRecords || retention == RecordRetention.NONE) return false
         if (!recordsDir.exists()) recordsDir.mkdirs()
+        write(record)
+        return true
+    }
+
+    /** 只更新還在的那一筆：等待整理時被刪除或過期的記錄，不可以再寫回來。 */
+    @Synchronized
+    fun update(record: LocalRecord, retention: RecordRetention): Boolean {
+        if (find(record.id, retention) == null) return false
+        write(record)
+        return true
+    }
+
+    fun find(id: String, retention: RecordRetention): LocalRecord? =
+        readSafe(File(recordsDir, "$id.json"))?.takeIf { retention.includes(it.createdAtMs, nowMs()) }
+
+    private fun write(record: LocalRecord) {
         val target = File(recordsDir, "${record.id}.json")
         val tmp = File(recordsDir, "${record.id}.json.tmp")
         tmp.writeText(record.toJson().toString(), Charsets.UTF_8)
@@ -82,7 +102,6 @@ class LocalRecordStore(
             target.writeText(record.toJson().toString(), Charsets.UTF_8)
             tmp.delete()
         }
-        return true
     }
 
     fun list(retention: RecordRetention, offset: Int = 0, limit: Int = 50): List<LocalRecord> {
@@ -137,6 +156,7 @@ class LocalRecordStore(
         )
     }
 
+    @Synchronized
     fun removeExpired(retention: RecordRetention) {
         if (retention == RecordRetention.FOREVER || !recordsDir.exists()) return
         val now = nowMs()
@@ -150,10 +170,12 @@ class LocalRecordStore(
             }
     }
 
+    @Synchronized
     fun delete(id: String) {
         File(recordsDir, "$id.json").delete()
     }
 
+    @Synchronized
     fun deleteAll() {
         if (recordsDir.exists()) {
             recordsDir.listFiles().orEmpty().filter { it.extension == "json" }.forEach { it.delete() }
