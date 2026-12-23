@@ -35,7 +35,7 @@ struct SharedKeychain {
     }
 
     static let sentinelValue = "SayIt iOS trial sentinel v1"
-    private let group = Bundle.main.object(forInfoDictionaryKey: "SayItKeychainAccessGroup") as! String
+    private var group: String { Bundle.main.object(forInfoDictionaryKey: "SayItKeychainAccessGroup") as! String }
 
     static func query(_ account: Account, group: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,

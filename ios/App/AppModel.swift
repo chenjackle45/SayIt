@@ -10,6 +10,8 @@ final class AppModel: ObservableObject {
     @Published var settings: (snapshot: IosSnapshot, hasSync: Bool, canFollow: Bool)?
     var snapshot: IosSnapshot? { settings?.snapshot }
     @Published var dictionary: IosDictionary?
+    /// 讀不到時是 nil，詞庫頁不給加，免得蓋掉還在的詞。
+    @Published var phoneVocabulary: PhoneVocabulary?
     @Published var keyStatuses: [EnhancementProvider: String] = [:]
     @Published var fullAccessStatus = "尚未確認"
     @Published var hasFullAccessConfirmation = false
@@ -67,6 +69,8 @@ final class AppModel: ObservableObject {
             dictionary = nil
             syncProblems.append("無法讀取資料來源，請解鎖後重試。")
         }
+        do { phoneVocabulary = try store.phoneVocabulary.read() }
+        catch { phoneVocabulary = nil; syncProblems.append("無法讀取這支手機的詞：\(error.localizedDescription)") }
         fullAccessStatus = KeyboardOnboarding.fullAccessMessage(Result { try keychain.read(.fullAccessLastConfirmed) })
         do { hasFullAccessConfirmation = try keychain.read(.fullAccessLastConfirmed) != nil }
         catch { hasFullAccessConfirmation = false }
@@ -171,6 +175,29 @@ final class AppModel: ObservableObject {
             } catch { DispatchQueue.main.async { self.message = "刪除失敗：\(error.localizedDescription)" } }
         }
     }
+
+    func addWord(_ word: String) -> Bool {
+        guard let added = changeVocabulary({ $0.add(word) }) else { return false }
+        if !added { message = "這支手機已經有這個詞了" }
+        return added
+    }
+    func perform(_ row: VocabularyList.Row) {
+        changeVocabulary {
+            switch row.origin {
+            case .phone: $0.remove(row.term)
+            case .computer: $0.hide(row.term)
+            case .hidden: $0.restore(row.term)
+            }
+        }
+    }
+    @discardableResult private func changeVocabulary<Value>(_ change: (inout PhoneVocabulary) -> Value) -> Value? {
+        do {
+            let result = try store.phoneVocabulary.update(change)
+            phoneVocabulary = try store.phoneVocabulary.read()
+            return result
+        } catch { message = "無法儲存詞庫：\(error.localizedDescription)"; return nil }
+    }
+    func selectLanguage(_ language: String?) { store.localLanguage = language; refresh() }
 
     func validateAndSaveGroq(_ value: String) async -> GroqKeyValidation.Result {
         let result = await GroqKeyValidation.save(value, write: { try self.store.setKey($0, for: .groq) })

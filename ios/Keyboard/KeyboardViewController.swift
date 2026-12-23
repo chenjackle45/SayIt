@@ -360,7 +360,7 @@ final class KeyboardViewController: UIInputViewController {
         do {
             transcribeBegan = Date()
             uploadTask = try recording.upload(id: id, hasFullAccess: hasFullAccess,
-                read: speech.read, network: network, snapshot: speech.snapshot,
+                read: speech.read, network: network, snapshot: speech.transcriptionSnapshot,
                 onStage: recordMemory, analysis: analysis) { [weak self] data, response, error in
                 Task { @MainActor [weak self] in
                     guard let self, self.recording.id == id else { return }
@@ -408,7 +408,7 @@ final class KeyboardViewController: UIInputViewController {
         enhancementTask = Task { @MainActor [weak self] in
             guard let self else { return }
             var readFailure: Error?
-            let result = await TextEnhancement.process(raw: text, snapshot: speech.snapshotResult, hasSync: speech.hasSync,
+            let result = await TextEnhancement.process(raw: text, snapshot: speech.snapshotResult, hasSync: speech.usesTranscriptLocale,
                 forceTraditional: UserDefaults(suiteName: RecordPreferences.group).map { RecordPreferences(defaults: $0).forcesTraditionalChinese } ?? false,
                 read: { account in
                     do { return try speech.read(account) }
