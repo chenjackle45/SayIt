@@ -36,6 +36,24 @@ final class LocalRecordsTests: XCTestCase {
         XCTAssertFalse(RecordPreferences(defaults: UserDefaults(suiteName: suite)!).savesRecords)
     }
 
+    func testUpdateReplacesOnlyExistingRecord() throws {
+        let store = try store()
+        var value = record(final: nil)
+        let other = record(daysAgo: 1)
+        for item in [value, other] { try store.append(item, preferences: preferences) }
+        value.finalText = "重新整理後"; value.wasEnhanced = true
+        XCTAssertTrue(try store.update(value, retention: .forever))
+        XCTAssertEqual(try store.list(retention: .forever), [value, other])
+        try store.delete(value.id)
+        XCTAssertFalse(try store.update(value, retention: .forever))
+        XCTAssertEqual(try store.list(retention: .forever), [other])
+        // 等待整理時跨過保留期限，檔案還沒清掉也不能寫回
+        var expired = record(daysAgo: 8)
+        try store.append(expired, preferences: preferences)
+        expired.finalText = "太晚回來"
+        XCTAssertFalse(try store.update(expired, retention: .sevenDays))
+    }
+
     func testDisabledAndNoneDoNotWrite() throws {
         let store = try store()
         preferences.savesRecords = false

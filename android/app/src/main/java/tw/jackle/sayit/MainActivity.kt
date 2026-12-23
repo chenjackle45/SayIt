@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -128,11 +129,15 @@ class MainActivity : ComponentActivity() {
                         route = "record/{id}",
                         arguments = listOf(navArgument("id") { type = NavType.StringType }),
                     ) { entry ->
-                        val id = entry.arguments?.getString("id")
-                        val record = state.records.firstOrNull { it.id == id }
-                        if (record != null) {
+                        val id = entry.arguments?.getString("id").orEmpty()
+                        val record by produceState(state.records.firstOrNull { it.id == id }, id, state.records, state.reprocessing) {
+                            value = controller.findRecord(id)
+                        }
+                        record?.let { record ->
                             RecordDetailScreen(
                                 record = record,
+                                state = state,
+                                controller = controller,
                                 onBack = { nav.popBackStack() },
                                 onDelete = {
                                     controller.deleteRecord(record.id)

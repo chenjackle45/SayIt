@@ -34,6 +34,10 @@ final class AppModel: ObservableObject {
     /// 記錄讀取失敗的原因：顯示在記錄頁，不跳視窗。
     @Published var recordsError = ""
     @Published var savesRecords = true
+    @Published var reprocessing: Set<UUID> = []
+    /// 這次開啟 App 後重新整理過的記錄；詳情頁靠它顯示新內容，不受清單分頁影響。
+    @Published var reprocessed: [UUID: LocalRecord] = [:]
+    @Published var reprocessErrors: [UUID: String] = [:]
     @Published var retention = RecordRetention.forever
     private let keychain = SharedKeychain()
     private let queue = DispatchQueue(label: "tw.jackle.sayit.app.records", qos: .userInitiated)
@@ -122,6 +126,42 @@ final class AppModel: ObservableObject {
     func setSaving(_ value: Bool) { RecordPreferences().savesRecords = value; savesRecords = value; reload() }
     func setRetention(_ value: RecordRetention) { RecordPreferences().retention = value; retention = value; reload() }
     func delete(_ id: UUID) { deleteRecords { try $0.delete(id) } }
+
+    /// 還沒同意把文字交給目前的整理服務時，回傳要問的內容。
+    func reprocessPrompt() -> SpeechRequest.Prompt? {
+        guard let source = try? store.source(),
+              let provider = try? store.effectiveSettings(expecting: source).snapshot.provider, provider != .transcriptionOnly,
+              let consent = try? store.read(.enhanceConsent, expecting: source) as String??,
+              IosSyncedSettings.hasAgreed(provider: provider, value: consent) != true else { return nil }
+        return .enhancement(source, provider)
+    }
+
+    /// 用目前的設定重新整理這筆的原文。失敗時記錄不變；等待時被刪除就不寫回。
+    func reprocess(_ record: LocalRecord, agreeing prompt: SpeechRequest.Prompt? = nil) {
+        guard reprocessing.insert(record.id).inserted else { return }
+        reprocessErrors[record.id] = nil
+        Task {
+            do {
+                let source = try store.source()
+                var agreedProvider: EnhancementProvider?
+                if case .enhancement(_, let provider)? = prompt {
+                    try store.setEnhancementConsent(true, provider: provider)
+                    agreedProvider = provider
+                }
+                let settings = try store.effectiveSettings(expecting: source)
+                let updated = try await TextEnhancement.reprocess(record, agreedProvider: agreedProvider,
+                    snapshot: settings.snapshot, hasSync: settings.hasSync, forceTraditional: RecordPreferences().forcesTraditionalChinese,
+                    read: { try self.store.read($0, expecting: source) }, send: TextEnhancement.send).get()
+                // 和刪除用同一條佇列，寫入前後不會插進刪除。
+                let saved = try await withCheckedThrowingContinuation { continuation in
+                    queue.async { continuation.resume(with: Result { try LocalRecordStore().update(updated, retention: RecordPreferences().retention) }) }
+                }
+                if saved { reprocessed[record.id] = updated; reload() }
+            } catch { reprocessErrors[record.id] = error.localizedDescription }
+            reprocessing.remove(record.id)
+        }
+    }
+
     func deleteAll() { deleteRecords { try $0.deleteAll() } }
     private func deleteRecords(_ operation: @escaping (LocalRecordStore) throws -> Void) {
         queue.async {

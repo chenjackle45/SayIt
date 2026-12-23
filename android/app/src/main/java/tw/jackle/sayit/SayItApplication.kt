@@ -31,7 +31,7 @@ class SayItApplication : Application() {
     lateinit var vault: KeyStoreVault
         private set
     lateinit var recordStore: LocalRecordStore
-        private set
+        internal set
     lateinit var vocabularyStore: VocabularyStore
         private set
     lateinit var openCc: TraditionalChineseConverter
@@ -41,7 +41,7 @@ class SayItApplication : Application() {
     lateinit var keyValidator: GroqKeyValidator
         internal set
     lateinit var enhancementClient: TextEnhancementClient
-        private set
+        internal set
 
     /** 鍵盤服務建立時取一個錄音器；自動化測試換成假的。 */
     internal var recorderFactory: () -> PcmRecorder = { AudioRecorder() }

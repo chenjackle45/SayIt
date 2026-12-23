@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.provider.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tw.jackle.sayit.SayItApplication
+import tw.jackle.sayit.core.api.EnhancementError
 import tw.jackle.sayit.core.api.EnhancementPrompts
 import tw.jackle.sayit.core.api.INVALID_KEY_MESSAGE
 import tw.jackle.sayit.core.api.KeyValidationResult
@@ -29,6 +31,7 @@ import tw.jackle.sayit.core.text.ModelCatalog
 import tw.jackle.sayit.core.text.PromptPreset
 import tw.jackle.sayit.core.text.TranscriptLanguage
 import tw.jackle.sayit.core.text.WhisperModel
+import java.io.IOException
 
 data class AppUiState(
     val onboardingCompleted: Boolean = false,
@@ -61,6 +64,8 @@ data class AppUiState(
     val savesRecords: Boolean = true,
     val retention: RecordRetention = RecordRetention.FOREVER,
     val records: List<LocalRecord> = emptyList(),
+    val reprocessing: Set<String> = emptySet(),
+    val reprocessErrors: Map<String, String> = emptyMap(),
     val statistics: RecordStatistics = RecordStatistics(),
     val vocabulary: List<VocabularyEntry> = emptyList(),
     val lastVoiceInsertionId: String? = null,
@@ -131,8 +136,12 @@ class AppController(private val app: SayItApplication) {
         reloadDataAsync()
     }
 
+    private var reload: Job? = null
+
+    /** 只留最後一次：較早開始的載入可能讀到舊內容，不能晚到蓋掉新的。 */
     fun reloadDataAsync() {
-        scope.launch {
+        reload?.cancel()
+        reload = scope.launch {
             val retention = app.preferences.recordRetention
             val (records, stats, vocab) = withContext(Dispatchers.IO) {
                 app.recordStore.removeExpired(retention)
@@ -355,6 +364,50 @@ class AppController(private val app: SayItApplication) {
         scope.launch {
             withContext(Dispatchers.IO) { app.recordStore.delete(id) }
             reloadDataAsync()
+        }
+    }
+
+    /** 詳情頁直接讀檔：首頁清單只載入最新 50 筆，開著的這筆可能已經被擠出去。 */
+    suspend fun findRecord(id: String): LocalRecord? =
+        withContext(Dispatchers.IO) { app.recordStore.find(id, app.preferences.recordRetention) }
+
+    /** 還沒同意把文字交給目前的整理服務時，回傳要問的那一家。 */
+    fun providerNeedingConsent(): EnhancementProvider? =
+        app.preferences.enhancementProvider.takeIf { app.preferences.enhancementConsentFor(it) != true }
+
+    /** 用目前的設定重新整理這筆的原文。失敗時記錄不變；等待時被刪除就不寫回。 */
+    fun reprocess(record: LocalRecord, agreeing: EnhancementProvider? = null) {
+        if (record.id in state.value.reprocessing) return
+        if (agreeing != null) {
+            app.preferences.setEnhancementConsent(agreeing, true)
+            refresh()
+        }
+        _state.update { it.copy(reprocessing = it.reprocessing + record.id, reprocessErrors = it.reprocessErrors - record.id) }
+        scope.launch {
+            val error = try {
+                val vocabulary = withContext(Dispatchers.IO) { app.vocabularyStore.merged() }
+                val config = app.prompts.config(app.preferences, app.preferences.transcriptLanguage, vocabulary)
+                val updated = app.enhancementClient.reprocess(
+                    record = record,
+                    config = config,
+                    hasConsent = app.preferences.enhancementConsentFor(config.provider),
+                    apiKey = (app.vault.readKey(config.provider) as? KeyReadResult.Present)?.value,
+                    convertToTraditional = { text -> withContext(Dispatchers.Default) { app.openCc.convert(text) } },
+                )
+                withContext(Dispatchers.IO) { app.recordStore.update(updated, app.preferences.recordRetention) }
+                reloadDataAsync()
+                null
+            } catch (e: EnhancementError) {
+                e.userMessage
+            } catch (e: IOException) {
+                e.message ?: "無法儲存整理結果"
+            }
+            _state.update {
+                it.copy(
+                    reprocessing = it.reprocessing - record.id,
+                    reprocessErrors = if (error == null) it.reprocessErrors else it.reprocessErrors + (record.id to error),
+                )
+            }
         }
     }
 

@@ -8,9 +8,10 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import tw.jackle.sayit.core.storage.LocalRecord
 import tw.jackle.sayit.core.text.EnhancementProvider
 import java.io.IOException
-import java.net.SocketTimeoutException
+import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
 
 data class EnhancementRequestConfig(
@@ -21,6 +22,7 @@ data class EnhancementRequestConfig(
     val wrapTranscript: Boolean = true,
     val threshold: Int = 8,
     val forceTraditionalChinese: Boolean = false,
+    val timeoutSeconds: Long = provider.timeoutSeconds,
 )
 
 data class EnhancementOutcome(
@@ -47,6 +49,31 @@ class EnhancementError(val userMessage: String) : Exception(userMessage)
 class TextEnhancementClient(
     private val baseClient: OkHttpClient = OkHttpClient(),
 ) {
+    /**
+     * 從記錄重新整理：使用者主動按的，不看字數門檻和自動整理開關；
+     * 一律等 30 秒，因為逾時的記錄正是最需要重新整理的。失敗時丟 [EnhancementError]，記錄不變。
+     */
+    suspend fun reprocess(
+        record: LocalRecord,
+        config: EnhancementRequestConfig,
+        hasConsent: Boolean?,
+        apiKey: String?,
+        convertToTraditional: suspend (String) -> String,
+        executor: (suspend (PreparedHttpRequest) -> Pair<Int, String>)? = null,
+    ): LocalRecord {
+        val outcome = process(
+            rawTranscript = record.rawText,
+            config = config.copy(threshold = 0, timeoutSeconds = 30L),
+            enhancementEnabled = true,
+            hasConsent = hasConsent,
+            apiKey = apiKey,
+            convertToTraditional = convertToTraditional,
+            executor = executor,
+        )
+        if (!outcome.wasEnhanced) throw EnhancementError(outcome.fallbackReason.orEmpty())
+        return record.copy(finalText = outcome.text, wasEnhanced = true, enhanceMs = outcome.enhanceMs)
+    }
+
     suspend fun process(
         rawTranscript: String,
         config: EnhancementRequestConfig,
@@ -153,7 +180,7 @@ class TextEnhancementClient(
             )
         } catch (e: EnhancementError) {
             EnhancementOutcome(original, original, false, e.userMessage)
-        } catch (_: SocketTimeoutException) {
+        } catch (_: InterruptedIOException) { // 整體時限到了丟這個；單段逾時的 SocketTimeoutException 是它的子類別
             EnhancementOutcome(original, original, false, "整理逾時")
         } catch (_: IOException) {
             EnhancementOutcome(original, original, false, "整理連線失敗")
@@ -282,7 +309,7 @@ class TextEnhancementClient(
                 url = url,
                 headers = headers,
                 bodyJson = body.toString(),
-                timeoutSeconds = config.provider.timeoutSeconds,
+                timeoutSeconds = config.timeoutSeconds,
             )
         }
 

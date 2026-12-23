@@ -39,7 +39,7 @@ struct IosSnapshot: Codable, Equatable {
     var model: String
     var systemPrompt: String
     var wrapTranscript: Bool
-    let threshold: Int
+    var threshold: Int
     let updatedAt: String
 }
 

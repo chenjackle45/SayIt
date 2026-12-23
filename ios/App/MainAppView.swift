@@ -102,7 +102,7 @@ struct RecordsView: View {
                     if index == 0 || !Calendar.current.isDate(record.createdAt, inSameDayAs: model.records[index - 1].createdAt) {
                         Text(dayTitle(record.createdAt)).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(AppStyle.secondary).padding(.top, 10)
                     }
-                    NavigationLink { RecordDetailView(record: record, model: model) } label: {
+                    NavigationLink { RecordDetailView(opened: record, model: model) } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Text(record.createdAt, format: .dateTime.hour().minute()).font(.system(size: 13.5)).foregroundStyle(AppStyle.secondary)
@@ -153,12 +153,15 @@ struct RecordsView: View {
 }
 
 struct RecordDetailView: View {
-    let record: LocalRecord
+    let opened: LocalRecord
     @ObservedObject var model: AppModel
+    private var record: LocalRecord { model.reprocessed[opened.id] ?? opened }
     @Environment(\.dismiss) private var dismiss
     @State private var version = 0
     @State private var confirmsDelete = false
     @State private var copied = false
+    @State private var consentPrompt: SpeechRequest.Prompt?
+    private var isReprocessing: Bool { model.reprocessing.contains(record.id) }
     private var text: String { version == 0 ? record.finalText ?? record.rawText : record.rawText }
 
     var body: some View {
@@ -170,11 +173,30 @@ struct RecordDetailView: View {
                 .frame(maxWidth: .infinity, minHeight: 140, alignment: .topLeading).padding(16)
                 .background(AppStyle.card, in: RoundedRectangle(cornerRadius: 18))
             AppPrimaryButton(title: copied ? "已複製" : "複製") { UIPasteboard.general.string = text; copied = true }
+            Button {
+                consentPrompt = model.reprocessPrompt()
+                if consentPrompt == nil { model.reprocess(record) }
+            } label: {
+                HStack(spacing: 8) {
+                    if isReprocessing { ProgressView() } else { Image(systemName: "sparkles") }
+                    Text(isReprocessing ? "整理中…" : record.wasEnhanced ? "重新整理" : "整理這段文字")
+                }.font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 54)
+                    .foregroundStyle(AppStyle.ink).background(AppStyle.card, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppStyle.line))
+            }.disabled(isReprocessing)
+            if let reason = model.reprocessErrors[record.id] {
+                Label("沒有整理：\(reason)", systemImage: "exclamationmark.circle").font(.system(size: 14)).foregroundStyle(AppStyle.warning)
+            }
             Text("\(record.rawText.utf16.count) 字 · 錄音 \(AppStyle.duration(record.recordMs)) · 轉文字 \(AppStyle.duration(record.transcribeMs))\(record.enhanceMs.map { " · 整理 \(AppStyle.duration($0))" } ?? "")")
                 .font(.system(size: 13.5)).foregroundStyle(AppStyle.secondary)
             Button("刪除這筆記錄", role: .destructive) { confirmsDelete = true }.frame(minHeight: 44).foregroundStyle(AppStyle.danger)
         }
         .onChange(of: version) { _, _ in copied = false }
+        .onChange(of: record) { _, _ in version = 0; copied = false }
+        .alert(consentPrompt?.title ?? "", isPresented: Binding(get: { consentPrompt != nil }, set: { if !$0 { consentPrompt = nil } }), presenting: consentPrompt) { prompt in
+            Button("同意並整理") { model.reprocess(record, agreeing: prompt) }
+            Button("不同意", role: .cancel) {}
+        } message: { Text($0.body) }
         .confirmationDialog("刪除這筆記錄？無法復原。", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("刪除", role: .destructive) { model.delete(record.id); dismiss() }
         }

@@ -42,14 +42,18 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -344,6 +348,8 @@ private fun StatRow(label: String, value: String) {
 @Composable
 fun RecordDetailScreen(
     record: LocalRecord,
+    state: AppUiState,
+    controller: AppController,
     onBack: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -352,6 +358,12 @@ fun RecordDetailScreen(
     var version by remember { mutableIntStateOf(0) }
     var copied by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var consentProvider by remember { mutableStateOf<EnhancementProvider?>(null) }
+    val isReprocessing = record.id in state.reprocessing
+    LaunchedEffect(record) {
+        version = 0
+        copied = false
+    }
 
     val text = if (version == 0) record.displayText else record.rawText
     val dateFmt = remember { SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()) }
@@ -397,6 +409,31 @@ fun RecordDetailScreen(
             cm?.setPrimaryClip(ClipData.newPlainText("SayIt", text))
             copied = true
         }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = {
+                consentProvider = controller.providerNeedingConsent()
+                if (consentProvider == null) controller.reprocess(record)
+            },
+            enabled = !isReprocessing,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, c.line),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.ink, disabledContentColor = c.secondary),
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+        ) {
+            if (isReprocessing) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = c.secondary, strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                if (isReprocessing) "整理中…" else if (record.wasEnhanced) "重新整理" else "整理這段文字",
+                fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+            )
+        }
+        state.reprocessErrors[record.id]?.let { reason ->
+            Spacer(Modifier.height(8.dp))
+            Text("沒有整理：$reason", color = c.danger, fontSize = 14.sp)
+        }
         Spacer(Modifier.height(12.dp))
         val enhanceStr = record.enhanceMs?.let { " · 整理 ${formatDurationMs(it)}" }.orEmpty()
         Text(
@@ -408,6 +445,23 @@ fun RecordDetailScreen(
         TextButton(onClick = { confirmDelete = true }) {
             Text("刪除這筆記錄", color = c.danger, fontWeight = FontWeight.SemiBold)
         }
+    }
+
+    consentProvider?.let { provider ->
+        AlertDialog(
+            onDismissRequest = { consentProvider = null },
+            title = { Text("傳送文字至 ${provider.displayName} 整理？") },
+            text = { Text("${provider.displayName} 會收到逐字稿與整理指示（含自訂指示）。之後隨時可在隱私設定撤回。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    consentProvider = null
+                    controller.reprocess(record, agreeing = provider)
+                }) { Text("同意並整理") }
+            },
+            dismissButton = {
+                TextButton(onClick = { consentProvider = null }) { Text("不同意") }
+            },
+        )
     }
 
     if (confirmDelete) {
