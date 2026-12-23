@@ -14,7 +14,13 @@ const cases: [string, string[]][] = [
   ["ios/project.yml", ["iPhone", "桌面前端"]],
   ["docs/demos/ios-keyboard/v2.html", ["iPhone"]],
   ["ios/Shared/SyncBundle.swift", ["iPhone"]],
-  ["android/app/build.gradle.kts", ["Android"]],
+  ["android/app/build.gradle.kts", ["Android", "Android 模擬器"]],
+  ["android/app/src/main/java/tw/jackle/sayit/ime/ProcessRecording.kt", ["Android", "Android 模擬器"]],
+  ["android/app/src/androidTest/java/tw/jackle/sayit/e2e/ImeE2eTest.kt", ["Android", "Android 模擬器"]],
+  ["scripts/prepare-android-opencc.mjs", ["Android", "Android 模擬器"]],
+  ["scripts/test-android-emulator.sh", ["Android 模擬器", "桌面前端"]],
+  ["scripts/android-emulator-result.mjs", ["Android 模擬器", "桌面前端"]],
+  ["src/stores/useVoiceFlowStore.ts", ["Android", "桌面前端"]],
   ["src/views/SettingsView.vue", ["桌面前端"]],
   ["src-tauri/src/lib.rs", ["Rust", "桌面前端"]],
   ["src-tauri/src/plugins/transcription/whisper_prompt.rs", ["Android", "Rust", "桌面前端"]],
@@ -38,6 +44,10 @@ describe("合併前檢查選組", () => {
   it("對不到規則的檔案全跑，多個檔案取聯集", () => {
     expect(groupsFor("沒見過的檔案.toml")).toEqual(all);
     expect(groupsFor("docs/a.md", "src/main.ts", "ios/project.yml")).toEqual(["iPhone", "桌面前端"].sort());
+  });
+
+  it("改合併前檢查自己，連 Android 模擬器都跑", () => {
+    expect(groupsFor("scripts/pre-merge-check.mjs")).toEqual([...all, "Android 模擬器"].sort());
   });
 
   it.each([["android.yml", "Android"], ["ios.yml", "iPhone"]])("%s 監看的路徑都會跑 %s", (name, group) => {

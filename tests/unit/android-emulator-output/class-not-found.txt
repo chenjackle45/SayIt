@@ -1,0 +1,80 @@
+INSTRUMENTATION_STATUS: class=tw.jackle.sayit.e2e.NoSuchTestClass
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+tw.jackle.sayit.e2e.NoSuchTestClass:
+INSTRUMENTATION_STATUS: test=initializationError
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=tw.jackle.sayit.e2e.NoSuchTestClass
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.RuntimeException: Failed loading specified test class 'tw.jackle.sayit.e2e.NoSuchTestClass'
+	at androidx.test.internal.runner.DirectTestLoader.doCreateRunner(DirectTestLoader.java:50)
+	at androidx.test.internal.runner.TestLoader.getRunnersFor(TestLoader.java:64)
+	at androidx.test.internal.runner.TestRequestBuilder.build(TestRequestBuilder.java:842)
+	at androidx.test.runner.AndroidJUnitRunner.buildRequest(AndroidJUnitRunner.java:663)
+	at androidx.test.runner.AndroidJUnitRunner.onStart(AndroidJUnitRunner.java:437)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2597)
+Caused by: java.lang.ClassNotFoundException: tw.jackle.sayit.e2e.NoSuchTestClass
+	at java.lang.Class.classForName(Native Method)
+	at java.lang.Class.forName(Class.java:597)
+	at androidx.test.internal.runner.DirectTestLoader.doCreateRunner(DirectTestLoader.java:44)
+	... 5 more
+Caused by: java.lang.ClassNotFoundException: Didn't find class "tw.jackle.sayit.e2e.NoSuchTestClass" on path: DexPathList[[zip file "/system/framework/android.test.runner.jar", zip file "/system/framework/android.test.mock.jar", zip file "/system/framework/android.test.base.jar", zip file "/data/app/~~ZhUguwIlznxni_ko3BOoyQ==/tw.jackle.sayit.test-V8WEjXu93x74YakT0RGz6Q==/base.apk", zip file "/data/app/~~QAqE4qnICDBki7sM5Mo2Rw==/tw.jackle.sayit-JpjM3S-va93Cz7g44R98EA==/base.apk"],nativeLibraryDirectories=[/data/app/~~ZhUguwIlznxni_ko3BOoyQ==/tw.jackle.sayit.test-V8WEjXu93x74YakT0RGz6Q==/lib/arm64, /data/app/~~QAqE4qnICDBki7sM5Mo2Rw==/tw.jackle.sayit-JpjM3S-va93Cz7g44R98EA==/lib/arm64, /data/app/~~ZhUguwIlznxni_ko3BOoyQ==/tw.jackle.sayit.test-V8WEjXu93x74YakT0RGz6Q==/base.apk!/lib/arm64-v8a, /data/app/~~QAqE4qnICDBki7sM5Mo2Rw==/tw.jackle.sayit-JpjM3S-va93Cz7g44R98EA==/base.apk!/lib/arm64-v8a, /system/lib64, /system_ext/lib64]]
+	at dalvik.system.BaseDexClassLoader.findClass(BaseDexClassLoader.java:259)
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:637)
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:573)
+	... 8 more
+
+INSTRUMENTATION_STATUS: stream=
+Error in initializationError(tw.jackle.sayit.e2e.NoSuchTestClass):
+java.lang.RuntimeException: Failed loading specified test class 'tw.jackle.sayit.e2e.NoSuchTestClass'
+	at androidx.test.internal.runner.DirectTestLoader.doCreateRunner(DirectTestLoader.java:50)
+	at androidx.test.internal.runner.TestLoader.getRunnersFor(TestLoader.java:64)
+	at androidx.test.internal.runner.TestRequestBuilder.build(TestRequestBuilder.java:842)
+	at androidx.test.runner.AndroidJUnitRunner.buildRequest(AndroidJUnitRunner.java:663)
+	at androidx.test.runner.AndroidJUnitRunner.onStart(AndroidJUnitRunner.java:437)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2597)
+Caused by: java.lang.ClassNotFoundException: tw.jackle.sayit.e2e.NoSuchTestClass
+	at java.lang.Class.classForName(Native Method)
+	at java.lang.Class.forName(Class.java:597)
+	at androidx.test.internal.runner.DirectTestLoader.doCreateRunner(DirectTestLoader.java:44)
+	... 5 more
+Caused by: java.lang.ClassNotFoundException: Didn't find class "tw.jackle.sayit.e2e.NoSuchTestClass" on path: DexPathList[[zip file "/system/framework/android.test.runner.jar", zip file "/system/framework/android.test.mock.jar", zip file "/system/framework/android.test.base.jar", zip file "/data/app/~~ZhUguwIlznxni_ko3BOoyQ==/tw.jackle.sayit.test-V8WEjXu93x74YakT0RGz6Q==/base.apk", zip file "/data/app/~~QAqE4qnICDBki7sM5Mo2Rw==/tw.jackle.sayit-JpjM3S-va93Cz7g44R98EA==/base.apk"],nativeLibraryDirectories=[/data/app/~~ZhUguwIlznxni_ko3BOoyQ==/tw.jackle.sayit.test-V8WEjXu93x74YakT0RGz6Q==/lib/arm64, /data/app/~~QAqE4qnICDBki7sM5Mo2Rw==/tw.jackle.sayit-JpjM3S-va93Cz7g44R98EA==/lib/arm64, /data/app/~~ZhUguwIlznxni_ko3BOoyQ==/tw.jackle.sayit.test-V8WEjXu93x74YakT0RGz6Q==/base.apk!/lib/arm64-v8a, /data/app/~~QAqE4qnICDBki7sM5Mo2Rw==/tw.jackle.sayit-JpjM3S-va93Cz7g44R98EA==/base.apk!/lib/arm64-v8a, /system/lib64, /system_ext/lib64]]
+	at dalvik.system.BaseDexClassLoader.findClass(BaseDexClassLoader.java:259)
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:637)
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:573)
+	... 8 more
+
+INSTRUMENTATION_STATUS: test=initializationError
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 0.008
+There was 1 failure:
+1) initializationError(tw.jackle.sayit.e2e.NoSuchTestClass)
+java.lang.RuntimeException: Failed loading specified test class 'tw.jackle.sayit.e2e.NoSuchTestClass'
+	at androidx.test.internal.runner.DirectTestLoader.doCreateRunner(DirectTestLoader.java:50)
+	at androidx.test.internal.runner.TestLoader.getRunnersFor(TestLoader.java:64)
+	at androidx.test.internal.runner.TestRequestBuilder.build(TestRequestBuilder.java:842)
+	at androidx.test.runner.AndroidJUnitRunner.buildRequest(AndroidJUnitRunner.java:663)
+	at androidx.test.runner.AndroidJUnitRunner.onStart(AndroidJUnitRunner.java:437)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2597)
+Caused by: java.lang.ClassNotFoundException: tw.jackle.sayit.e2e.NoSuchTestClass
+	at java.lang.Class.classForName(Native Method)
+	at java.lang.Class.forName(Class.java:597)
+	at androidx.test.internal.runner.DirectTestLoader.doCreateRunner(DirectTestLoader.java:44)
+	... 5 more
+Caused by: java.lang.ClassNotFoundException: Didn't find class "tw.jackle.sayit.e2e.NoSuchTestClass" on path: DexPathList[[zip file "/system/framework/android.test.runner.jar", zip file "/system/framework/android.test.mock.jar", zip file "/system/framework/android.test.base.jar", zip file "/data/app/~~ZhUguwIlznxni_ko3BOoyQ==/tw.jackle.sayit.test-V8WEjXu93x74YakT0RGz6Q==/base.apk", zip file "/data/app/~~QAqE4qnICDBki7sM5Mo2Rw==/tw.jackle.sayit-JpjM3S-va93Cz7g44R98EA==/base.apk"],nativeLibraryDirectories=[/data/app/~~ZhUguwIlznxni_ko3BOoyQ==/tw.jackle.sayit.test-V8WEjXu93x74YakT0RGz6Q==/lib/arm64, /data/app/~~QAqE4qnICDBki7sM5Mo2Rw==/tw.jackle.sayit-JpjM3S-va93Cz7g44R98EA==/lib/arm64, /data/app/~~ZhUguwIlznxni_ko3BOoyQ==/tw.jackle.sayit.test-V8WEjXu93x74YakT0RGz6Q==/base.apk!/lib/arm64-v8a, /data/app/~~QAqE4qnICDBki7sM5Mo2Rw==/tw.jackle.sayit-JpjM3S-va93Cz7g44R98EA==/base.apk!/lib/arm64-v8a, /system/lib64, /system_ext/lib64]]
+	at dalvik.system.BaseDexClassLoader.findClass(BaseDexClassLoader.java:259)
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:637)
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:573)
+	... 8 more
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
