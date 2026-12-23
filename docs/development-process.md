@@ -110,7 +110,7 @@
 | | 檔案 |
 |---|---|
 | 可以不問 | `tests/`、`src-tauri/tests/`、`android/app/src/test/`、`android/app/src/androidTest/`、`ios/Tests/`、`docs/` 底下的檔，以及任何 `.md` |
-| 在上面的範圍裡，仍然先問 | 不是文字的檔（圖片、錄音這類；照 git 的判定，存成 UTF-16 的文字檔也算）；SVG 圖檔；`AGENTS.md`、`CLAUDE.md`（任何資料夾、不分大小寫）；`.claude/`、`.agents/`、`.github/` 底下全部；本檔、`CHANGELOG.md`、`PRIVACY.md`；會打包進 iPhone App 的兩份測試資料（`tests/fixtures/sync-alignment/prompts.json`、`tests/fixtures/sync-ios/models.json`）；會刪掉裝置上金鑰的兩支 Android 裝置測試（`OnboardingKeyImportE2eTest.kt`、`E2eKeyGuardTest.kt`） |
+| 在上面的範圍裡，仍然先問 | 不是文字的檔（圖片、錄音這類；照 git 的判定，存成 UTF-16 的文字檔也算）；SVG 圖檔與 PDF；`.gitattributes`（任何資料夾）；`AGENTS.md`、`CLAUDE.md`（任何資料夾、不分大小寫）；`.claude/`、`.agents/`、`.github/` 底下全部；本檔、`CHANGELOG.md`、`PRIVACY.md`；會打包進 iPhone App 的兩份測試資料（`tests/fixtures/sync-alignment/prompts.json`、`tests/fixtures/sync-ios/models.json`）；會刪掉裝置上金鑰的兩支 Android 裝置測試（`OnboardingKeyImportE2eTest.kt`、`E2eKeyGuardTest.kt`） |
 | 其餘全部 | 先問。App 程式、`scripts/` 底下全部（含合併前檢查與它呼叫的測試腳本、這支指令自己）、`vitest`／`eslint`／`playwright` 的設定檔都在這裡。Rust 的單元測試寫在程式檔裡，路徑分不出來，也算先問 |
 
 拍板時說的是「測試、文件、檢查設定」。檢查設定後來全部收緊成先問，所以表裡沒有它：改到檢查的分支是用改過的那一份驗自己，檢查被改壞了也照樣印「通過」。
