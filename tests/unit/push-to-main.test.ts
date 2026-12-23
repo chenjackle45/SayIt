@@ -17,11 +17,6 @@ describe("哪些檔可以不問就推", () => {
     "docs/demos/ios-keyboard/v2.html",
     "README.md",
     "android/README.md",
-    "scripts/pre-merge-check.mjs",
-    "scripts/test-android-emulator.sh",
-    "scripts/android-emulator-result.mjs",
-    "scripts/test-ios-macos.sh",
-    "scripts/test-ios-simulator.sh",
     "vitest.config.ts",
     "eslint.config.js",
     "playwright.config.ts",
@@ -57,6 +52,21 @@ describe("哪些檔可以不問就推", () => {
     ".claude/rules/ipc.md",
     ".claude/settings.json",
     "CHANGELOG.md",
+    // 規則檔放在子資料夾、或檔名大小寫不同，工具照樣會讀
+    "ios/CLAUDE.md",
+    "android/AGENTS.md",
+    "src-tauri/claude.md",
+    "ios/.claude/rules/keyboard.md",
+    ".agents/skills/review/SKILL.md",
+    "changelog.md",
+    // .github 底下的不只流程檔，說明檔也算
+    ".github/copilot-instructions.md",
+    // 合併前檢查與它呼叫的測試腳本：改它的分支是用改過的那一份驗自己
+    "scripts/pre-merge-check.mjs",
+    "scripts/test-android-emulator.sh",
+    "scripts/android-emulator-result.mjs",
+    "scripts/test-ios-macos.sh",
+    "scripts/test-ios-simulator.sh",
   ];
   it.each(free)("%s 不用問", path => expect(classify(path)).toBe("free"));
   it.each(ask)("%s 要先問", path => expect(classify(path)).toBe("ask"));

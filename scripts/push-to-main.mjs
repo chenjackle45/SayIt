@@ -14,7 +14,6 @@ const USAGE = '用法：node scripts/push-to-main.mjs --reviewed "<這筆怎麼�
 const FREE = [
   /^(tests|src-tauri\/tests|android\/app\/src\/(test|androidTest)|ios\/Tests|docs)\//,
   /\.md$/,
-  /^scripts\/(pre-merge-check\.mjs|test-android-emulator\.sh|android-emulator-result\.mjs|test-ios-(macos|simulator)\.sh)$/,
   /^(vitest\.config\.ts|eslint\.config\.js|playwright\.config\.ts)$/,
 ];
 // 上面對得到、但仍要先問的
@@ -27,8 +26,8 @@ const ASK = [
   /^PRIVACY\.md$/,
   // Android 裝置測試會刪掉裝置上的金鑰：「有真的金鑰就拒跑」的檢查，和守它的測試
   /^android\/app\/src\/androidTest\/(.*\/)?(OnboardingKeyImportE2eTest|E2eKeyGuardTest)\.kt$/,
-  // 規則檔、工具設定、發版的第一步
-  /^(CLAUDE|CHANGELOG)\.md$|^\.claude\//,
+  // 規則檔、工具設定、發版的第一步。規則檔放在子資料夾或檔名大小寫不同，工具照樣會讀；.github 底下的說明檔也算
+  /(^|\/)(AGENTS|CLAUDE)\.md$|^CHANGELOG\.md$|(^|\/)\.(claude|agents)\/|^\.github\//i,
 ];
 export const classify = path => (FREE.some(rule => rule.test(path)) && !ASK.some(rule => rule.test(path)) ? "free" : "ask");
 

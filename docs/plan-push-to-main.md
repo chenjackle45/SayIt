@@ -43,7 +43,7 @@ node scripts/push-to-main.mjs --watch <提交編號>
 |---|---|
 | 測試檔與測試資料 | `tests/`、`src-tauri/tests/`、`android/app/src/test/`、`android/app/src/androidTest/`、`ios/Tests/` |
 | 說明文件 | `docs/`、任何 `.md` |
-| 檢查設定 | `scripts/pre-merge-check.mjs`、`scripts/test-android-emulator.sh`、`scripts/android-emulator-result.mjs`、`scripts/test-ios-macos.sh`、`scripts/test-ios-simulator.sh`、`vitest.config.ts`、`eslint.config.js`、`playwright.config.ts` |
+| 檢查設定 | `vitest.config.ts`、`eslint.config.js`、`playwright.config.ts` |
 
 名單內再排除，這些永遠要先問：
 
@@ -51,11 +51,13 @@ node scripts/push-to-main.mjs --watch <提交編號>
 - `tests/fixtures/sync-alignment/prompts.json`、`tests/fixtures/sync-ios/models.json`：放在測試資料夾，但 `ios/project.yml` 把它們打包進 iPhone 主 App 和鍵盤。改它們就是改出貨的整理提示與模型清單，只換順序也算。
 - `PRIVACY.md`：iPhone 與 Android App 裡的隱私說明連到它，使用者會讀到。
 - `OnboardingKeyImportE2eTest.kt`、`E2eKeyGuardTest.kt`（在 `android/app/src/androidTest/` 底下，不管放在哪一層）：Android 裝置測試會刪掉裝置上的四家金鑰。「裝置上有真的金鑰就拒跑」這道檢查寫在前一個檔，守它的測試是後一個檔。
-- `CLAUDE.md`、`.claude/` 底下全部、`CHANGELOG.md`：條文沒要求，判不準所以先問。它們是規則檔、工具設定、發版的第一步。
+- `AGENTS.md`、`CLAUDE.md`（放在哪一層都算，檔名不分大小寫）、`.claude/` 與 `.agents/` 底下全部（放在哪一層都算）、`CHANGELOG.md`：條文沒要求，判不準所以先問。它們是規則檔、工具設定、發版的第一步。寫程式的工具會讀子資料夾裡的規則檔；在不分大小寫的磁碟上，`claude.md` 和 `CLAUDE.md` 是同一個檔。
 
-`.github/` 底下的流程檔不在名單裡，一律要先問。條文把「CI 的設定」算在可以不問，這裡比條文嚴。理由：流程檔能動到 Secrets、權限、觸發條件、用哪個外部動作，路徑分不出改的是哪一種；而且它很少改。
+`.github/` 底下全部要先問，說明檔也算（副檔名是 `.md` 的會被「任何 `.md`」放行，所以明列排除）。條文把「CI 的設定」算在可以不問，這裡比條文嚴。理由：流程檔能動到 Secrets、權限、觸發條件、用哪個外部動作，路徑分不出改的是哪一種；而且它很少改。
 
 這支指令自己本來就不在名單裡，不用另外排除。
+
+合併前檢查（`scripts/pre-merge-check.mjs`）和它呼叫的 4 支測試腳本也不在名單裡，要先問。條文的「檢查設定」可以讀成包含它們，這裡比條文嚴。理由：這支指令放不放行只看合併前檢查印的結果，而改到檢查的分支是用改過的那一份驗自己，檢查被改壞了也照樣印「通過」。`ios.yml` 也呼叫其中兩支，所以 GitHub 那一層不一定擋得到。2026-12-23 查：近 30 天 main 有 8 筆提交改到這 5 個檔。要改回可以不問，把那一行加回名單、測試表搬回去。
 
 2026-12-23 查過名單內還有沒有別的檔會進到出貨的東西：
 
@@ -115,13 +117,22 @@ node scripts/push-to-main.mjs --watch <提交編號>
 | 一個流程已經紅、另一個還在排隊 | 等滿 25 分鐘，回「沒驗到」 | 直接判紅 |
 | Android 金鑰守衛的測試檔直接放在 `androidTest/` 底下 | 不用問 | 要先問 |
 
+提交後的自動安全檢查（2026-12-23）另外指出名單的兩個洞，都寫成會紅的測試再改：
+
+| 情況 | 改之前 | 現在 |
+|---|---|---|
+| 規則檔放在子資料夾（`ios/CLAUDE.md`、`android/AGENTS.md`、`ios/.claude/…`）、檔名大小寫不同（`claude.md`），或 `.github/` 底下的說明檔 | 被「任何 `.md`」放行，不問就推 | 要先問 |
+| 分支改了合併前檢查或它呼叫的測試腳本 | 在名單裡，不問就推；驗這筆的就是改過的那一份 | 要先問 |
+
+安全檢查建議、這張卡不做的：`GEMINI.md` 與 `CLAUDE.local.md` 這類檔名（這個專案沒有工具讀前者；後者照慣例不進版控，目前也沒有）；把「任何 `.md`」換成明列的清單（出貨的東西只連到 `PRIVACY.md`，上面已查過；規則檔改用檔名比對後不靠它）。
+
 ## 跟授權條文逐條對照
 
 條文是使用者 2026-12-23 看過的那一段：兩條適用條件、七條硬條件、一張「每次都要先問」的清單。
 
 | 條文 | 指令裡對應的做法 |
 |---|---|
-| 適用一：只改測試、文件、檢查設定 | 「可以不問」的名單 |
+| 適用一：只改測試、文件、檢查設定 | 「可以不問」的名單。檢查設定只算三個工具設定檔；合併前檢查自己要先問（比條文嚴，理由見名單那一段） |
 | 適用二：不碰高風險六類 | 名單裡沒有 App 程式與發版相關的檔；名單內會碰到六類的檔逐一排除（同步資料、金鑰守衛） |
 | 有一個檔不符合，整筆先問；判不準也先問 | 對不到名單的一律停，而且逐筆提交看 |
 | 硬條件 1：用這支指令推，不手打 | 指令本身。手打推送機器擋不了，靠規則 |
