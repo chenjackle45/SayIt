@@ -45,6 +45,22 @@ final class VoiceFlowTests: XCTestCase {
         XCTAssertEqual(session.state, .readyToInsert(automatically: false))
     }
 
+    /// 輸入框被收走時系統給不出編號；之後就算回到原本的輸入框也不自動插入，文字留著。
+    func testMissingDocumentRequiresExplicitInsertion() {
+        assertPending(after: .document(nil))
+        let id = UUID()
+        var session = uploading(id: id)
+        XCTAssertTrue(session.receive(id: id, text: "待插入", documentIdentifier: nil))
+        XCTAssertEqual(session.state, .readyToInsert(automatically: false))
+        // 沒有輸入框時按「插入」：字進不去，結果和錄音都要留著
+        session.insertResult(into: nil) { _ in XCTFail("沒有輸入框不可插入") }
+        XCTAssertEqual(session.state, .readyToInsert(automatically: false))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: session.audioURL!.path))
+        var inserted = ""
+        session.insertResult(into: document) { inserted = $0 }
+        XCTAssertEqual(inserted, "待插入")
+    }
+
     private func assertPending(after change: RecordingSession.InputChange, file: StaticString = #filePath, line: UInt = #line) {
         let id = UUID()
         var session = uploading(id: id)

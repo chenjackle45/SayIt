@@ -76,7 +76,8 @@ internal fun SyncResult.completionMessage(fromSettings: Boolean): String {
     val summary = when {
         failedStep == SyncStep.KeyFormat -> INVALID_KEY_MESSAGE
         groq is KeyValidationResult.Failed ->
-            "${groq.reason}\n這次沒有儲存任何資料。請在電腦確認金鑰後，再重新掃碼。"
+            "${groq.reason}\n這次沒有儲存任何資料。" +
+                if (groq.isConnectionBlocked) "換好網路後，再重新掃碼。" else "請在電腦確認金鑰後，再重新掃碼。"
         failedStep != null ->
             "同步沒有完成：金鑰${keys.label()}；設定${settings.label()}；詞庫${vocabulary.label()}。請重新掃碼同步一次。"
         isLegacy -> "已匯入 $keyCount 把金鑰。舊版碼只帶入金鑰，設定與詞庫沒有變更。"
@@ -390,7 +391,7 @@ internal fun SyncScreen(
                 AppTitle(
                     when {
                         success -> SYNC_SUCCESS
-                        rejected -> "Groq 金鑰驗證失敗"
+                        rejected && !outcome.groq.isConnectionBlocked -> "Groq 金鑰驗證失敗"
                         else -> "同步沒有完成"
                     },
                     29f,

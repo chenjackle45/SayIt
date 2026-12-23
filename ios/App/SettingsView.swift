@@ -241,7 +241,7 @@ struct KeyboardSettingsView: View {
                 Divider()
                 Toggle(isOn: $hapticFeedback) { AppRow(title: "觸覺回饋", subtitle: "按鍵時輕輕震一下") }.padding(.trailing, 16).tint(AppStyle.ink)
             }
-            Text("第一次：設定 › 一般 › 鍵盤 › 鍵盤 › 新增鍵盤 › SayIt。之後：設定 › SayIt › 鍵盤 › 允許完整取用。").font(.system(size: 14)).foregroundStyle(AppStyle.secondary)
+            Text("第一次：設定 › 一般 › 鍵盤 › 鍵盤 › 新增鍵盤 › SayIt。之後：\(KeyboardPresentation.appSettingsPath("鍵盤 › 允許完整取用"))。").font(.system(size: 14)).foregroundStyle(AppStyle.secondary)
             Text("不開完整取用也能用打字鍵。切換到 SayIt 鍵盤可更新上次確認時間。").font(.system(size: 14)).foregroundStyle(AppStyle.secondary)
             TextEditor(text: $testText).frame(height: 180).scrollContentBackground(.hidden).padding(12)
                 .background(AppStyle.field, in: RoundedRectangle(cornerRadius: 16)).accessibilityLabel("鍵盤測試輸入框")

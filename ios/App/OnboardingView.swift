@@ -77,7 +77,7 @@ struct OnboardingView: View {
             Text("SayIt 是語音鍵盤：在任何 App 按一下說話，文字直接打進去。")
                 .font(.system(size: 17)).foregroundStyle(AppStyle.secondary).lineSpacing(5).multilineTextAlignment(.center)
         case 1:
-            Text("設定 › SayIt › 鍵盤").font(.system(size: 13.5, weight: .semibold))
+            Text(KeyboardPresentation.appSettingsPath("鍵盤")).font(.system(size: 13.5, weight: .semibold))
             AppPanel {
                 statusRow("SayIt", ok: keyboardDetected, okText: "已打開", pendingText: "鍵盤沒有偵測到")
                 Divider()
@@ -97,7 +97,7 @@ struct OnboardingView: View {
                 .foregroundStyle(model.microphonePermission == .granted ? AppStyle.good : AppStyle.ink)
                 .background(model.microphonePermission == .granted ? AppStyle.goodBackground : AppStyle.card, in: Circle())
                 .frame(maxWidth: .infinity).padding(.top, 22)
-            if model.microphonePermission == .denied { note("打開的位置：設定 › SayIt › 麥克風") }
+            if model.microphonePermission == .denied { note("打開的位置：" + KeyboardPresentation.appSettingsPath("麥克風")) }
             if model.microphonePermission == .granted { Label("已允許麥克風", systemImage: "checkmark.circle").foregroundStyle(AppStyle.good) }
         case 4:
             NavigationLink { SyncView(model: model, onboarding: true) } label: {

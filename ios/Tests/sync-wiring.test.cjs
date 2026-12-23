@@ -23,6 +23,17 @@ test('相機新增與原位置更新都重新讀碼，取消與離頁都中止�
   }
 });
 
+test('主 App 的設定路徑都走共用寫法，不寫死只有舊版系統才對的路徑', () => {
+  for (const file of ['App/OnboardingView.swift', 'App/SettingsView.swift']) {
+    assert.match(read(file), /KeyboardPresentation\.appSettingsPath\("鍵盤/);
+    assert.doesNotMatch(read(file), /設定 › SayIt/);
+  }
+});
+
+test('鍵盤不直接讀輸入框編號：輸入框被收走時系統回傳空值，直接讀會當掉', () => {
+  assert.doesNotMatch(controller, /(?<!KeyboardPresentation)\.\s*documentIdentifier\b/);
+});
+
 test('兩個同步入口與手動設定保留，詞庫列表延遲建立', () => {
   assert.match(read('App/SettingsView.swift'), /SyncView\(model: model\)/);
   assert.match(read('App/OnboardingView.swift'), /SyncView\(model: model, onboarding: true\)/);

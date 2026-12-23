@@ -44,10 +44,10 @@ final class SelectionRetryTests: XCTestCase {
         var session = pendingSelectionResult()
         XCTAssertEqual(host.text, "前文原選取後文")
         host.selectedText = "按下時的另一段"
-        session.insertResult { host.insertText($0) }
+        session.insertResult(into: UUID()) { host.insertText($0) }
         XCTAssertEqual(host.text, "前文新字後文")
         XCTAssertNil(host.selectedText)
-        session.insertResult { host.insertText($0) }
+        session.insertResult(into: UUID()) { host.insertText($0) }
         XCTAssertEqual(host.writes, 1)
     }
 
@@ -56,7 +56,7 @@ final class SelectionRetryTests: XCTestCase {
         var session = pendingSelectionResult()
         host.before += host.selectedText!
         host.selectedText = nil
-        session.insertResult { host.insertText($0) }
+        session.insertResult(into: UUID()) { host.insertText($0) }
         XCTAssertEqual(host.text, "前文原選取新字後文")
         XCTAssertEqual(host.writes, 1)
     }
@@ -79,7 +79,7 @@ final class SelectionRetryTests: XCTestCase {
             XCTAssertTrue(session.receive(id: new, text: "完成", documentIdentifier: document))
             XCTAssertEqual(session.state, .readyToInsert(automatically: false))
             XCTAssertEqual(try Data(contentsOf: file), bytes)
-            session.insertResult { _ in }
+            session.insertResult(into: UUID()) { _ in }
             XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         }
     }
@@ -94,7 +94,7 @@ final class SelectionRetryTests: XCTestCase {
         XCTAssertNil(session.retry(id: UUID()))
         XCTAssertTrue(session.receive(id: id, text: "完成"))
         XCTAssertNil(session.retry(id: UUID()))
-        session.insertResult { _ in }
+        session.insertResult(into: UUID()) { _ in }
         XCTAssertNil(session.retry(id: UUID()))
     }
 
