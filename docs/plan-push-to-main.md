@@ -269,10 +269,6 @@ node scripts/push-to-main.mjs --watch <提交編號>
 - 指令第一次真的推 main 之前先問使用者。「故意放家目錄路徑要被擋」「故意弄壞測試要推不上去」這兩件只在暫存的假遠端上驗，不拿真的 main 驗。
 - 整份測試只在 macOS 跑過，沒在 GitHub 的 Linux 機器跑過。「在 `MAIN` 上執行」那條在分大小寫的磁碟會另外建一條 `MAIN` 分支來測，那條路本機沒走過。
 
-## 已知會被擋的舊內容
-
-主線現有 4 個檔寫著某一台電腦的家目錄路徑：`.claude/skills/sayit-release/SKILL.md`、`_bmad-output/planning-artifacts/ux-ui-design-spec.md`、`docs/plan-vad-trim.md`、`docs/reports/vocab-cleanup-implementation.md`。在那台電腦上改到或搬動那些行時，這支指令會停下來。把路徑改成不含家目錄的寫法就會過。
-
 ## 相依
 
 - 排在「手機模擬器測試接進合併前檢查」那張卡之後。那張卡 2026-12-23 已進 main：改到 `android/` 會在模擬器上跑整套，金鑰守衛那條回歸測試跑得到。

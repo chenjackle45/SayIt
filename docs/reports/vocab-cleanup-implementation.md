@@ -333,9 +333,9 @@ label-set 40 詞；founder 候選 143 詞；每模型 3 次
 先在沙箱外 shell 提供 SAYIT_KEY_GROQ／SAYIT_KEY_GEMINI／SAYIT_KEY_OPENAI／SAYIT_KEY_ANTHROPIC；只提供部分也可，其餘會跳過。Node 24 與 sqlite3 須可用。以下指令不複製／讀取 App 的正式金鑰：
 
 ```bash
-cd /Users/jackle/workspace/say-it/.claude/worktrees/v017-vocab-prompt
-export CLEANUP_VOCAB_DB='file:/Users/jackle/.claude/jobs/ebac29d9/tmp/vocab-copy.db?immutable=1'
-export CLEANUP_MODELS_OUT='/Users/jackle/.claude/jobs/ebac29d9/tmp/accept/models'
+cd ~/workspace/say-it/.claude/worktrees/v017-vocab-prompt
+export CLEANUP_VOCAB_DB="file:$HOME/.claude/jobs/ebac29d9/tmp/vocab-copy.db?immutable=1"
+export CLEANUP_MODELS_OUT="$HOME/.claude/jobs/ebac29d9/tmp/accept/models"
 node scripts/vocab-benchmark/cleanup-models.mjs --dry-run
 node scripts/vocab-benchmark/cleanup-models.mjs
 ```
