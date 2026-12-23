@@ -1,6 +1,6 @@
 # SayIt 隱私權政策 / Privacy Policy
 
-最後更新：2026-12-20
+最後更新：2026-12-24
 
 ## 中文
 
@@ -9,6 +9,7 @@ SayIt（Mac、Windows、iOS 鍵盤、Android 鍵盤）是把你說的話轉成�
 ### 會送出去的資料
 - **錄音**：送出時，錄音直接從裝置傳到你選用的語音辨識服務（預設 Groq）轉成文字。
 - **轉出的文字**：如果你開了「AI 整理」，轉出的文字會送到你選的 AI 服務（Groq、OpenAI、Anthropic 或 Google Gemini）整理。
+- **你選取的文字（手機鍵盤）**：如果你先在輸入框選了字，再按 SayIt 鍵盤的麥克風說要怎麼改，那段選取的文字會和你說的指示一起送到你選的 AI 服務。沒有選字時，SayIt 不會送出輸入框裡的其他內容。SayIt 不保存選取的原文；開啟口述記錄時，會保存你說的指示和改好的結果。
 - 這些服務如何保存、使用你的資料，**依各服務自己的政策，SayIt 無法控制，也不保證它們不保留資料**。請參考：
   - Groq 隱私權政策：https://groq.com/privacy-policy/
   - OpenAI：https://openai.com/policies/privacy-policy/
@@ -28,7 +29,7 @@ SayIt（Mac、Windows、iOS 鍵盤、Android 鍵盤）是把你說的話轉成�
 
 ### iOS 鍵盤
 - 鍵盤需要「完整取用」才能連網送出錄音。鍵盤不記錄你打的其他字。
-- 轉錄與整理分別取得同意。Groq 轉錄會收到錄音與 Whisper 提示詞（可能包含詞庫的正確寫法）。選擇 AI 整理時，所選服務（Groq、OpenAI、Anthropic 或 Google Gemini）會收到逐字稿與整理指示，包含你的自訂指示。
+- 轉錄與整理分別取得同意。Groq 轉錄會收到錄音與 Whisper 提示詞（可能包含詞庫的正確寫法）。選擇 AI 整理時，所選服務（Groq、OpenAI、Anthropic 或 Google Gemini）會收到逐字稿、整理指示（含自訂指示），以及你選來修改的文字。
 - 設定和詞庫可來自 iCloud（Mac）或掃碼（電腦）。首次用掃碼資料傳送前，舊版同意需重新確認。每家整理服務分別記住選擇，你可以只轉文字，或在 App 分別撤回和重新同意。撤回整理同意會清除所有服務的整理同意。已送出的資料無法收回。
 
 ### 電腦同步到手機（掃碼與 Wi-Fi）
@@ -43,7 +44,7 @@ SayIt（Mac、Windows、iOS 鍵盤、Android 鍵盤）是把你說的話轉成�
 - 金鑰用 Android Keystore 加密後存在 App 私有空間。App 已關閉 Android 雲端備份，金鑰、設定、詞庫與記錄都不會被備份出去。
 - 口述記錄（原文與整理後文字）存在這支手機，不上傳、不同步。錄音會暫存在 App 私有空間；中斷、送出失敗或尚未插入文字時留著供重送，成功插入、取消或刪除全部記錄後移除。
 - 轉錄時，Groq 會收到錄音與詞庫裡的正確寫法（有詞庫時）。
-- **浮動麥克風（選用，預設關閉，Android 13 以上）**：需要你在 App 內同意，再到系統設定開啟「無障礙」服務。SayIt 用這個權限知道鍵盤是否開著、鍵盤的位置、輸入框的類型（用來避開密碼欄）與是否有選取文字，並把你說的話寫進輸入框。SayIt 不讀取、不保存、也不傳送畫面內容或你打的字。只有你按下麥克風才會開始錄音。你可以隨時在 App 按「停用」，或在系統設定關閉。
+- **浮動麥克風（選用，預設關閉，Android 13 以上）**：需要你在 App 內同意，再到系統設定開啟「無障礙」服務。SayIt 用這個權限知道鍵盤是否開著、鍵盤的位置、輸入框的類型（用來避開密碼欄）與是否有選取文字，並把你說的話寫進輸入框。浮動麥克風不讀取、不保存、也不傳送畫面內容或你打的字。只有你按下麥克風才會開始錄音。你可以隨時在 App 按「停用」，或在系統設定關閉。
 - 掃碼使用 Google Play 服務的條碼辨識（ML Kit），辨識在手機上進行；Google Play 服務本身的資料處理依 Google 政策。
 
 ### 不做的事
@@ -61,6 +62,7 @@ SayIt (Mac, Windows, iOS keyboard, and Android keyboard) turns your speech into 
 ### Data that leaves your device
 - **Audio**: when you submit a recording, it goes directly from your device to your speech-to-text service (Groq by default).
 - **Transcribed text**: if "AI cleanup" is on, the text is sent to the AI service you chose (Groq, OpenAI, Anthropic, or Google Gemini).
+- **Text you select (phone keyboards)**: if you select text in a field and then tap the mic on the SayIt keyboard to say how to change it, the selected text is sent with your spoken instruction to the AI service you chose. If nothing is selected, SayIt does not send anything else in the field. SayIt does not save the original selected text. If dictation records are on, it saves your instruction and the edited result.
 - How these services store and use your data is governed by **their own policies. SayIt cannot control this and does not guarantee they do not retain data.** See:
   - Groq: https://groq.com/privacy-policy/
   - OpenAI: https://openai.com/policies/privacy-policy/
@@ -80,7 +82,7 @@ SayIt (Mac, Windows, iOS keyboard, and Android keyboard) turns your speech into 
 
 ### iOS keyboard
 - The keyboard needs "Full Access" to send audio over the network. It does not record anything else you type.
-- Transcription and cleanup require separate consent. Groq receives the audio and a Whisper prompt that may include correct spellings from your vocabulary. If you choose AI cleanup, the selected service (Groq, OpenAI, Anthropic, or Google Gemini) receives the transcript and cleanup instructions, including custom instructions.
+- Transcription and cleanup require separate consent. Groq receives the audio and a Whisper prompt that may include correct spellings from your vocabulary. If you choose AI cleanup, the selected service (Groq, OpenAI, Anthropic, or Google Gemini) receives the transcript, cleanup instructions (including custom instructions), and any text you select to edit.
 - Settings and vocabulary can come from iCloud (Mac) or a QR import (computer). SayIt asks you to renew older consent before first sending data from a QR import. Your choice is remembered separately for each cleanup service. You can choose transcription only and withdraw or grant consent for each task in the app. Withdrawing cleanup consent clears it for all services. Data already sent cannot be recalled.
 
 ### Syncing from your computer (QR code and Wi-Fi)
@@ -95,7 +97,7 @@ SayIt (Mac, Windows, iOS keyboard, and Android keyboard) turns your speech into 
 - API keys are encrypted with Android Keystore and stored in the app's private storage. Android cloud backup is disabled, so keys, settings, vocabulary, and records are not backed up off the device.
 - Dictation records (original and cleaned-up text) stay on this phone and are not uploaded or synced. Audio is stored temporarily in the app's private storage. If recording is interrupted, sending fails, or the text has yet to be inserted, it stays so you can retry; it is removed after a successful insert, when you cancel, or when you delete all records.
 - For transcription, Groq receives the audio and, if you have a vocabulary, its correct spellings.
-- **Floating mic (optional, off by default, Android 13 and later)**: you agree in the app first, then turn on the accessibility service in system settings. SayIt uses this permission to know whether a keyboard is open, where it is, what type of text field is active (to stay away from password fields), and whether text is selected, and to insert what you said into the field. SayIt does not read, store, or send screen content or anything you type. Recording starts only when you tap the mic. You can turn it off at any time in the app or in system settings.
+- **Floating mic (optional, off by default, Android 13 and later)**: you agree in the app first, then turn on the accessibility service in system settings. SayIt uses this permission to know whether a keyboard is open, where it is, what type of text field is active (to stay away from password fields), and whether text is selected, and to insert what you said into the field. The floating mic does not read, store, or send screen content or anything you type. Recording starts only when you tap the mic. You can turn it off at any time in the app or in system settings.
 - Scanning uses Google Play services barcode scanning (ML Kit), which runs on the phone; Google Play services' own data handling follows Google's policies.
 
 ### What SayIt does not do
