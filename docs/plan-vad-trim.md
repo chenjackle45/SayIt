@@ -147,14 +147,14 @@ Groq whisper-large-v3 在錄音裡沒人講話的片段會生出字幕套話或�
 release 失敗原文（錯誤段）：
 
 ```text
-error: /Users/jackle/workspace/say-it/.claude/worktrees/whisper-silence-hallucination/src-tauri/target/release/deps/libsqlx_macros-263d73c48865d17c.dylib: dlopen(/Users/jackle/workspace/say-it/.claude/worktrees/whisper-silence-hallucination/src-tauri/target/release/deps/libsqlx_macros-263d73c48865d17c.dylib, 0x0005): tried: '/Users/jackle/workspace/say-it/.claude/worktrees/whisper-silence-hallucination/src-tauri/target/release/deps/libsqlx_macros-263d73c48865d17c.dylib' (mis-aligned LINKEDIT string pool, fileOffset=0x005AD8BC), '/System/Volumes/Preboot/Cryptexes/OS/Users/jackle/workspace/say-it/.claude/worktrees/whisper-silence-hallucination/src-tauri/target/release/deps/libsqlx_macros-263d73c48865d17c.dylib' (no such file), '/Users/jackle/workspace/say-it/.claude/worktrees/whisper-silence-hallucination/src-tauri/target/release/deps/libsqlx_macros-263d73c48865d17c.dylib' (mis-aligned LINKEDIT string pool, fileOffset=0x005AD8BC)
-  --> /Users/jackle/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/sqlx-0.8.6/src/lib.rs:72:1
+error: ~/workspace/say-it/.claude/worktrees/whisper-silence-hallucination/src-tauri/target/release/deps/libsqlx_macros-263d73c48865d17c.dylib: dlopen(~/workspace/say-it/.claude/worktrees/whisper-silence-hallucination/src-tauri/target/release/deps/libsqlx_macros-263d73c48865d17c.dylib, 0x0005): tried: '~/workspace/say-it/.claude/worktrees/whisper-silence-hallucination/src-tauri/target/release/deps/libsqlx_macros-263d73c48865d17c.dylib' (mis-aligned LINKEDIT string pool, fileOffset=0x005AD8BC), '/System/Volumes/Preboot/Cryptexes/OS~/workspace/say-it/.claude/worktrees/whisper-silence-hallucination/src-tauri/target/release/deps/libsqlx_macros-263d73c48865d17c.dylib' (no such file), '~/workspace/say-it/.claude/worktrees/whisper-silence-hallucination/src-tauri/target/release/deps/libsqlx_macros-263d73c48865d17c.dylib' (mis-aligned LINKEDIT string pool, fileOffset=0x005AD8BC)
+  --> ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/sqlx-0.8.6/src/lib.rs:72:1
    |
 72 | pub extern crate sqlx_macros;
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error[E0432]: unresolved imports `self::encode::Encode`, `self::decode::Decode`, `super::Decode`, `super::Encode`, `super::FromRow`, `super::Type`
-   --> /Users/jackle/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/sqlx-0.8.6/src/lib.rs:141:9
+   --> ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/sqlx-0.8.6/src/lib.rs:141:9
     |
 141 | pub use self::encode::Encode;
     |         ^^^^^^^^^^^^^^^^^^^^
@@ -553,8 +553,8 @@ XCTAssertEqual failed: ("Optional(false)") is not equal to ("Optional(true)")
 ios/Tests/TraditionalChineseConverterTests.swift:101:
 XCTAssertEqual failed: ("1") is not equal to ("0")
 Error: ENOENT: no such file or directory, copyfile
-'/Users/jackle/workspace/say-it/.claude/worktrees/ios-vad-trim/node_modules/opencc-js/LICENSE'
--> '/Users/jackle/workspace/say-it/.claude/worktrees/ios-vad-trim/ios/Generated/OpenCC/LICENSE.opencc-js'
+'~/workspace/say-it/.claude/worktrees/ios-vad-trim/node_modules/opencc-js/LICENSE'
+-> '~/workspace/say-it/.claude/worktrees/ios-vad-trim/ios/Generated/OpenCC/LICENSE.opencc-js'
 ** BUILD FAILED **
 PhaseScriptExecution 匯出 OpenCC 字表
 ```
