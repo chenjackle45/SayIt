@@ -678,7 +678,7 @@ fun FloatingMicScreen(
                 })
             }
             if (asksEnhancement) {
-                AppRow("要用 ${provider.displayName} 整理文字嗎？", "同意後，轉出的文字會送到 ${provider.displayName}", trailing = {
+                AppRow("要用 ${provider.displayName} 整理文字嗎？", "同意後，${provider.displayName} 會收到逐字稿、整理指示（含自訂指示），以及你選來修改的文字", trailing = {
                     TextButton(onClick = controller::useTranscriptionOnly) { Text("只轉文字") }
                     TextButton(onClick = { controller.setEnhancementConsent(true) }) { Text("同意") }
                 })
@@ -850,7 +850,11 @@ fun PrivacySettingsScreen(
             val enhAgreed = state.enhancementConsent == true
             AppRow(
                 title = "文字 → AI 整理（${state.enhancementProvider.displayName}）",
-                subtitle = if (enhAgreed) "已同意傳送轉錄文字進行整理" else "未同意：目前只轉文字不整理",
+                subtitle = when {
+                    !enhAgreed -> "未同意：目前只轉文字不整理。同意後，會收到逐字稿、整理指示（含自訂指示），以及你選來修改的文字"
+                    state.editConsent == true -> "已同意傳送逐字稿、整理指示（含自訂指示），以及你選來修改的文字"
+                    else -> "已同意傳送轉錄文字進行整理"
+                },
                 trailing = {
                     TextButton(onClick = { controller.setEnhancementConsent(!enhAgreed) }) {
                         Text(if (enhAgreed) "撤回全部" else "同意")

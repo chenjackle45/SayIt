@@ -43,6 +43,8 @@ enum class TypingSubTab { ABC, SYMBOLS }
 sealed class ConsentPrompt {
     data object GroqAudio : ConsentPrompt()
     data class Enhancement(val provider: EnhancementProvider, val model: String) : ConsentPrompt()
+    /** 用舊文字同意過整理的人，第一次修改選取的字時補問一次。 */
+    data class Selection(val provider: EnhancementProvider, val model: String) : ConsentPrompt()
 }
 
 data class KeyboardUiState(
@@ -58,6 +60,8 @@ data class KeyboardUiState(
     val actionLabel: String = "換行",
     val canUndoClear: Boolean = false,
     val isEnhancingPhase: Boolean = false,
+    /** 這一輪要修改的字數；null 是一般聽寫。 */
+    val editingCharacters: Int? = null,
 )
 
 interface KeyboardCallbacks {
@@ -80,6 +84,7 @@ interface KeyboardCallbacks {
     fun onPeriod()
     fun onCommitText(text: String)
     fun onBackspace()
+    fun onSelectAll()
     fun onClearOrUndo()
     fun onMoveCursor(delta: Int)
     fun onImeAction()
@@ -137,6 +142,12 @@ class SayItKeyboardView(
                 setOnClickListener { callbacks.onCommitText(mark) }
             }
         }
+    private val selectAllKey = TextView(context).apply {
+        text = "全選"
+        gravity = Gravity.CENTER
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
+        setOnClickListener { callbacks.onSelectAll() }
+    }
     private val clearKey = TextView(context).apply {
         gravity = Gravity.CENTER
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
@@ -543,7 +554,7 @@ class SayItKeyboardView(
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0)
             addView(recordingTime)
             addView(voiceHintLabel)
-            for (key in voiceMarks + clearKey) addView(key, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+            for (key in voiceMarks + selectAllKey + clearKey) addView(key, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         }
 
         // Main capsule row
@@ -693,8 +704,10 @@ class SayItKeyboardView(
             key.background = keyBackground(p.function)
             key.setColorFilter(p.functionInk)
         }
-        clearKey.background = keyBackground(p.function)
-        clearKey.setTextColor(p.functionInk)
+        for (key in listOf(selectAllKey, clearKey)) {
+            key.background = keyBackground(p.function)
+            key.setTextColor(p.functionInk)
+        }
         for (key in voiceMarks) {
             key.background = keyBackground(p.key)
             key.setTextColor(p.ink)
@@ -766,7 +779,11 @@ class SayItKeyboardView(
             showVoiceCard()
             val invalidKey = errorState.failure == SessionFailure.UNAUTHORIZED
             renderPendingOrErrorCard(
-                titleText = if (invalidKey) "需要更新 Groq 金鑰" else "未能完成轉錄",
+                titleText = when (errorState.failure) {
+                    SessionFailure.UNAUTHORIZED -> "需要更新 Groq 金鑰"
+                    SessionFailure.EDIT_FAILED -> "沒有修改"
+                    else -> "未能完成轉錄"
+                },
                 bodyText = if (invalidKey) "錄音已保留。更新金鑰後，回到鍵盤按「重送」。" else errorState.detail,
                 primary = when {
                     invalidKey -> cardButton("前往設定", true, callbacks::onUpdateGroqKey)
@@ -796,7 +813,7 @@ class SayItKeyboardView(
         hintRow.visibility = if (candidates == null) VISIBLE else INVISIBLE
         voiceHintLabel.visibility = if (period.isEnabled) GONE else VISIBLE
         clearKey.text = if (state.canUndoClear) "復原" else "全刪"
-        for (key in voiceMarks + clearKey) key.visibility = if (period.isEnabled) VISIBLE else GONE
+        for (key in voiceMarks + selectAllKey + clearKey) key.visibility = if (period.isEnabled) VISIBLE else GONE
         voiceMainRow.visibility = VISIBLE
         recordingTime.visibility = if (state.sessionState == SessionState.Recording) VISIBLE else GONE
 
@@ -807,6 +824,8 @@ class SayItKeyboardView(
                 recordingTime.text = "●  ${RecordingSession.formatRecordingTime(state.elapsedSeconds)}"
                 voiceHintLabel.text = if (state.elapsedSeconds >= RecordingSession.COUNTDOWN_START_SECONDS) {
                     "滿 10 分鐘自動送出"
+                } else if (state.editingCharacters != null) {
+                    "說出要怎麼改（已選 ${state.editingCharacters} 個字）"
                 } else {
                     "說完按「送出」"
                 }
@@ -821,7 +840,8 @@ class SayItKeyboardView(
                 rightRoundBtn.alpha = 0.4f
             }
             SessionState.Transcribing -> {
-                voiceHintLabel.text = if (state.isEnhancingPhase) "正在用 AI 整理文字…" else "正在將錄音送至 Groq 轉文字…"
+                voiceHintLabel.text = if (state.isEnhancingPhase && state.editingCharacters != null) "正在修改選取的字…"
+                else if (state.isEnhancingPhase) "正在用 AI 整理文字…" else "正在將錄音送至 Groq 轉文字…"
                 capsuleText.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
                 centerCapsule.background = rounded(palette.capsule, dp(35))
                 capsuleSpinner.visibility = VISIBLE
@@ -863,6 +883,7 @@ class SayItKeyboardView(
             text = when (prompt) {
                 ConsentPrompt.GroqAudio -> "傳送錄音至 Groq 轉文字？"
                 is ConsentPrompt.Enhancement -> "傳送文字至 ${prompt.provider.displayName} 整理？"
+                is ConsentPrompt.Selection -> "傳送選取的文字至 ${prompt.provider.displayName}？"
             }
             setTextColor(palette.cardInk)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
@@ -871,7 +892,8 @@ class SayItKeyboardView(
         val body = TextView(context).apply {
             text = when (prompt) {
                 ConsentPrompt.GroqAudio -> "按「送出」或錄滿 10 分鐘時，錄音會直接送到你的 Groq 帳號轉文字；SayIt 沒有伺服器。之後隨時可在隱私設定撤回。"
-                is ConsentPrompt.Enhancement -> "轉出的文字會送到你設定的 ${prompt.provider.displayName}（${prompt.model}）去贅字與校對；也可選擇「只轉文字、不整理」。"
+                is ConsentPrompt.Enhancement -> "${prompt.provider.displayName}（${prompt.model}）會收到逐字稿、整理指示（含自訂指示），以及你選來修改的文字。也可選擇「只轉文字、不整理」。"
+                is ConsentPrompt.Selection -> "${prompt.provider.displayName}（${prompt.model}）會收到你選來修改的文字。不同意也不影響一般聽寫和整理。"
             }
             setTextColor(palette.cardSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
@@ -887,7 +909,8 @@ class SayItKeyboardView(
         if (prompt is ConsentPrompt.Enhancement) {
             actions.addView(cardButton("只轉文字", primary = false) { callbacks.onConsentAudioOnly(prompt.provider) })
         } else {
-            actions.addView(cardButton("取消", primary = false) { callbacks.onConsentDecline(prompt) })
+            val decline = if (prompt is ConsentPrompt.Selection) "不同意" else "取消"
+            actions.addView(cardButton(decline, primary = false) { callbacks.onConsentDecline(prompt) })
         }
         actions.addView(cardButton("同意並繼續", primary = true) { callbacks.onConsentAccept(prompt) })
         cardContainer.addView(title)

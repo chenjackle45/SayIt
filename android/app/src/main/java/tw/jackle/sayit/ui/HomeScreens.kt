@@ -286,7 +286,7 @@ private fun RecordsTab(
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             ) {
                                 Text(
-                                    text = if (record.wasEnhanced) "已整理" else "原文",
+                                    text = if (record.isEdit) "已修改" else if (record.wasEnhanced) "已整理" else "原文",
                                     color = if (record.wasEnhanced) c.good else c.secondary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -374,7 +374,7 @@ fun RecordDetailScreen(
         Text(dateFmt.format(Date(record.createdAtMs)), color = c.secondary, fontSize = 14.5.sp)
         Spacer(Modifier.height(12.dp))
         if (record.wasEnhanced) {
-            AppSegments(listOf("整理後", "原文"), version, onSelect = {
+            AppSegments(if (record.isEdit) listOf("修改後", "說的指令") else listOf("整理後", "原文"), version, onSelect = {
                 version = it
                 copied = false
             })
@@ -398,7 +398,7 @@ fun RecordDetailScreen(
             copied = true
         }
         Spacer(Modifier.height(12.dp))
-        val enhanceStr = record.enhanceMs?.let { " · 整理 ${formatDurationMs(it)}" }.orEmpty()
+        val enhanceStr = record.enhanceMs?.let { " · ${if (record.isEdit) "修改" else "整理"} ${formatDurationMs(it)}" }.orEmpty()
         Text(
             text = "${record.rawText.length} 字 · 錄音 ${formatDurationMs(record.recordMs)} · 轉文字 ${formatDurationMs(record.transcribeMs)}$enhanceStr",
             color = c.secondary,

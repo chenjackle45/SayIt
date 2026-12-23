@@ -10,6 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import tw.jackle.sayit.core.text.EnhancementProvider
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 
@@ -21,6 +22,7 @@ data class EnhancementRequestConfig(
     val wrapTranscript: Boolean = true,
     val threshold: Int = 8,
     val forceTraditionalChinese: Boolean = false,
+    val timeoutSeconds: Long = provider.timeoutSeconds,
 )
 
 data class EnhancementOutcome(
@@ -162,6 +164,34 @@ class TextEnhancementClient(
         }
     }
 
+    /**
+     * 照說出的指令修改選取的字。結果會直接蓋掉原文，所以沒寫完、空白或任何錯誤都丟 [EnhancementError]。
+     * 翻譯可能比原文長很多，不套長度防護；輸出語言由指令決定，不轉繁體。
+     */
+    suspend fun edit(
+        selected: String,
+        systemPrompt: String,
+        provider: EnhancementProvider,
+        model: String,
+        apiKey: String,
+        executor: (suspend (PreparedHttpRequest) -> Pair<Int, String>)? = null,
+    ): String = withContext(Dispatchers.IO) {
+        val config = EnhancementRequestConfig(
+            provider, model, { systemPrompt }, convertTranscript = false, wrapTranscript = false, timeoutSeconds = 30L,
+        )
+        try {
+            val prepared = buildRequest(selected, config, apiKey.trim())
+            val (status, body) = if (executor != null) executor(prepared) else execute(prepared)
+            val text = cleanOutput(parseResponse(body, status, provider), wrapTranscript = false)
+            if (!isFinished(body, provider)) throw EnhancementError("服務沒有寫完")
+            text.ifEmpty { throw EnhancementError("修改結果空白") }
+        } catch (_: InterruptedIOException) {
+            throw EnhancementError("修改逾時")
+        } catch (_: IOException) {
+            throw EnhancementError("連線失敗")
+        }
+    }
+
     private suspend fun execute(prepared: PreparedHttpRequest): Pair<Int, String> {
         val client = baseClient.newBuilder()
             .connectTimeout(prepared.timeoutSeconds, TimeUnit.SECONDS)
@@ -282,7 +312,7 @@ class TextEnhancementClient(
                 url = url,
                 headers = headers,
                 bodyJson = body.toString(),
-                timeoutSeconds = config.provider.timeoutSeconds,
+                timeoutSeconds = config.timeoutSeconds,
             )
         }
 
@@ -324,13 +354,26 @@ class TextEnhancementClient(
                     if (!finish.isNullOrEmpty() && finish != "STOP" && finish != "MAX_TOKENS") {
                         throw EnhancementError("服務未完成整理")
                     }
-                    candidate?.optJSONObject("content")
-                        ?.optJSONArray("parts")
-                        ?.optJSONObject(0)
-                        ?.optString("text", "")
+                    // 長回答可能分成好幾段，只拿第一段會少字
+                    val parts = candidate?.optJSONObject("content")?.optJSONArray("parts")
+                    (0 until (parts?.length() ?: 0)).mapNotNull { parts?.optJSONObject(it) }
+                        .filterNot { it.optBoolean("thought") }
+                        .joinToString("") { it.optString("text", "") }
                 }
             }
             return jsTrim(text.orEmpty())
+        }
+
+        /** 四家各自用不同欄位說明有沒有寫完；到達長度上限時文字只有前半段。 */
+        private fun isFinished(body: String, provider: EnhancementProvider): Boolean {
+            val json = JSONObject(body)
+            val reason = when (provider) {
+                EnhancementProvider.GROQ, EnhancementProvider.OPENAI ->
+                    json.optJSONArray("choices")?.optJSONObject(0)?.optString("finish_reason")
+                EnhancementProvider.ANTHROPIC -> json.optString("stop_reason")
+                EnhancementProvider.GEMINI -> json.optJSONArray("candidates")?.optJSONObject(0)?.optString("finishReason")
+            }
+            return reason in setOf("stop", "end_turn", "STOP")
         }
 
         fun jsTrim(text: String): String = text.trim(*JS_WHITESPACE_CHARS)

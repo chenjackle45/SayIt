@@ -15,6 +15,8 @@ data class LocalRecord(
     val recordMs: Long,
     val transcribeMs: Long,
     val enhanceMs: Long?,
+    /** 選字後用說的改：原文是說出的指令，結果是改好的字。 */
+    val isEdit: Boolean = false,
 ) {
     val displayText: String
         get() = finalText ?: rawText
@@ -28,6 +30,7 @@ data class LocalRecord(
         put("recordMs", recordMs)
         put("transcribeMs", transcribeMs)
         if (enhanceMs != null) put("enhanceMs", enhanceMs) else put("enhanceMs", JSONObject.NULL)
+        put("isEdit", isEdit)
     }
 
     companion object {
@@ -43,6 +46,7 @@ data class LocalRecord(
                 recordMs = json.getLong("recordMs"),
                 transcribeMs = json.getLong("transcribeMs"),
                 enhanceMs = enhanceRaw,
+                isEdit = json.optBoolean("isEdit"),
             )
         }
     }
