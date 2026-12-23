@@ -4,7 +4,7 @@
 
 ## 中文
 
-SayIt（Mac、Windows、iOS 鍵盤、Android 鍵盤）是把你說的話轉成文字的工具。SayIt **沒有自己的伺服器**，開發者收不到你的錄音、文字或金鑰。
+SayIt（Mac、Windows、iOS 鍵盤、Android 鍵盤）是把你說的話轉成文字的工具。SayIt **沒有自己的伺服器**，開發者不會收集你的錄音、文字或金鑰。電腦版出錯時會自動送出錯誤資訊，開發者看得到，可能帶到部分文字，見下方「錯誤回報」。
 
 ### 會送出去的資料
 - **錄音**：送出時，錄音直接從裝置傳到你選用的語音辨識服務（預設 Groq）轉成文字。
@@ -61,7 +61,7 @@ SayIt（Mac、Windows、iOS 鍵盤、Android 鍵盤）是把你說的話轉成�
 
 ## English
 
-SayIt (Mac, Windows, iOS keyboard, and Android keyboard) turns your speech into text. SayIt **has no servers of its own**; the developer never receives your audio, text, or API keys.
+SayIt (Mac, Windows, iOS keyboard, and Android keyboard) turns your speech into text. SayIt **has no servers of its own**, and the developer does not collect your audio, text, or API keys. When the computer app hits an error, it automatically sends error information that the developer can see and that may contain some text; see "Error reports" below.
 
 ### Data that leaves your device
 - **Audio**: when you submit a recording, it goes directly from your device to your speech-to-text service (Groq by default).
