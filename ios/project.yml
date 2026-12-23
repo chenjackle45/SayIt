@@ -121,10 +121,22 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tw.jackle.sayit.tests
         GENERATE_INFOPLIST_FILE: YES
+  SayItUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+        includes: ["**/*.swift"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tw.jackle.sayit.uitests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: SayIt
 schemes:
   SayIt:
     build:
       targets:
         SayIt: all
     test:
-      targets: [SayItTests]
+      targets: [SayItTests, SayItUITests]

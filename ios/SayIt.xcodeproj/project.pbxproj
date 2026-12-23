@@ -34,6 +34,7 @@
 		2972BC72B8B1673B1B030411 /* LICENSE.opencc-js in Resources */ = {isa = PBXBuildFile; fileRef = 474E74228E029DDB80F680F7 /* LICENSE.opencc-js */; };
 		2B52CED287CBC10380F41EED /* MainAppView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E3B6D744F31DA91D4C16EFA /* MainAppView.swift */; };
 		2CA2EE42D20F22FBFE28D0A4 /* SharedKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23E30FADF1045C156DEBD8B0 /* SharedKeychain.swift */; };
+		2D0BFF7AD54B1E7A5C220309 /* OnboardingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D4EA6E4AB31B3B4945DFAE4 /* OnboardingUITests.swift */; };
 		2E95F48DD09F397F2A09CCF3 /* KeyboardEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89F0452692C60E37962F0ACF /* KeyboardEnvironment.swift */; };
 		3242494333DE0633498D5742 /* ExperimentDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B2BD790F2B5875A251EC07A /* ExperimentDiagnostics.swift */; };
 		34063D233E17BF072520E781 /* models.json in Resources */ = {isa = PBXBuildFile; fileRef = 052CBBE3A57B91D8CF56DBC8 /* models.json */; };
@@ -140,6 +141,13 @@
 			remoteGlobalIDString = 3C100EB596D1A5F57D8E7A18;
 			remoteInfo = SayItKeyboard;
 		};
+		70E12F49BDB4BA59464DEFBC /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7BB6086046F49669100D0BE4 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8F86AD8C9F6B4A4C4524329A;
+			remoteInfo = SayIt;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -165,6 +173,7 @@
 		1059577138D0FE95F08EBD81 /* TextEnhancement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextEnhancement.swift; sourceTree = "<group>"; };
 		13FAA358B9001F7C2B9F8827 /* RecordingSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingSessionTests.swift; sourceTree = "<group>"; };
 		16A5C627F139457D0044A98D /* SyncSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncSnapshotTests.swift; sourceTree = "<group>"; };
+		1D4EA6E4AB31B3B4945DFAE4 /* OnboardingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingUITests.swift; sourceTree = "<group>"; };
 		1F26017D8BCF10F3253BB19A /* cn2tw.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = cn2tw.bin; sourceTree = "<group>"; };
 		22947FDBA0E322D2DA9447A3 /* TraditionalChineseConverterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraditionalChineseConverterTests.swift; sourceTree = "<group>"; };
 		23E30FADF1045C156DEBD8B0 /* SharedKeychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedKeychain.swift; sourceTree = "<group>"; };
@@ -210,6 +219,7 @@
 		AD25A3742E036B1EB723B9F8 /* GroqTranscription.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroqTranscription.swift; sourceTree = "<group>"; };
 		AE48313CB8DD68B590393BED /* KeyboardWaveLevelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardWaveLevelTests.swift; sourceTree = "<group>"; };
 		B12E538F46CA4E039C6B54DE /* SpeechRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechRequest.swift; sourceTree = "<group>"; };
+		B4CFE223B3C0E813CCD15803 /* SayItUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SayItUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B74D511431132DC01C945D86 /* KeyboardPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPresentationTests.swift; sourceTree = "<group>"; };
 		B9FC19067C1958DCABCF5B28 /* KeyboardPreviewOptionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPreviewOptionsTests.swift; sourceTree = "<group>"; };
 		BB0B6C82E2692FBA2CE72A15 /* SharedKeychainTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedKeychainTests.swift; sourceTree = "<group>"; };
@@ -266,6 +276,7 @@
 				F17F947FB3390C5B1FEC4564 /* sync-alignment */,
 				75D9EDF8B2596BF56604F7DC /* sync-ios */,
 				EC8523E8E67F3E3C9FA18475 /* Tests */,
+				A8C68C7D4C19886E74D04322 /* UITests */,
 				932443B985F40D816A0FD3B7 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -276,6 +287,7 @@
 				A89BAB57F71A7F5E2FBB982E /* SayIt.app */,
 				4AF718D60DA8BDE4922F2009 /* SayItKeyboard.appex */,
 				FFACADAE41C831EF23C8BA0A /* SayItTests.xctest */,
+				B4CFE223B3C0E813CCD15803 /* SayItUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -289,6 +301,14 @@
 			);
 			name = OpenCC;
 			path = Generated/OpenCC;
+			sourceTree = "<group>";
+		};
+		A8C68C7D4C19886E74D04322 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				1D4EA6E4AB31B3B4945DFAE4 /* OnboardingUITests.swift */,
+			);
+			path = UITests;
 			sourceTree = "<group>";
 		};
 		D5368688F97DCA95208246D6 /* Fixtures */ = {
@@ -391,6 +411,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		106925F20E0CA1189E7A5FB7 /* SayItUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8B9420409490AAB9D8EEB41C /* Build configuration list for PBXNativeTarget "SayItUITests" */;
+			buildPhases = (
+				0B874E958B102D1773A5CEC7 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C2ECCB8903AC2549DEFAFAF8 /* PBXTargetDependency */,
+			);
+			name = SayItUITests;
+			packageProductDependencies = (
+			);
+			productName = SayItUITests;
+			productReference = B4CFE223B3C0E813CCD15803 /* SayItUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		3C100EB596D1A5F57D8E7A18 /* SayItKeyboard */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 5B8970DE8D6C6481563E69B0 /* Build configuration list for PBXNativeTarget "SayItKeyboard" */;
@@ -457,6 +495,11 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					106925F20E0CA1189E7A5FB7 = {
+						DevelopmentTeam = G9J8D2T6DV;
+						ProvisioningStyle = Automatic;
+						TestTargetID = 8F86AD8C9F6B4A4C4524329A;
+					};
 					3C100EB596D1A5F57D8E7A18 = {
 						DevelopmentTeam = G9J8D2T6DV;
 						ProvisioningStyle = Automatic;
@@ -488,6 +531,7 @@
 				8F86AD8C9F6B4A4C4524329A /* SayIt */,
 				3C100EB596D1A5F57D8E7A18 /* SayItKeyboard */,
 				AF7516D28F6E79328B3B5FF5 /* SayItTests */,
+				106925F20E0CA1189E7A5FB7 /* SayItUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -585,6 +629,14 @@
 				720DFF0B9BE153687ABAAF3D /* TextEnhancement.swift in Sources */,
 				79B44EED313ABFB665F03739 /* TraditionalChineseConverter.swift in Sources */,
 				6B2FD76AE96126DFAA4298D8 /* WebAudioCapture.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0B874E958B102D1773A5CEC7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2D0BFF7AD54B1E7A5C220309 /* OnboardingUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -690,6 +742,11 @@
 			target = 3C100EB596D1A5F57D8E7A18 /* SayItKeyboard */;
 			targetProxy = 2B55DD51B93352EC026FC647 /* PBXContainerItemProxy */;
 		};
+		C2ECCB8903AC2549DEFAFAF8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8F86AD8C9F6B4A4C4524329A /* SayIt */;
+			targetProxy = 70E12F49BDB4BA59464DEFBC /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -726,6 +783,23 @@
 			};
 			name = Debug;
 		};
+		24A66389FF92E88F06234B32 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = tw.jackle.sayit.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = SayIt;
+			};
+			name = Release;
+		};
 		28DE11651DD9F35360CF82FD /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -741,6 +815,23 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
+		};
+		3D8B4EEF4C42B1B22DF6B7B9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = tw.jackle.sayit.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = SayIt;
+			};
+			name = Debug;
 		};
 		4563C4A62819F7E17D000C37 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -933,6 +1024,15 @@
 			buildConfigurations = (
 				8474BE9CCEC865FF0D59DB2D /* Debug */,
 				0D5D8A568CFB88CF88D1C12E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		8B9420409490AAB9D8EEB41C /* Build configuration list for PBXNativeTarget "SayItUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3D8B4EEF4C42B1B22DF6B7B9 /* Debug */,
+				24A66389FF92E88F06234B32 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
