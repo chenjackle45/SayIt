@@ -190,6 +190,9 @@ final class LocalRecordsTests: XCTestCase {
         XCTAssertEqual(Set((first + second).map(\.id)).count, 100)
     }
 
+    /// 寫記錄排在低優先權的背景佇列，機器忙時會晚很久才輪到（GitHub 上量到約 7 秒）；提早放棄的話，晚到的回呼還會打進下一條測試。
+    private let writerWait: TimeInterval = 60
+
     func testWriterIsNonblockingAndReportsFailureMessage() {
         let writer = LocalRecordWriter()
         let started = expectation(description: "背景開始")
@@ -205,9 +208,9 @@ final class LocalRecordsTests: XCTestCase {
             completed.fulfill()
         })
         // enqueue 已返回，背景仍卡在清理／寫入；主執行緒可繼續插字。
-        wait(for: [started], timeout: 2)
+        wait(for: [started], timeout: writerWait)
         release.signal()
-        wait(for: [completed], timeout: 2)
+        wait(for: [completed], timeout: writerWait)
     }
 
     func testWriterSuccessAndFallbackFinalText() throws {
@@ -220,7 +223,7 @@ final class LocalRecordsTests: XCTestCase {
             XCTAssertNil(message)
             completed.fulfill()
         })
-        wait(for: [completed], timeout: 2)
+        wait(for: [completed], timeout: writerWait)
         let saved = try XCTUnwrap(store.list(retention: .forever).first)
         XCTAssertFalse(saved.wasEnhanced)
         XCTAssertEqual(saved.finalText ?? saved.rawText, "裡面的頭髮")
@@ -315,10 +318,10 @@ final class LocalRecordsTests: XCTestCase {
             XCTAssertNil(message)
             completed.fulfill()
         })
-        wait(for: [entered], timeout: 2)
+        wait(for: [entered], timeout: writerWait)
         try app.deleteAll()
         release.signal()
-        wait(for: [completed], timeout: 2)
+        wait(for: [completed], timeout: writerWait)
         XCTAssertEqual(try app.list(retention: .forever), [value])
         try app.deleteAll()
         XCTAssertTrue(try app.list(retention: .forever).isEmpty)
