@@ -26,7 +26,7 @@ final class RecordingSessionTests: XCTestCase {
         _ = session.finish(id: id, reason: .userStop)
         XCTAssertTrue(session.receive(id: id, text: "完成"))
         try FileManager.default.removeItem(at: file)
-        session.insertResult { _ in }
+        session.insertResult(into: UUID()) { _ in }
         XCTAssertEqual(session.state, .inserted)
         XCTAssertNotNil(session.lastError)
         XCTAssertNil(session.pendingDuration)
@@ -43,7 +43,7 @@ final class RecordingSessionTests: XCTestCase {
         let directory = file.deletingLastPathComponent()
         let moved = directory.appendingPathExtension("moved")
         try FileManager.default.moveItem(at: directory, to: moved)
-        session.insertResult { _ in }
+        session.insertResult(into: UUID()) { _ in }
         XCTAssertNotNil(session.lastError)
         XCTAssertTrue(session.canBegin)
         XCTAssertNil(session.pendingDuration)
@@ -59,7 +59,7 @@ final class RecordingSessionTests: XCTestCase {
         _ = session.finish(id: id, reason: .userStop)
         XCTAssertTrue(session.receive(id: id, text: "完成"))
         try FileManager.default.removeItem(at: file)
-        session.insertResult { _ in }
+        session.insertResult(into: UUID()) { _ in }
         XCTAssertNotNil(session.lastError)
         session.preserve()
         XCTAssertTrue(session.canBegin)
@@ -94,12 +94,12 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: pcm.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: upload.file.path))
         var inserts = 0
-        session.insertResult { text in
+        session.insertResult(into: UUID()) { text in
             XCTAssertEqual(text, "完成")
             XCTAssertTrue(FileManager.default.fileExists(atPath: pcm.path), "插字完成後才刪")
             inserts += 1
         }
-        session.insertResult { _ in inserts += 1 }
+        session.insertResult(into: UUID()) { _ in inserts += 1 }
         XCTAssertEqual(inserts, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: pcm.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: upload.file.path))
@@ -131,7 +131,7 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), bytes)
         XCTAssertNil(restored.id)
         var inserts = 0
-        restored.insertResult { _ in inserts += 1 }
+        restored.insertResult(into: UUID()) { _ in inserts += 1 }
         XCTAssertEqual(inserts, 0)
         XCTAssertFalse(restored.begin(id: UUID()))
         XCTAssertEqual(KeyboardPresentation.pendingRecordingTitle(seconds: 2), "上一段沒送出（0 分 2 秒）")
@@ -217,7 +217,7 @@ final class RecordingSessionTests: XCTestCase {
         var rebuilt = recordingSession(directory: file.deletingLastPathComponent())
         XCTAssertEqual(rebuilt.pendingDuration, 2)
         XCTAssertNil(rebuilt.id)
-        var inserts = 0; rebuilt.insertResult { _ in inserts += 1 }
+        var inserts = 0; rebuilt.insertResult(into: UUID()) { _ in inserts += 1 }
         XCTAssertEqual(inserts, 0)
         XCTAssertEqual(try Data(contentsOf: file), Data(repeating: 7, count: 64_000))
     }

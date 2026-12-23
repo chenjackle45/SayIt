@@ -48,6 +48,30 @@ final class KeyboardPresentationTests: XCTestCase {
         }
     }
 
+    /// 系統把編號宣告成一定有值，輸入框被收走時卻回傳空值；直接讀會當掉。
+    func testDocumentIdentifierToleratesMissingValue() {
+        final class Proxy: NSObject { @objc dynamic var documentIdentifier: NSUUID? }
+        let proxy = Proxy()
+        XCTAssertNil(KeyboardPresentation.documentIdentifier(of: proxy))
+        let id = UUID()
+        proxy.documentIdentifier = id as NSUUID
+        XCTAssertEqual(KeyboardPresentation.documentIdentifier(of: proxy), id)
+    }
+
+    func testMissingDocumentNeverClearsOrRestores() throws {
+        XCTAssertNil(ClearUndo(document: nil, selected: nil, after: nil, read: { "甲" }, delete: { XCTFail("沒有編號不可刪字") }))
+        var text = "甲"
+        let undo = try XCTUnwrap(ClearUndo(document: UUID(), selected: nil, after: nil, read: { text }, delete: { text.removeLast() }))
+        XCTAssertTrue(text.isEmpty)
+        XCTAssertFalse(undo.matches(document: nil, before: "", after: nil, selected: nil))
+    }
+
+    func testMissingDocumentDropsVoiceComma() throws {
+        XCTAssertNil(VoiceComma(document: nil, text: "甲，", previous: "前", after: "前甲，"))
+        let mark = try XCTUnwrap(VoiceComma(document: UUID(), text: "甲，", previous: "前", after: "前甲，"))
+        XCTAssertNil(mark.revalidated(document: nil, before: "前甲，", selected: nil))
+    }
+
     func testClearStopsAfterFiftyBatchesOrIdenticalContext() {
         let distinct = String((0..<51).map { Character(UnicodeScalar(0x4E00 + $0)!) })
         for (original, remaining, width) in [(distinct, String(distinct.prefix(1)), 1),

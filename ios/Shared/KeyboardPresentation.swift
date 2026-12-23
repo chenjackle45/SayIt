@@ -42,6 +42,9 @@ enum KeyboardPresentation {
         }
     }
 
+    /// 系統宣告編號一定有值，輸入框被收走時卻回傳空值，直接讀會當掉；改用 key-value 讀。
+    static func documentIdentifier(of proxy: NSObject) -> UUID? { proxy.value(forKey: "documentIdentifier") as? UUID }
+
     static func movesEditingKeysToBottom(issue: KeyboardEnvironmentIssue?, consent: Bool) -> Bool {
         issue != nil || consent
     }
@@ -112,15 +115,15 @@ struct VoiceComma {
     private let document: UUID
     private let suffix: String
 
-    init?(document: UUID, text: String, previous: String?, after: String?) {
-        guard text.hasSuffix("，"), let previous, let after, after != previous,
+    init?(document: UUID?, text: String, previous: String?, after: String?) {
+        guard let document, text.hasSuffix("，"), let previous, let after, after != previous,
               after.hasSuffix(previous.suffix(20) + text) else { return nil }
         self.document = document
         // 首次確認插入邊界後，宿主回呼可能只保留游標前的短片段。
         suffix = String(after.suffix(20))
     }
 
-    func revalidated(document: UUID, before: String?, selected: String?) -> Self? {
+    func revalidated(document: UUID?, before: String?, selected: String?) -> Self? {
         guard self.document == document, selected?.isEmpty != false,
               before?.hasSuffix(suffix) == true else { return nil }
         return self
@@ -163,10 +166,10 @@ struct ClearUndo {
     private let after: String?
     private let deadline: TimeInterval
 
-    init?(document: UUID, selected: String?, after: @autoclosure () -> String?,
+    init?(document: UUID?, selected: String?, after: @autoclosure () -> String?,
           read: () -> String?, delete: () -> Void,
           now: @autoclosure () -> TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        guard (selected ?? "").isEmpty else { return nil }
+        guard let document, (selected ?? "").isEmpty else { return nil }
         var context = read()
         var removed = ""
         var remaining = 10_000
@@ -189,7 +192,7 @@ struct ClearUndo {
         deadline = now() + 5
     }
 
-    func matches(document: UUID, before: String?, after: String?, selected: String?,
+    func matches(document: UUID?, before: String?, after: String?, selected: String?,
                  now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
         now < deadline && self.document == document && self.before == before &&
             self.after == after && (selected ?? "").isEmpty
