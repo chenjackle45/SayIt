@@ -200,6 +200,9 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
   // （先顯示具體錯誤）。不能用 canRetry 判斷——錯誤停留期間收到的其他錯誤會沿用舊的重送狀態
   let retryHintRecordSave: Promise<boolean> | null = null;
   let stoppedEpoch = -1;
+  // 已要求啟動麥克風、還沒走到正常停止。重送途中錄新一輪時 status 仍是 transcribing，ESC 不能只看 status。
+  // 取消時不歸零：頂多多送一次停止，後端沒在錄就忽略
+  let isMicrophoneOpen = false;
   const hasUnsavedRecording = ref(false);
   const isTimeLimitReached = ref(false);
   const isSavingRecording = ref(false);
@@ -1085,7 +1088,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     // 無條件重置 isRecording，避免永久鎖死
     isRecording.value = false;
 
-    if (currentStatus === "recording" && !isSavingRecording.value) {
+    if (isMicrophoneOpen || (currentStatus === "recording" && !isSavingRecording.value)) {
       void invoke("stop_recording").catch(() => {});
       stopElapsedTimer();
     }
@@ -1192,10 +1195,11 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         delayedMuteTimer = null;
         void muteSystemAudioIfEnabled();
       }, START_SOUND_DURATION_MS);
+      isMicrophoneOpen = true;
       await invoke("start_recording", {
         deviceName: useSettingsStore().selectedAudioInputDeviceName,
       });
-      if (isAborted.value) return;
+      if (isAborted.value || probeEpoch !== recordingEpoch) return;
       startElapsedTimer();
       transitionTo("recording", t("voiceFlow.recording"));
       writeInfoLog("useVoiceFlowStore: recording started");
@@ -1232,6 +1236,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         clearDelayedMuteTimer();
         void restoreSystemAudio();
         void invoke("stop_recording").catch(() => {});
+        // 被這輪取代的重送不會再收尾，先把狀態放回待機
+        status.value = "idle";
         // 世代 +1：這輪錄音被雙擊靜默取消，途中的選取偵測回呼全部失效
         recordingEpoch += 1;
         isRecording.value = false;
@@ -1293,6 +1299,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     let rmsEnergyLevel = 0;
 
     try {
+      isMicrophoneOpen = false;
       const stopResult = await invoke<StopRecordingResult>("stop_recording");
       if (isAborted.value || stopEpoch !== recordingEpoch) return;
       recordingDurationMs = stopResult.recordingDurationMs;

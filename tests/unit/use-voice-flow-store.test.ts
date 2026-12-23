@@ -3928,6 +3928,89 @@ describe("useVoiceFlowStore", () => {
       vi.useRealTimers();
     });
 
+    it("按住模式：按兩下取消後麥克風才啟動完，不會停在錄音中，之後照樣能錄", async () => {
+      vi.useFakeTimers();
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      const microphone = createDeferredPromise<undefined>();
+      const base = createMockInvokeHandler({});
+      let startCount = 0;
+      mockInvoke.mockImplementation(async (cmd: string) => (cmd === "start_recording" && startCount++ === 0 ? microphone.promise : base(cmd)));
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.advanceTimersByTimeAsync(100);
+      triggerHotkeyEvent("hotkey:released");
+      await vi.advanceTimersByTimeAsync(150);
+      triggerHotkeyEvent("hotkey:mode-toggle");
+      await vi.advanceTimersByTimeAsync(100);
+      microphone.resolvePromise(undefined);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(store.status).toBe("idle");
+
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.advanceTimersByTimeAsync(100);
+      expect(store.status).toBe("recording");
+      store.cleanup();
+      vi.useRealTimers();
+    });
+
+    /** 重送還沒回來時按住錄新一輪，麥克風也還沒啟動完。 */
+    async function recordDuringRetryWithSlowMicrophone(store: ReturnType<typeof useVoiceFlowStore>) {
+      await setupFailedTranscription(store);
+      vi.useFakeTimers();
+      const microphone = createDeferredPromise<undefined>();
+      const retryResult = createDeferredPromise<unknown>();
+      const base = createMockInvokeHandler({});
+      mockInvoke.mockClear();
+      mockInvoke.mockImplementation(async (cmd: string) => {
+        if (cmd === "start_recording") return microphone.promise;
+        if (cmd === "retranscribe_from_file") return retryResult.promise;
+        return base(cmd);
+      });
+      const retry = store.handleRetryTranscription();
+      await vi.advanceTimersByTimeAsync(0);
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.advanceTimersByTimeAsync(100);
+      const finishRetry = async () => {
+        retryResult.resolvePromise({ rawText: "舊的重送", transcriptionDurationMs: 300, noSpeechProbability: 0.01 });
+        await retry;
+      };
+      return { microphone, finishRetry };
+    }
+
+    it.each(["還按著", "剛放開"])("重送途中錄新一輪，麥克風還沒啟動完、快捷鍵%s就按 ESC：要關掉麥克風", async (key) => {
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      const { microphone, finishRetry } = await recordDuringRetryWithSlowMicrophone(store);
+      if (key === "剛放開") triggerHotkeyEvent("hotkey:released");
+      triggerHotkeyEvent("escape:pressed");
+      microphone.resolvePromise(undefined);
+      await finishRetry();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(mockInvoke).toHaveBeenCalledWith("stop_recording");
+      expect(mockInvoke).not.toHaveBeenCalledWith("paste_text", expect.anything());
+      expect(store.status).toBe("idle");
+      store.cleanup();
+      vi.useRealTimers();
+    });
+
+    it.each(["成功", "失敗"])("重送途中按兩下切換模式，麥克風晚到的%s不會讓畫面停在轉錄中", async (late) => {
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      const { microphone, finishRetry } = await recordDuringRetryWithSlowMicrophone(store);
+      triggerHotkeyEvent("hotkey:released");
+      await vi.advanceTimersByTimeAsync(150);
+      triggerHotkeyEvent("hotkey:mode-toggle");
+      await vi.advanceTimersByTimeAsync(100);
+      if (late === "成功") microphone.resolvePromise(undefined);
+      else microphone.rejectPromise(new Error("microphone failed"));
+      await finishRetry();
+      await vi.advanceTimersByTimeAsync(7000);
+      expect(store.status).toBe("idle");
+      expect(store.modeSwitchLabel).toBe("");
+      store.cleanup();
+      vi.useRealTimers();
+    });
+
     it("切換模式後馬上錄音，提示到期時狀態仍是錄音中", async () => {
       vi.useFakeTimers();
       const store = useVoiceFlowStore();
