@@ -280,7 +280,7 @@ final class FakeSyncKeychain: SyncKeychain {
         XCTAssertTrue(try request.answer(true))
         XCTAssertEqual(try SpeechRequest(.record, store: store).snapshot?.model, "gemini-3.5-flash-lite")
         let result = await TextEnhancement.process(raw: "测试", snapshot: request.snapshotResult,
-            hasSync: request.hasSync, read: request.read, isCurrent: { true }, hasFullAccess: { true },
+            hasSync: request.usesTranscriptLocale, read: request.read, isCurrent: { true }, hasFullAccess: { true },
             convert: { _ in XCTFail(); return "" }, send: { url in
                 XCTAssertEqual(url.url?.host, "api.openai.com")
                 let body = try JSONSerialization.jsonObject(with: XCTUnwrap(url.httpBody)) as? [String: Any]
@@ -292,7 +292,7 @@ final class FakeSyncKeychain: SyncKeychain {
         try store.setKey(nil, for: .openai)
         XCTAssertEqual(try SpeechRequest(.record, store: store).snapshot?.provider, .openai)
         let missing = await TextEnhancement.process(raw: "测试", snapshot: request.snapshotResult,
-            hasSync: request.hasSync, forceTraditional: true, read: request.read, isCurrent: { true },
+            hasSync: request.usesTranscriptLocale, forceTraditional: true, read: request.read, isCurrent: { true },
             hasFullAccess: { true }, convert: { _ in "測試" })
         XCTAssertEqual(missing.text, "測試")
         XCTAssertEqual(missing.reason, "未設定 OpenAI 金鑰")
@@ -443,7 +443,7 @@ final class FakeSyncKeychain: SyncKeychain {
             if step == 3 { try store.selectScan(false) }
             let value = try store.effectiveSettings(expecting: store.source())
             XCTAssertTrue(value.hasSync)
-            XCTAssertTrue(try SpeechRequest(.record, store: store).hasSync)
+            XCTAssertTrue(try SpeechRequest(.record, store: store).usesTranscriptLocale)
             XCTAssertTrue(value.canFollow)
             XCTAssertEqual(value.snapshot.provider, .gemini)
             XCTAssertEqual(value.snapshot.model, "gemini-3.6-flash")

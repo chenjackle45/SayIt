@@ -48,6 +48,7 @@ extension SharedKeychain: SyncKeychain {}
     private let directory: URL?
     private let defaults: UserDefaults
     let resources: Result<SyncPrompts, Error>
+    let phoneVocabulary: PhoneVocabularyFile
 
     init(keychain: SyncKeychain,
          container: URL? = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: RecordPreferences.group),
@@ -58,6 +59,7 @@ extension SharedKeychain: SyncKeychain {}
         self.resources = resources
         self.keychain = keychain
         directory = container?.appendingPathComponent("scan", isDirectory: true)
+        phoneVocabulary = PhoneVocabularyFile(directory: container?.appendingPathComponent("vocabulary", isDirectory: true))
         if isMainApp { try? cleanup(keeping: local()?.version) }
     }
 
@@ -72,6 +74,12 @@ extension SharedKeychain: SyncKeychain {}
         nonmutating set {
             defaults.set(newValue.map { ["provider": $0.provider.rawValue, "model": $0.model] }, forKey: "enhancementChoice")
         }
+    }
+
+    /// 手機選的說話語言，例如 zh-TW、auto；nil 是跟電腦一致，沒同步過就是自動偵測。
+    var localLanguage: String? {
+        get { defaults.string(forKey: "transcriptionLanguage") }
+        nonmutating set { defaults.set(newValue, forKey: "transcriptionLanguage") }
     }
 
     private var localPrompt: [String: String] {
@@ -118,6 +126,16 @@ extension SharedKeychain: SyncKeychain {}
                 transcriptLocale: "zh-TW", provider: .groq, model: "", systemPrompt: prompt,
                 wrapTranscript: true, threshold: 0, updatedAt: "")
         }
+        if let language = localLanguage {
+            // 內建的自動偵測指示沒有廣東話版，改用繁體中文版
+            let auto = prompts.content.autoByUiLocale
+            let locale = language != "auto" ? language : auto[settings.transcriptLocale] == nil ? "zh-TW" : settings.transcriptLocale
+            // iCloud 只送來指示文字，跟內建的一模一樣才換語言；其他的當成使用者自己寫的，不動
+            if let mode = prompts.builtInMode(of: settings),
+               let text = (language == "auto" ? auto : prompts.content.byLocale)[locale]?[mode] { settings.systemPrompt = text }
+            settings.language = SyncPrompts.whisperLanguage(language)
+            settings.transcriptLocale = locale
+        }
         let prompt = localPrompt
         if let mode = prompt["mode"] {
             let localized = settings.language == nil ? prompts.content.autoByUiLocale : prompts.content.byLocale
@@ -138,6 +156,14 @@ extension SharedKeychain: SyncKeychain {}
             settings.model = model.id
         }
         return (settings, synced != nil, synced != nil && choice != nil)
+    }
+
+    /// 加上手機的詞、拿掉隱藏的詞。讀不到手機詞庫時整串都不送，免得送出隱藏的詞；錄音照常轉文字。
+    func applyingPhoneVocabulary(to snapshot: IosSnapshot, expecting source: SyncSource) -> IosSnapshot {
+        var snapshot = snapshot
+        snapshot.whisperPrompt = (try? phoneVocabulary.read().whisperPrompt(synced: snapshot.whisperPrompt,
+            dictionary: (try? IosSyncedSettings.dictionary { try read($0, expecting: source) })?.terms.map(\.term) ?? [])) ?? ""
+        return snapshot
     }
 
     private func local() throws -> Local? {
