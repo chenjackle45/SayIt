@@ -1244,6 +1244,52 @@ describe("useVoiceFlowStore", () => {
     expect(store.status).toBe("success");
   });
 
+  // 24 個字錄 2.9 秒，約每秒 8.3 個字：一般人盡量講快做得到的速度。
+  // 依據 Cheng & Xu（Interspeech 2009）：四位台灣華語使用者盡量講快，平均每秒 9.3 個音節；另算按鍵前後約 0.3 秒。
+  // 「文字相同、語速超過某個門檻就刪一句」這類規則，門檻低於這個語速時，這條要紅。
+  it("#103 同一句真的講兩次（盡量講快，24 個字 2.9 秒）時，兩句都貼出去，而且只貼一次", async () => {
+    const saidTwice = "今天下午三點要跟客戶開會今天下午三點要跟客戶開會";
+    // 不讓 AI 整理參與：這條只驗辨識到的兩句有沒有原樣貼出去。
+    mockSettingsState.enhancementThresholdCharCount = saidTwice.length + 1;
+    mockInvoke.mockImplementation(
+      createMockInvokeHandler({
+        transcribeResult: {
+          rawText: saidTwice,
+          transcriptionDurationMs: 280,
+          noSpeechProbability: 0.05,
+        },
+        stopRecordingResult: {
+          recordingDurationMs: 2900,
+          peakEnergyLevel: 0.5,
+          rmsEnergyLevel: 0.1,
+        },
+      }),
+    );
+
+    const store = useVoiceFlowStore();
+    await store.initialize();
+
+    triggerHotkeyEvent("hotkey:pressed");
+    await vi.waitFor(() => {
+      expect(mockInvoke).toHaveBeenCalledWith("start_recording", {
+        deviceName: "",
+      });
+    });
+
+    triggerHotkeyEvent("hotkey:released");
+    await vi.waitFor(() => {
+      expect(store.status).toBe("success");
+    });
+
+    const pasteRequests = mockInvoke.mock.calls.filter(
+      ([command]) => command === "paste_text",
+    );
+    expect(pasteRequests).toHaveLength(1);
+    expect(pasteRequests[0][1]).toEqual(
+      expect.objectContaining({ text: saidTwice }),
+    );
+  });
+
   it("[P0] 正常語音應正常貼上", async () => {
     mockInvoke.mockImplementation(
       createMockInvokeHandler({
