@@ -10,6 +10,8 @@ SayIt（Mac、Windows、iOS 鍵盤、Android 鍵盤）是把你說的話轉成�
 - **錄音**：送出時，錄音直接從裝置傳到你選用的語音辨識服務（預設 Groq）轉成文字。
 - **轉出的文字**：如果你開了「AI 整理」，轉出的文字會送到你選的 AI 服務（Groq、OpenAI、Anthropic 或 Google Gemini）整理。
 - **你選取的文字（手機鍵盤）**：如果你先在輸入框選了字，再按 SayIt 鍵盤的麥克風說要怎麼改，那段選取的文字會和你說的指示一起送到你選的 AI 服務。沒有選字時，SayIt 不會送出輸入框裡的其他內容。SayIt 不保存選取的原文；開啟口述記錄時，會保存你說的指示和改好的結果。
+- **你選取的文字（電腦版）**：如果你先選了字，再錄音說要怎麼改，那段選取的文字會和你說的指示一起送到你選的 AI 服務。選取的原文、你說的指示和改好的結果會存進這台電腦的歷史記錄。
+- **前景視窗的文字（只有 Mac，預設關閉）**：在設定打開「參考螢幕上的文字」後，每次錄音時，SayIt 會讀取前景視窗看得到的文字，最多 1,200 字，和轉出的文字一起送到你選的 AI 服務，用來校正聽錯的專有名詞。只露出一部分的文字，可能會整段讀取。整理模式是「精簡」或「積極」時才會送出；自訂指示和修改選取的文字時不送。系統標示為密碼的欄位不讀。讀到的文字不存進歷史記錄，也不寫進記錄檔。
 - 這些服務如何保存、使用你的資料，**依各服務自己的政策，SayIt 無法控制，也不保證它們不保留資料**。請參考：
   - Groq 隱私權政策：https://groq.com/privacy-policy/
   - OpenAI：https://openai.com/policies/privacy-policy/
@@ -63,6 +65,8 @@ SayIt (Mac, Windows, iOS keyboard, and Android keyboard) turns your speech into 
 - **Audio**: when you submit a recording, it goes directly from your device to your speech-to-text service (Groq by default).
 - **Transcribed text**: if "AI cleanup" is on, the text is sent to the AI service you chose (Groq, OpenAI, Anthropic, or Google Gemini).
 - **Text you select (phone keyboards)**: if you select text in a field and then tap the mic on the SayIt keyboard to say how to change it, the selected text is sent with your spoken instruction to the AI service you chose. If nothing is selected, SayIt does not send anything else in the field. SayIt does not save the original selected text. If dictation records are on, it saves your instruction and the edited result.
+- **Text you select (computer)**: if you select text and then record how you want it changed, the selected text is sent with your spoken instruction to the AI service you chose. The original selected text, your instruction, and the edited result are saved in the history on that computer.
+- **Text in the front window (Mac only, off by default)**: if you turn on "Use on-screen text" in settings, SayIt reads the visible text in the front window each time you record, up to 1,200 characters, and sends it with the transcribed text to the AI service you chose, to fix misheard names and terms. Text that is only partly visible may be read in full. It is sent only in Minimal and Active modes, not with a custom prompt or when you edit selected text. Fields the system marks as password fields are not read. The text is not saved to history or written to log files.
 - How these services store and use your data is governed by **their own policies. SayIt cannot control this and does not guarantee they do not retain data.** See:
   - Groq: https://groq.com/privacy-policy/
   - OpenAI: https://openai.com/policies/privacy-policy/
