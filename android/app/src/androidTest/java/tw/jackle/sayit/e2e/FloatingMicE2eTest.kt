@@ -1,19 +1,23 @@
 package tw.jackle.sayit.e2e
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.UiAutomation
 import android.graphics.Rect
+import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.text.InputType
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.inspector.WindowInspector
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
+import androidx.core.os.bundleOf
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -36,6 +40,7 @@ import tw.jackle.sayit.core.text.EnhancementProvider
 import tw.jackle.sayit.floating.FloatingChip
 import tw.jackle.sayit.floating.FloatingMicView
 import tw.jackle.sayit.testhost.ImeTestHostActivity
+import tw.jackle.sayit.testhost.TestKeyboard
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -48,6 +53,7 @@ class FloatingMicE2eTest {
     private val app = instrumentation.targetContext.applicationContext as SayItApplication
     private val service = "tw.jackle.sayit/.floating.FloatingMicService"
     private val sayIt = "tw.jackle.sayit/.ime.SayItInputMethodService"
+    private val otherKeyboard = "tw.jackle.sayit.test/tw.jackle.sayit.testhost.TestKeyboard"
     private val audio get() = app.recordStore.floatingRecordingsDir
     private val original = mutableMapOf<String, String>()
     private lateinit var gboard: String
@@ -201,6 +207,67 @@ class FloatingMicE2eTest {
         expectText("alpha")
         assertEquals(gboard, shell("settings get secure default_input_method"))
         assertTrue(audio.listFiles().orEmpty().isEmpty())
+    }
+
+    private fun command(action: String, data: Bundle) = host.onActivity {
+        it.getSystemService(InputMethodManager::class.java).sendAppPrivateCommand(it.editor, action, data)
+    }
+
+    /** 接下來這段時間裡，按鈕上緣出現過的所有位置。不能用 locate()：它會等按鈕停住，跳上去又回來就看不到。 */
+    private fun topsAfter(action: String, data: Bundle): Set<Int?> {
+        val tops = mutableSetOf(button()?.top)
+        command(action, data)
+        val until = SystemClock.uptimeMillis() + 800
+        while (SystemClock.uptimeMillis() < until) { tops += button()?.top; SystemClock.sleep(10) }
+        return tops
+    }
+
+    /** 系統回報的鍵盤外框上緣，泡泡也算在內。 */
+    private fun outerTop(): Int {
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        val bounds = Rect()
+        waitFor {
+            automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }?.getBoundsInScreen(bounds)
+            !bounds.isEmpty
+        }
+        return bounds.top
+    }
+
+    private fun openWithOtherKeyboard(): Int {
+        shell("ime enable $otherKeyboard")
+        shell("ime set $otherKeyboard")
+        open()
+        return locate("浮動麥克風").top
+    }
+
+    @Test fun staysPutWhenKeyboardShowsBubble() {
+        val top = openWithOtherKeyboard()
+        val edge = outerTop()
+        for (shown in listOf(true, false)) {
+            assertEquals(setOf<Int?>(top), topsAfter("bubble", bundleOf("shown" to shown)))
+            assertEquals("泡泡沒有算進鍵盤範圍，這條測試就測不到東西", shown, outerTop() < edge)
+        }
+        // 泡泡還在的時候收起再打開，也是同樣的距離
+        command("bubble", bundleOf("shown" to true))
+        host.onActivity { it.hideKeyboard() }
+        waitFor { button() == null }
+        host.onActivity { it.showKeyboard() }
+        assertEquals(top, locate("浮動麥克風").top)
+    }
+
+    @Test fun followsKeyboardThatGetsShorter() {
+        val top = openWithOtherKeyboard()
+        topsAfter("keys", bundleOf("height" to TestKeyboard.KEYS - 60))
+        // 系統回報的位置會差一兩個像素
+        assertEquals(60f, (button()!!.top - top) / app.resources.displayMetrics.density, 2f)
+    }
+
+    /** 單手鍵盤：本體變窄，底部另有一條滿寬的導覽列。 */
+    @Test fun staysAboveNarrowKeyboard() {
+        val top = openWithOtherKeyboard()
+        assertEquals(setOf<Int?>(top), topsAfter("narrow", bundleOf("width" to 280)))
     }
 
     @Test fun returnsToGuideOnlyAfterGoingFromGuide() {
