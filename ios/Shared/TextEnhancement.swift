@@ -177,4 +177,33 @@ enum TextEnhancement {
             return Result(text: original, reason: reason)
         }
     }
+
+    /// 從記錄重新整理：使用者主動按的，不看字數門檻；一律等 30 秒，因為逾時的記錄正是最需要重新整理的。
+    @MainActor
+    static func reprocess(_ record: LocalRecord, agreedProvider: EnhancementProvider? = nil,
+                          snapshot: IosSnapshot, hasSync: Bool, forceTraditional: Bool,
+                          read: (SharedKeychain.Account) throws -> String?,
+                          send: (URLRequest) async throws -> (Data, Int)) async
+        -> Swift.Result<LocalRecord, GroqTranscription.Failure> {
+        // 同意視窗開著時，電腦可能同步來另一家服務；只送給剛才同意的那一家。
+        if let agreedProvider, agreedProvider != snapshot.provider {
+            return .failure(.init(message: "整理服務已改成 \(snapshot.provider.displayName)，請再按一次"))
+        }
+        var settings = snapshot
+        settings.threshold = 0
+        let began = Date()
+        let result = await process(raw: record.rawText, snapshot: .success(settings), hasSync: hasSync,
+            forceTraditional: forceTraditional, read: read, isCurrent: { true }, hasFullAccess: { true },
+            send: { request in
+                var request = request
+                request.timeoutInterval = 30
+                return try await send(request)
+            })
+        if let reason = result.reason { return .failure(.init(message: reason)) }
+        var updated = record
+        updated.finalText = result.text
+        updated.wasEnhanced = true
+        updated.enhanceMs = Int(Date().timeIntervalSince(began) * 1000)
+        return .success(updated)
+    }
 }

@@ -40,8 +40,8 @@ object FakeRecorder : PcmRecorder {
         onStopped: (error: String?) -> Unit,
     ) {
         val run = Run(onChunk, onStopped)
-        runs += run
         onStarted()
+        runs += run // 測試等的是這一筆，所以要先通知開始
     }
 
     override fun stop() {
@@ -49,6 +49,36 @@ object FakeRecorder : PcmRecorder {
         if (run.stopRequested) return
         run.stopRequested = true
         if (reportStopAutomatically) thread { run.reportStopped() }
+    }
+}
+
+/** 假整理服務：不連網，記下每次請求內容，依序回設定的答案。 */
+object FakeEnhancement : Interceptor {
+    val requests = CopyOnWriteArrayList<String>()
+    /** 依序要回的內容；用完回 [text]。空字串代表 HTTP 500。 */
+    val bodies = ConcurrentLinkedQueue<String>()
+    @Volatile var text = "Hello"
+    @Volatile var hold: CountDownLatch? = null
+
+    val client: OkHttpClient = OkHttpClient.Builder().addInterceptor(this).build()
+
+    fun reset() {
+        requests.clear()
+        bodies.clear()
+        text = "Hello"
+        hold = null
+    }
+
+    fun answer(text: String, finish: String = "stop"): String = org.json.JSONObject().put("choices", org.json.JSONArray().put(
+        org.json.JSONObject().put("finish_reason", finish).put("message", org.json.JSONObject().put("content", text)))).toString()
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        requests += Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
+        hold?.let { check(it.await(15, TimeUnit.SECONDS)) { "測試沒在 15 秒內放行整理回應" } }
+        val body = bodies.poll() ?: answer(text)
+        return Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+            .code(if (body.isEmpty()) 500 else 200).message("fake")
+            .body(body.toResponseBody("application/json".toMediaType())).build()
     }
 }
 

@@ -55,7 +55,7 @@ test('錄音檔、重送、上傳與整理共用固定來源，整理按來源�
   assert.match(controller, /prepare\(\.retry\(file\)\)/);
   assert.match(controller, /guard request\.prompt == nil else \{ render\(\); return \}/);
   assert.match(controller, /if try request\.answer\(agreed\) \{ resume\(request\) \}/);
-  assert.match(controller, /read: speech\.read, network: network, snapshot: speech\.snapshot/);
+  assert.match(controller, /read: speech\.read, network: network, snapshot: speech\.transcriptionSnapshot/);
   assert.match(controller, /try speech\.read\(account\)[^}]*\}\s*catch \{ readFailure = error/);
   assert.match(controller, /process\(raw: text, snapshot: speech\.snapshotResult,/);
   assert.match(controller, /if let readFailure, speech\.shouldPreserveRecording\(after: readFailure\) \{\s*self\.recording\.preserve\(\)[^}]*return\s*\}[^]*?self\.recording\.receive\(id: id, text: result\.text/);
@@ -160,4 +160,15 @@ test('整理方式只在啟用整理時出現，草稿跨頁保留，儲存鈕�
   assert.match(view, /TextEditor\(text: text\)/);
   assert.match(view, /disabled\(!model.store.canSavePrompt\(text.wrappedValue\)\)/);
   assert.match(read('App/OnboardingView.swift'), /model.settings.map \{[^]*?hasSync \? "已帶入.*: "使用內建指示"\s*\} \?\? "尚未收到設定"/);
+});
+
+test('詞庫讀不到時不能加詞；語言可以回到跟電腦一致', () => {
+  assert.match(read('App/MainAppView.swift').split('struct DictionaryView:')[1], /if let phone = model\.phoneVocabulary \{\s*HStack \{\s*TextField/);
+  const settings = read('App/SettingsView.swift');
+  assert.match(settings, /let hasSync = model\.settings\?\.hasSync == true\s*HStack[^]*?if hasSync \{ Text\("跟電腦一致"\)\.tag\(String\?\.none\) \}\s*ForEach\(SpeechLanguage\.allCases/);
+});
+
+test('從記錄重新整理也照手機選的語言輸出，跟錄音用同一條規則', () => {
+  const reprocess = read('App/AppModel.swift').split('func reprocess(')[1];
+  assert.match(reprocess, /TextEnhancement\.reprocess\([^]*?hasSync: store\.usesTranscriptLocale\(hasSync: settings\.hasSync\)/);
 });

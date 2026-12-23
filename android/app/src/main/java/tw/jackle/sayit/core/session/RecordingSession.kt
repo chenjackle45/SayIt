@@ -21,6 +21,7 @@ enum class SessionFailure(val message: String) {
     OFFLINE("目前離線，請連上網路後重送"),
     SERVER_ERROR("Groq 服務暫時異常，請稍後重送"),
     UNKNOWN("轉文字失敗，可重送同一段錄音"),
+    EDIT_FAILED("選取的字沒有變，可重送同一段錄音"),
 }
 
 sealed class SessionState {
@@ -42,6 +43,7 @@ enum class InputChangeKind {
  * 單段錄音工作階段狀態機：
  * - PCM 音訊以 16kHz / Mono / Int16 串流追加在 recordings/<id>.pcm
  * - 重啟只依檔長復原待重送，不依賴額外狀態檔
+ * - 說修改指令的錄音檔名多 -edit，重開後才知道內容是指令；選取的字不寫檔
  * - 任何中斷／錯誤都保留原檔供手動重送，僅在插入成功或明確 cancel() 時刪除
  */
 class RecordingSession(
@@ -53,7 +55,15 @@ class RecordingSession(
     var id: UUID? = null
         private set
     var audioFile: File? = null
+        private set(value) {
+            if (value == null) editTarget = null
+            field = value
+        }
+    /** 這段錄音要修改的字；重開 App 後就沒有了，只剩檔名看得出是指令。 */
+    var editTarget: EditTarget? = null
         private set
+    val isEdit: Boolean
+        get() = audioFile?.nameWithoutExtension?.endsWith(EDIT_SUFFIX) == true
     var sampleCount: Int = 0
         private set
     var lastError: String? = null
@@ -136,6 +146,7 @@ class RecordingSession(
         sessionId: UUID = UUID.randomUUID(),
         documentToken: String? = null,
         startSelection: IntRange? = null,
+        editTarget: EditTarget? = null,
     ): Boolean {
         if (!canBegin) return false
         removeAudio()
@@ -145,7 +156,7 @@ class RecordingSession(
                 lastError = "無法建立錄音資料夾"
                 return false
             }
-            val file = File(recordingsDir, "$sessionId.pcm")
+            val file = File(recordingsDir, "$sessionId${if (editTarget != null) EDIT_SUFFIX else ""}.pcm")
             file.writeBytes(ByteArray(0))
             audioFile = file
         } catch (e: Exception) {
@@ -153,6 +164,7 @@ class RecordingSession(
             return false
         }
         this.id = sessionId
+        this.editTarget = editTarget
         this.documentToken = documentToken
         this.startSelection = startSelection
         this.sampleCount = 0
@@ -244,15 +256,22 @@ class RecordingSession(
         hasSelection: Boolean = false,
         currentSelection: IntRange? = null,
         requireUnmovedCursor: Boolean = true,
+        selectedText: String? = null,
     ): Boolean {
         if (id != sessionId || state != SessionState.Transcribing) return false
         ledger.receive(sessionId, text)
         val start = startSelection
+        val target = editTarget
+        val sameSelection = if (target != null) {
+            currentSelection == target.range && selectedText == target.text
+        } else {
+            !hasSelection &&
+                (!requireUnmovedCursor || (start != null && start.first == start.last && start == currentSelection))
+        }
         val autoInsert = documentToken != null &&
             documentToken == currentDocumentToken &&
             isInsertionContextUnchanged &&
-            !hasSelection &&
-            (!requireUnmovedCursor || (start != null && start.first == start.last && start == currentSelection))
+            sameSelection
         state = SessionState.ReadyToInsert(automatically = autoInsert, previewText = text)
         return true
     }
@@ -352,6 +371,7 @@ class RecordingSession(
             return start..end
         }
 
+        private const val EDIT_SUFFIX = "-edit"
         const val SAMPLE_RATE = 16_000
         const val MAXIMUM_SECONDS = 600
         const val COUNTDOWN_START_SECONDS = 570

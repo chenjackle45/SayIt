@@ -111,6 +111,9 @@ targets:
     sources:
       - path: Tests
         includes: ["**/*.swift"]
+      - path: App
+        includes: ["**/*.swift"]
+        excludes: ["SayItApp.swift"]
       - path: Shared
         includes: ["**/*.swift"]
       - path: Keyboard/KeyboardSurface.swift
