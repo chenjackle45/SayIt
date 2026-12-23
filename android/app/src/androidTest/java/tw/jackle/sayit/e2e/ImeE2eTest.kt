@@ -856,6 +856,21 @@ class ImeE2eTest {
         waitUntil("插入後錄音檔要清掉") { pcmCount() == 0 }
     }
 
+    // 同一句真的講兩次：兩句都要貼出來（#103 的第一版規則會刪掉一句，已撤回）
+    @Test
+    fun sentenceSaidTwiceIsInsertedTwice() {
+        val twice = "今天下午三點開會。今天下午三點開會。"
+        FakeGroq.fixedText = twice
+        openKeyboard()
+        setText("", 0, 0)
+        // 16 個字錄 1.95 秒，是真人盡量講快的長度：Cheng & Xu（Interspeech 2009）量到四位台灣華語使用者
+        // 盡量講快時平均每秒 9.3 個音節，16 個字約 1.72 秒，再加按鍵前後約 0.23 秒
+        recordOnce(FakeGroq.B_BYTE, durationMs = 1_950)
+        waitUntil("輸入框要有文字") { text().isNotEmpty() }
+        assertEquals(twice, text())
+        assertEquals(listOf(twice), commits())
+    }
+
     // 2. 錄音中游標被移走：不自動插入，點了才插在新位置
     @Test
     fun cursorMovedDuringRecordingWaitsForTap() {
@@ -1147,10 +1162,10 @@ class ImeE2eTest {
 
     // ── helpers ──
 
-    private fun recordOnce(fill: Byte) {
+    private fun recordOnce(fill: Byte, durationMs: Int = 100) {
         key(MIC).click()
         val run = awaitRun(1)
-        run.emit(bytes(fill))
+        run.emit(bytes(fill, durationMs))
         key(STOP).click()
     }
 
@@ -1169,7 +1184,8 @@ class ImeE2eTest {
             ?: fail("找不到鍵盤上的「$text」\n${windowDump()}") as Nothing
     }
 
-    private fun bytes(fill: Byte) = ByteArray(3200) { fill }
+    /** 16 kHz、16 位元單聲道：每毫秒 32 個位元組。 */
+    private fun bytes(fill: Byte, durationMs: Int = 100) = ByteArray(durationMs * 32) { fill }
 
     private fun setText(value: String, start: Int, end: Int) = host {
         it.editor.setText(value)

@@ -129,6 +129,7 @@ class OnboardingKeyImportE2eTest {
     fun tearDown() {
         scenario?.close()
         if (!prepared) return
+        app.controller.clearMessage() // 沒關的確認訊息會蓋住下一條測試的畫面
         EnhancementProvider.entries.forEach { app.vault.deleteKey(it) }
         app.keyValidator = GroqKeyValidator()
         app.testScanFrames = null
