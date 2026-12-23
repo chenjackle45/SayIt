@@ -1244,6 +1244,47 @@ describe("useVoiceFlowStore", () => {
     expect(store.status).toBe("success");
   });
 
+  it("#103 同一句真的講兩次（4 秒講完）時，兩句都貼出去，而且只貼一次", async () => {
+    const saidTwice = "今天下午三點要跟客戶開會今天下午三點要跟客戶開會";
+    mockInvoke.mockImplementation(
+      createMockInvokeHandler({
+        transcribeResult: {
+          rawText: saidTwice,
+          transcriptionDurationMs: 280,
+          noSpeechProbability: 0.05,
+        },
+        stopRecordingResult: {
+          recordingDurationMs: 4000,
+          peakEnergyLevel: 0.5,
+          rmsEnergyLevel: 0.1,
+        },
+      }),
+    );
+
+    const store = useVoiceFlowStore();
+    await store.initialize();
+
+    triggerHotkeyEvent("hotkey:pressed");
+    await vi.waitFor(() => {
+      expect(mockInvoke).toHaveBeenCalledWith("start_recording", {
+        deviceName: "",
+      });
+    });
+
+    triggerHotkeyEvent("hotkey:released");
+    await vi.waitFor(() => {
+      expect(store.status).toBe("success");
+    });
+
+    const pasteRequests = mockInvoke.mock.calls.filter(
+      ([command]) => command === "paste_text",
+    );
+    expect(pasteRequests).toHaveLength(1);
+    expect(pasteRequests[0][1]).toEqual(
+      expect.objectContaining({ text: saidTwice }),
+    );
+  });
+
   it("[P0] 正常語音應正常貼上", async () => {
     mockInvoke.mockImplementation(
       createMockInvokeHandler({
