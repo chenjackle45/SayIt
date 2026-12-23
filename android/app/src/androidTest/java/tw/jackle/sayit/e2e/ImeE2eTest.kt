@@ -863,7 +863,8 @@ class ImeE2eTest {
         FakeGroq.fixedText = twice
         openKeyboard()
         setText("", 0, 0)
-        recordOnce(FakeGroq.B_BYTE)
+        // 3 秒講 16 個字：真人講得出來，撤回的規則（每秒超過 4.5 字就刪）仍會刪掉一句
+        recordOnce(FakeGroq.B_BYTE, durationMs = 3_000)
         waitUntil("輸入框要有文字") { text().isNotEmpty() }
         assertEquals(twice, text())
         assertEquals(listOf(twice), commits())
@@ -1160,10 +1161,10 @@ class ImeE2eTest {
 
     // ── helpers ──
 
-    private fun recordOnce(fill: Byte) {
+    private fun recordOnce(fill: Byte, durationMs: Int = 100) {
         key(MIC).click()
         val run = awaitRun(1)
-        run.emit(bytes(fill))
+        run.emit(bytes(fill, durationMs))
         key(STOP).click()
     }
 
@@ -1182,7 +1183,8 @@ class ImeE2eTest {
             ?: fail("找不到鍵盤上的「$text」\n${windowDump()}") as Nothing
     }
 
-    private fun bytes(fill: Byte) = ByteArray(3200) { fill }
+    /** 16 kHz、16 位元單聲道：每毫秒 32 個位元組。 */
+    private fun bytes(fill: Byte, durationMs: Int = 100) = ByteArray(durationMs * 32) { fill }
 
     private fun setText(value: String, start: Int, end: Int) = host {
         it.editor.setText(value)
