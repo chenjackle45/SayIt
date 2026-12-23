@@ -64,9 +64,14 @@ describe("哪些檔可以不問就推", () => {
     "scripts/android-emulator-result.mjs",
     "scripts/test-ios-macos.sh",
     "scripts/test-ios-simulator.sh",
-    // SVG 是文字檔，git 不會把它當成非文字，但它是圖片
+    // 這個檔決定 git 把哪些檔當成文字。在不分大小寫的磁碟上，檔名大小寫不同 git 照樣會讀
+    "docs/.gitattributes",
+    "tests/fixtures/.GitAttributes",
+    // SVG 是文字檔，git 不會把它當成非文字，但它是圖片。PDF 開頭可以整段是文字，git 也可能放過
     "docs/demos/logo.svg",
     "tests/fixtures/icon.SVG",
+    "docs/reports/summary.pdf",
+    "docs/demos/Guide.PDF",
     // 測試工具的設定檔：把測試範圍改小，檢查照樣印「通過」
     "vitest.config.ts",
     "eslint.config.js",
@@ -421,6 +426,18 @@ describe.skipIf(process.platform === "win32")("scripts/push-to-main.mjs", { conc
     expect(out).toContain("這筆要先問");
     expect(out).toContain(`  ${file}（git 當成非文字檔）\n`);
     expect(out).not.toContain("docs/b.md");
+    expect(code).toBe(3);
+    expect(read(lab, "check-calls")).toBe("");
+    expect(remoteMain(lab)).toBe(lab.base);
+  });
+
+  it("文件資料夾裡放 .gitattributes 叫 git 把圖當成文字：沒人准就停", async () => {
+    const lab = makeLab();
+    commit(lab, lab.work, { "docs/.gitattributes": "*.png diff\n", "docs/shot.png": PNG, "docs/b.md": "文件\n" }, "docs: 加圖");
+    const { code, out } = await push(lab, ...REVIEWED, "--push");
+
+    expect(out).toContain("這筆要先問");
+    expect(out).toContain("  docs/.gitattributes\n");
     expect(code).toBe(3);
     expect(read(lab, "check-calls")).toBe("");
     expect(remoteMain(lab)).toBe(lab.base);

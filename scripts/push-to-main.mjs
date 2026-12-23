@@ -25,8 +25,10 @@ const ASK = [
   /^PRIVACY\.md$/,
   // Android 裝置測試會刪掉裝置上的金鑰：「有真的金鑰就拒跑」的檢查，和守它的測試
   /^android\/app\/src\/androidTest\/(.*\/)?(OnboardingKeyImportE2eTest|E2eKeyGuardTest)\.kt$/,
-  // SVG 是文字檔，git 不會把它當成非文字（那一種在 main 裡擋），但它是圖片：圖片一律先問
-  /\.svg$/i,
+  // SVG 是文字檔，git 不會把它當成非文字（那一種在 main 裡擋），但它是圖片：圖片一律先問。PDF 開頭可以整段是文字，git 也可能放過
+  /\.(svg|pdf)$/i,
+  // 這個檔決定 git 把哪些檔當成文字：放進可以不問的資料夾，就能叫 git 把圖片當成文字，躲過 main 裡的判定
+  /(^|\/)\.gitattributes$/i,
   // 規則檔、工具設定、發版的第一步。規則檔放在子資料夾或檔名大小寫不同，工具照樣會讀；.github 底下的說明檔也算
   /(^|\/)(AGENTS|CLAUDE)\.md$|^CHANGELOG\.md$|(^|\/)\.(claude|agents)\/|^\.github\//i,
 ];
