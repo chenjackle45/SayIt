@@ -338,7 +338,7 @@ final class RecordingUploadTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
         session.preserve()
         var rebuilt = recordingSession(directory: file.deletingLastPathComponent())
-        var inserts = 0; rebuilt.insertResult { _ in inserts += 1 }
+        var inserts = 0; rebuilt.insertResult(into: UUID()) { _ in inserts += 1 }
         XCTAssertEqual(inserts, 0); XCTAssertEqual(RecordingHTTP.requests, 1)
         XCTAssertEqual(rebuilt.pendingDuration, 2)
     }

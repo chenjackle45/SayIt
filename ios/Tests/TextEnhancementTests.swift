@@ -428,7 +428,7 @@ final class TextEnhancementTests: XCTestCase {
                 XCTAssertTrue(accepted); XCTAssertNil(result.reason)
                 XCTAssertEqual(session.state, .readyToInsert(automatically: action == "normal"))
                 var writes: [String] = []
-                if session.state == .readyToInsert(automatically: true) { session.insertResult { writes.append($0) } }
+                if session.state == .readyToInsert(automatically: true) { session.insertResult(into: UUID()) { writes.append($0) } }
                 XCTAssertEqual(writes, action == "normal" ? ["整理"] : [])
             }
         }
