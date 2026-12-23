@@ -167,3 +167,8 @@ test('詞庫讀不到時不能加詞；語言可以回到跟電腦一致', () =>
   const settings = read('App/SettingsView.swift');
   assert.match(settings, /let hasSync = model\.settings\?\.hasSync == true\s*HStack[^]*?if hasSync \{ Text\("跟電腦一致"\)\.tag\(String\?\.none\) \}\s*ForEach\(SpeechLanguage\.allCases/);
 });
+
+test('從記錄重新整理也照手機選的語言輸出，跟錄音用同一條規則', () => {
+  const reprocess = read('App/AppModel.swift').split('func reprocess(')[1];
+  assert.match(reprocess, /TextEnhancement\.reprocess\([^]*?hasSync: store\.usesTranscriptLocale\(hasSync: settings\.hasSync\)/);
+});

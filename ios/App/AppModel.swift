@@ -154,7 +154,7 @@ final class AppModel: ObservableObject {
                 }
                 let settings = try store.effectiveSettings(expecting: source)
                 let updated = try await TextEnhancement.reprocess(record, agreedProvider: agreedProvider,
-                    snapshot: settings.snapshot, hasSync: settings.hasSync, forceTraditional: RecordPreferences().forcesTraditionalChinese,
+                    snapshot: settings.snapshot, hasSync: store.usesTranscriptLocale(hasSync: settings.hasSync), forceTraditional: RecordPreferences().forcesTraditionalChinese,
                     read: { try self.store.read($0, expecting: source) }, send: TextEnhancement.send).get()
                 // 和刪除用同一條佇列，寫入前後不會插進刪除。
                 let saved = try await withCheckedThrowingContinuation { continuation in

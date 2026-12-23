@@ -3,6 +3,7 @@ package tw.jackle.sayit.core.session
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tw.jackle.sayit.SayItApplication
+import tw.jackle.sayit.core.api.EnhancementError
 import tw.jackle.sayit.core.api.EnhancementOutcome
 import tw.jackle.sayit.core.api.GroqHttpException
 import tw.jackle.sayit.core.storage.KeyReadResult
@@ -20,6 +21,8 @@ internal suspend fun SayItApplication.processRecording(
     onEnhancing: () -> Unit = {},
     accept: (EnhancementOutcome) -> Boolean,
 ): LocalRecord? {
+    val isEdit = session.isEdit
+    val target = session.editTarget
     // 送出前重新確認同意與金鑰。
     if (!preferences.groqAudioConsent) {
         session.fail(sessionId, SessionFailure.UNKNOWN, "傳送同意已撤回，未送出")
@@ -65,6 +68,37 @@ internal suspend fun SayItApplication.processRecording(
 
     val enhanceConfig = prompts.config(preferences, language, vocabulary)
     val provider = enhanceConfig.provider
+    if (isEdit) {
+        val instruction = if (enhanceConfig.convertTranscript || enhanceConfig.forceTraditionalChinese) {
+            withContext(Dispatchers.Default) { openCc.convert(transcription.text) }
+        } else transcription.text
+        if (target == null) {
+            accept(EnhancementOutcome(instruction, instruction, false, "原本選的字已經不在，這是你說的指令"))
+            return null
+        }
+        val startedAt = System.currentTimeMillis()
+        val text = try {
+            val key = (vault.readKey(provider) as? KeyReadResult.Present)?.value
+                ?: throw EnhancementError("尚未設定 ${provider.displayName} 金鑰")
+            // 失敗後可能去設定關掉整理或撤回同意，再回來按重送
+            if (!preferences.enhancementEnabled) throw EnhancementError("AI 整理已關閉")
+            if (!preferences.canSendSelection(provider)) throw EnhancementError("沒有同意把選取的字交給 ${provider.displayName}")
+            enhancementClient.edit(target.text, prompts.edit(preferences.uiLocale, instruction), provider, enhanceConfig.model, key)
+        } catch (e: EnhancementError) {
+            session.fail(sessionId, SessionFailure.EDIT_FAILED, "${e.userMessage}。${SessionFailure.EDIT_FAILED.message}")
+            return null
+        }
+        if (!accept(EnhancementOutcome(text, instruction, true))) return null
+        return LocalRecord(
+            rawText = instruction,
+            finalText = text,
+            wasEnhanced = true,
+            recordMs = recordDurationMs,
+            transcribeMs = transcription.transcribeMs,
+            enhanceMs = System.currentTimeMillis() - startedAt,
+            isEdit = true,
+        )
+    }
     val enhanceKey = (vault.readKey(provider) as? KeyReadResult.Present)?.value
     val outcome = enhancementClient.process(
         rawTranscript = transcription.text,

@@ -82,6 +82,9 @@ extension SharedKeychain: SyncKeychain {}
         nonmutating set { defaults.set(newValue, forKey: "transcriptionLanguage") }
     }
 
+    /// 輸出要不要照設定的語系轉換（例如轉成繁體）：有同步，或在手機上選了語言。錄音和重新整理共用。
+    func usesTranscriptLocale(hasSync: Bool) -> Bool { hasSync || (localLanguage ?? "auto") != "auto" }
+
     private var localPrompt: [String: String] {
         get { defaults.dictionary(forKey: "localPrompt") as? [String: String] ?? [:] }
         nonmutating set { defaults.set(newValue, forKey: "localPrompt") }

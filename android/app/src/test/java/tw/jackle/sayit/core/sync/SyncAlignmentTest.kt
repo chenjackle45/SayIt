@@ -160,7 +160,7 @@ class SyncAlignmentTest {
 
     @Test fun copiesMatchDesktopDbe60d9() {
         fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-        val promptHash = "8bbe74d73a0d25867d524e364d9b26f5ec1f947c6fdac8bb43c587a4da7b2b7b"
+        val promptHash = "cfe02026c4a6e09fb2aa33c9c5463e8669f7a4de5cee59870cbccc9c263b28e7"
         assertEquals(promptHash, sha(assets.resolve("prompts.json").readBytes()))
         assertEquals(promptHash, sha(fixture("prompts")))
         assertEquals("031e773304d33a9700df33699762e26145e9c7d46220b576fefdec7ddcb9a7ae", sha(fixture("cases")))

@@ -290,7 +290,7 @@ private fun RecordsTab(
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             ) {
                                 Text(
-                                    text = if (record.wasEnhanced) "已整理" else "原文",
+                                    text = if (record.isEdit) "已修改" else if (record.wasEnhanced) "已整理" else "原文",
                                     color = if (record.wasEnhanced) c.good else c.secondary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -386,7 +386,7 @@ fun RecordDetailScreen(
         Text(dateFmt.format(Date(record.createdAtMs)), color = c.secondary, fontSize = 14.5.sp)
         Spacer(Modifier.height(12.dp))
         if (record.wasEnhanced) {
-            AppSegments(listOf("整理後", "原文"), version, onSelect = {
+            AppSegments(if (record.isEdit) listOf("修改後", "說的指令") else listOf("整理後", "原文"), version, onSelect = {
                 version = it
                 copied = false
             })
@@ -409,33 +409,36 @@ fun RecordDetailScreen(
             cm?.setPrimaryClip(ClipData.newPlainText("SayIt", text))
             copied = true
         }
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(
-            onClick = {
-                consentProvider = controller.providerNeedingConsent()
-                if (consentProvider == null) controller.reprocess(record)
-            },
-            enabled = !isReprocessing,
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, c.line),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.ink, disabledContentColor = c.secondary),
-            modifier = Modifier.fillMaxWidth().height(54.dp),
-        ) {
-            if (isReprocessing) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = c.secondary, strokeWidth = 2.dp)
-                Spacer(Modifier.width(8.dp))
+        // 修改的記錄，原文是說出的指令，重新整理會拿指令蓋掉改好的字
+        if (!record.isEdit) {
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = {
+                    consentProvider = controller.providerNeedingConsent()
+                    if (consentProvider == null) controller.reprocess(record)
+                },
+                enabled = !isReprocessing,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, c.line),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = c.ink, disabledContentColor = c.secondary),
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+            ) {
+                if (isReprocessing) {
+                    CircularProgressIndicator(Modifier.size(18.dp), color = c.secondary, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    if (isReprocessing) "整理中…" else if (record.wasEnhanced) "重新整理" else "整理這段文字",
+                    fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                )
             }
-            Text(
-                if (isReprocessing) "整理中…" else if (record.wasEnhanced) "重新整理" else "整理這段文字",
-                fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-            )
         }
         state.reprocessErrors[record.id]?.let { reason ->
             Spacer(Modifier.height(8.dp))
             Text("沒有整理：$reason", color = c.danger, fontSize = 14.sp)
         }
         Spacer(Modifier.height(12.dp))
-        val enhanceStr = record.enhanceMs?.let { " · 整理 ${formatDurationMs(it)}" }.orEmpty()
+        val enhanceStr = record.enhanceMs?.let { " · ${if (record.isEdit) "修改" else "整理"} ${formatDurationMs(it)}" }.orEmpty()
         Text(
             text = "${record.rawText.length} 字 · 錄音 ${formatDurationMs(record.recordMs)} · 轉文字 ${formatDurationMs(record.transcribeMs)}$enhanceStr",
             color = c.secondary,
@@ -451,7 +454,7 @@ fun RecordDetailScreen(
         AlertDialog(
             onDismissRequest = { consentProvider = null },
             title = { Text("傳送文字至 ${provider.displayName} 整理？") },
-            text = { Text("${provider.displayName} 會收到逐字稿與整理指示（含自訂指示）。之後隨時可在隱私設定撤回。") },
+            text = { Text("${provider.displayName} 會收到逐字稿、整理指示（含自訂指示），以及你選來修改的文字。之後隨時可在隱私設定撤回。") },
             confirmButton = {
                 TextButton(onClick = {
                     consentProvider = null

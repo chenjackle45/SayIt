@@ -111,6 +111,8 @@ class RecordReprocessE2eTest {
         shot("before")
         find("整理這段文字").click()
         find("傳送文字至 Groq 整理？")
+        // 按同意也算同意送出選來修改的文字，所以這裡要寫明
+        assertTrue(device.hasObject(By.textContains("以及你選來修改的文字")))
         shot("consent")
         find("不同意").click()
         find("整理這段文字")
@@ -157,6 +159,17 @@ class RecordReprocessE2eTest {
         reply = "第二次"
         find("重新整理").click()
         find("第二次")
+    }
+
+    // 修改的記錄，原文是說出的指令；重新整理會拿指令蓋掉改好的字
+    @Test
+    fun editRecordCannotBeReprocessed() {
+        app.recordStore.update(record.copy(rawText = "翻成英文", finalText = "Good morning", wasEnhanced = true, isEdit = true), RecordRetention.FOREVER)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            find("Good morning").click()
+            find("說的指令")
+            assertFalse(device.hasObject(By.text("重新整理")))
+        }
     }
 
     // 打開最舊的第 50 筆，整理途中用鍵盤新增一筆：清單只載入 50 筆，詳情頁不能變空白

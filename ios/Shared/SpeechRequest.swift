@@ -47,7 +47,7 @@ import Foundation
         self.source = source
         do {
             let settings = try store.effectiveSettings(expecting: source)
-            usesTranscriptLocale = settings.hasSync || (store.localLanguage ?? "auto") != "auto"
+            usesTranscriptLocale = store.usesTranscriptLocale(hasSync: settings.hasSync)
             snapshotResult = .success(settings.snapshot)
         } catch where source == .iCloud && !(error is SyncError) {
             usesTranscriptLocale = false
