@@ -90,6 +90,25 @@ class StorageAndTextTest {
         assertEquals(20, stats.characters)
         assertTrue(stats.savedMs > 0L)
 
+        // 重新整理只更新還在的記錄；刪掉後才回來的結果不能讓它復活
+        val renewed = recent.copy(finalText = "重新整理後")
+        assertTrue(store.update(renewed, RecordRetention.FOREVER))
+        assertEquals(listOf(renewed, old), store.list(RecordRetention.FOREVER))
+        store.delete(recent.id)
+        assertFalse(store.update(renewed, RecordRetention.FOREVER))
+        // 等待整理時跨過保留期限，檔案還沒清掉也不能寫回
+        assertFalse(store.update(old.copy(finalText = "太晚回來"), RecordRetention.SEVEN_DAYS))
+        assertEquals(listOf(old), store.list(RecordRetention.FOREVER))
+
+        // 寫回和刪除同時發生：不論誰先，刪除後都不能復活
+        repeat(300) {
+            store.append(recent, savesRecords = true, retention = RecordRetention.FOREVER)
+            val update = kotlin.concurrent.thread { store.update(renewed, RecordRetention.FOREVER) }
+            store.delete(recent.id)
+            update.join()
+            assertEquals(null, store.find(recent.id, RecordRetention.FOREVER))
+        }
+
         // Delete all also removes pending recordings
         val recDir = File(base, "recordings").apply { mkdirs() }
         val pcm = File(recDir, "pending.pcm").apply { writeBytes(ByteArray(100)) }

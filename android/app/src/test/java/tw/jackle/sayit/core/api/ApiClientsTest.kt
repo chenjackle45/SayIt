@@ -17,6 +17,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tw.jackle.sayit.core.session.SessionFailure
+import tw.jackle.sayit.core.storage.LocalRecord
 import tw.jackle.sayit.core.text.EnhancementProvider
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -73,6 +74,57 @@ class ApiClientsTest {
             assertEquals(invalidMessage, failed.fallbackReason)
             val unexpected = client.process("原文", config, true, true, " test ", executor = { error("header: test") })
             assertEquals("整理失敗", unexpected.fallbackReason)
+        }
+    }
+
+    private val record = LocalRecord("r1", 1L, "短句", null, false, recordMs = 1200, transcribeMs = 300, enhanceMs = null)
+
+    @Test
+    fun reprocessIgnoresThresholdWaitsLongerAndKeepsOriginal() = runTest {
+        val config = EnhancementRequestConfig(EnhancementProvider.GROQ, "test", { "" }, false, threshold = 99)
+        val updated = TextEnhancementClient(offline).reprocess(record, config, true, "k", { it }) { request ->
+            assertEquals(30L, request.timeoutSeconds)
+            assertTrue("短句" in request.bodyJson)
+            200 to """{"choices":[{"message":{"content":"新結果"}}]}"""
+        }
+        assertEquals(record.copy(finalText = "新結果", wasEnhanced = true, enhanceMs = updated.enhanceMs), updated)
+        assertTrue(updated.enhanceMs!! > 0)
+    }
+
+    @Test
+    fun reprocessFailuresGiveReasonAndNeverSendWithoutConsentOrKey() = runTest {
+        val config = EnhancementRequestConfig(EnhancementProvider.GROQ, "test", { "" }, false)
+        val client = TextEnhancementClient(offline)
+        suspend fun reason(consent: Boolean?, key: String?, reply: Pair<Int, String>? = null) = runCatching {
+            client.reprocess(record, config, consent, key, { it }) { reply ?: throw AssertionError("不得送出") }
+        }.exceptionOrNull().let { (it as EnhancementError).userMessage }
+        assertEquals("整理同意未提供或已撤回", reason(null, "k"))
+        assertEquals("已選擇只轉文字", reason(false, "k"))
+        assertEquals("未設定 Groq 金鑰", reason(true, null))
+        assertEquals("服務錯誤（HTTP 500）", reason(true, "k", 500 to ""))
+    }
+
+    @Test
+    fun wholeRequestTimeoutIsReportedAsTimeout() = runBlocking {
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+            // 每 100 毫秒擠一個字：單次讀取都不逾時，只有整體時限會到
+            val drip = kotlin.concurrent.thread {
+                runCatching {
+                    server.accept().use { socket ->
+                        val out = socket.getOutputStream()
+                        out.write("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n".toByteArray())
+                        while (true) { out.write(' '.code); out.flush(); Thread.sleep(100) }
+                    }
+                }
+            }
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().url("http://127.0.0.1:${server.localPort}/").build())
+            }.dns(object : Dns {
+                override fun lookup(hostname: String): Nothing = error("測試不得連外：$hostname")
+            }).build()
+            val config = EnhancementRequestConfig(EnhancementProvider.GROQ, "test", { "" }, false, threshold = 0, timeoutSeconds = 1L)
+            assertEquals("整理逾時", TextEnhancementClient(client).process("原文", config, true, true, "k").fallbackReason)
+            drip.join(2000)
         }
     }
 

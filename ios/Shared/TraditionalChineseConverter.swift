@@ -15,8 +15,14 @@ final class TraditionalChineseConverter {
         queue.sync { (loads, comparisons, convertedOnMainThread) }
     }
 
-    init(resourceURL: URL? = Bundle.main.url(forResource: "cn2tw", withExtension: "bin")) {
+    init(resourceURL: URL? = TraditionalChineseConverter.bundledURL()) {
         self.resourceURL = resourceURL
+    }
+
+    /// 字表只打包在鍵盤裡；主 App 讀內嵌的鍵盤那一份，不必多帶 5 MB。
+    private static func bundledURL() -> URL? {
+        Bundle.main.url(forResource: "cn2tw", withExtension: "bin")
+            ?? Bundle.main.builtInPlugInsURL?.appendingPathComponent("SayItKeyboard.appex/cn2tw.bin")
     }
 
     func convert(_ text: String) throws -> String {
