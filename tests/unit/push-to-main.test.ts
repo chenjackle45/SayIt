@@ -17,9 +17,6 @@ describe("哪些檔可以不問就推", () => {
     "docs/demos/ios-keyboard/v2.html",
     "README.md",
     "android/README.md",
-    "vitest.config.ts",
-    "eslint.config.js",
-    "playwright.config.ts",
   ];
   const ask = [
     "src/App.vue",
@@ -67,6 +64,13 @@ describe("哪些檔可以不問就推", () => {
     "scripts/android-emulator-result.mjs",
     "scripts/test-ios-macos.sh",
     "scripts/test-ios-simulator.sh",
+    // SVG 是文字檔，git 不會把它當成非文字，但它是圖片
+    "docs/demos/logo.svg",
+    "tests/fixtures/icon.SVG",
+    // 測試工具的設定檔：把測試範圍改小，檢查照樣印「通過」
+    "vitest.config.ts",
+    "eslint.config.js",
+    "playwright.config.ts",
   ];
   it.each(free)("%s 不用問", path => expect(classify(path)).toBe("free"));
   it.each(ask)("%s 要先問", path => expect(classify(path)).toBe("ask"));
@@ -337,8 +341,8 @@ describe.skipIf(process.platform === "win32")("scripts/push-to-main.mjs", { conc
 
   it("沒給 --push：檢查照跑，只說會推什麼", async () => {
     const lab = makeLab();
-    // 測試資料有幾 MB 的錄音檔，所以帶一個大檔；人也常在子資料夾裡下指令
-    const files = { "tests/unit/b.test.ts": "// 新\n", "docs/b.md": "新文件\n", "README.md": "說明\n", "vitest.config.ts": "// 設定\n", "tests/fixtures/big.bin": Buffer.alloc(3 << 20, "a") };
+    // 測試資料有幾 MB 的大檔，所以帶一個（內容是文字；錄音那種不是文字的要先問）；人也常在子資料夾裡下指令
+    const files = { "tests/unit/b.test.ts": "// 新\n", "docs/b.md": "新文件\n", "README.md": "說明\n", "tests/fixtures/big.bin": Buffer.alloc(3 << 20, "a") };
     const sha = commit(lab, lab.work, files, "docs: 各類各一個");
     const { code, out } = await pushFrom(lab, join(lab.work, "docs"), ...REVIEWED);
 
@@ -397,6 +401,31 @@ describe.skipIf(process.platform === "win32")("scripts/push-to-main.mjs", { conc
     expect(remoteMain(lab)).toBe(lab.base);
   });
 
+  // 內容掃描看不懂圖片、錄音這類檔。照 git 的判定：它當成不是文字的就算，放在文件或測試資料夾裡也一樣
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+  const notText: [string, string, (lab: Lab) => void][] = [
+    ["文件資料夾裡加一張圖", "docs/shot.png", lab => { commit(lab, lab.work, { "docs/shot.png": PNG, "docs/b.md": "文件\n" }, "docs: 加圖"); }],
+    ["測試資料夾裡加一段錄音", "tests/fixtures/clip.wav", lab => { commit(lab, lab.work, { "tests/fixtures/clip.wav": PNG, "docs/b.md": "文件\n" }, "test: 加錄音"); }],
+    ["加了圖，下一筆刪掉，再補一筆文件", "docs/shot.png", lab => {
+      commit(lab, lab.work, { "docs/shot.png": PNG }, "docs: 加圖");
+      commit(lab, lab.work, { "docs/shot.png": null }, "docs: 拿掉圖");
+      commit(lab, lab.work, { "docs/b.md": "文件\n" }, "docs: 文件");
+    }],
+    ["存成 UTF-16 的文字檔", "docs/b.txt", lab => { commit(lab, lab.work, { "docs/b.txt": Buffer.from("筆記\n", "utf16le"), "docs/b.md": "文件\n" }, "docs: 筆記"); }],
+  ];
+  it.each(notText)("%s：git 當成非文字檔，沒人准就停", async (_name, file, arrange) => {
+    const lab = makeLab();
+    arrange(lab);
+    const { code, out } = await push(lab, ...REVIEWED, "--push");
+
+    expect(out).toContain("這筆要先問");
+    expect(out).toContain(`  ${file}（git 當成非文字檔）\n`);
+    expect(out).not.toContain("docs/b.md");
+    expect(code).toBe(3);
+    expect(read(lab, "check-calls")).toBe("");
+    expect(remoteMain(lab)).toBe(lab.base);
+  });
+
   it("要先問的改動給了 --approved：照常走，回報印出那句話", async () => {
     const lab = makeLab();
     const sha = commit(lab, lab.work, { "src/app.ts": "export const app = 2;\n" }, "feat: 改 App");
@@ -439,13 +468,6 @@ describe.skipIf(process.platform === "win32")("scripts/push-to-main.mjs", { conc
       commit(lab, lab.work, { "docs/draft.md": null, "docs/b.md": "定稿\n" }, "docs: 定稿");
       return [first, "docs/draft.md"];
     }],
-    ["二進位檔", "清單裡的字", lab => [commit(lab, lab.work, { "docs/b.bin": Buffer.concat([Buffer.from([0, 1, 2, 0]), Buffer.from(WORD)]) }, "docs: 附件"), "docs/b.bin"]],
-    ["UTF-16 的檔", "清單裡的字", lab => [commit(lab, lab.work, { "docs/b.txt": Buffer.from(`筆記 ${WORD}\n`, "utf16le") }, "docs: 筆記"), "docs/b.txt"]],
-    ["UTF-16 的檔裡的中文詞", "清單裡的字", lab => [commit(lab, lab.work, { "docs/b.txt": Buffer.from(`\ufeff${CJK_WORD}`, "utf16le") }, "docs: 筆記"), "docs/b.txt"]],
-    ["UTF-16 的檔後來加的一行有中文詞", "清單裡的字", lab => {
-      commit(lab, lab.work, { "docs/b.txt": Buffer.from("第一行\n", "utf16le") }, "docs: 筆記");
-      return [commit(lab, lab.work, { "docs/b.txt": Buffer.from(`第一行\n提到${CJK_WORD}\n`, "utf16le") }, "docs: 補一行"), "docs/b.txt"];
-    }],
     ["git 設定成輸出一律上色", "清單裡的字", lab => {
       git(lab, lab.work, "config", "color.ui", "always");
       return [commit(lab, lab.work, { "docs/b.md": `提到 ${WORD}\n` }, "docs: 筆記"), "docs/b.md"];
@@ -456,6 +478,27 @@ describe.skipIf(process.platform === "win32")("scripts/push-to-main.mjs", { conc
     const lab = makeLab();
     const [sha, where] = arrange(lab);
     const { code, out } = await push(lab, ...REVIEWED, "--push");
+
+    expect(out).toContain(`${sha.slice(0, 7)} ${where}：${kind}`);
+    expect(code).toBe(3);
+    expect(read(lab, "check-calls")).toBe("");
+    expect(remoteMain(lab)).toBe(lab.base);
+  });
+
+  // git 當成非文字的檔要有人准才推得了。准了之後，裡面的字照樣要掃
+  const approvedLeaks: [string, string, (lab: Lab) => string[]][] = [
+    ["二進位檔", "清單裡的字", lab => [commit(lab, lab.work, { "docs/b.bin": Buffer.concat([Buffer.from([0, 1, 2, 0]), Buffer.from(WORD)]) }, "docs: 附件"), "docs/b.bin"]],
+    ["UTF-16 的檔", "清單裡的字", lab => [commit(lab, lab.work, { "docs/b.txt": Buffer.from(`筆記 ${WORD}\n`, "utf16le") }, "docs: 筆記"), "docs/b.txt"]],
+    ["UTF-16 的檔裡的中文詞", "清單裡的字", lab => [commit(lab, lab.work, { "docs/b.txt": Buffer.from(`\ufeff${CJK_WORD}`, "utf16le") }, "docs: 筆記"), "docs/b.txt"]],
+    ["UTF-16 的檔後來加的一行有中文詞", "清單裡的字", lab => {
+      commit(lab, lab.work, { "docs/b.txt": Buffer.from("第一行\n", "utf16le") }, "docs: 筆記");
+      return [commit(lab, lab.work, { "docs/b.txt": Buffer.from(`第一行\n提到${CJK_WORD}\n`, "utf16le") }, "docs: 補一行"), "docs/b.txt"];
+    }],
+  ];
+  it.each(approvedLeaks)("%s（有人准了）：照樣掃，停，指出哪一筆、哪裡", async (_name, kind, arrange) => {
+    const lab = makeLab();
+    const [sha, where] = arrange(lab);
+    const { code, out } = await push(lab, ...REVIEWED, "--approved", "負責人准", "--push");
 
     expect(out).toContain(`${sha.slice(0, 7)} ${where}：${kind}`);
     expect(code).toBe(3);

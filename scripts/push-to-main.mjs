@@ -10,22 +10,23 @@ import { basename, join } from "node:path";
 
 const USAGE = '用法：node scripts/push-to-main.mjs --reviewed "<這筆怎麼審的>" [--approved "<誰在何時准的>"] [--push]，或 --watch <提交編號>';
 
-// 只改到這些的提交可以不問就推：測試、文件、檢查設定。對不到的一律要先問。
+// 只改到這些的提交可以不問就推：測試、文件。對不到的一律要先問；不是文字的檔另外在 main 裡照 git 的判定擋。
 const FREE = [
   /^(tests|src-tauri\/tests|android\/app\/src\/(test|androidTest)|ios\/Tests|docs)\//,
   /\.md$/,
-  /^(vitest\.config\.ts|eslint\.config\.js|playwright\.config\.ts)$/,
 ];
 // 上面對得到、但仍要先問的
 const ASK = [
-  // 「可以不問就推」的授權文字在這兩份裡
-  /^(AGENTS\.md|docs\/development-process\.md)$/,
+  // 「可以不問就推」的授權文字在這一份和 AGENTS.md 裡（AGENTS.md 由最後一條擋）
+  /^docs\/development-process\.md$/,
   // 放在測試資料夾，但 ios/project.yml 把它們打包進 iPhone App 與鍵盤
   /^tests\/fixtures\/(sync-alignment\/prompts|sync-ios\/models)\.json$/,
   // iPhone 與 Android App 裡的隱私說明連到它
   /^PRIVACY\.md$/,
   // Android 裝置測試會刪掉裝置上的金鑰：「有真的金鑰就拒跑」的檢查，和守它的測試
   /^android\/app\/src\/androidTest\/(.*\/)?(OnboardingKeyImportE2eTest|E2eKeyGuardTest)\.kt$/,
+  // SVG 是文字檔，git 不會把它當成非文字（那一種在 main 裡擋），但它是圖片：圖片一律先問
+  /\.svg$/i,
   // 規則檔、工具設定、發版的第一步。規則檔放在子資料夾或檔名大小寫不同，工具照樣會讀；.github 底下的說明檔也算
   /(^|\/)(AGENTS|CLAUDE)\.md$|^CHANGELOG\.md$|(^|\/)\.(claude|agents)\/|^\.github\//i,
 ];
@@ -191,7 +192,9 @@ async function main() {
   // Windows 存成「Unicode」的文字檔是 UTF-16：再照它讀兩次（起點差一個位元組），裡面的中文才比得到
   const readings = text => [utf8(text), ...[0, 1].map(skip => Buffer.from(text, "latin1").subarray(skip).toString("utf16le"))];
   const changes = commits.map(commit => ({ commit, files: utf8(show(commit, "--name-only", "-z")).split("\0").filter(Boolean) }));
-  const ask = [...new Set(changes.flatMap(({ files }) => files))].filter(file => classify(file) === "ask");
+  // 圖片、錄音這類不是文字的檔，下面的掃描讀不懂：放在哪個資料夾都要先問。照 git 的判定，--numstat 對它們印的是 -
+  const notText = new Set(commits.flatMap(commit => utf8(show(commit, "--numstat", "-z")).split("\0").filter(row => row.startsWith("-\t-\t")).map(row => row.slice(4))));
+  const ask = [...new Set(changes.flatMap(({ files }) => files))].filter(file => classify(file) === "ask" || notText.has(file)).map(file => (notText.has(file) ? `${file}（git 當成非文字檔）` : file));
   if (ask.length && !options.approved) stop(`這筆要先問。改到的檔不在「可以不問就推」的名單裡：\n${ask.map(file => `  ${file}`).join("\n")}\n問過之後加上 --approved "<誰在何時准的>" 再執行`);
 
   // 少了清單，掃描會什麼都沒比對就回報通過
