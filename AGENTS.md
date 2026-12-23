@@ -124,6 +124,7 @@
 - 計畫和實作各只審一次。為了修審查找到的問題而改的，不再審，看測試。審過之後另外加的改動碰到高風險項目時，只對新加的那一段審一次
 - 上面幾條優先於全域準則的「計劃、實作兩道審查都要過才能往下走」
 - 一張卡一個工作目錄，最多同時 3 條線，一次只合一筆
-- 自己的改動不開 PR（草稿也不開）：在本機審過、檢查過就併進 local main，經使用者授權後推上 GitHub
-- 不 push、不 tag、不 rebase、不 reset --hard；社群 PR 不在 GitHub 上直接 merge，接手後 squash 進 local main 並保留 `Co-authored-by`
+- 自己的改動不開 PR（草稿也不開）：在本機審過、檢查過就併進 local main。推上 GitHub 要使用者授權，下一條的改動除外
+- 不用問就可以推上 main 的改動（2026-12-23 拍板，12-24 收緊）：整筆只改測試、文件，而且不碰高風險六類。一律用 `node scripts/push-to-main.mjs` 推，它全部通過才算，推完回報。哪些檔算、哪些仍然先問，見流程文件同名的一節。會改 App 行為的改動、高風險六類、發版照舊每次問
+- 除了上一條，不 push。不 tag、不 rebase、不 reset --hard；社群 PR 不在 GitHub 上直接 merge，接手後 squash 進 local main 並保留 `Co-authored-by`
 - 對外留言（issue／PR）先給使用者過目再發；語氣規則見流程文件「社群」段
