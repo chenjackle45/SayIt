@@ -31,15 +31,15 @@ enum EnhancementProvider: String, Codable, CaseIterable {
 
 struct IosSnapshot: Codable, Equatable {
     let version: Int
-    let whisperPrompt: String
+    var whisperPrompt: String
     let whisperModel: String
-    let language: String?
-    let transcriptLocale: String
+    var language: String?
+    var transcriptLocale: String
     var provider: EnhancementProvider
     var model: String
     var systemPrompt: String
     var wrapTranscript: Bool
-    let threshold: Int
+    var threshold: Int
     let updatedAt: String
 }
 
@@ -53,14 +53,6 @@ struct IosDictionary: Codable, Equatable {
     let terms: [Term]
     let omittedCount: Int
     let updatedAt: String
-
-    func search(_ query: String, source: Int) -> [Term.Source: [Term]] {
-        let matches = terms.filter {
-            (source == 0 || $0.source == (source == 1 ? .manual : .auto)) &&
-            (query.isEmpty || $0.term.localizedCaseInsensitiveContains(query))
-        }
-        return Dictionary(grouping: matches, by: \.source)
-    }
 }
 
 enum IosSyncedSettings {

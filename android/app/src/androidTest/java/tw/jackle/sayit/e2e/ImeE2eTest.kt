@@ -28,6 +28,7 @@ import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import kotlin.math.ceil
@@ -46,6 +47,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import tw.jackle.sayit.SayItApplication
 import tw.jackle.sayit.core.api.GroqTranscriptionClient
+import tw.jackle.sayit.core.api.TextEnhancementClient
 import tw.jackle.sayit.core.audio.AudioRecorder
 import tw.jackle.sayit.core.text.EnhancementProvider
 import tw.jackle.sayit.core.session.SessionState
@@ -85,6 +87,9 @@ class ImeE2eTest {
 
         FakeRecorder.reset()
         FakeGroq.reset()
+        FakeEnhancement.reset()
+        app.enhancementClient = TextEnhancementClient(FakeEnhancement.client)
+        app.preferences.clearAllEnhancementConsents()
         app.recorderFactory = { FakeRecorder }
         app.groqClient = GroqTranscriptionClient(FakeGroq.client)
         app.preferences.groqAudioConsent = true
@@ -115,6 +120,8 @@ class ImeE2eTest {
         } finally {
             app.recorderFactory = { AudioRecorder() }
             app.groqClient = GroqTranscriptionClient()
+            app.enhancementClient = TextEnhancementClient()
+            app.preferences.clearAllEnhancementConsents()
             if (originalIme == IME_ID) shell("ime enable $IME_ID")
             if (originalIme.isNotEmpty() && originalIme != "null") shell("ime set $originalIme")
         }
@@ -761,19 +768,21 @@ class ImeE2eTest {
                         .filter { it.contentDescription in MARKS && it.visibility == View.VISIBLE }.toList()
                     assertEquals(if (name == MIC) MARKS else emptyList(), marks.map { it.contentDescription })
                     val clear = keyboard.descendants.filterIsInstance<TextView>().single { it.text == "全刪" }
+                    val selectAll = keyboard.descendants.filterIsInstance<TextView>().single { it.text == "全選" }
                     assertEquals(name == MIC, clear.visibility == View.VISIBLE)
+                    assertEquals(name == MIC, selectAll.visibility == View.VISIBLE)
                     if (name == MIC) {
                         assertEquals("？！、：；「」", marks.joinToString("") { it.text })
-                        val buttons = marks + clear
+                        val buttons = marks + selectAll + clear
                         android.util.Log.i("SayItWidth", "${width}dp: ${buttons.map { it.width / density }}")
                         assertEquals(0, buttons.first().left)
                         assertEquals(row.width, clear.right)
                         buttons.zipWithNext().forEach { (a, b) -> assertTrue(a.right <= b.left) }
                         for (mark in buttons) {
-                            assertEquals(if (mark == clear) palette.functionInk else palette.ink, mark.currentTextColor)
+                            assertEquals(if (mark !in marks) palette.functionInk else palette.ink, mark.currentTextColor)
                             val cap = (mark.background as InsetDrawable).drawable as GradientDrawable
-                            assertEquals(if (mark == clear) palette.function else palette.key, cap.color!!.defaultColor)
-                            assertEquals(row.width / 8f, mark.width.toFloat(), 1f)
+                            assertEquals(if (mark !in marks) palette.function else palette.key, cap.color!!.defaultColor)
+                            assertEquals(row.width / 9f, mark.width.toFloat(), 1f)
                             assertEquals(1, mark.lineCount)
                             assertEquals((mark.parent as View).height, mark.height)
                         }
@@ -901,9 +910,23 @@ class ImeE2eTest {
         assertEquals(listOf("bravo"), commits())
     }
 
-    // 3. 有選取時按普通麥克風：選取的字不被蓋掉
+    // 關掉 AI 整理的人選字按麥克風：照舊聽寫，選取的字不送出去
+    @Test
+    fun selectionStaysLocalWhenEnhancementIsOff() {
+        agreeToEdit()
+        app.preferences.enhancementEnabled = false
+        openKeyboard()
+        setText("hello world", 0, 5)
+        recordOnce(FakeGroq.B_BYTE)
+        key(INSERT_PREFIX, prefix = true)
+        assertEquals("hello world", text())
+        assertEquals(0, FakeEnhancement.requests.size)
+    }
+
+    // 3. 選過「只轉文字」的人有選取時按麥克風：照舊聽寫，選取的字不被蓋掉
     @Test
     fun selectionNotOverwrittenByOrdinaryDictation() {
+        app.preferences.setEnhancementConsent(EnhancementProvider.GROQ, false)
         openKeyboard()
         setText("hello world", 0, 5)
         recordOnce(FakeGroq.B_BYTE)
@@ -1160,6 +1183,515 @@ class ImeE2eTest {
         assertEquals(listOf("bravo"), commits())
     }
 
+    // ── 選字後用說的改 ──
+
+    private fun agreeToEdit() {
+        app.preferences.enhancementEnabled = true
+        app.preferences.setEnhancementConsent(EnhancementProvider.GROQ, true)
+    }
+
+    /** 舊版 App 只寫這一份同意記錄。 */
+    private fun agreeWithEarlierText() {
+        app.preferences.enhancementEnabled = true
+        app.getSharedPreferences("sayit_preferences", android.content.Context.MODE_PRIVATE)
+            .edit().putString("enhancement_consent_map", "groq").commit()
+    }
+
+    private fun say(instruction: String) {
+        FakeGroq.fixedText = instruction
+        val round = FakeRecorder.runs.size + 1
+        key(MIC).click()
+        awaitRun(round).emit(bytes(FakeGroq.B_BYTE))
+        key(STOP).click()
+    }
+
+    @Test
+    fun selectionIsReplacedAndCanBeRestored() {
+        agreeToEdit()
+        openKeyboard()
+        FakeEnhancement.text = "Good morning, everyone"
+        // 段首、段中、段尾；前後還有一樣的字，復原不能換錯地方
+        for ((start, end) in listOf(0 to 2, 3 to 5, 6 to 8)) {
+            setText("大家，大家，大家", start, end)
+            key(MIC).click()
+            key("說出要怎麼改（已選 2 個字）")
+            key(CANCEL).click()
+            say("翻成英文")
+            val changed = "大家，大家，大家".replaceRange(start, end, "Good morning, everyone")
+            waitUntil("選取的字要換成結果") { text() == changed }
+            waitUntil("成功後錄音檔要清掉") { pcmCount() == 0 }
+            key("復原").click()
+            waitUntil("要換回原文") { text() == "大家，大家，大家" }
+            key("全刪")
+        }
+        val request = org.json.JSONObject(FakeEnhancement.requests.last()).getJSONArray("messages")
+        assertEquals("大家", request.getJSONObject(1).getString("content"))
+        assertTrue(request.getJSONObject(0).getString("content").endsWith("<instruction>\n翻成英文\n</instruction>"))
+        waitUntil("記錄要標明是修改，而且不存選取的字") {
+            val record = app.recordStore.list(app.preferences.recordRetention, limit = 1).firstOrNull()
+            record != null && record.isEdit && record.rawText == "翻成英文" && record.finalText == "Good morning, everyone"
+        }
+    }
+
+    @Test
+    fun editUndoEndsWhenCursorMovesOrTextIsTyped() {
+        agreeToEdit()
+        openKeyboard()
+        for (change in listOf({ host { it.editor.setSelection(1) } }, { key("頓號").click() })) {
+            setText("早安", 0, 2)
+            say("翻成英文")
+            key("復原")
+            change()
+            key("全刪")
+        }
+        assertEquals("Hello、", text())
+    }
+
+    @Test
+    fun changedSelectionOrInputIsNeverReplacedAutomatically() {
+        agreeToEdit()
+        openKeyboard()
+        val changes = listOf<(ImeTestHostActivity) -> Unit>(
+            { it.editor.setSelection(3, 5) }, // 字一樣、位置不同
+            { it.editor.setSelection(1) },
+            { it.editor.text.replace(0, 2, "晚安"); it.editor.setSelection(0, 2) }, // 位置一樣、字不同
+            { it.restartInput() }, // 同一網頁換到另一欄：位置、字、欄位屬性都一樣
+            { it.composeElsewhere() }, // 輸入框還在組別的字，這時寫入會換掉那一段
+        )
+        for ((index, change) in changes.withIndex()) {
+            setText("早安，早安", 0, 2)
+            FakeEnhancement.hold = CountDownLatch(1)
+            say("翻成英文")
+            waitUntil("請求要送出") { FakeEnhancement.requests.size == index + 1 }
+            key("正在修改選取的字…")
+            host { change(it) }
+            instrumentation.waitForIdleSync()
+            val before = text()
+            FakeEnhancement.hold!!.countDown()
+            key(INSERT_PREFIX, prefix = true)
+            assertEquals("第 $index 種", before, text())
+            assertEquals(emptyList<String>(), commits())
+            device.findObject(By.desc("放棄待插入文字")).click()
+            key(MIC)
+        }
+    }
+
+    // 輸入框還在組字時自己點插入：系統換掉的是組字那段，跟聽寫一樣。寫的位置不是選取處，
+    // 所以要說看不到有沒有寫完、留著錄音，也不能拿原本選取的字來復原
+    @Test
+    fun manualInsertWhileComposingOffersNoRestoreAndKeepsRecording() {
+        agreeToEdit()
+        openKeyboard()
+        // 組字範圍都是後面的「早安」；一次另外選了前面的字，一次只有游標停在組字中
+        for ((start, end) in listOf(0 to 2, 5 to 5)) {
+            setText("早安，早安", 0, 2)
+            FakeEnhancement.bodies += ""
+            say("翻成英文")
+            key(RETRY).click()
+            key(INSERT_PREFIX, prefix = true)
+            host { it.editor.setSelection(start, end); it.composeElsewhere() }
+            instrumentation.waitForIdleSync()
+            tap(INSERT_PREFIX, prefix = true)
+            key("看不到有沒有寫完，請先檢查；錄音還留著")
+            assertEquals("早安，Hello", text())
+            assertFalse(device.hasObject(By.text("復原")))
+            assertEquals(1, pcmCount())
+            device.findObject(By.desc("放棄待插入文字")).click()
+            SystemClock.sleep(4_200) // 等提示消失，下一輪才不會看到上一輪的
+        }
+    }
+
+    @Test
+    fun failedEditKeepsSelectionAndRecordingThenRetryWaitsForTap() {
+        agreeToEdit()
+        openKeyboard()
+        val failures = listOf(
+            "" to "服務錯誤（HTTP 500）", FakeEnhancement.answer("Hel", "length") to "服務沒有寫完",
+            FakeEnhancement.answer(" ") to "修改結果空白",
+        )
+        for ((body, reason) in failures) {
+            setText("早安，大家", 0, 2)
+            FakeEnhancement.bodies += body
+            say("翻成英文")
+            key("沒有修改")
+            key("$reason。選取的字沒有變，可重送同一段錄音")
+            assertEquals("早安，大家", text())
+            assertEquals(emptyList<String>(), commits())
+            assertEquals(1, pcmCount())
+            key(RETRY).click()
+            val insert = key(INSERT_PREFIX, prefix = true)
+            assertEquals("早安，大家", text())
+            insert.click()
+            waitUntil("點了才換掉") { text() == "Hello，大家" }
+            key("復原").click()
+            waitUntil("手動換掉也能復原") { text() == "早安，大家" }
+        }
+    }
+
+    @Test
+    fun retryAfterTurningEnhancementOffSendsNothing() {
+        agreeToEdit()
+        openKeyboard()
+        setText("早安，大家", 0, 2)
+        FakeEnhancement.bodies += ""
+        say("翻成英文")
+        key("沒有修改")
+        val refusals = listOf(
+            { app.preferences.setEnhancementConsent(EnhancementProvider.GROQ, false) } to "沒有同意把選取的字交給 Groq",
+            { app.preferences.enhancementEnabled = false } to "AI 整理已關閉",
+        )
+        for ((refuse, reason) in refusals) {
+            refuse()
+            key(RETRY).click()
+            key("$reason。選取的字沒有變，可重送同一段錄音")
+        }
+        assertEquals(1, FakeEnhancement.requests.size)
+        assertEquals("早安，大家", text())
+        assertEquals(1, pcmCount())
+    }
+
+    @Test
+    fun restoreLeavesTextAloneWhenAppRewroteIt() {
+        agreeToEdit()
+        openKeyboard()
+        setText("早安", 0, 2)
+        say("翻成英文")
+        key("復原")
+        // 多人共編或自動校正會換掉前面的字，游標位置不變
+        host { it.editor.text.replace(0, 1, "J") }
+        key("復原").click()
+        key("內容已經變了，沒有復原")
+        assertEquals("Jello", text())
+        assertEquals(5 to 5, selection())
+    }
+
+    @Test
+    fun partlyAcceptedResultKeepsRecordingAndOffersRestore() {
+        agreeToEdit()
+        openKeyboard()
+        setText("早安，大家", 0, 2)
+        host { it.editor.commitLimit = 3 }
+        say("翻成英文")
+        key("這個輸入框沒有收下全部內容")
+        assertEquals("Hel，大家", text())
+        assertEquals(1, pcmCount())
+        host { it.editor.commitLimit = Int.MAX_VALUE }
+        key("復原").click()
+        waitUntil("只換掉寫進去的那幾個字") { text() == "早安，大家" }
+        device.findObject(By.desc("放棄待插入文字")).click()
+
+        setText("早安，大家", 0, 2)
+        host { it.editor.commitLimit = 0 }
+        say("翻成英文")
+        // 系統對別的 App 的輸入框一律回「已送出」，拒收也不會回報失敗
+        key("看不到有沒有寫完，請先檢查；錄音還留著")
+        assertEquals("早安，大家", text())
+        assertEquals(1, pcmCount())
+        assertFalse(device.hasObject(By.text("復原")))
+        device.findObject(By.desc("放棄待插入文字")).click()
+
+        // 整段都寫進去了，只是讀不回來：不能說沒插入，不然再點一次就貼兩份
+        SystemClock.sleep(4_200) // 等上一則相同的提示消失
+        setText("早安，大家", 0, 2)
+        host { it.editor.commitLimit = Int.MAX_VALUE; it.editor.textBeforeLimit = -1 }
+        say("翻成英文")
+        key("看不到有沒有寫完，請先檢查；錄音還留著")
+        assertEquals("Hello，大家", text())
+        assertEquals(1, pcmCount())
+        assertFalse(device.hasObject(By.text("復原")))
+        device.findObject(By.desc("放棄待插入文字")).click()
+
+        // 寫完把游標移到最後的輸入框：後面的「，大家」不是剛寫的，不能讓復原刪掉
+        SystemClock.sleep(4_200)
+        setText("早安，大家", 0, 2)
+        host { it.editor.textBeforeLimit = Int.MAX_VALUE; it.editor.jumpsToEndAfterCommit = true }
+        say("翻成英文")
+        key("看不到有沒有寫完，請先檢查；錄音還留著")
+        assertEquals("Hello，大家", text())
+        assertFalse(device.hasObject(By.text("復原")))
+    }
+
+    @Test
+    fun selectionMovedWhileWritingIsNeverOverwritten() {
+        agreeToEdit()
+        openKeyboard()
+        for (reads in 1..3) {
+            setText("早安，晚安", 0, 2)
+            FakeEnhancement.hold = CountDownLatch(1)
+            say("翻成英文")
+            waitUntil("請求要送出") { FakeEnhancement.requests.size == reads }
+            instrumentation.waitForIdleSync()
+            host {
+                it.editor.selectionReadsBeforeChange = reads
+                it.editor.changeSelection = { it.editor.setSelection(3, 5) }
+            }
+            FakeEnhancement.hold!!.countDown()
+            key(INSERT_PREFIX, prefix = true)
+            host { it.editor.changeSelection = null }
+            assertEquals("第 $reads 次讀完改選", "早安，晚安", text())
+            device.findObject(By.desc("放棄待插入文字")).click()
+            key(MIC)
+        }
+    }
+
+    @Test
+    fun manualInsertKeepsRecordingUnlessEverythingIsWritten() {
+        agreeToEdit()
+        openKeyboard()
+        fun readyToInsert() {
+            setText("早安，大家", 0, 2)
+            FakeEnhancement.bodies += ""
+            say("翻成英文")
+            key(RETRY).click()
+            key(INSERT_PREFIX, prefix = true)
+        }
+        readyToInsert()
+        setText("你好", 2, 2)
+        host { it.editor.commitLimit = 3 }
+        tap(INSERT_PREFIX, prefix = true)
+        key("這個輸入框沒有收下全部內容")
+        assertEquals("你好Hel", text())
+        assertEquals(1, pcmCount())
+        key("復原").click()
+        waitUntil("只拿掉剛寫的") { text() == "你好" }
+        host { it.editor.commitLimit = Int.MAX_VALUE; it.editor.selectedTextLimit = 1 }
+        host { it.editor.setSelection(0, 2) }
+        tap(INSERT_PREFIX, prefix = true)
+        key("選太長，請選短一點")
+        assertEquals("你好", text())
+        assertEquals(1, pcmCount())
+    }
+
+    @Test
+    fun incompleteSelectionIsNeverRecorded() {
+        agreeToEdit()
+        openKeyboard()
+        setText("甲".repeat(5_000), 0, 5_000)
+        for (limit in listOf(500, 0)) {
+            host { it.editor.selectedTextLimit = limit }
+            key(MIC).click()
+            key("選太長，請選短一點")
+            assertEquals(0, FakeRecorder.runs.size)
+        }
+        host { it.editor.selectedTextLimit = Int.MAX_VALUE; it.editor.setText("早😀安"); it.editor.setSelection(4, 0) }
+        say("翻成英文")
+        waitUntil("反向選取與表情符號都完整") { text() == "Hello" }
+    }
+
+    @Test
+    fun missingServiceKeyIsReportedBeforeRecording() {
+        agreeToEdit()
+        app.preferences.setEnhancementConsent(EnhancementProvider.ANTHROPIC, true)
+        app.preferences.enhancementProvider = EnhancementProvider.ANTHROPIC
+        try {
+            openKeyboard()
+            setText("早安", 0, 2)
+            key(MIC).click()
+            key("尚未設定 ${EnhancementProvider.ANTHROPIC.displayName} 金鑰，不能修改選取的字")
+            assertEquals(0, FakeRecorder.runs.size)
+        } finally {
+            app.preferences.followComputer()
+        }
+    }
+
+    @Test
+    fun passwordSelectionIsNeverSentToEnhancement() {
+        agreeToEdit()
+        openKeyboard()
+        host { it.usePasswordInput() }
+        setText("secret", 0, 6)
+        key("全選").click()
+        key("密碼欄不能全選")
+        say("翻成英文")
+        key(INSERT_PREFIX, prefix = true)
+        assertEquals("secret", text())
+        assertTrue(FakeEnhancement.requests.none { "secret" in it })
+    }
+
+    @Test
+    fun selectAllReportsCountOnlyWhenEverythingIsSelected() {
+        agreeToEdit()
+        openKeyboard()
+        setText("早安😀\n大家", 2, 2)
+        key("全選").click()
+        key("已選 6 個字")
+        assertEquals(0 to 7, selection())
+        say("翻成英文")
+        waitUntil("整段換掉") { text() == "Hello" }
+
+        host { it.editor.ignoresSelectAll = true }
+        setText("早安大家", 0, 2)
+        key("全選").click()
+        key("這個輸入框不能全選")
+        assertEquals("早安大家", text())
+        SystemClock.sleep(4_200)
+        setText("早安大家", 2, 4)
+        host { it.editor.textBeforeLimit = -1 }
+        key("全選").click()
+        key("這個輸入框不能全選") // 看不到前文就不能說全選了
+        host { it.editor.textBeforeLimit = Int.MAX_VALUE }
+
+        // 剛改完還能復原時按全選：復原鍵要一起變回全刪，不然點「復原」會刪字
+        setText("早安，大家", 0, 2)
+        say("翻成英文")
+        key("復原")
+        key("全選").click()
+        key("全刪")
+        host { it.editor.ignoresSelectAll = false }
+        SystemClock.sleep(4_200)
+        setText("", 0, 0)
+        key("全選").click()
+        key("這個輸入框不能全選")
+    }
+
+    @Test
+    fun earlierConsentIsAskedOnceBeforeSendingSelection() {
+        agreeWithEarlierText()
+        openKeyboard()
+        // 沒選字的聽寫不會問；錄音中才選起來的字也不會被當成要修改的字
+        setText("早安，大家", 0, 0)
+        FakeEnhancement.text = "bravo"
+        key(MIC).click()
+        awaitRun(1).emit(bytes(FakeGroq.B_BYTE))
+        host { it.editor.setSelection(0, 2) }
+        key(STOP).click()
+        key(INSERT_PREFIX, prefix = true)
+        assertEquals("早安，大家", text())
+        assertTrue(FakeEnhancement.requests.none { "早安" in it })
+        device.findObject(By.desc("放棄待插入文字")).click()
+        FakeEnhancement.reset()
+        FakeRecorder.reset()
+
+        setText("早安，大家", 0, 2)
+        key(MIC).click()
+        key("傳送選取的文字至 Groq？")
+        assertEquals(0, FakeRecorder.runs.size)
+        // 視窗開著時改選別的字：送出的只有按下當時選的，也不自動換掉後來選的
+        host { it.editor.setSelection(3, 5) }
+        tap("同意並繼續")
+        awaitRun(1).emit(bytes(FakeGroq.B_BYTE))
+        key(STOP).click()
+        key(INSERT_PREFIX, prefix = true)
+        assertEquals("早安，大家", text())
+        assertTrue("大家" !in FakeEnhancement.requests.single() && "早安" in FakeEnhancement.requests.single())
+        device.findObject(By.desc("放棄待插入文字")).click()
+
+        setText("早安，大家", 0, 2)
+        say("翻成英文")
+        waitUntil("第二次不再問") { text() == "Hello，大家" }
+    }
+
+    @Test
+    fun decliningSelectionKeepsOrdinaryDictationAndIsNotAskedAgain() {
+        agreeWithEarlierText()
+        openKeyboard()
+        setText("早安", 0, 2)
+        key(MIC).click()
+        key("不同意").click()
+        key(MIC).click()
+        key("你沒有同意把選取的文字交給 Groq")
+        assertFalse(device.hasObject(By.text("同意並繼續")))
+        assertEquals("早安", text())
+        assertEquals(0, FakeRecorder.runs.size)
+        host { it.editor.setSelection(2) }
+        FakeEnhancement.text = "bravo"
+        recordOnce(FakeGroq.B_BYTE)
+        waitUntil("沒選字的聽寫照常") { text() == "早安bravo" }
+        assertTrue("一般整理照送、但不含選取的字", FakeEnhancement.requests.single().let { "bravo" in it && "早安" !in it })
+    }
+
+    @Test
+    fun newConsentCoversSelectionAndTextOnlyMeansOrdinaryDictation() {
+        app.preferences.enhancementEnabled = true
+        openKeyboard()
+        setText("早安", 0, 2)
+        key(MIC).click()
+        device.wait(Until.findObject(By.textContains("以及你選來修改的文字")), TIMEOUT_MS) ?: fail("同意文字要寫明選取的字")
+        key("只轉文字").click()
+        awaitRun(1).emit(bytes(FakeGroq.B_BYTE))
+        key(STOP).click()
+        key(INSERT_PREFIX, prefix = true)
+        assertEquals("早安", text())
+        assertEquals(0, FakeEnhancement.requests.size)
+        device.findObject(By.desc("放棄待插入文字")).click()
+
+        // 同意視窗開著時換成以前同意過的服務：「只轉文字」仍然算數，選取的字不送
+        app.preferences.clearAllEnhancementConsents()
+        key(MIC).click()
+        key("只轉文字")
+        app.vault.saveKey(EnhancementProvider.ANTHROPIC, TEST_KEY)
+        app.preferences.setEnhancementConsent(EnhancementProvider.ANTHROPIC, true)
+        app.preferences.enhancementProvider = EnhancementProvider.ANTHROPIC
+        try {
+            key("只轉文字").click()
+            awaitRun(2).emit(bytes(FakeGroq.B_BYTE))
+            key(STOP).click()
+            key(INSERT_PREFIX, prefix = true)
+            assertTrue(FakeEnhancement.requests.none { "早安" in it })
+        } finally {
+            app.preferences.followComputer()
+            app.vault.deleteKey(EnhancementProvider.ANTHROPIC)
+        }
+        device.findObject(By.desc("放棄待插入文字")).click()
+
+        app.preferences.clearAllEnhancementConsents()
+        key(MIC).click()
+        key("同意並繼續").click()
+        awaitRun(3).emit(bytes(FakeGroq.B_BYTE))
+        key(STOP).click()
+        waitUntil("同意一次就能改") { text() == "Hello" }
+    }
+
+    @Test
+    fun reopenedKeyboardShowsInstructionInsteadOfEditingOtherText() {
+        agreeToEdit()
+        openKeyboard()
+        setText("早安", 0, 2)
+        FakeGroq.fixedText = "翻成英文"
+        key(MIC).click()
+        awaitRun(1).emit(bytes(FakeGroq.B_BYTE))
+        host { it.hideKeyboard() }
+        waitUntil("錄音要留著") { pcmCount() == 1 }
+        shell("ime disable $IME_ID")
+        awaitImeServiceGone()
+        shell("ime enable $IME_ID")
+        shell("ime set $IME_ID")
+        waitUntil("SayIt 要成為目前輸入法") { shell("settings get secure default_input_method").trim() == IME_ID }
+        setText("別的字", 0, 3)
+        host { it.showKeyboard() }
+        key(RETRY).click()
+        key("原本選的字已經不在，這是你說的指令")
+        key("${INSERT_PREFIX}翻成英文")
+        assertEquals("別的字", text())
+        assertEquals(0, FakeEnhancement.requests.size)
+    }
+
+    @Test
+    fun selectAllEditAndRestoreInComposeTextField() {
+        agreeToEdit()
+        shell("settings put secure show_ime_with_hard_keyboard 1")
+        shell("ime enable $IME_ID")
+        shell("ime set $IME_ID")
+        waitUntil("SayIt 要成為目前輸入法") { shell("settings get secure default_input_method").trim() == IME_ID }
+        val compose = ActivityScenario.launch(ComposeImeTestHostActivity::class.java)
+        try {
+            fun read(): String { var t = ""; compose.onActivity { t = it.value.text }; return t }
+            device.click(200, 400)
+            key(MIC)
+            compose.onActivity { it.setText("早安😀大家") }
+            device.waitForIdle()
+            key("全選").click()
+            key("已選 5 個字")
+            say("翻成英文")
+            waitUntil("Compose 整段換掉") { read() == "Hello" }
+            waitUntil("寫入有確認，錄音要清掉") { pcmCount() == 0 }
+            key("復原").click()
+            waitUntil("Compose 換回原文") { read() == "早安😀大家" }
+        } finally {
+            compose.close()
+        }
+    }
+
     // ── helpers ──
 
     private fun recordOnce(fill: Byte, durationMs: Int = 100) {
@@ -1182,6 +1714,17 @@ class ImeE2eTest {
         }
         return device.wait(Until.findObject(selector), TIMEOUT_MS)
             ?: fail("找不到鍵盤上的「$text」\n${windowDump()}") as Nothing
+    }
+
+    /** 選取變動的通知可能晚到，鍵盤會重畫按鈕；抓到舊按鈕時還沒點出去，重抓再點。 */
+    private fun tap(text: String, prefix: Boolean = false) {
+        repeat(5) {
+            try {
+                return key(text, prefix).click()
+            } catch (_: StaleObjectException) {
+            }
+        }
+        key(text, prefix).click()
     }
 
     /** 16 kHz、16 位元單聲道：每毫秒 32 個位元組。 */

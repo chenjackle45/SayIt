@@ -27,11 +27,14 @@ import tw.jackle.sayit.SayItApplication
 import tw.jackle.sayit.core.session.processRecording
 import tw.jackle.sayit.core.audio.AudioRecorder
 import tw.jackle.sayit.core.audio.PcmRecorder
+import tw.jackle.sayit.core.session.EditTarget
 import tw.jackle.sayit.core.session.InputChangeKind
 import tw.jackle.sayit.core.session.RecordingEndReason
 import tw.jackle.sayit.core.session.RecordingSession
+import tw.jackle.sayit.core.session.SelectionReading
 import tw.jackle.sayit.core.session.SessionFailure
 import tw.jackle.sayit.core.session.SessionState
+import tw.jackle.sayit.core.session.isPasswordInput
 import tw.jackle.sayit.core.storage.EnvironmentIssue
 import tw.jackle.sayit.core.storage.ImeEnvironmentHelper
 import tw.jackle.sayit.core.storage.KeyReadResult
@@ -96,6 +99,13 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
 
     private var voiceComma: VoiceComma? = null
     private var composing = false
+    /** 每次開始輸入就換。同一網頁換欄位時欄位屬性可能完全相同，只有這個編號分得出來。 */
+    private var inputGeneration = 0
+
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        inputGeneration++
+    }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
@@ -140,7 +150,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         composing = candidatesStart >= 0 && candidatesEnd >= 0
         if (newSelStart != voiceComma?.cursor || newSelEnd != newSelStart || composing) voiceComma = null
-        if (clearUndo != null && !canUndoClear()) discardClear()
+        if (clearUndo != null && !canUndoClear() || editUndo != null && !canUndoEdit()) discardClear()
         // 游標有沒有動由 RecordingSession.receive() 比對開始與當下的選取範圍判斷（通知可能晚到）
         refreshUi()
     }
@@ -230,7 +240,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             refreshUi()
             return
         }
-        if (!ensureConsentsBeforeSend { performRetryUpload() }) return
+        if (!ensureConsentsBeforeSend(session.editTarget != null) { performRetryUpload() }) return
         performRetryUpload()
     }
 
@@ -244,8 +254,8 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
 
     override fun onInsertPendingTap() {
         haptic()
-        if (!session.insertResult { text -> commitVoiceResult(text) }) {
-            showBanner("沒有插入成功，回到輸入框後再點一次")
+        if (!session.insertResult { commitResult(it) }) {
+            showBanner(commitProblem ?: "沒有插入成功，回到輸入框後再點一次")
         }
         refreshUi()
     }
@@ -261,6 +271,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         when (prompt) {
             ConsentPrompt.GroqAudio -> app.preferences.groqAudioConsent = true
             is ConsentPrompt.Enhancement -> app.preferences.setEnhancementConsent(prompt.provider, true)
+            is ConsentPrompt.Selection -> app.preferences.setEditConsent(prompt.provider, true)
         }
         uiState = uiState.copy(consentPrompt = null)
         val next = pendingAfterConsentAction
@@ -271,6 +282,7 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
 
     override fun onConsentDecline(prompt: ConsentPrompt) {
         haptic()
+        if (prompt is ConsentPrompt.Selection) app.preferences.setEditConsent(prompt.provider, false)
         pendingAfterConsentAction = null
         uiState = uiState.copy(consentPrompt = null)
         refreshUi()
@@ -365,6 +377,40 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
     private fun discardClear() {
         mainHandler.removeCallbacks(expireClear)
         clearUndo = null
+        editUndo = null
+    }
+
+    /** 剛改好的字：[original] 是原本選取的字，[written] 是實際寫進輸入框、停在游標前的字。 */
+    private class EditUndo(val original: EditTarget, val written: String) {
+        val start = original.range.first
+        val end = start + written.length
+    }
+
+    private var editUndo: EditUndo? = null
+
+    private fun canUndoEdit(): Boolean {
+        val undo = editUndo ?: return false
+        return !composing && currentAbsoluteSelection() == undo.end..undo.end
+    }
+
+    private fun undoEdit(undo: EditUndo) {
+        val ic = currentInputConnection
+        val allowed = canUndoEdit()
+        discardClear()
+        haptic()
+        if (ic == null || !allowed) return refreshUi()
+        // 先選起來核對，一模一樣才換回去；別的字一個都不碰
+        if (undo.written.isNotEmpty()) {
+            ic.setSelection(undo.start, undo.end)
+            if (ic.getSelectedText(0)?.toString() != undo.written) {
+                ic.setSelection(undo.end, undo.end)
+                showBanner("內容已經變了，沒有復原")
+                return
+            }
+        }
+        ic.commitText(undo.original.text, 1)
+        session.observeInputChange(InputChangeKind.KEY_PRESSED)
+        refreshUi()
     }
 
     private fun canUndoClear(): Boolean {
@@ -375,7 +421,27 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         ) == true
     }
 
+    override fun onSelectAll() {
+        voiceComma = null
+        discardClear()
+        haptic()
+        val ic = currentInputConnection ?: return
+        refreshUi()
+        if (isPasswordInput(currentInputEditorInfo?.inputType ?: 0)) return showBanner("密碼欄不能全選")
+        ic.performContextMenuAction(android.R.id.selectAll)
+        session.observeInputChange(InputChangeKind.KEY_PRESSED)
+        // 輸入框可能不理會這個動作，而原本選的一小段還在；前後都沒有字才是真的全選
+        val whole = ic.getTextBeforeCursor(1, 0)?.isEmpty() == true && ic.getTextAfterCursor(1, 0)?.isEmpty() == true
+        val selection = readSelection()
+        showBanner(when {
+            selection is SelectionReading.None || !whole -> "這個輸入框不能全選"
+            selection is SelectionReading.Complete -> "已選 ${selection.target.characters} 個字"
+            else -> SELECTION_INCOMPLETE
+        })
+    }
+
     override fun onClearOrUndo() {
+        editUndo?.let { return undoEdit(it) }
         val ic = currentInputConnection ?: return
         val undo = clearUndo
         if (undo != null) {
@@ -454,14 +520,26 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             refreshUi()
             return
         }
-        if (!ensureConsentsBeforeSend { beginAudioCapture() }) return
-        beginAudioCapture()
+        // 選字後按麥克風＝說怎麼改。只認按下當時選的字，中間跳同意視窗時改選別的也不算。
+        // 關掉 AI 整理或選過「只轉文字」的人維持原本的聽寫。
+        val provider = app.preferences.enhancementProvider
+        val textOnly = !app.preferences.enhancementEnabled || app.preferences.enhancementConsentFor(provider) == false
+        val selection = if (textOnly) SelectionReading.None else readSelection()
+        if (selection is SelectionReading.Incomplete) return showBanner(SELECTION_INCOMPLETE)
+        val target = (selection as? SelectionReading.Complete)?.target
+        val generation = inputGeneration
+        val begin = {
+            // 同意視窗選了「只轉文字」，或開著時去換了服務，這一輪就是一般聽寫
+            val allowed = provider == app.preferences.enhancementProvider && app.preferences.canSendSelection(provider)
+            beginAudioCapture(target.takeIf { allowed }, generation)
+        }
+        if (ensureConsentsBeforeSend(target != null, begin)) begin()
     }
 
-    private fun ensureConsentsBeforeSend(onReady: () -> Unit): Boolean {
+    private fun ensureConsentsBeforeSend(editing: Boolean, onReady: () -> Unit): Boolean {
         if (!app.preferences.groqAudioConsent) {
             // 同意傳音訊後還要再問整理，否則第一筆會沒問過就只轉文字
-            pendingAfterConsentAction = { if (ensureConsentsBeforeSend(onReady)) onReady() }
+            pendingAfterConsentAction = { if (ensureConsentsBeforeSend(editing, onReady)) onReady() }
             uiState = uiState.copy(consentPrompt = ConsentPrompt.GroqAudio)
             refreshUi()
             return false
@@ -469,6 +547,26 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         if (app.preferences.enhancementEnabled) {
             val provider = app.preferences.enhancementProvider
             val keyAvailable = app.vault.readKey(provider) is KeyReadResult.Present
+            if (editing && !keyAvailable) {
+                showBanner("尚未設定 ${provider.displayName} 金鑰，不能修改選取的字")
+                return false
+            }
+            if (editing && app.preferences.enhancementConsentFor(provider) == true) {
+                when (app.preferences.editConsentFor(provider)) {
+                    true -> Unit
+                    false -> {
+                        showBanner("你沒有同意把選取的文字交給 ${provider.displayName}")
+                        return false
+                    }
+                    null -> {
+                        pendingAfterConsentAction = onReady
+                        uiState = uiState.copy(
+                            consentPrompt = ConsentPrompt.Selection(provider, app.preferences.enhancementModel))
+                        refreshUi()
+                        return false
+                    }
+                }
+            }
             if (keyAvailable && app.preferences.enhancementConsentFor(provider) == null) {
                 pendingAfterConsentAction = onReady
                 uiState = uiState.copy(
@@ -484,9 +582,10 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         return true
     }
 
-    private fun beginAudioCapture() {
+    private fun beginAudioCapture(target: EditTarget?, generation: Int) {
         val sessionId = UUID.randomUUID()
-        if (!session.begin(sessionId, currentDocToken, currentAbsoluteSelection())) {
+        val token = if (target != null) editToken(generation) else currentDocToken
+        if (!session.begin(sessionId, token, currentAbsoluteSelection(), target)) {
             showBanner(session.lastError ?: "目前無法開始錄音")
             refreshUi()
             return
@@ -564,20 +663,22 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
                 val accepted = session.receive(
                     sessionId = sessionId,
                     text = outcome.text,
-                    currentDocumentToken = currentDocToken,
+                    currentDocumentToken = if (session.editTarget != null) editToken(inputGeneration) else currentDocToken,
                     hasSelection = hasActiveSelection(),
                     currentSelection = currentAbsoluteSelection(),
+                    // 組字中寫入會換掉組字的那段，不是選取的字
+                    selectedText = if (composing) null else currentInputConnection?.getSelectedText(0)?.toString(),
                 )
                 if (accepted && outcome.fallbackReason != null) {
-                    showBanner("使用原文（${outcome.fallbackReason}）")
+                    showBanner(if (session.isEdit) outcome.fallbackReason else "使用原文（${outcome.fallbackReason}）")
                 }
                 accepted
             } ?: return@launch refreshUi()
 
             val ready = session.state as? SessionState.ReadyToInsert
             if (ready != null && ready.automatically) {
-                if (!session.insertResult { text -> commitVoiceResult(text) }) {
-                    showBanner("沒有插入成功，可以點上方的「點此插入」")
+                if (!session.insertResult { commitResult(it, session.editTarget) }) {
+                    showBanner(commitProblem ?: "沒有插入成功，可以點上方的「點此插入」")
                 }
             }
 
@@ -594,6 +695,41 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
 
             refreshUi()
         }
+    }
+
+    /** [commitResult] 沒有確認寫完時要告訴使用者的話；null 代表根本沒寫進去。 */
+    private var commitProblem: String? = null
+
+    /**
+     * 寫入選字修改的結果：有選字就換掉，沒有就寫在游標處（使用者自己點插入）。
+     * [expected] 是自動換掉時唯一可以換的字；比對後使用者仍可能改選，所以寫入前再核對一次。
+     */
+    private fun commitResult(text: String, expected: EditTarget? = null): Boolean {
+        commitProblem = null
+        if (!session.isEdit) return commitVoiceResult(text)
+        val ic = currentInputConnection ?: return false
+        val target = when (val selection = readSelection()) {
+            is SelectionReading.Complete -> selection.target
+            is SelectionReading.Incomplete -> {
+                commitProblem = SELECTION_INCOMPLETE
+                return false
+            }
+            is SelectionReading.None -> EditTarget("", currentAbsoluteSelection() ?: return commitVoiceResult(text))
+        }
+        if (expected != null && (target.range != expected.range || target.text != expected.text)) return false
+        val start = target.range.first
+        voiceComma = null
+        discardClear()
+        if (!ic.commitText(text, 1)) return false
+        // 原文已經被換掉，所以要讀回來確認整段都寫進去，才算成功、才刪錄音
+        commitProblem = "看不到有沒有寫完，請先檢查；錄音還留著"
+        val cursor = currentAbsoluteSelection()?.takeIf { it.first == it.last && it.first >= start }?.first ?: return false
+        val written = if (cursor == start) "" else ic.getTextBeforeCursor(cursor - start, 0)?.toString().orEmpty()
+        // 讀回太短，或游標被移到後文：不知道哪些字是剛寫的，不能提供復原
+        if (written.length != cursor - start || !text.startsWith(written)) return false
+        editUndo = EditUndo(target, written)
+        commitProblem = "這個輸入框沒有收下全部內容"
+        return written == text
     }
 
     /**
@@ -622,7 +758,8 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             elapsedSeconds = session.elapsedSeconds,
             pendingDurationSeconds = session.pendingDurationSeconds,
             environmentIssue = issue,
-            canUndoClear = clearUndo != null,
+            canUndoClear = clearUndo != null || editUndo != null,
+            editingCharacters = session.editTarget?.characters,
         )
         keyboardView?.render(uiState)
     }
@@ -660,6 +797,13 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
         return !currentInputConnection?.getSelectedText(0).isNullOrEmpty()
     }
 
+    private fun readSelection(): SelectionReading {
+        if (isPasswordInput(currentInputEditorInfo?.inputType ?: 0)) return SelectionReading.None
+        return SelectionReading.of(currentInputConnection?.getSelectedText(0)?.toString(), currentAbsoluteSelection())
+    }
+
+    private fun editToken(generation: Int) = "edit:$generation"
+
     private fun buildDocumentToken(info: EditorInfo?): String {
         if (info == null) return "unknown"
         return "${info.packageName}:${info.fieldId}:${info.inputType}"
@@ -689,5 +833,9 @@ class SayItInputMethodService : InputMethodService(), KeyboardCallbacks {
             vibrator?.vibrate(VibrationEffect.createOneShot(12L, VibrationEffect.DEFAULT_AMPLITUDE))
         } catch (_: Exception) {
         }
+    }
+
+    private companion object {
+        const val SELECTION_INCOMPLETE = "選太長，請選短一點"
     }
 }

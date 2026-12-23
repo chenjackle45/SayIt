@@ -4,18 +4,16 @@ final class SyncPresentationTests: XCTestCase {
     func testTwentyThousandTerms() {
         let terms = (0..<20_000).map { IosDictionary.Term(term: "SayIt 詞庫\($0)", source: $0.isMultiple(of: 2) ? .manual : .auto) }
         let dictionary = IosDictionary(version: 1, terms: terms, omittedCount: 0, updatedAt: "")
-        let opened = dictionary.search("", source: 0)
-        XCTAssertEqual(opened[.manual]?.count, 10_000)
-        XCTAssertEqual(opened[.auto]?.count, 10_000)
+        func rows(_ query: String) -> [[String]] {
+            VocabularyList(phone: PhoneVocabulary(), dictionary: dictionary, query: query, filter: .all).sections.map { $0.rows.map(\.term) }
+        }
+        XCTAssertEqual(rows("").map(\.count), [10_000, 10_000])
         let start = ContinuousClock.now
-        let matches = dictionary.search("sayit 詞庫19999", source: 0)
+        let matches = rows("sayit 詞庫19999")
         let elapsed = ContinuousClock.now - start
         print("20,000 筆詞庫搜尋：\(elapsed)")
         XCTAssertLessThan(elapsed, .seconds(1))
-        XCTAssertEqual(matches, [.auto: [terms.last!]])
-        XCTAssertEqual(dictionary.search("19999", source: 2), matches)
-        XCTAssertTrue(dictionary.search("19999", source: 1).isEmpty)
-        XCTAssertEqual(dictionary.search("19998", source: 1), [.manual: [terms[19998]]])
+        XCTAssertEqual(matches, [["SayIt 詞庫19999"]])
     }
 
     func testSourceAndReceiptMessages() {

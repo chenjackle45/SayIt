@@ -1,5 +1,21 @@
 import Foundation
 
+enum SpeechLanguage: String, CaseIterable {
+    case auto, traditionalChinese = "zh-TW", simplifiedChinese = "zh-CN", cantonese = "yue", english = "en", japanese = "ja", korean = "ko"
+
+    var title: String {
+        switch self {
+        case .auto: return "自動偵測"
+        case .traditionalChinese: return "繁體中文"
+        case .simplifiedChinese: return "简体中文"
+        case .cantonese: return "廣東話"
+        case .english: return "英文"
+        case .japanese: return "日文"
+        case .korean: return "韓文"
+        }
+    }
+}
+
 struct SyncPrompts {
     struct Model: Decodable, Identifiable {
         let id, displayName: String
@@ -58,9 +74,9 @@ struct SyncPrompts {
         guard let prompt else { throw SyncError.invalidData }
         let time = ISO8601DateFormatter().string(from: date)
         let snapshot = IosSnapshot(
-            version: 1, whisperPrompt: bundle.vocab.map(Self.whisper) ?? previous?.snapshot.whisperPrompt ?? "",
+            version: 1, whisperPrompt: bundle.vocab.map(Self.whisperPrompt) ?? previous?.snapshot.whisperPrompt ?? "",
             whisperModel: settings.whisperModel ?? "whisper-large-v3",
-            language: locale == "auto" ? nil : (locale.hasPrefix("zh-") ? "zh" : locale),
+            language: Self.whisperLanguage(locale),
             transcriptLocale: effective, provider: settings.llmProvider.flatMap(EnhancementProvider.init) ?? .transcriptionOnly,
             model: settings.llmModel ?? "", systemPrompt: prompt, wrapTranscript: mode == "minimal",
             threshold: settings.shortText.flatMap { $0.enabled ? $0.chars : nil } ?? 0, updatedAt: time)
@@ -69,20 +85,36 @@ struct SyncPrompts {
         return (SyncContent(settings: settings, snapshot: snapshot, dictionary: dictionary), invalidPair)
     }
 
-    private static func whisper(_ vocab: [SyncBundle.Term]) -> String {
-        let ranked = vocab.filter { $0.wr != nil }.sorted { $0.wr! < $1.wr! }
+    static func whisperLanguage(_ locale: String) -> String? {
+        locale == "auto" ? nil : (locale.hasPrefix("zh-") ? "zh" : locale)
+    }
+
+    /// 內建指示的模式；使用者自己寫的回傳 nil。只有精簡整理會替逐字稿加標籤，自訂模式不加。
+    func builtInMode(of snapshot: IosSnapshot) -> String? {
+        ["minimal", "active"].first { mode in
+            snapshot.wrapTranscript == (mode == "minimal") && (Array(content.autoByUiLocale.values) + Array(content.byLocale.values)).contains { $0[mode] == snapshot.systemPrompt }
+        }
+    }
+
+    static let whisperPrefix = "Important Vocabulary: "
+
+    private static func whisperPrompt(_ vocab: [SyncBundle.Term]) -> String {
+        whisperPrompt(ranked: vocab.filter { $0.wr != nil }.sorted { $0.wr! < $1.wr! }.map(\.t))
+    }
+
+    /// 由最優先排到最不優先。Whisper 只看尾端，所以最優先的放最後；最多 50 個詞、896 位元組。
+    static func whisperPrompt(ranked: [String]) -> String {
         guard !ranked.isEmpty else { return "" }
-        let prefix = "Important Vocabulary: "
-        var bytes = prefix.utf8.count
+        var bytes = whisperPrefix.utf8.count
         var terms = [String]()
         for term in ranked {
-            let next = bytes + (terms.isEmpty ? 0 : 2) + term.t.utf8.count
+            let next = bytes + (terms.isEmpty ? 0 : 2) + term.utf8.count
             if next > 896 { continue }
-            terms.append(term.t)
+            terms.append(term)
             bytes = next
             if terms.count == 50 { break }
         }
-        return prefix + terms.reversed().joined(separator: ", ")
+        return whisperPrefix + terms.reversed().joined(separator: ", ")
     }
 }
 
