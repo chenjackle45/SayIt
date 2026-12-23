@@ -14,6 +14,7 @@ paths:
 
 - **Copilot 鍵 = `VK_F23` (`0x86`)（硬規則）**：低階鍵盤 hook（`mod windows_hook` 在 `src-tauri/src/plugins/hotkey_listener.rs`）必須在取出 `kbd` 後立刻判斷 `if kbd.vkCode == VK_F23 { return CallNextHookEx(...); }` 把信號放行，否則會干擾 Windows 11 Copilot Quick View。**禁止把 F23 開放成 SayIt 自訂熱鍵**。詳見 [`docs/adr-windows-vk-f23.md`](../../docs/adr-windows-vk-f23.md)
 - **macOS 本地 `cargo check` 無法驗證 Windows 鍵盤 hook**：`#[cfg(target_os = "windows")]` 區塊在 macOS 不編譯，必須靠 CI 的 windows runner 或實機測試
+- **CI 的 Windows 檢查會跑 5 條真的送按鍵的測試**（`src-tauri/src/plugins/windows_key_tests.rs`，`ci.yml` 的「Windows key tests」）：守記號過濾、F23 放行、Alt 遮罩鍵、錄自訂鍵、取消鍵。改到這幾段後要看那一步；在自己的 Windows 電腦跑：`cargo test --lib windows_key_tests -- --ignored --test-threads=1`
 - **`windows` crate 0.61 breaking change**：`AttachThreadInput` 從 `Win32::UI::Input::KeyboardAndMouse` 搬到 `Win32::System::Threading`，Cargo.toml features 需含 `Win32_System_Threading`
 
 ## 貼上與選取探測（v0.12.0 起；v0.14.2 改 UIA）

@@ -55,3 +55,13 @@ jobs:
       - name: Cargo test
         working-directory: src-tauri
         run: cargo test --workspace
+
+      # 真的往桌面送按鍵，看熱鍵外掛送出什麼事件。鍵盤監聽那一段在 Mac 上編不到，只有這裡驗得到
+      - name: Windows key tests
+        if: runner.os == 'Windows'
+        working-directory: src-tauri
+        shell: bash
+        run: |
+          cargo test --lib windows_key_tests -- --ignored --test-threads=1 2>&1 | tee windows-key-tests.log
+          # 測試名一條都沒對到的時候 cargo 也回 0，所以要看到 5 條都跑了
+          grep -q "test result: ok. 5 passed" windows-key-tests.log
