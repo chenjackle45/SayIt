@@ -7,6 +7,8 @@ import android.content.res.Configuration
 import android.database.ContentObserver
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.Region
+import android.graphics.RegionIterator
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -121,10 +123,10 @@ class FloatingMicService : AccessibilityService() {
         val enabled = recording.refresh != null && app.preferences.floatingMicConsent
         val visible = recording.input.canShow(enabled, ImeEnvironmentHelper.isKeyboardSelected(this)) {
             val keyboard = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-            val bounds = Rect()
-            keyboard?.getBoundsInScreen(bounds)
-            keyboardTop = bounds.top
-            !bounds.isEmpty
+            val area = Region()
+            keyboard?.getRegionInScreen(area)
+            keyboardTop = bodyTop(area)
+            !area.isEmpty
         }
         val session = recording.session
         if (!visible) {
@@ -149,6 +151,20 @@ class FloatingMicService : AccessibilityService() {
         }
         updateChip()
         if (session.state == SessionState.Recording) handler.postDelayed(tick, 500)
+    }
+
+    /**
+     * 鍵盤本體的上緣。鍵盤的範圍還包括上方冒出的提示泡泡，單手鍵盤底部也另有一條滿寬的導覽列。
+     * 以面積最大的那塊當本體，跟它差不多寬的才算；跟著泡泡走，圖示會上下跳。
+     */
+    private fun bodyTop(area: Region): Int {
+        val parts = buildList {
+            val part = Rect()
+            val iterator = RegionIterator(area)
+            while (iterator.next(part)) add(Rect(part))
+        }
+        val body = parts.maxByOrNull { it.width() * it.height() } ?: return 0
+        return parts.filter { it.width() >= body.width() * 0.9 }.minOf { it.top }
     }
 
     private fun screen(): Rect {

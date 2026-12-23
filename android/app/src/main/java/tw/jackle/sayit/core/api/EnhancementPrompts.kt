@@ -10,6 +10,9 @@ import tw.jackle.sayit.core.text.selectEnhancementTerms
 internal class EnhancementPrompts(load: () -> String) {
     private val content by lazy { JSONObject(load()).getJSONObject("content") }
 
+    fun edit(uiLocale: String, instruction: String): String =
+        "${content.getJSONObject("editByUiLocale").getString(uiLocale)}\n\n<instruction>\n$instruction\n</instruction>"
+
     fun beginCustomPrompt(prefs: AppPreferences): String {
         prefs.localCustomPrompt?.let {
             prefs.selectedPrompt = PromptPreset.CUSTOM

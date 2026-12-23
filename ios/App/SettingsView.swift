@@ -160,6 +160,18 @@ struct TranscriptionSettingsView: View {
                     }
                 }
             }
+            Label("說話的語言", systemImage: "globe").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(AppStyle.secondary)
+            AppPanel {
+                let hasSync = model.settings?.hasSync == true
+                HStack {
+                    Text("說話的語言")
+                    Spacer()
+                    Picker("說話的語言", selection: Binding(get: { model.store.localLanguage ?? (hasSync ? nil : "auto") }, set: model.selectLanguage)) {
+                        if hasSync { Text("跟電腦一致").tag(String?.none) }
+                        ForEach(SpeechLanguage.allCases, id: \.self) { Text($0.title).tag(String?.some($0.rawValue)) }
+                    }.pickerStyle(.menu).labelsHidden()
+                }.padding(16)
+            }
             Label("這支 iPhone", systemImage: "iphone").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(AppStyle.secondary)
             AppPanel {
                 Toggle(isOn: $forcesTraditionalChinese) {
@@ -173,7 +185,7 @@ struct TranscriptionSettingsView: View {
                     if settings.provider != .transcriptionOnly {
                         AppRow(title: "AI 整理", subtitle: "\(settings.provider.displayName) · \(settings.model)")
                     } else { AppRow(title: "AI 整理", subtitle: "只轉錄") }
-                    AppRow(title: model.settings?.hasSync == true ? "輸出語言" : "提示詞語系", subtitle: settings.transcriptLocale + (forcesTraditionalChinese ? "（漢字字形採用 iPhone 設定：繁體）" : ""))
+                    AppRow(title: model.settings?.hasSync == true || (model.store.localLanguage ?? "auto") != "auto" ? "輸出語言" : "提示詞語系", subtitle: settings.transcriptLocale + (forcesTraditionalChinese ? "（漢字字形採用 iPhone 設定：繁體）" : ""))
                     AppRow(title: "短文字門檻", subtitle: "未滿 \(settings.threshold) 字不整理")
                     if model.settings?.hasSync == true { AppRow(title: "同步更新", subtitle: KeyboardOnboarding.localTime(settings.updatedAt)) }
                     if !model.syncError.isEmpty { AppRow(title: "讀取問題", subtitle: model.syncError) }
@@ -241,7 +253,7 @@ struct KeyboardSettingsView: View {
                 Divider()
                 Toggle(isOn: $hapticFeedback) { AppRow(title: "觸覺回饋", subtitle: "按鍵時輕輕震一下") }.padding(.trailing, 16).tint(AppStyle.ink)
             }
-            Text("第一次：設定 › 一般 › 鍵盤 › 鍵盤 › 新增鍵盤 › SayIt。之後：設定 › SayIt › 鍵盤 › 允許完整取用。").font(.system(size: 14)).foregroundStyle(AppStyle.secondary)
+            Text("第一次：設定 › 一般 › 鍵盤 › 鍵盤 › 新增鍵盤 › SayIt。之後：\(KeyboardPresentation.appSettingsPath("鍵盤 › 允許完整取用"))。").font(.system(size: 14)).foregroundStyle(AppStyle.secondary)
             Text("不開完整取用也能用打字鍵。切換到 SayIt 鍵盤可更新上次確認時間。").font(.system(size: 14)).foregroundStyle(AppStyle.secondary)
             TextEditor(text: $testText).frame(height: 180).scrollContentBackground(.hidden).padding(12)
                 .background(AppStyle.field, in: RoundedRectangle(cornerRadius: 16)).accessibilityLabel("鍵盤測試輸入框")

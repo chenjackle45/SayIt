@@ -8,7 +8,10 @@ const WEB = "桌面前端";
 const RUST = "Rust";
 const ANDROID = "Android";
 const IOS = "iPhone";
+// 要開模擬器跑端到端整套，約 15 分鐘，所以不放進 ALL：只有規則明列的改動才跑
+const ANDROID_EMULATOR = "Android 模擬器";
 const ALL = [WEB, RUST, ANDROID, IOS];
+const GROUPS = [...ALL, ANDROID_EMULATOR];
 
 // 由上往下，第一條符合的生效。改 .github/workflows/android.yml、ios.yml 的 paths 或 ios/project.yml 的來源時，這裡要跟著改。
 const RULES = [
@@ -22,7 +25,10 @@ const RULES = [
   [/^ios\/Tests\/Fixtures\/opencc-golden\.json$/, [IOS, ANDROID]],
   // 字表由 node_modules 的 opencc-js 產生，套件或 Node 版本一變，兩支手機都要重跑
   [/^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc)$/, [WEB, ANDROID, IOS]],
-  [/^scripts\/prepare-android-opencc\.mjs$/, [ANDROID]],
+  // 字表會打包進安裝檔，單元測試驗不到打包結果
+  [/^scripts\/prepare-android-opencc\.mjs$/, [ANDROID, ANDROID_EMULATOR]],
+  // 這兩支各有一份前端測試直接跑它
+  [/^scripts\/(test-android-emulator\.sh|android-emulator-result\.mjs)$/, [WEB, ANDROID_EMULATOR]],
   [/^scripts\/(prepare-ios-opencc\.mjs|test-ios-(macos|simulator)\.sh)$/, [IOS]],
 
   // Android 對齊桌面組出的請求，清單同 android.yml
@@ -33,11 +39,12 @@ const RULES = [
   [/^\.github\/workflows\/android\.yml$/, [WEB, ANDROID]],
   [/^\.github\/workflows\/ios\.yml$/, [WEB, IOS]],
   [/^ios\/project\.yml$/, [WEB, IOS]],
-  [/^android\//, [ANDROID]],
+  [/^android\/.*\.md$/, [ANDROID]],
+  [/^android\//, [ANDROID, ANDROID_EMULATOR]],
   [/^ios\//, [IOS]],
   // 前端測試會讀 Rust 原始碼與 Tauri 設定
   [/^src-tauri\/|^\.github\/workflows\/ci\.yml$/, [WEB, RUST]],
-  [/^scripts\/pre-merge-check\.mjs$/, ALL],
+  [/^scripts\/pre-merge-check\.mjs$/, GROUPS],
   [/^(src|tests|scripts)\//, [WEB]],
   [/^(index|main-window)\.html$|^(vite|vitest|playwright|eslint)\.config\.(ts|js)$|^(tsconfig|components)\.json$/, [WEB]],
 ];
@@ -74,13 +81,18 @@ const STEPS = {
     ["node", ["--test", "ios/Tests/*.test.cjs"]],
     ["node", ["ios/Tools/check-opencc-bundle.mjs"]],
     ["bash", ["scripts/test-ios-macos.sh"]],
+    ["bash", ["scripts/test-ios-simulator.sh"]],
+  ],
+  [ANDROID_EMULATOR]: [
+    ["bash", ["scripts/test-android-emulator.sh"]],
   ],
 };
 const UNTESTED = {
   [WEB]: "Playwright 端對端測試（tests/e2e）；Mac 簽章描述檔的內容核對，要另外提供隔離的鑰匙圈才會跑",
   [RUST]: "Windows 專用程式碼在 Mac 不會編譯，要看 GitHub 的 windows 檢查",
-  [ANDROID]: "需要模擬器或實機的測試（androidTest）",
-  [IOS]: "畫面類測試與 App／鍵盤的編譯，需要 iOS 模擬器：看 GitHub 的 iOS 檢查，或跑 bash scripts/test-ios-simulator.sh（已知失敗、先略過的清單也在裡面）；實驗版（SAYIT_EXPERIMENT）的測試",
+  [ANDROID]: "模擬器上的端到端測試（androidTest）：這次改到的檔案不在會開模擬器的規則裡。要跑就執行 bash scripts/test-android-emulator.sh",
+  [IOS]: "只能在實機驗的測試（清單在上面 scripts/test-ios-simulator.sh 的輸出）；實驗版（SAYIT_EXPERIMENT）的測試",
+  [ANDROID_EMULATOR]: "只能在實機驗的行為；略過的測試列在上面 scripts/test-android-emulator.sh 的輸出",
 };
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 }).trim();
@@ -106,7 +118,7 @@ function main() {
     ...untracked(),
   ])];
   const selected = selectGroups(files);
-  const groups = ALL.filter(group => selected.has(group));
+  const groups = GROUPS.filter(group => selected.has(group));
 
   const results = [];
   const run = (group, [command, args, cwd = "."]) => {
@@ -127,12 +139,16 @@ function main() {
   console.log(`\n══ 合併前檢查 ══
 受檢版本：${head}${uncommitted ? "，含未提交變更，不代表這個提交已通過" : ""}
 比較基準：${base}（與 origin/main 的共同祖先），改動 ${files.length} 個檔`);
-  for (const group of ALL) {
+  for (const group of GROUPS) {
     if (!selected.has(group)) console.log(`- ${group}：未測，改動沒有碰到`);
     else console.log(`- ${group}：${ready ? "已跑" : "未測，套件安裝失敗"}，因為改到 ${selected.get(group)}`);
   }
   for (const [ok, group, label] of results) console.log(`${ok ? "✅" : "❌"} ${group}：${label}`);
-  for (const group of groups) console.log(`⚠️ 未測（${group}）：${UNTESTED[group]}`);
+  for (const group of groups) {
+    // 模擬器那組有跑的時候，Android 這組沒有另外要提醒的
+    if (group === ANDROID && selected.has(ANDROID_EMULATOR)) continue;
+    console.log(`⚠️ 未測（${group}）：${UNTESTED[group]}`);
+  }
   if (changed) console.log("❌ 檢查途中提交或檔案變了，結果作廢，請重跑");
   if (passed && !groups.length) console.log("結果：沒有需要跑的檢查");
   else console.log(passed ? "結果：通過" : "結果：失敗");

@@ -122,7 +122,7 @@ final class KeyboardViewController: UIInputViewController {
                     self.enhancementNoticeUntil = nil
                     self.render()
                 }
-                self.recording.observe(.document(self.textDocumentProxy.documentIdentifier))
+                self.recording.observe(.document(self.inputDocument))
                 self.validateClearUndo()
                 if let began = self.recordingBegan {
                     let seconds = Int(Date().timeIntervalSince(began))
@@ -178,9 +178,12 @@ final class KeyboardViewController: UIInputViewController {
         if let began = recordingBegan { surface.updateTime(Int(Date().timeIntervalSince(began))) }
     }
 
+    /// 輸入框的編號；輸入框被收走時系統給空值，不能直接讀屬性。
+    private var inputDocument: UUID? { (textDocumentProxy as? NSObject).flatMap(KeyboardPresentation.documentIdentifier) }
+
     private func observeKey() {
         recording.observe(.key)
-        recording.observe(.document(textDocumentProxy.documentIdentifier))
+        recording.observe(.document(inputDocument))
         #if SAYIT_EXPERIMENT
         experiment.keyboardKeyPressed()
         #endif
@@ -220,7 +223,7 @@ final class KeyboardViewController: UIInputViewController {
                 clearUndo = nil
                 if let text { proxy.insertText(text) }
             } else {
-                clearUndo = ClearUndo(document: proxy.documentIdentifier, selected: proxy.selectedText,
+                clearUndo = ClearUndo(document: inputDocument, selected: proxy.selectedText,
                                       after: proxy.documentContextAfterInput,
                                       read: { proxy.documentContextBeforeInput }, delete: { proxy.deleteBackward() })
             }
@@ -303,7 +306,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func beginRecording(source: SyncSource) {
         let id = UUID()
-        guard recording.begin(id: id, source: source, documentIdentifier: textDocumentProxy.documentIdentifier) else {
+        guard recording.begin(id: id, source: source, documentIdentifier: inputDocument) else {
             notice = recording.lastError
             render()
             return
@@ -357,7 +360,7 @@ final class KeyboardViewController: UIInputViewController {
         do {
             transcribeBegan = Date()
             uploadTask = try recording.upload(id: id, hasFullAccess: hasFullAccess,
-                read: speech.read, network: network, snapshot: speech.snapshot,
+                read: speech.read, network: network, snapshot: speech.transcriptionSnapshot,
                 onStage: recordMemory, analysis: analysis) { [weak self] data, response, error in
                 Task { @MainActor [weak self] in
                     guard let self, self.recording.id == id else { return }
@@ -405,7 +408,7 @@ final class KeyboardViewController: UIInputViewController {
         enhancementTask = Task { @MainActor [weak self] in
             guard let self else { return }
             var readFailure: Error?
-            let result = await TextEnhancement.process(raw: text, snapshot: speech.snapshotResult, hasSync: speech.hasSync,
+            let result = await TextEnhancement.process(raw: text, snapshot: speech.snapshotResult, hasSync: speech.usesTranscriptLocale,
                 forceTraditional: UserDefaults(suiteName: RecordPreferences.group).map { RecordPreferences(defaults: $0).forcesTraditionalChinese } ?? false,
                 read: { account in
                     do { return try speech.read(account) }
@@ -420,9 +423,9 @@ final class KeyboardViewController: UIInputViewController {
                 self.render()
                 return
             }
-            self.recording.observe(.document(self.textDocumentProxy.documentIdentifier))
+            self.recording.observe(.document(self.inputDocument))
             guard self.recording.receive(id: id, text: result.text,
-                documentIdentifier: self.textDocumentProxy.documentIdentifier,
+                documentIdentifier: self.inputDocument,
                 hasSelection: !(self.textDocumentProxy.selectedText ?? "").isEmpty) else { return }
             let record = LocalRecord(id: id, createdAt: Date(), rawText: result.rawText,
                 finalText: result.text, wasEnhanced: result.reason == nil,
@@ -461,9 +464,9 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func insertResult() {
-        recording.insertResult { text in
+        recording.insertResult(into: inputDocument) { text in
             let proxy = self.textDocumentProxy
-            let document = proxy.documentIdentifier
+            let document = self.inputDocument
             let previous = proxy.documentContextBeforeInput
             proxy.insertText(text)
             self.voiceComma = VoiceComma(document: document, text: text, previous: previous,
@@ -475,7 +478,7 @@ final class KeyboardViewController: UIInputViewController {
     private func validateClearUndo() {
         guard let clearUndo else { return }
         let proxy = textDocumentProxy
-        if !clearUndo.matches(document: proxy.documentIdentifier, before: proxy.documentContextBeforeInput,
+        if !clearUndo.matches(document: inputDocument, before: proxy.documentContextBeforeInput,
                               after: proxy.documentContextAfterInput, selected: proxy.selectedText) {
             self.clearUndo = nil
         }
@@ -483,7 +486,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func revalidateVoiceComma() {
         let proxy = textDocumentProxy
-        voiceComma = voiceComma?.revalidated(document: proxy.documentIdentifier,
+        voiceComma = voiceComma?.revalidated(document: inputDocument,
             before: proxy.documentContextBeforeInput, selected: proxy.selectedText)
     }
 
@@ -498,7 +501,7 @@ final class KeyboardViewController: UIInputViewController {
         revalidateVoiceComma()
         validateClearUndo()
         recording.observe(.text)
-        recording.observe(.document(textDocumentProxy.documentIdentifier))
+        recording.observe(.document(inputDocument))
         surface.updateReturnTitle(KeyboardPresentation.returnTitle(rawValue: textDocumentProxy.returnKeyType?.rawValue))
         #if SAYIT_EXPERIMENT
         if isViewLoaded { experiment.record(.textDidChange) }
@@ -515,7 +518,7 @@ final class KeyboardViewController: UIInputViewController {
         revalidateVoiceComma()
         validateClearUndo()
         recording.observe(.selection)
-        recording.observe(.document(textDocumentProxy.documentIdentifier))
+        recording.observe(.document(inputDocument))
         surface.updateReturnTitle(KeyboardPresentation.returnTitle(rawValue: textDocumentProxy.returnKeyType?.rawValue))
         #if SAYIT_EXPERIMENT
         if isViewLoaded { experiment.record(.selectionDidChange) }

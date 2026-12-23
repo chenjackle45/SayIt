@@ -1,4 +1,4 @@
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,10 +24,19 @@ try {
   compile(sources);
   process.stdout.write(execFileSync(binary));
 
+  // 主 App 沒有自己的字表，要讀得到內嵌鍵盤裡的那一份。
+  const plugin = join(app, 'PlugIns/SayItKeyboard.appex');
+  const own = join(app, 'Resources/cn2tw.bin');
+  await mkdir(plugin, { recursive: true });
+  await rename(own, join(plugin, 'cn2tw.bin'));
+  execFileSync(binary);
+  console.log('主 App 讀內嵌鍵盤的字表：PASS');
+  await rename(join(plugin, 'cn2tw.bin'), own);
+
   // 同一資源與probe，實際編譯預設URL=nil的來源副本；必須被三例probe攔下。
   const converter = join(shared, 'TraditionalChineseConverter.swift');
   const original = await readFile(converter, 'utf8');
-  const mutant = original.replace('resourceURL: URL? = Bundle.main.url(forResource: "cn2tw", withExtension: "bin")', 'resourceURL: URL? = nil');
+  const mutant = original.replace('resourceURL: URL? = TraditionalChineseConverter.bundledURL()', 'resourceURL: URL? = nil');
   if (mutant === original) throw new Error('初始化簽名已改變，請更新本項消融');
   const mutantPath = join(scratch, 'TraditionalChineseConverter.swift');
   await writeFile(mutantPath, mutant);

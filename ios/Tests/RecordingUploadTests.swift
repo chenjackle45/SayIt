@@ -30,14 +30,17 @@ final class RecordingUploadTests: XCTestCase {
     }
 
     func testRecordingFilesUseUnlessOpenProtection() throws {
-        // 不經過 App 程式，直接問系統留不留得住這個保護等級。GitHub 的虛擬 Mac 留不住就略過；其他機器留不住算失敗。
+        // 不經過 App 程式，直接問系統留不留得住這個保護等級。GitHub 的虛擬 Mac 設定時丟錯或留不住就略過；其他機器算失敗。
         let probe = FileManager.default.temporaryDirectory.appendingPathComponent("protection-probe-\(UUID())")
         defer { try? FileManager.default.removeItem(at: probe) }
         try Data([0]).write(to: probe)
-        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUnlessOpen], ofItemAtPath: probe.path)
+        let setting = Result {
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUnlessOpen], ofItemAtPath: probe.path)
+        }
         let actual = try protection(of: probe)
         try XCTSkipIf(actual != .completeUnlessOpen && ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true",
-                      "⚠️ 未測：系統留不住 completeUnlessOpen，讀回來是 \(actual?.rawValue ?? "nil")")
+                      "⚠️ 未測：系統留不住 completeUnlessOpen，設定結果 \(setting)，讀回來是 \(actual?.rawValue ?? "nil")")
+        try setting.get()
         XCTAssertEqual(actual, .completeUnlessOpen, "系統留不住這個保護等級，下面的檢查不可信")
 
         var session = recordingSession()
@@ -338,7 +341,7 @@ final class RecordingUploadTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
         session.preserve()
         var rebuilt = recordingSession(directory: file.deletingLastPathComponent())
-        var inserts = 0; rebuilt.insertResult { _ in inserts += 1 }
+        var inserts = 0; rebuilt.insertResult(into: UUID()) { _ in inserts += 1 }
         XCTAssertEqual(inserts, 0); XCTAssertEqual(RecordingHTTP.requests, 1)
         XCTAssertEqual(rebuilt.pendingDuration, 2)
     }

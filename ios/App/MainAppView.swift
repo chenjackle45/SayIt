@@ -102,7 +102,7 @@ struct RecordsView: View {
                     if index == 0 || !Calendar.current.isDate(record.createdAt, inSameDayAs: model.records[index - 1].createdAt) {
                         Text(dayTitle(record.createdAt)).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(AppStyle.secondary).padding(.top, 10)
                     }
-                    NavigationLink { RecordDetailView(record: record, model: model) } label: {
+                    NavigationLink { RecordDetailView(opened: record, model: model) } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Text(record.createdAt, format: .dateTime.hour().minute()).font(.system(size: 13.5)).foregroundStyle(AppStyle.secondary)
@@ -153,12 +153,15 @@ struct RecordsView: View {
 }
 
 struct RecordDetailView: View {
-    let record: LocalRecord
+    let opened: LocalRecord
     @ObservedObject var model: AppModel
+    private var record: LocalRecord { model.reprocessed[opened.id] ?? opened }
     @Environment(\.dismiss) private var dismiss
     @State private var version = 0
     @State private var confirmsDelete = false
     @State private var copied = false
+    @State private var consentPrompt: SpeechRequest.Prompt?
+    private var isReprocessing: Bool { model.reprocessing.contains(record.id) }
     private var text: String { version == 0 ? record.finalText ?? record.rawText : record.rawText }
 
     var body: some View {
@@ -170,11 +173,30 @@ struct RecordDetailView: View {
                 .frame(maxWidth: .infinity, minHeight: 140, alignment: .topLeading).padding(16)
                 .background(AppStyle.card, in: RoundedRectangle(cornerRadius: 18))
             AppPrimaryButton(title: copied ? "已複製" : "複製") { UIPasteboard.general.string = text; copied = true }
+            Button {
+                consentPrompt = model.reprocessPrompt()
+                if consentPrompt == nil { model.reprocess(record) }
+            } label: {
+                HStack(spacing: 8) {
+                    if isReprocessing { ProgressView() } else { Image(systemName: "sparkles") }
+                    Text(isReprocessing ? "整理中…" : record.wasEnhanced ? "重新整理" : "整理這段文字")
+                }.font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 54)
+                    .foregroundStyle(AppStyle.ink).background(AppStyle.card, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppStyle.line))
+            }.disabled(isReprocessing)
+            if let reason = model.reprocessErrors[record.id] {
+                Label("沒有整理：\(reason)", systemImage: "exclamationmark.circle").font(.system(size: 14)).foregroundStyle(AppStyle.warning)
+            }
             Text("\(record.rawText.utf16.count) 字 · 錄音 \(AppStyle.duration(record.recordMs)) · 轉文字 \(AppStyle.duration(record.transcribeMs))\(record.enhanceMs.map { " · 整理 \(AppStyle.duration($0))" } ?? "")")
                 .font(.system(size: 13.5)).foregroundStyle(AppStyle.secondary)
             Button("刪除這筆記錄", role: .destructive) { confirmsDelete = true }.frame(minHeight: 44).foregroundStyle(AppStyle.danger)
         }
         .onChange(of: version) { _, _ in copied = false }
+        .onChange(of: record) { _, _ in version = 0; copied = false }
+        .alert(consentPrompt?.title ?? "", isPresented: Binding(get: { consentPrompt != nil }, set: { if !$0 { consentPrompt = nil } }), presenting: consentPrompt) { prompt in
+            Button("同意並整理") { model.reprocess(record, agreeing: prompt) }
+            Button("不同意", role: .cancel) {}
+        } message: { Text($0.body) }
         .confirmationDialog("刪除這筆記錄？無法復原。", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("刪除", role: .destructive) { model.delete(record.id); dismiss() }
         }
@@ -183,42 +205,85 @@ struct RecordDetailView: View {
 
 struct DictionaryView: View {
     @ObservedObject var model: AppModel
+    @State private var word = ""
     @State private var query = ""
-    @State private var source = 0
+    @State private var filter = 0
+    @State private var showsHidden = false
+    @FocusState private var adding: Bool
+
+    private func add() {
+        guard model.addWord(word) else { return }
+        word = ""
+        adding = true
+    }
+
+    private func row(_ entry: VocabularyList.Row) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.term).font(.system(size: 16, weight: .semibold))
+                Text(entry.label).font(.system(size: 13)).foregroundStyle(AppStyle.secondary)
+            }
+            Spacer(minLength: 8)
+            Button(entry.action) { model.perform(entry) }
+                .font(.system(size: 14, weight: .semibold)).frame(minWidth: 44, minHeight: 44)
+                .accessibilityLabel("\(entry.action)「\(entry.term)」")
+        }.padding(.horizontal, 16).padding(.vertical, 4)
+            .overlay(alignment: .bottom) { Divider().padding(.leading, 16) }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let dictionary = model.dictionary {
-                    Label("\(dictionary.terms.count) 個詞 · 更新 \(KeyboardOnboarding.localTime(dictionary.updatedAt))", systemImage: "book")
-                        .font(.system(size: 14)).foregroundStyle(AppStyle.secondary)
-                }
-                HStack { Image(systemName: "magnifyingglass"); TextField("搜尋詞", text: $query) }
-                    .padding(12).background(AppStyle.card, in: RoundedRectangle(cornerRadius: 14)).accessibilityLabel("搜尋詞庫")
-                AppSegments(titles: ["全部", "手動", "自動學的"], selection: $source)
-                if let dictionary = model.dictionary {
-                    let terms = dictionary.search(query, source: source)
-                    LazyVStack(spacing: 0) {
-                        ForEach([IosDictionary.Term.Source.manual, .auto], id: \.self) { category in
-                            if let entries = terms[category] {
-                                Text(category == .manual ? "手動加的" : "自動學的").font(.system(size: 13.5, weight: .semibold))
+                if let phone = model.phoneVocabulary {
+                    HStack {
+                        TextField("加一個詞，例如人名或產品名", text: $word).focused($adding).submitLabel(.done).onSubmit(add)
+                            .autocorrectionDisabled()
+                        Button("加入", action: add).font(.system(size: 15, weight: .semibold)).frame(minWidth: 44, minHeight: 44)
+                            .disabled(word.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }.padding(.horizontal, 12).background(AppStyle.card, in: RoundedRectangle(cornerRadius: 14))
+                    Text("手機加的詞只存在這支 iPhone，不會傳回電腦。刪除 App 或換手機後不會保留。")
+                        .font(.system(size: 13.5)).foregroundStyle(AppStyle.secondary)
+                    if model.dictionary != nil || !phone.terms.isEmpty {
+                        HStack { Image(systemName: "magnifyingglass"); TextField("搜尋詞", text: $query) }
+                            .padding(12).background(AppStyle.card, in: RoundedRectangle(cornerRadius: 14)).accessibilityLabel("搜尋詞庫")
+                        if model.dictionary != nil { AppSegments(titles: ["全部", "這支手機", "從電腦"], selection: $filter) }
+                        let list = VocabularyList(phone: phone, dictionary: model.dictionary, query: query,
+                                                  filter: model.dictionary == nil ? .all : VocabularyList.Filter(rawValue: filter) ?? .all)
+                        LazyVStack(spacing: 0) {
+                            ForEach(list.sections, id: \.title) { section in
+                                Text(section.title).font(.system(size: 13.5, weight: .semibold))
                                     .foregroundStyle(AppStyle.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(14)
-                                ForEach(entries.indices, id: \.self) { index in
-                                    let entry = entries[index]
-                                    HStack {
-                                        Image(systemName: category == .manual ? "pencil" : "sparkles").frame(width: 24)
-                                        Text(entry.term).font(.system(size: 16, weight: .semibold)); Spacer()
-                                        Text(category == .manual ? "手動" : "自動學的").font(.system(size: 13)).foregroundStyle(AppStyle.secondary)
-                                    }.padding(.horizontal, 16).frame(minHeight: 52)
-                                        .overlay(alignment: .bottom) { Divider().padding(.leading, 16) }
-                                }
+                                ForEach(section.rows) { row($0) }
                             }
-                        }
-                        if terms.isEmpty { Text("找不到符合的詞").padding(20) }
-                        if dictionary.omittedCount > 0 { Label("另有 \(dictionary.omittedCount) 個詞未同步", systemImage: "laptopcomputer").font(.system(size: 13.5)).padding(16) }
-                    }.background(AppStyle.card, in: RoundedRectangle(cornerRadius: 20))
-                    Label(model.source?.updateHint ?? model.syncError, systemImage: "info.circle").font(.system(size: 13.5)).foregroundStyle(AppStyle.secondary)
-                } else { AppEmpty(icon: "laptopcomputer", title: "尚無詞庫", subtitle: model.syncError.isEmpty ? "請從電腦同步詞庫" : model.syncError) }
+                            if list.sections.isEmpty && list.hidden.isEmpty {
+                                Text(query.isEmpty ? "還沒有詞" : "找不到符合的詞").padding(20)
+                            }
+                            if !list.hidden.isEmpty {
+                                Button { showsHidden.toggle() } label: {
+                                    HStack {
+                                        Text("已隱藏 \(list.hidden.count) 個").font(.system(size: 14, weight: .semibold))
+                                        Spacer()
+                                        if query.isEmpty { Image(systemName: showsHidden ? "chevron.up" : "chevron.down") }
+                                    }.foregroundStyle(AppStyle.secondary).padding(.horizontal, 16).frame(minHeight: 52)
+                                }.disabled(!query.isEmpty)
+                                if showsHidden || !query.isEmpty { ForEach(list.hidden) { row($0) } }
+                            }
+                            if let omitted = model.dictionary?.omittedCount, omitted > 0 {
+                                Label("另有 \(omitted) 個詞未同步", systemImage: "laptopcomputer").font(.system(size: 13.5)).padding(16)
+                            }
+                        }.background(AppStyle.card, in: RoundedRectangle(cornerRadius: 20))
+                    } else {
+                        AppEmpty(icon: "book", title: "還沒有詞", subtitle: "把常聽錯的人名、產品名加進來，或從電腦同步詞庫。")
+                    }
+                    if let dictionary = model.dictionary {
+                        Label("電腦的詞更新於 \(KeyboardOnboarding.localTime(dictionary.updatedAt))。\(model.source?.updateHint ?? "")在這裡隱藏，電腦那份不會變。", systemImage: "info.circle")
+                            .font(.system(size: 13.5)).foregroundStyle(AppStyle.secondary)
+                    }
+                }
+                if !model.syncError.isEmpty {
+                    Label(model.syncError, systemImage: "exclamationmark.circle").font(.system(size: 14)).foregroundStyle(AppStyle.warning)
+                }
             }.padding(.horizontal, 20).padding(.bottom, 20)
-        }
+        }.scrollDismissesKeyboard(.interactively)
     }
 }

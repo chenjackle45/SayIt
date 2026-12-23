@@ -280,7 +280,7 @@ sqlite3 %APPDATA%\com.sayit.app\app.db
 > 這是 commit 前的機械檢查；閘門（依風險分軌、雙向追溯閘）與整條流程見 [`development-process.md`](./development-process.md)。
 
 ```
-□ node scripts/pre-merge-check.mjs   依改到的檔案跑型別、ESLint、單元測試、clippy、cargo test、Android、iPhone
+□ node scripts/pre-merge-check.mjs   依改到的檔案跑型別、ESLint、單元測試、clippy、cargo test、Android、iPhone（含兩支手機的模擬器測試）
 □ 若改 IPC：用 tauri-reviewer subagent 雙端對齊審查
 □ 若改 UI：大改版對照拍板 demo；小改動做完 `pnpm tauri dev` 截圖給使用者看
 □ 若改 SQL schema：寫 v(N+1) migration 不改舊 migration
@@ -291,7 +291,8 @@ sqlite3 %APPDATA%\com.sayit.app\app.db
 - 全部：Node 24（用它附的 `corepack` 呼叫 pnpm）
 - Rust：跟得上 CI 的 stable。版本太舊時用 `RUSTUP_TOOLCHAIN=<版本>` 指定
 - Android：JDK 17，並設 `ANDROID_HOME` 或 `android/local.properties`
-- iPhone：macOS 與 Xcode
+- Android 模擬器：Android SDK 的模擬器，和一台名為 `sayit-api36` 的模擬器映像（見 `android/README.md`）。SDK 的位置只看 `ANDROID_HOME`，沒設就用 `~/Library/Android/sdk`，不讀 `android/local.properties`
+- iPhone：macOS、Xcode、iOS 17 以上的模擬器、XcodeGen
 
 ---
 

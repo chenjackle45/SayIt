@@ -5,7 +5,8 @@ SayIt 原生 Android 語音鍵盤（`InputMethodService`）＋主 App（Jetpack 
 ## 功能概覽
 - **原生 16 kHz PCM16 串流收音（`AudioRecord`）**：最長 10 分鐘（9:30 起倒數、錄滿自動送出），切 App 或鍵盤收起自動保留原檔待重送。
 - **雙模式語音鍵盤**：
-  - 語音頁：大麥克風膠囊、14 條即時對稱聲波、全形逗號與句號、七個標點、全刪游標前文（5 秒內可復原）、長按連刪、空白、動態動作鍵（傳送／搜尋／換行／完成）。
+  - 語音頁：大麥克風膠囊、14 條即時對稱聲波、全形逗號與句號、七個標點、全選、全刪游標前文（5 秒內可復原）、長按連刪、空白、動態動作鍵（傳送／搜尋／換行／完成）。
+  - 選字後按麥克風：說出要怎麼改，結果直接換掉選取的字，可復原；讀不完整的選取、密碼欄不送出，關掉 AI 整理時維持一般聽寫。
   - 打字頁（離線保底）：ABC（含 Shift）、123／符號、地球鍵切換系統輸入法。
 - **Groq Whisper 轉文字 ＋ 四家 AI 文字整理**：支援 Groq、OpenAI、Anthropic、Google Gemini；支援精簡／積極／自訂整理指示、短文字門檻、OpenCC 本機台灣繁體字形轉換（與 Mac / iOS 逐字一致）。
 - **本機詞庫與記錄**：支援手動增刪搜尋與桌面版相容的 `sayit-dictionary` JSON 匯入／匯出；本機記錄支援永遠／30 天／7 天／不保留，已排除系統雲端備份。
@@ -28,6 +29,19 @@ cd android
 # 3. 建置 Release APK（含 R8 壓縮）
 ./gradlew assembleRelease
 ```
+
+### 模擬器上的端到端測試
+
+```sh
+bash scripts/test-android-emulator.sh
+```
+
+在 repo 根目錄執行。它會編出 App 與測試兩個安裝檔，開一台專用的模擬器跑 `androidTest` 整套，跑完關掉。改到 `android/`（說明文件除外）時，合併前檢查（`node scripts/pre-merge-check.mjs`）會自動跑這支。
+
+- 需要先建一台名為 `sayit-api36` 的模擬器映像，系統映像用 `system-images;android-36;google_apis;arm64-v8a`。用 Android Studio 的 Device Manager 建。
+- 這些測試會存假金鑰、刪錄音、換輸入法，而測試版 App 的識別名稱跟正式版相同。所以腳本只碰它自己開的那一台模擬器，不碰接在電腦上的手機。**不要用 `./gradlew connectedDebugAndroidTest`**：它會自己找裝置，可能裝到你的手機上。
+- 判定通過的條件：原始碼裡的每一條測試都跑完、沒有失敗、略過的只有已知那幾條。已知略過的清單與原因在 `scripts/android-emulator-result.mjs`。
+- 沒通過時，模擬器的輸出（`emulator.log`）與測試的原始輸出（`instrument.txt`）會留在暫存區，腳本結束前會印出資料夾位置。通過就刪掉。
 
 ## 上架用的簽章（Google Play）
 

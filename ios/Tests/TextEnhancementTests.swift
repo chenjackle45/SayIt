@@ -369,6 +369,45 @@ final class TextEnhancementTests: XCTestCase {
         }
     }
 
+    private let record = LocalRecord(id: UUID(), createdAt: Date(timeIntervalSince1970: 1), rawText: "短句", finalText: "舊結果",
+                                     wasEnhanced: false, recordMs: 1200, transcribeMs: 300, enhanceMs: nil)
+
+    func testReprocessIgnoresThresholdWaitsLongerAndKeepsOriginal() async throws {
+        for provider in [EnhancementProvider.groq, .openai] {
+            let result = await TextEnhancement.reprocess(record, snapshot: snapshot(provider, threshold: 99), hasSync: true, forceTraditional: false,
+                read: { $0 == .enhanceConsent ? provider.rawValue : "k" }, send: { request in
+                    XCTAssertEqual(request.timeoutInterval, 30)
+                    XCTAssertTrue(String(decoding: try JSONSerialization.data(withJSONObject: self.body(request)["messages"]!), as: UTF8.self).contains("短句"))
+                    return (self.response("新結果"), 200)
+                })
+            let updated = try result.get()
+            XCTAssertEqual([updated.rawText, updated.finalText], ["短句", "新結果"])
+            XCTAssertTrue(updated.wasEnhanced)
+            XCTAssertNotNil(updated.enhanceMs)
+            XCTAssertEqual([updated.id.uuidString, "\(updated.createdAt)", "\(updated.recordMs)", "\(updated.transcribeMs)"],
+                           [record.id.uuidString, "\(record.createdAt)", "1200", "300"])
+        }
+    }
+
+    func testReprocessFailuresReturnReasonAndNeverSendWithoutConsentOrKey() async {
+        let neverSend: (URLRequest) async throws -> (Data, Int) = { _ in XCTFail("不得送出"); return (Data(), 200) }
+        for (consent, key, provider, reason) in [(nil, "k", EnhancementProvider.groq, "整理同意未提供或已撤回"),
+                                                 ("declined:groq", "k", .groq, "已選擇只轉文字"),
+                                                 ("groq", nil, .groq, "未設定 Groq 金鑰"),
+                                                 ("groq", "k", .transcriptionOnly, "只轉錄")] as [(String?, String?, EnhancementProvider, String)] {
+            let result = await TextEnhancement.reprocess(record, snapshot: snapshot(provider), hasSync: true, forceTraditional: false,
+                read: { $0 == .enhanceConsent ? consent : key }, send: neverSend)
+            XCTAssertThrowsError(try result.get()) { XCTAssertEqual($0.localizedDescription, reason) }
+        }
+        // 視窗問的是 Groq，按下同意前電腦改成以前同意過的 OpenAI：不能送
+        let switched = await TextEnhancement.reprocess(record, agreedProvider: .groq, snapshot: snapshot(.openai), hasSync: true, forceTraditional: false,
+            read: { $0 == .enhanceConsent ? "openai,groq" : "k" }, send: neverSend)
+        XCTAssertThrowsError(try switched.get()) { XCTAssertEqual($0.localizedDescription, "整理服務已改成 OpenAI，請再按一次") }
+        let empty = await TextEnhancement.reprocess(record, snapshot: snapshot(), hasSync: true, forceTraditional: false,
+            read: read, send: { _ in (self.response(""), 200) })
+        XCTAssertThrowsError(try empty.get()) { XCTAssertEqual($0.localizedDescription, "整理結果空白") }
+    }
+
     func testConsentAndKeyAreRereadAfterTranscriptionBeforeActualSend() async {
         var consent: String? = "groq"; var key = "old"; var sends = 0; var accounts: [SharedKeychain.Account] = []
         let current = { true }
@@ -428,7 +467,7 @@ final class TextEnhancementTests: XCTestCase {
                 XCTAssertTrue(accepted); XCTAssertNil(result.reason)
                 XCTAssertEqual(session.state, .readyToInsert(automatically: action == "normal"))
                 var writes: [String] = []
-                if session.state == .readyToInsert(automatically: true) { session.insertResult { writes.append($0) } }
+                if session.state == .readyToInsert(automatically: true) { session.insertResult(into: UUID()) { writes.append($0) } }
                 XCTAssertEqual(writes, action == "normal" ? ["整理"] : [])
             }
         }

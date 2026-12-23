@@ -1,0 +1,62 @@
+INSTRUMENTATION_STATUS: class=tw.jackle.sayit.core.sync.DesktopSnapshotTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=2
+INSTRUMENTATION_STATUS: stream=
+tw.jackle.sayit.core.sync.DesktopSnapshotTest:
+INSTRUMENTATION_STATUS: test=roundTripWithPlatformJson
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=tw.jackle.sayit.core.sync.DesktopSnapshotTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=2
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: expected:<[Term(t=SayIt, w=1, s=manual, c=0, wr=1, r=[])]> but was:<[Term(t=詞彙😄, w=1001, s=ai, c=2, wr=null, r=[辭彙, 詞會]), Term(t=SayIt, w=1, s=manual, c=0, wr=1, r=[])]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at tw.jackle.sayit.core.sync.DesktopSnapshotTest.roundTripWithPlatformJson(DesktopSnapshotTest.kt:20)
+
+INSTRUMENTATION_STATUS: stream=
+Error in roundTripWithPlatformJson(tw.jackle.sayit.core.sync.DesktopSnapshotTest):
+java.lang.AssertionError: expected:<[Term(t=SayIt, w=1, s=manual, c=0, wr=1, r=[])]> but was:<[Term(t=詞彙😄, w=1001, s=ai, c=2, wr=null, r=[辭彙, 詞會]), Term(t=SayIt, w=1, s=manual, c=0, wr=1, r=[])]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at tw.jackle.sayit.core.sync.DesktopSnapshotTest.roundTripWithPlatformJson(DesktopSnapshotTest.kt:20)
+
+INSTRUMENTATION_STATUS: test=roundTripWithPlatformJson
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=tw.jackle.sayit.e2e.E2eKeyGuardTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=2
+INSTRUMENTATION_STATUS: stream=
+tw.jackle.sayit.e2e.E2eKeyGuardTest:
+INSTRUMENTATION_STATUS: test=refusedRunLeavesKeysAndOnboardingUntouched
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=tw.jackle.sayit.e2e.E2eKeyGuardTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=2
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=refusedRunLeavesKeysAndOnboardingUntouched
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 0.073
+There was 1 failure:
+1) roundTripWithPlatformJson(tw.jackle.sayit.core.sync.DesktopSnapshotTest)
+java.lang.AssertionError: expected:<[Term(t=SayIt, w=1, s=manual, c=0, wr=1, r=[])]> but was:<[Term(t=詞彙😄, w=1001, s=ai, c=2, wr=null, r=[辭彙, 詞會]), Term(t=SayIt, w=1, s=manual, c=0, wr=1, r=[])]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at tw.jackle.sayit.core.sync.DesktopSnapshotTest.roundTripWithPlatformJson(DesktopSnapshotTest.kt:20)
+
+FAILURES!!!
+Tests run: 2,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
