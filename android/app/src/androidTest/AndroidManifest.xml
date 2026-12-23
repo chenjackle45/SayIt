@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 測試用的「別家鍵盤」。放在測試安裝檔，套件名才會跟 SayIt 不同 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <service
+            android:name="tw.jackle.sayit.testhost.TestKeyboard"
+            android:exported="true"
+            android:label="SayIt 測試鍵盤"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/test_keyboard" />
+        </service>
+    </application>
+</manifest>
