@@ -2,6 +2,7 @@
 // 比較基準是 HEAD 與 origin/main 的共同祖先；依改到的檔案決定跑哪幾組，對不到規則的檔案一律全跑。
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename } from "node:path";
 
 const WEB = "桌面前端";
@@ -17,6 +18,8 @@ const GROUPS = [...ALL, ANDROID_EMULATOR];
 const RULES = [
   // iPhone 測試直接讀這份 demo 的色票
   [/^docs\/demos\/ios-keyboard\/v2\.html$/, [IOS]],
+  // hook 是腳本，有一份前端測試會實際執行它們
+  [/^\.claude\/hooks\//, [WEB]],
   [/^(docs|assets|_bmad-output|\.claude)\//, []],
   [/^[^/]+\.md$|^(LICENSE|design\.pen|\.gitignore)$/, []],
 
@@ -61,7 +64,7 @@ export function selectGroups(files) {
 }
 
 const bin = name => `node_modules/.bin/${name}`;
-const STEPS = {
+export const STEPS = {
   [WEB]: [
     [bin("vue-tsc"), ["--noEmit"]],
     [bin("eslint"), ["src"]],
@@ -107,6 +110,10 @@ function main() {
     return;
   }
   const head = git("rev-parse", "HEAD");
+  // 一開始就印：在別的資料夾或別條分支上跑，結果再綠也不是這張卡的
+  // 家目錄印成 ~：這份輸出常被照抄進回報，不要把使用者名稱帶出去
+  const where = `受檢位置：${process.cwd().replace(homedir(), "~")}，分支 ${git("branch", "--show-current")}`;
+  console.log(`${where}，提交 ${head}`);
   const base = git("merge-base", "HEAD", "origin/main");
   const untracked = () => lines(git("ls-files", "--others", "--exclude-standard", "-z"));
   // 含內容（新檔用修改時刻），所以本來就改過的檔案再改一次也看得出來
@@ -137,6 +144,7 @@ function main() {
   const changed = snapshot() !== before;
   const passed = !changed && results.every(([ok]) => ok);
   console.log(`\n══ 合併前檢查 ══
+${where}
 受檢版本：${head}${uncommitted ? "，含未提交變更，不代表這個提交已通過" : ""}
 比較基準：${base}（與 origin/main 的共同祖先），改動 ${files.length} 個檔`);
   for (const group of GROUPS) {
