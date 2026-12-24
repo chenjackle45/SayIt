@@ -411,7 +411,7 @@ final class FakeSyncKeychain: SyncKeychain {
     }
 
     func testBuiltInWrappingDependsOnMode() throws {
-        let data = Data(#"{"content":{"autoByUiLocale":{"zh-TW":{"minimal":"精簡","active":"<transcript>"}},"byLocale":{}}}"#.utf8)
+        let data = Data(#"{"content":{"autoByUiLocale":{"zh-TW":{"minimal":"精簡","active":"<transcript>"}},"byLocale":{},"editByUiLocale":{}}}"#.utf8)
         let prompts = try SyncPrompts(prompts: data, models: syncFixture("sync-ios/models"))
         let phone = SyncStore(keychain: vault, container: root, defaults: defaults, resources: .success(prompts))
         phone.selectPrompt("minimal")
@@ -490,14 +490,14 @@ final class FakeSyncKeychain: SyncKeychain {
         XCTAssertTrue(try request.answer(true))
         XCTAssertEqual(request.prompt, .enhancement(current, .openai))
         XCTAssertEqual(request.prompt?.title, "同意傳送文字到 OpenAI")
-        XCTAssertTrue(request.prompt!.body.contains("逐字稿與整理指示（含自訂指示）"))
+        XCTAssertTrue(request.prompt!.body.contains("逐字稿、整理指示（含自訂指示），以及你選來修改的文字"))
         XCTAssertTrue(request.prompt!.body.contains("同意適用於 iCloud 和掃碼"))
         XCTAssertFalse(try request.answer(false))
         XCTAssertEqual(vault.values[.enhanceConsent], "declined:gemini,declined:openai")
         let same = root.appendingPathComponent(current.pcmName(UUID()))
         XCTAssertNil(try SpeechRequest(.retry(same), store: store).prompt)
         try store.setEnhancementConsent(true, provider: .openai)
-        XCTAssertEqual(try request.read(.enhanceConsent), "declined:gemini,v2:openai")
+        XCTAssertEqual(try request.read(.enhanceConsent), "declined:gemini,v2:openai,edit:openai")
         XCTAssertEqual(try request.read(.consent), "agreed")
         try store.selectScan(false)
         XCTAssertTrue(try store.hasScan())

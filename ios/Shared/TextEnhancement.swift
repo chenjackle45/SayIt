@@ -91,6 +91,45 @@ enum TextEnhancement {
         return trim(text ?? "")
     }
 
+    /// 修改的結果會直接蓋掉原文，所以服務要說「正常寫完」，分成幾段的回答也要全部接起來。
+    static func readEdit(data: Data, status: Int, provider: EnhancementProvider) throws -> String {
+        _ = try readResponse(data: data, status: status, provider: provider)
+        let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+        let choice = (json["choices"] as? [[String: Any]])?.first
+        let candidate = (json["candidates"] as? [[String: Any]])?.first
+        let finish: Any?, parts: [[String: Any]]
+        switch provider {
+        case .anthropic:
+            finish = json["stop_reason"]
+            parts = (json["content"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "text" }
+        case .gemini:
+            finish = candidate?["finishReason"]
+            parts = ((candidate?["content"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []).filter { $0["thought"] as? Bool != true }
+        default:
+            finish = choice?["finish_reason"]
+            parts = [["text": (choice?["message"] as? [String: Any])?["content"] ?? ""]]
+        }
+        guard ["stop", "end_turn", "STOP"].contains(finish as? String) else { throw GroqTranscription.Failure(message: "服務沒有寫完") }
+        let text = clean(parts.compactMap { $0["text"] as? String }.joined(), wrapTranscript: false)
+        guard !text.isEmpty else { throw GroqTranscription.Failure(message: "修改結果空白") }
+        return text
+    }
+
+    /// 照說出的指令修改選取的字。翻譯可能比原文長很多，不套長度防護；輸出語言由指令決定，不轉繁體。
+    @MainActor
+    static func edit(instruction: String, request: SpeechRequest, isCurrent: () -> Bool, hasFullAccess: () -> Bool,
+                     send: (URLRequest) async throws -> (Data, Int) = TextEnhancement.send) async throws -> String {
+        let (urlRequest, provider) = try request.editRequest(instruction: instruction)
+        guard hasFullAccess() else { throw GroqTranscription.Failure(message: "完整取用已關閉") }
+        guard isCurrent() else { throw CancellationError() }
+        do {
+            let (data, status) = try await send(urlRequest)
+            return try readEdit(data: data, status: status, provider: provider)
+        } catch let error as URLError {
+            throw GroqTranscription.Failure(message: error.code == .timedOut ? "修改逾時" : "連線失敗")
+        }
+    }
+
     // ECMAScript trim() 的 WhiteSpace + LineTerminator；不包含 U+0085，包含 BOM。
     static func trim(_ text: String) -> String {
         text.trimmingCharacters(in: CharacterSet(charactersIn: "\u{0009}\u{000A}\u{000B}\u{000C}\u{000D} \u{00A0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200A}\u{2028}\u{2029}\u{202F}\u{205F}\u{3000}\u{FEFF}"))
@@ -131,9 +170,8 @@ enum TextEnhancement {
                             try await Task.detached { try TraditionalChineseConverter.shared.convert(text) }.value
                         },
                         send: (URLRequest) async throws -> (Data, Int) = TextEnhancement.send) async -> Result {
-        let locale = try? snapshot.get()?.transcriptLocale
         // #97：iPhone 的「固定輸出繁體中文」不需要 Mac 設定，所以轉換放在設定早退之前。
-        let traditional = forceTraditional || (hasSync && (locale == "zh-TW" || locale == "yue"))
+        let traditional = usesTraditional(try? snapshot.get(), hasSync: hasSync, forceTraditional: forceTraditional)
         var original = raw
         if traditional {
             do { original = try await convert(raw) } catch {
@@ -176,6 +214,17 @@ enum TextEnhancement {
             else { reason = "整理連線失敗" }
             return Result(text: original, reason: reason)
         }
+    }
+
+    private static func usesTraditional(_ snapshot: IosSnapshot?, hasSync: Bool, forceTraditional: Bool) -> Bool {
+        let locale = snapshot?.transcriptLocale
+        return forceTraditional || (hasSync && (locale == "zh-TW" || locale == "yue"))
+    }
+
+    /// 說的修改指令照聽寫的規則轉繁體；轉換失敗就用原字，指令照樣看得懂。
+    static func transcript(_ raw: String, snapshot: IosSnapshot?, hasSync: Bool, forceTraditional: Bool) async -> String {
+        guard usesTraditional(snapshot, hasSync: hasSync, forceTraditional: forceTraditional) else { return raw }
+        return (try? await Task.detached { try TraditionalChineseConverter.shared.convert(raw) }.value) ?? raw
     }
 
     /// 從記錄重新整理：使用者主動按的，不看字數門檻；一律等 30 秒，因為逾時的記錄正是最需要重新整理的。

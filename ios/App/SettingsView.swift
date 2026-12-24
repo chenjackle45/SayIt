@@ -275,7 +275,7 @@ struct PrivacySettingsView: View {
                 consentRow(agreed: model.consent, enhancement: false)
                 Divider()
                 if let settings = model.snapshot, settings.provider != .transcriptionOnly {
-                    AppRow(title: "文字 → AI 整理", subtitle: "\(settings.provider.displayName) · \(settings.model)，會收到逐字稿與整理指示（含自訂指示）。")
+                    AppRow(title: "文字 → AI 整理", subtitle: "\(settings.provider.displayName) · \(settings.model)，會收到\(model.enhancementConsent && !model.editConsent ? "逐字稿與整理指示（含自訂指示）" : "逐字稿、整理指示（含自訂指示），以及你選來修改的文字")。")
                     consentRow(agreed: model.enhancementConsent, enhancement: true)
                 } else {
                     NavigationLink { TranscriptionSettingsView(model: model, back: "隱私") } label: {

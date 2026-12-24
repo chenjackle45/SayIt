@@ -690,6 +690,30 @@ final class KeyboardSurfaceTests: XCTestCase {
         XCTAssertTrue(descendants(view, of: UILabel.self).contains { $0.text == "整理中…（0:07 的錄音）" })
     }
 
+    func testEditingSaysWhatIsHappeningToTheSelection() throws {
+        let view = surface()
+        view.render(mode: .voice, page: 0, shifted: false, state: .recording,
+                    issue: nil, prompt: nil, notice: nil, returnTitle: "換行", globe: true, editingCharacters: 12)
+        XCTAssertTrue(descendants(view, of: UILabel.self).contains { $0.text == "說出要怎麼改 · 已選 12 個字" })
+        view.render(mode: .voice, page: 0, shifted: false, state: .transcribing,
+                    issue: nil, prompt: nil, notice: nil, returnTitle: "換行", globe: true, isEnhancing: true, editingCharacters: 12)
+        view.layoutIfNeeded()
+        XCTAssertTrue(descendants(view, of: UILabel.self).contains { $0.text == "正在修改選取的字…" })
+        view.render(mode: .voice, page: 0, shifted: false, state: .recording,
+                    issue: nil, prompt: nil, notice: nil, returnTitle: "換行", globe: true)
+        XCTAssertTrue(descendants(view, of: UILabel.self).contains { $0.text == "再點一下送出" })
+    }
+
+    func testSelectionConsentOffersDisagree() throws {
+        let view = surface()
+        view.render(mode: .voice, page: 0, shifted: false, state: .idle, issue: nil,
+                    prompt: .selection(.iCloud, .groq), notice: nil, returnTitle: "換行", globe: true)
+        view.layoutIfNeeded()
+        let texts = descendants(view, of: UILabel.self).compactMap(\.text) + descendants(view, of: UIButton.self).compactMap { $0.currentTitle ?? $0.accessibilityLabel }
+        XCTAssertTrue(texts.contains("不同意"), "\(texts)")
+        XCTAssertTrue(texts.contains("同意"), "\(texts)")
+    }
+
     func testVoiceRowWidthsAndActions() throws {
         let states: [(RecordingSession.State, String)] = [(.idle, "開始說話"), (.recording, "送出"), (.transcribing, "轉文字中")]
         for width: CGFloat in [320, 375, 393, 768] {

@@ -20,9 +20,14 @@ final class KeyboardViewController: UIInputViewController {
     private var enhancementNoticeUntil: Date?
     private var notice: String?
     private var mode: KeyboardPresentation.Mode = .voice
-    private var clearUndo: ClearUndo? {
-        didSet { surface.clearKey?.updateTitle(clearUndo == nil ? "全刪" : "復原") }
-    }
+    private var clearUndo: ClearUndo? { didSet { updateClearTitle() } }
+    /// 剛改好的字；游標或內容一變就不能復原。
+    private var editUndo: EditReplacement? { didSet { updateClearTitle() } }
+    /// 那顆鍵現在寫的是不是「復原」；按下時照寫的做，不會按復原卻變成全刪。
+    private var offersEditUndo = false
+    private var pressedDocument: UUID?
+    /// 已經寫進輸入框、還在等確認的修改。
+    private var writing: EditReplacement?
     private var characterPage = 0
     private var isShifted = false
     private let recordWriter = LocalRecordWriter()
@@ -141,6 +146,7 @@ final class KeyboardViewController: UIInputViewController {
         ticker?.invalidate(); ticker = nil
         voiceComma = nil
         clearUndo = nil
+        editUndo = nil
         surface.stopRepeating()
         invalidate(reason: .keyboardHidden)
         super.viewWillDisappear(animated)
@@ -173,9 +179,21 @@ final class KeyboardViewController: UIInputViewController {
             returnTitle: KeyboardPresentation.returnTitle(rawValue: textDocumentProxy.returnKeyType?.rawValue),
             globe: showsGlobe,
             enhancementNotice: enhancementNotice, pendingDuration: recording.pendingDuration,
-            canBeginRecording: recording.canBegin, isEnhancing: enhancementTask != nil)
-        if clearUndo != nil { surface.clearKey?.updateTitle("復原") }
+            canBeginRecording: recording.canBegin, isEnhancing: enhancementTask != nil,
+            editingCharacters: recording.editTarget?.text.count)
+        updateClearTitle()
         if let began = recordingBegan { surface.updateTime(Int(Date().timeIntervalSince(began))) }
+    }
+
+    private func updateClearTitle() {
+        // 網頁會晚一拍才送來游標移動途中的內容，一時對不上不能就此收掉復原，所以每次重新比對
+        offersEditUndo = editUndo.map(isWritten) ?? false
+        surface.clearKey?.updateTitle(clearUndo == nil && !offersEditUndo ? "全刪" : "復原")
+    }
+
+    private var currentSelection: SelectionReading {
+        let proxy = textDocumentProxy
+        return SelectionReading(selected: proxy.selectedText, before: proxy.documentContextBeforeInput, after: proxy.documentContextAfterInput)
     }
 
     /// 輸入框的編號；輸入框被收走時系統給空值，不能直接讀屬性。
@@ -192,13 +210,20 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func globePressed(_ button: UIButton) { observeKey() }
 
     private func perform(_ action: KeyboardSurface.Action) {
+        if writing != nil {
+            // 確認寫完要把游標退一格再移回來，這時打的字會落在錯的位置
+            switch action {
+            case .hideKeyboard, .openApp: break
+            default: return
+            }
+        }
         observeKey()
         if UserDefaults(suiteName: RecordPreferences.group)?.object(forKey: "hapticFeedback") as? Bool ?? true {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
         notice = nil
         switch action {
-        case .period, .text, .delete, .cursor, .returnKey, .microphone, .insert: clearUndo = nil
+        case .period, .text, .delete, .cursor, .returnKey, .microphone, .insert: clearUndo = nil; editUndo = nil
         default: break
         }
         switch action {
@@ -217,12 +242,17 @@ final class KeyboardViewController: UIInputViewController {
         case .clearOrUndo:
             voiceComma = nil
             let proxy = textDocumentProxy
-            if clearUndo != nil {
+            if offersEditUndo, let undo = editUndo {
+                let allowed = isWritten(undo)
+                editUndo = nil
+                if allowed { undo.undo(delete: { proxy.deleteBackward() }, insert: { proxy.insertText($0) }) }
+            } else if clearUndo != nil {
                 validateClearUndo()
                 let text = clearUndo?.text
                 clearUndo = nil
                 if let text { proxy.insertText(text) }
             } else {
+                editUndo = nil
                 clearUndo = ClearUndo(document: inputDocument, selected: proxy.selectedText,
                                       after: proxy.documentContextAfterInput,
                                       read: { proxy.documentContextBeforeInput }, delete: { proxy.deleteBackward() })
@@ -243,7 +273,7 @@ final class KeyboardViewController: UIInputViewController {
             else { requestRecording() }
         case .retry:
             guard let file = recording.audioURL, recording.pendingDuration != nil else { return }
-            prepare(.retry(file))
+            prepare(.retry(file), selection: recording.editTarget.map { .complete($0) } ?? .none)
         case .cancel: invalidate(reason: .cancelled); render()
         case .insert: insertResult(); render()
         case .typing: mode = .typing; render()
@@ -271,15 +301,17 @@ final class KeyboardViewController: UIInputViewController {
 
     private func requestRecording() {
         guard recording.canBegin else { mode = .voice; render(); return }
-        prepare(.record)
+        pressedDocument = inputDocument
+        prepare(.record, selection: currentSelection)
     }
 
-    private func prepare(_ action: SpeechRequest.Action) {
+    /// `selection` 是按下當時選的字；同意視窗開著時改選別的不算。
+    private func prepare(_ action: SpeechRequest.Action, selection: SelectionReading) {
         invalidate(reason: .pageHidden)
         mode = .voice
         refreshEnvironment()
         if case .record = action, issue != nil { render(); return }
-        do { resume(try SpeechRequest(action, store: store)) }
+        do { resume(try SpeechRequest(action, store: store, selection: selection)) }
         catch { notice = error.localizedDescription; render() }
     }
 
@@ -300,13 +332,14 @@ final class KeyboardViewController: UIInputViewController {
             recordDurationMs = recording.sampleCount * 1000 / RecordingSession.sampleRate
             upload(id: UUID())
         case .record:
-            beginRecording(source: request.source)
+            beginRecording(source: request.source, editTarget: request.editTarget)
         }
     }
 
-    private func beginRecording(source: SyncSource) {
+    private func beginRecording(source: SyncSource, editTarget: EditTarget?) {
         let id = UUID()
-        guard recording.begin(id: id, source: source, documentIdentifier: inputDocument) else {
+        // 選的字屬於按麥克風時的輸入框；同意視窗開著時換了輸入框，就不能自動換上去
+        guard recording.begin(id: id, source: source, documentIdentifier: editTarget == nil ? inputDocument : pressedDocument, editTarget: editTarget) else {
             notice = recording.lastError
             render()
             return
@@ -318,6 +351,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func invalidate(reason: RecordingEndReason) {
         speech = nil
+        writing = nil
         enhancementNotice = nil
         enhancementNoticeUntil = nil
         if reason == .cancelled { recording.cancel() } else { recording.preserve() }
@@ -401,8 +435,62 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    /// 說的是修改指令：請整理服務改好選取的字。失敗時原文不動，錄音留著。
+    private func editSelection(instruction raw: String, id: UUID, speech: SpeechRequest) {
+        let transcribeMs = Int(Date().timeIntervalSince(transcribeBegan) * 1000)
+        let editBegan = Date()
+        enhancementTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let instruction = await TextEnhancement.transcript(raw, snapshot: speech.snapshot, hasSync: speech.usesTranscriptLocale,
+                forceTraditional: UserDefaults(suiteName: RecordPreferences.group).map { RecordPreferences(defaults: $0).forcesTraditionalChinese } ?? false)
+            var edited: String?
+            if speech.editTarget != nil {
+                do {
+                    edited = try await TextEnhancement.edit(instruction: instruction, request: speech,
+                        isCurrent: { self.recording.id == id }, hasFullAccess: { self.hasFullAccess })
+                } catch {
+                    guard self.recording.id == id else { return }
+                    self.enhancementTask = nil
+                    self.recording.preserve()
+                    self.notice = "\(error.localizedDescription)。選取的字沒有變，可重送"
+                    self.render()
+                    return
+                }
+            }
+            guard self.recording.id == id else { return }
+            self.enhancementTask = nil
+            self.recording.observe(.document(self.inputDocument))
+            guard self.recording.receive(id: id, text: edited ?? instruction,
+                documentIdentifier: self.inputDocument, selection: self.currentSelection) else { return }
+            if let edited {
+                self.save(LocalRecord(id: id, createdAt: Date(), rawText: instruction, finalText: edited, wasEnhanced: true,
+                    recordMs: self.recordDurationMs, transcribeMs: transcribeMs,
+                    enhanceMs: Int(Date().timeIntervalSince(editBegan) * 1000), isEdit: true))
+            } else { self.flash("原本選的字已經不在，這是你說的指令") }
+            if self.recording.state == .readyToInsert(automatically: true) { self.insertResult() }
+            self.refreshEnvironment()
+            self.render()
+        }
+    }
+
+    private func flash(_ message: String) {
+        enhancementNotice = message
+        enhancementNoticeUntil = Date().addingTimeInterval(4)
+    }
+
+    private func save(_ record: LocalRecord) {
+        recordWriter.enqueue(record) { [weak self] failure in
+            guard let failure else { return }
+            Task { @MainActor [weak self] in
+                self?.flash(failure)
+                self?.render()
+            }
+        }
+    }
+
     private func enhance(text: String, id: UUID) {
         guard let speech else { return }
+        if recording.isEdit { return editSelection(instruction: text, id: id, speech: speech) }
         let transcribeMs = Int(Date().timeIntervalSince(transcribeBegan) * 1000)
         let enhanceBegan = Date()
         enhancementTask = Task { @MainActor [weak self] in
@@ -427,22 +515,11 @@ final class KeyboardViewController: UIInputViewController {
             guard self.recording.receive(id: id, text: result.text,
                 documentIdentifier: self.inputDocument,
                 hasSelection: !(self.textDocumentProxy.selectedText ?? "").isEmpty) else { return }
-            let record = LocalRecord(id: id, createdAt: Date(), rawText: result.rawText,
+            self.save(LocalRecord(id: id, createdAt: Date(), rawText: result.rawText,
                 finalText: result.text, wasEnhanced: result.reason == nil,
                 recordMs: self.recordDurationMs, transcribeMs: transcribeMs,
-                enhanceMs: result.reason == nil ? Int(Date().timeIntervalSince(enhanceBegan) * 1000) : nil)
-            self.recordWriter.enqueue(record) { [weak self] failure in
-                guard let failure else { return }
-                Task { @MainActor [weak self] in
-                    self?.enhancementNotice = failure
-                    self?.enhancementNoticeUntil = Date().addingTimeInterval(4)
-                    self?.render()
-                }
-            }
-            if let reason = result.reason {
-                self.enhancementNotice = "未整理：\(reason)"
-                self.enhancementNoticeUntil = Date().addingTimeInterval(4)
-            }
+                enhanceMs: result.reason == nil ? Int(Date().timeIntervalSince(enhanceBegan) * 1000) : nil))
+            if let reason = result.reason { self.flash("未整理：\(reason)") }
             if self.recording.state == .readyToInsert(automatically: true) {
                 self.insertResult()
             }
@@ -463,7 +540,50 @@ final class KeyboardViewController: UIInputViewController {
         } else { try? line.write(to: file) }
     }
 
+    /// 換掉選取的字；沒選字就寫在游標處（使用者自己按插入）。確認寫完才刪錄音、給復原。
+    private func replaceSelection() {
+        guard let result = recording.readyText, let document = inputDocument else { return }
+        let proxy = textDocumentProxy
+        let target: EditTarget
+        // 鍵盤重開過就不知道原本要改哪一段，手上只有指令；拿去蓋掉選取的字會弄丟原文
+        if recording.editTarget == nil, currentSelection != .none { return flash("這是你說的指令，先取消選取再插入") }
+        switch currentSelection {
+        case .incomplete: return flash(SelectionReading.incompleteMessage)
+        case .complete(let selected): target = selected
+        case .none: target = EditTarget(text: "", before: proxy.documentContextBeforeInput ?? "", after: proxy.documentContextAfterInput ?? "")
+        }
+        voiceComma = nil
+        clearUndo = nil
+        let replacement = EditReplacement(document: document, target: target, result: result)
+        writing = replacement
+        proxy.insertText(result)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            // 途中收起鍵盤，游標也要移完，不然會停在少一格的地方
+            let isWritten = await replacement.confirm(moveCursor: { if self.inputDocument == document { proxy.adjustTextPosition(byCharacterOffset: $0) } },
+                                                          isWritten: { self.isWritten(replacement) })
+            guard self.writing == replacement else { return }
+            self.writing = nil
+            if isWritten {
+                self.recording.insertResult(into: document) { _ in }
+                self.editUndo = replacement
+            } else {
+                self.recording.preserve()
+                self.notice = EditReplacement.unconfirmedMessage
+            }
+            self.refreshEnvironment()
+            self.render()
+        }
+    }
+
+    private func isWritten(_ replacement: EditReplacement) -> Bool {
+        let proxy = textDocumentProxy
+        return replacement.isWritten(document: inputDocument, selected: proxy.selectedText,
+            before: proxy.documentContextBeforeInput, after: proxy.documentContextAfterInput)
+    }
+
     private func insertResult() {
+        if recording.isEdit { return replaceSelection() }
         recording.insertResult(into: inputDocument) { text in
             let proxy = self.textDocumentProxy
             let document = self.inputDocument
@@ -476,6 +596,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func validateClearUndo() {
+        updateClearTitle()
         guard let clearUndo else { return }
         let proxy = textDocumentProxy
         if !clearUndo.matches(document: inputDocument, before: proxy.documentContextBeforeInput,

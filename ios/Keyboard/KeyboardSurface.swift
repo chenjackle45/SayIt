@@ -251,6 +251,7 @@ final class KeyboardSurface: UIView {
     private var timeLabels: [UILabel] = []
     private var busyLabel: UILabel?
     private var busyTitle = "轉文字中"
+    private var recordingTitle = ""
     private var waveHeights: [NSLayoutConstraint] = []
     private var level: Double = 0
     private var targetLevel: Double = 0
@@ -361,10 +362,12 @@ final class KeyboardSurface: UIView {
                 state: RecordingSession.State, issue: KeyboardEnvironmentIssue?, prompt: SpeechRequest.Prompt?,
                 notice: String?, returnTitle: String, globe: Bool,
                 enhancementNotice: String? = nil,
-                pendingDuration: Int? = nil, canBeginRecording: Bool = true, isEnhancing: Bool = false) {
+                pendingDuration: Int? = nil, canBeginRecording: Bool = true, isEnhancing: Bool = false,
+                editingCharacters: Int? = nil) {
         stopRepeating()
         self.canBeginRecording = canBeginRecording
-        busyTitle = isEnhancing ? "整理中" : "轉文字中"
+        busyTitle = !isEnhancing ? "轉文字中" : editingCharacters == nil ? "整理中" : "正在修改選取的字"
+        recordingTitle = editingCharacters.map { "說出要怎麼改 · 已選 \($0) 個字" } ?? "再點一下送出"
         waveHeights = []
         keys = []; timeLabels = []; busyLabel = nil; returnKey = nil
         self.page = page; isShifted = shifted
@@ -376,7 +379,7 @@ final class KeyboardSurface: UIView {
         top.layoutMargins = UIEdgeInsets(top: 0, left: L.headerLeft, bottom: 0, right: L.headerRight)
         top.spacing = L.headerGap
         // 待命的啟動失敗訊息改放頂列，讓標點鍵仍可操作。
-        let headerNotice = enhancementNotice ?? (mode == .voice && state == .idle && issue == nil && prompt == nil ? notice : nil)
+        let headerNotice = enhancementNotice ?? (KeyboardPresentation.expandsBrand(mode: mode, state: state) && issue == nil && prompt == nil ? notice : nil)
         if pendingDuration == nil && headerNotice == nil && KeyboardPresentation.showsBrand(mode: mode, badge: badge) {
             let brand = UIButton(type: .custom)
             // 光放 logo 看不出能按（使用者 2026-12-19 實機回饋）：待機時攤開成有底色、有文字的按鈕。
@@ -620,6 +623,7 @@ final class KeyboardSurface: UIView {
             if let prompt {
                 let cancel: String
                 if case .enhancement = prompt { cancel = retrying ? "拒絕並保留錄音" : "只轉文字、不整理" }
+                else if case .selection = prompt { cancel = "不同意" }
                 else { cancel = "取消" }
                 let proceed: String
                 if case .changeSource = prompt { proceed = "確認" }
@@ -682,7 +686,7 @@ final class KeyboardSurface: UIView {
                 clearKey = clear
                 hint.addArrangedSubview(clear)
             } else if state == .recording {
-                let caption = label("再點一下送出", size: F.hint)
+                let caption = label(recordingTitle, size: F.hint)
                 let time = label("0:00", size: F.hint)
                 time.textColor = KeyboardColors.ink; time.font = .monospacedDigitSystemFont(ofSize: F.hint, weight: UIFont.Weight(rawValue: F.semibold))
                 timeLabels.append(time)

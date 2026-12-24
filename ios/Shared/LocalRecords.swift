@@ -9,6 +9,8 @@ struct LocalRecord: Codable, Equatable {
     let recordMs: Int
     let transcribeMs: Int
     var enhanceMs: Int?
+    /// 選字修改：原文是說的指令，結果是改好的字。舊的記錄檔沒有這欄。
+    var isEdit: Bool?
 }
 
 enum RecordRetention: String, CaseIterable {

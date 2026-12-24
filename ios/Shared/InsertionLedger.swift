@@ -13,6 +13,8 @@ struct InsertionLedger {
         pending?.text = text
     }
 
+    var text: String? { pending?.text }
+
     mutating func consume(id: UUID) -> String? {
         guard pending?.id == id, let text = pending?.text else { return nil }
         pending = nil

@@ -19,6 +19,7 @@ final class AppModel: ObservableObject {
     @Published var fullAccessConfirmedAt: Date?
     @Published var consent = false
     @Published var enhancementConsent = false
+    @Published var editConsent = false
     @Published var hasAnyEnhancementConsent = false
     @Published var microphonePermission = AVAudioApplication.shared.recordPermission
     @Published var message = ""
@@ -80,6 +81,7 @@ final class AppModel: ObservableObject {
             consent = try store.read(.consent, expecting: source) == "agreed"
             let enhanceConsent = try store.read(.enhanceConsent, expecting: source)
             enhancementConsent = snapshot.map { IosSyncedSettings.hasAgreed(provider: $0.provider, value: enhanceConsent) == true } ?? false
+            editConsent = snapshot.map { IosSyncedSettings.hasAgreedToEdit(provider: $0.provider, value: enhanceConsent) == true } ?? false
             let all = try store.read(.enhanceConsent)
             hasAnyEnhancementConsent = EnhancementProvider.allCases.contains { IosSyncedSettings.hasAgreed(provider: $0, value: all) == true }
         } catch {
