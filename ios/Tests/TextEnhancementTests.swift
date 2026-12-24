@@ -330,8 +330,9 @@ final class TextEnhancementTests: XCTestCase {
     }
 
     func testForceTraditionalPreferenceDefaultsOffAndPersists() {
-        let suite = "force-traditional-\(UUID().uuidString)"
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        // 名稱給成暫存區的路徑。只給名稱的話，清空後還是會在這台電腦的偏好設定資料夾留一個空檔
+        let suite = FileManager.default.temporaryDirectory.appendingPathComponent("force-traditional-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: suite + ".plist") }
         XCTAssertFalse(RecordPreferences(defaults: UserDefaults(suiteName: suite)!).forcesTraditionalChinese)
         UserDefaults(suiteName: suite)!.set(true, forKey: "forceTraditionalChinese") // 主 App @AppStorage 寫入的規格鍵名
         XCTAssertTrue(RecordPreferences(defaults: UserDefaults(suiteName: suite)!).forcesTraditionalChinese)

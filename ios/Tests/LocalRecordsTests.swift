@@ -12,7 +12,8 @@ final class LocalRecordsTests: XCTestCase {
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        suite = "tw.jackle.sayit.records.tests.\(UUID())"
+        // 名稱給成暫存資料夾裡的路徑，設定檔跟著 root 一起刪。只給名稱的話，清空後還是會在這台電腦的偏好設定資料夾留一個空檔
+        suite = root.appendingPathComponent("defaults").path
         preferences = RecordPreferences(defaults: UserDefaults(suiteName: suite)!)
     }
     override func tearDownWithError() throws {
