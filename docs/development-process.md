@@ -144,7 +144,7 @@
 ### 條件併 vs 接手改
 
 - **條件併**：留言列條件（技術細節可講），請作者改；作者兩週無回音，改為接手
-- **接手改**：`git fetch` 該分支到本機 → 判風險 → 補改 → 雙向追溯閘 → 審查（見下）→ squash 進 local main 並加 `Co-authored-by: <作者> <email>` → 使用者 push → CI 綠 → **手動關 PR**（squash 不會自動關）並留一則併入通知（列出接手改了什麼）→ 回原 issue
+- **接手改**：`git fetch` 該分支到本機 → 先唯讀審對方的提交（只讀，不執行對方的程式）→ 等 GitHub 上的檢查通過 → 之後才在這台電腦執行對方分支裡的程式（安裝套件、建置、測試、合併前檢查）→ 判風險 → 補改 → 雙向追溯閘 → 審查（見下）→ squash 進 local main 並加 `Co-authored-by: <作者> <email>` → 使用者 push → CI 綠 → **手動關 PR**（squash 不會自動關）並留一則併入通知（列出接手改了什麼）→ 回原 issue
 - fork PR 的 CI 第一次要手動 approve：`gh api -X POST /repos/{owner}/{repo}/actions/runs/{id}/approve`
 - 不在 GitHub 上按 merge；不改別人的分支
 
