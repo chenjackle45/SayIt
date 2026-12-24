@@ -655,6 +655,20 @@ fn is_sentry_enabled() -> bool {
     matches!(get_sentry_environment(), "production") && get_sentry_dsn().is_some()
 }
 
+fn sentry_client_options() -> sentry::ClientOptions {
+    sentry::ClientOptions {
+        release: Some(get_sentry_release().into()),
+        environment: Some(get_sentry_environment().into()),
+        send_default_pii: false,
+        // 套件預設把電腦名稱填進每筆事件的 server_name，送出前拿掉。
+        before_send: Some(std::sync::Arc::new(|mut event| {
+            event.server_name = None;
+            Some(event)
+        })),
+        ..Default::default()
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(all(target_os = "macos", sayit_keychain_exp))]
@@ -666,15 +680,7 @@ pub fn run() {
 
     let _sentry_guard = if is_sentry_enabled() {
         let dsn = get_sentry_dsn().expect("SENTRY_DSN must exist when Sentry is enabled");
-        Some(sentry::init((
-            dsn,
-            sentry::ClientOptions {
-                release: Some(get_sentry_release().into()),
-                environment: Some(get_sentry_environment().into()),
-                send_default_pii: false,
-                ..Default::default()
-            },
-        )))
+        Some(sentry::init((dsn, sentry_client_options())))
     } else {
         None
     };
@@ -1070,6 +1076,46 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 接住要送出去的內容，不連網路。
+    struct SentEnvelopes(std::sync::Mutex<Vec<sentry::Envelope>>);
+
+    impl sentry::Transport for SentEnvelopes {
+        fn send_envelope(&self, envelope: sentry::Envelope) {
+            self.0.lock().unwrap().push(envelope);
+        }
+    }
+
+    #[test]
+    fn error_report_does_not_carry_the_computer_name() {
+        // 套件把電腦名稱放在設定的 server_name，再抄進每筆事件。
+        // 這裡放一個固定的假名稱，測試結果不看這台機器叫什麼。
+        const COMPUTER_NAME: &str = "sayit-host-probe-7391";
+        let sent = std::sync::Arc::new(SentEnvelopes(Default::default()));
+        let mut options =
+            sentry::ClientOptions::from(("https://key@sentry.invalid/1", sentry_client_options()));
+        options.transport = Some(std::sync::Arc::new(sent.clone()));
+        options.server_name = Some(COMPUTER_NAME.into());
+        // 跟 sentry::init 同一條路：先套套件的預設整合，再建立 client。
+        let client = std::sync::Arc::new(sentry::Client::from(sentry::apply_defaults(options)));
+        let hub = std::sync::Arc::new(sentry::Hub::new(Some(client), Default::default()));
+
+        // 正式版這一端只有程式當掉時才送回報，所以真的當一次。
+        sentry::Hub::run(hub, || {
+            assert!(std::panic::catch_unwind(|| {
+                panic!("測試用的當掉");
+            })
+            .is_err());
+        });
+
+        let mut wire = Vec::new();
+        sent.0.lock().unwrap()[0].to_writer(&mut wire).unwrap();
+        let wire = String::from_utf8(wire).unwrap();
+        assert!(
+            !wire.contains(COMPUTER_NAME),
+            "送出的錯誤回報裡有電腦名稱"
+        );
+    }
 
     #[cfg(target_os = "macos")]
     #[test]
