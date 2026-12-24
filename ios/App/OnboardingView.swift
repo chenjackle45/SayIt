@@ -88,7 +88,6 @@ struct OnboardingView: View {
                 // App 讀不到完整取用；叫出 SayIt 鍵盤，鍵盤會回報。
                 SayItKeyboardProbe(focus: probeFocus).frame(height: 44).padding(.horizontal, 14)
                     .background(AppStyle.field, in: RoundedRectangle(cornerRadius: 14))
-                if probeWaitedLong { note("跳出來的不是 SayIt 鍵盤時，按地球鍵切過去。") }
             }
         case 3:
             note(model.microphonePermission == .denied ? "麥克風被拒絕了，SayIt 聽不到你說話。要到設定裡手動打開。" : "點一下開始說話，才會錄音；再點一下就停止。")
@@ -176,6 +175,8 @@ struct OnboardingView: View {
                     AppPrimaryButton(title: "下一步") { step = 3 }
                     Button("再打開設定", action: model.openSettings).frame(height: 46)
                 } else if keyboardDetected {
+                    // 放在按鈕上方：上面會捲動的內容，鍵盤出來後常被擋住。
+                    note("沒看到 SayIt 鍵盤？長按地球鍵選它。").padding(.bottom, 8)
                     AppPrimaryButton(title: "打開設定", action: model.openSettings)
                     // 不開完整取用也能用打字鍵；記錄頁的提醒條會再提示。
                     Button("先略過完整取用") { step = 3 }.frame(height: 46)

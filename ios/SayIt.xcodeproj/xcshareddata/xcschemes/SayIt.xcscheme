@@ -50,6 +50,17 @@
                ReferencedContainer = "container:SayIt.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "106925F20E0CA1189E7A5FB7"
+               BuildableName = "SayItUITests.xctest"
+               BlueprintName = "SayItUITests"
+               ReferencedContainer = "container:SayIt.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>
