@@ -2,6 +2,8 @@ import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 const read = (name: string) => readFileSync(resolve(process.cwd(), "src-tauri/src", name), "utf8");
+// 方法鏈與引數怎麼斷行由排版工具決定，比這類片段前先去掉空白
+const flat = (text: string) => text.replace(/\s+/g, "");
 it("隱藏主視窗的 correction 入口先補建，啟動也走相同入口", () => {
   const keyboard = read("plugins/keyboard_monitor.rs");
   const start = keyboard.indexOf("pub fn start_correction_monitor");
@@ -40,8 +42,8 @@ it("啟動保留 prompt 與 AX 錯誤事件，恢復路徑不送；command 不�
   expect(startup).toContain('emit("hotkey:error"');
   expect(startup).toContain('"error": "accessibility_permission"');
   expect(startup).toContain('"message": "CGEventTap creation failed. Grant Accessibility permission."');
-  expect(startup).toContain("run_loop_ref.ready()");
-  expect(startup).toContain("report_startup_result(result,");
+  expect(flat(startup)).toContain("run_loop_ref.ready()");
+  expect(flat(startup)).toContain("report_startup_result(result,");
   expect(health.slice(health.indexOf("pub fn ensure_input_monitors"))).not.toContain('emit("hotkey:error"');
   for (const [source, name] of [[health, "ensure_input_monitors"], [read("plugins/keyboard_monitor.rs"), "start_correction_monitor"]]) {
     expect(source).toContain("#[tauri::command(async)]\npub fn " + name);
@@ -50,7 +52,7 @@ it("啟動保留 prompt 與 AX 錯誤事件，恢復路徑不送；command 不�
   expect(query).toContain("AXIsProcessTrusted()");
   expect(query).not.toContain("check_accessibility_permission_command");
   expect(query).toContain("accessibility == PermissionState::Denied");
-  expect(query).toContain("run_loop_ref.stop()");
-  expect(query).toContain(".tap.stop()");
+  expect(flat(query)).toContain("run_loop_ref.stop()");
+  expect(flat(query)).toContain(".tap.stop()");
   expect(health).toContain(".creation_flags(0x08000000)");
 });

@@ -22,7 +22,11 @@ pub fn encode_qr_matrix(text: String) -> Result<QrMatrix, String> {
     let code = QrCode::with_error_correction_level(text.as_bytes(), EcLevel::M)
         .map_err(|e| e.to_string())?;
     let size = code.width();
-    let dark = code.to_colors().into_iter().map(|c| c == Color::Dark).collect();
+    let dark = code
+        .to_colors()
+        .into_iter()
+        .map(|c| c == Color::Dark)
+        .collect();
     Ok(QrMatrix { size, dark })
 }
 

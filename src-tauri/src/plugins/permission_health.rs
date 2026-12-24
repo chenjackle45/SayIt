@@ -99,15 +99,21 @@ pub fn get_permission_status<R: Runtime>(app: AppHandle<R>) -> PermissionStatus 
         extern "C" {
             fn CGPreflightListenEventAccess() -> bool;
         }
-        extern "C" { fn AXIsProcessTrusted() -> bool; }
+        extern "C" {
+            fn AXIsProcessTrusted() -> bool;
+        }
         let accessibility = if unsafe { AXIsProcessTrusted() } {
             PermissionState::Granted
         } else {
             PermissionState::Denied
         };
         if accessibility == PermissionState::Denied {
-            app.state::<super::hotkey_listener::HotkeyListenerState>().run_loop_ref.stop();
-            app.state::<super::keyboard_monitor::KeyboardMonitorState>().tap.stop();
+            app.state::<super::hotkey_listener::HotkeyListenerState>()
+                .run_loop_ref
+                .stop();
+            app.state::<super::keyboard_monitor::KeyboardMonitorState>()
+                .tap
+                .stop();
         }
         let input_monitoring = if unsafe { CGPreflightListenEventAccess() } {
             PermissionState::Granted
@@ -192,13 +198,23 @@ pub fn start_input_monitors<R: Runtime>(app: AppHandle<R>) {
     }
     let result = ensure_input_monitors(app.clone());
     use tauri::Emitter;
-    report_startup_result(result, app.state::<super::hotkey_listener::HotkeyListenerState>().run_loop_ref.ready(), |payload| {
-        let _ = app.emit("hotkey:error", payload);
-    });
+    report_startup_result(
+        result,
+        app.state::<super::hotkey_listener::HotkeyListenerState>()
+            .run_loop_ref
+            .ready(),
+        |payload| {
+            let _ = app.emit("hotkey:error", payload);
+        },
+    );
 }
 
 #[cfg(any(target_os = "macos", test))]
-fn report_startup_result(result: Result<(), String>, hotkey_ready: bool, emit: impl FnOnce(serde_json::Value)) {
+fn report_startup_result(
+    result: Result<(), String>,
+    hotkey_ready: bool,
+    emit: impl FnOnce(serde_json::Value),
+) {
     if let Err(error) = result {
         log::warn!("[permission-health] {error}");
         if !hotkey_ready {
@@ -393,19 +409,29 @@ mod lifecycle {
             let slots = [Slot::<CFRunLoop>::default(), Slot::default()];
             for slot in &slots {
                 slot.ensure(|ticket| {
-                    std::thread::spawn(move || { ticket.publish(CFRunLoop::get_current()); });
-                }).unwrap();
+                    std::thread::spawn(move || {
+                        ticket.publish(CFRunLoop::get_current());
+                    });
+                })
+                .unwrap();
             }
             assert!(slots.iter().all(Slot::ready));
-            for slot in &slots { slot.stop(); }
+            for slot in &slots {
+                slot.stop();
+            }
             assert!(slots.iter().all(|slot| !slot.ready()));
             for slot in &slots {
                 slot.ensure(|ticket| {
-                    std::thread::spawn(move || { ticket.publish(CFRunLoop::get_current()); });
-                }).unwrap();
+                    std::thread::spawn(move || {
+                        ticket.publish(CFRunLoop::get_current());
+                    });
+                })
+                .unwrap();
             }
             assert!(slots.iter().all(Slot::ready));
-            for slot in &slots { slot.stop(); }
+            for slot in &slots {
+                slot.stop();
+            }
         }
         #[test]
         fn failure_and_healthy_reuse() {
@@ -696,13 +722,20 @@ mod tests {
     #[test]
     fn startup_failure_emits_only_when_hotkey_is_missing() {
         let events = std::cell::RefCell::new(Vec::new());
-        report_startup_result(Err("tap failed".into()), false, |p| events.borrow_mut().push(p));
-        assert_eq!(*events.borrow(), vec![serde_json::json!({
-            "error": "accessibility_permission",
-            "message": "CGEventTap creation failed. Grant Accessibility permission."
-        })]);
+        report_startup_result(Err("tap failed".into()), false, |p| {
+            events.borrow_mut().push(p)
+        });
+        assert_eq!(
+            *events.borrow(),
+            vec![serde_json::json!({
+                "error": "accessibility_permission",
+                "message": "CGEventTap creation failed. Grant Accessibility permission."
+            })]
+        );
         report_startup_result(Ok(()), false, |_| panic!("成功不應送事件"));
-        report_startup_result(Err("correction failed".into()), true, |_| panic!("只有改字失敗不應送事件"));
+        report_startup_result(Err("correction failed".into()), true, |_| {
+            panic!("只有改字失敗不應送事件")
+        });
     }
     #[test]
     fn windows_only_explicit_deny_counts() {

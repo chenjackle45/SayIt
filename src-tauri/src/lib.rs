@@ -6,10 +6,10 @@
 #[macro_use]
 extern crate objc;
 
-mod plugins;
 #[cfg(any(target_os = "macos", test))]
 mod api_key;
 mod ios_snapshot;
+mod plugins;
 mod qr_code;
 mod sync_bundle;
 mod sync_lan;
@@ -797,7 +797,8 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             log::info!(
                 "[legacy-migration] {:?}",
-                app.state::<plugins::legacy_migration::MigrationResult>().inner()
+                app.state::<plugins::legacy_migration::MigrationResult>()
+                    .inner()
             );
 
             // gh-56：啟動時套用「隱藏 Dock 圖示」設定（讀取失敗一律視為未啟用，不影響啟動）；
