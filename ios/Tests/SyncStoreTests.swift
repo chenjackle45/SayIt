@@ -33,7 +33,8 @@ final class FakeSyncKeychain: SyncKeychain {
 @MainActor final class SyncStoreTests: XCTestCase {
     private let vault = FakeSyncKeychain()
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    private let defaults = UserDefaults(suiteName: UUID().uuidString)!
+    /// 名稱給成暫存資料夾裡的路徑，設定檔就寫在那裡、跟著 root 一起刪。只給名稱的話，會在這台電腦的偏好設定資料夾留下一個檔
+    private lazy var defaults = UserDefaults(suiteName: root.appendingPathComponent("defaults").path)!
     private var store: SyncStore {
         SyncStore(keychain: vault, container: root, isMainApp: false, defaults: defaults, resources: Result { try testPrompts() })
     }
@@ -97,7 +98,7 @@ final class FakeSyncKeychain: SyncKeychain {
         XCTAssertThrowsError(try store.setKey("invalid", for: .transcriptionOnly)) {
             XCTAssertEqual($0.localizedDescription, "只轉錄沒有整理金鑰")
         }
-        let reopened = SyncStore(keychain: vault, container: root, isMainApp: true)
+        let reopened = SyncStore(keychain: vault, container: root, isMainApp: true, defaults: defaults)
         try reopened.selectScan(true)
         XCTAssertEqual(try reopened.source(), current)
         XCTAssertEqual(try IosSyncedSettings.dictionary { try reopened.read($0) }?.terms.first?.term, "a")
@@ -109,7 +110,7 @@ final class FakeSyncKeychain: SyncKeychain {
         let urls = try files()
         for step in ["401", "cancel", "keychain", "directory"] {
             vault.failWrite = step == "keychain"
-            let target = step == "directory" ? SyncStore(keychain: vault, container: urls[0]) : store
+            let target = step == "directory" ? SyncStore(keychain: vault, container: urls[0], defaults: defaults) : store
             do {
                 _ = try await target.apply(testBundle(keys: ["groq": "changed"], terms: []), prompts: testPrompts(),
                                            isCurrent: { step != "cancel" }) { key in
@@ -161,7 +162,7 @@ final class FakeSyncKeychain: SyncKeychain {
         for locked in [true, false] {
             vault.locked = locked
             vault.values[.scan] = "?"
-            let app = SyncStore(keychain: vault, container: root, isMainApp: true)
+            let app = SyncStore(keychain: vault, container: root, isMainApp: true, defaults: defaults)
             XCTAssertThrowsError(try app.source())
             XCTAssertThrowsError(try app.read(.apiKey))
             XCTAssertThrowsError(try app.read(.snapshot))
@@ -172,7 +173,7 @@ final class FakeSyncKeychain: SyncKeychain {
         vault.values[.scan] = item
         _ = store
         XCTAssertEqual(try files().count, 2)
-        _ = SyncStore(keychain: vault, container: root, isMainApp: true)
+        _ = SyncStore(keychain: vault, container: root, isMainApp: true, defaults: defaults)
         XCTAssertEqual(try files(), [current])
         let valid = try Data(contentsOf: current)
         for field in ["snapshot", "dictionary"] {

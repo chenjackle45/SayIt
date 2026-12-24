@@ -4,7 +4,8 @@ import XCTest
 @MainActor final class EditSelectionTests: XCTestCase {
     private let vault = FakeSyncKeychain()
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    private let defaults = UserDefaults(suiteName: UUID().uuidString)!
+    /// 名稱給成暫存資料夾裡的路徑，設定檔就寫在那裡、跟著 root 一起刪。只給名稱的話，會在這台電腦的偏好設定資料夾留下一個檔
+    private lazy var defaults = UserDefaults(suiteName: root.appendingPathComponent("defaults").path)!
     private var store: SyncStore {
         SyncStore(keychain: vault, container: root, isMainApp: false, defaults: defaults, resources: Result { try testPrompts() })
     }

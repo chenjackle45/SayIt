@@ -244,7 +244,9 @@ final class RecordingUploadTests: XCTestCase {
 
     @MainActor func testUnreadableCloudSnapshotStillTranscribes() async throws {
         let vault = FakeSyncKeychain()
-        let store = SyncStore(keychain: vault, container: nil)
+        // 設定檔寫在暫存區：不傳的話會寫到真的那一份，只給名稱會在這台電腦的偏好設定資料夾留檔
+        let settings = FileManager.default.temporaryDirectory.appendingPathComponent("defaults-\(UUID())")
+        let store = SyncStore(keychain: vault, container: nil, defaults: UserDefaults(suiteName: settings.path)!)
         vault.values = [.apiKey: "fixture", .consent: "agreed"]
         let bundle = try testBundle(settings: ["llmProvider": "groq", "llmModel": "openai/gpt-oss-20b"])
         let snapshot = try testPrompts().convert(bundle, previous: nil, at: Date()).content.snapshot

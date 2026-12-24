@@ -44,6 +44,8 @@ import XCTest
     private let vault = FakeSyncKeychain()
     private let camera = FakeCamera()
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    /// 名稱給成暫存資料夾裡的路徑，設定檔就寫在那裡、跟著 root 一起刪。只給名稱的話，會在這台電腦的偏好設定資料夾留下一個檔
+    private lazy var defaults = UserDefaults(suiteName: root.appendingPathComponent("defaults").path)!
     private let endpoint = ["host": "172.16.0.1", "port": 1234] as [String: Any]
     private var sockets = [FakeConnection]()
     private var display = SyncPresentation()
@@ -62,7 +64,7 @@ import XCTest
     private var receiver: SyncReceiver!
 
     override func setUp() async throws {
-        receiver = try SyncReceiver(scanner: camera, store: SyncStore(keychain: vault, container: root),
+        receiver = try SyncReceiver(scanner: camera, store: SyncStore(keychain: vault, container: root, defaults: defaults),
             prompts: testPrompts(), connect: { [unowned self] ip, port in
                 XCTAssertEqual(ip, IPv4Address("172.16.0.1"))
                 XCTAssertEqual(port.rawValue, 1234)
@@ -331,7 +333,7 @@ import XCTest
 
     func testLeavingBeforeFirstCodeStopsCamera() throws {
         let scanner = FakeCamera()
-        let session = try SyncReceiver(scanner: scanner, store: SyncStore(keychain: vault, container: root),
+        let session = try SyncReceiver(scanner: scanner, store: SyncStore(keychain: vault, container: root, defaults: defaults),
                                        prompts: testPrompts()) { _ in XCTFail("取消後不再回報") }
         session.cancel()
         XCTAssertTrue(scanner.stopped)
