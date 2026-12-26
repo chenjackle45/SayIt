@@ -116,11 +116,15 @@ class FloatingMicE2eTest {
         }
         for ((key, value) in original) {
             if (value == "null" || value.isEmpty()) shell("settings delete secure $key")
-            else shell("settings put secure $key '$value'")
+            // executeShellCommand 不經過 shell，加引號會連引號一起存進設定。
+            else shell("settings put secure $key $value")
         }
         app.recorderFactory = { AudioRecorder() }
         app.groqClient = GroqTranscriptionClient()
         app.vault.deleteKey(EnhancementProvider.GROQ)
+        // 還原成系統認不得的鍵盤時，下一條測試開頭會拆掉重建 Gboard，剛好撞上叫出鍵盤就不會出現。
+        original["default_input_method"]?.takeIf { '/' in it }
+            ?.let { assertEquals(it, shell("settings get secure default_input_method")) }
     }
 
     private fun button(title: String? = null): Rect? {

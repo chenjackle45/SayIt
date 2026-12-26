@@ -10,9 +10,15 @@ SKIPPED=(
 
 (cd ios && xcodegen generate)
 # 執行機的機型與系統版本會換，從這個專案能用的裡面挑最新 iOS 的第一支 iPhone。iOS 17 的下限由 ios/project.yml 的 deploymentTarget 決定，太舊的不會列出來
-DEVICE="$(xcodebuild -showdestinations -project ios/SayIt.xcodeproj -scheme SayIt |
-  sed -n '/Ineligible/,$d; s/.*platform:iOS Simulator,.* id:\([0-9A-F-]*\), OS:\([0-9.]*\), name:\(iPhone.*[^ ]\) *}.*/\2 \1 \3/p' |
-  sort -s -V -r -k1,1 | sed -n 1p)"
+# xcodebuild 偶爾正常結束、清單裡卻一台模擬器都沒有，所以查不到時再問，最多問三次
+for attempt in 1 2 3; do
+  LIST="$(xcodebuild -showdestinations -project ios/SayIt.xcodeproj -scheme SayIt)"
+  DEVICE="$(sed -n '/Ineligible/,$d; s/.*platform:iOS Simulator,.* id:\([0-9A-F-]*\), OS:\([0-9.]*\), name:\(iPhone.*[^ ]\) *}.*/\2 \1 \3/p' <<< "$LIST" |
+    sort -s -V -r -k1,1 | sed -n 1p)"
+  [ -z "$DEVICE" ] || break
+  echo "第 $attempt 次查不到 iPhone 模擬器，xcodebuild 列出的模擬器："
+  grep 'platform:iOS Simulator' <<< "$LIST" || echo "（一台都沒有）"
+done
 [ -n "$DEVICE" ] || { echo "找不到 iOS 17 以上的 iPhone 模擬器，請先執行 xcodebuild -downloadPlatform iOS"; exit 1; }
 echo "模擬器：iOS $DEVICE"
 target=(-project ios/SayIt.xcodeproj -scheme SayIt -destination "id=$(cut -d' ' -f2 <<< "$DEVICE")")
