@@ -72,7 +72,22 @@
 - 輸出裡的「未測」要照抄進回報，不能寫成通過。
 - 改到 iPhone 的檔案時，會開 iOS 模擬器跑畫面測試，並編譯 App 與鍵盤（`scripts/test-ios-simulator.sh`）。
 - 改到 `android/`（說明文件除外）或字表腳本時，會開專用的 Android 模擬器跑端到端整套（`scripts/test-android-emulator.sh`）。只改到共用檔（例如 `package.json`）時不會開，輸出的「未測」會寫出來，要跑就單獨執行那支腳本。
-- 本機通過不代表 Windows 通過，Windows 看 GitHub 的 `rust-check`。
+- 本機通過不代表 Windows 通過，Windows 看 GitHub 的 `rust-check`。它的 Mac 那一格只在改到 Rust 或會影響它的檔時才建立（規則同合併前檢查的 Rust 那一組）；沒有那一格＝不用跑，有那一格但被取消＝沒排到機器、沒驗到。
+
+### 測試時好時壞怎麼判（2026-12-24 加）
+
+檢查紅了，懷疑只是偶發（例：Android 鍵盤測試逾時、找不到 iPhone 模擬器）時：
+
+- 先單獨跑紅的那一條，不要整套重跑。
+- 同一個提交只重跑一次。兩次都紅，就當成真的壞了。
+- 重跑才過的，記下測試名稱、日期與提交編號，回報寫「重跑才過」，不寫成通過。
+- 同一條測試第二次重跑才過，就開一張卡查原因。中間有人說修好了，次數也不歸零。
+
+### 修回報的問題先留重現（2026-12-24 加）
+
+- 動手修之前，先把重現步驟寫成一條指令或一串操作，跑一次，留下修之前失敗的輸出。
+- 修完重跑同一條，看它從失敗變成功。
+- 同一條跑不了（要實機、要對方的環境）時，回報寫「未驗證」，並記進「仍要人驗的清單」。別的測試是綠的，不能拿來代替。
 
 ### 雙向追溯閘（2026-09-11 自 NoWayLM 搬入，送審前 30 秒）
 
@@ -144,7 +159,7 @@
 ### 條件併 vs 接手改
 
 - **條件併**：留言列條件（技術細節可講），請作者改；作者兩週無回音，改為接手
-- **接手改**：`git fetch` 該分支到本機 → 判風險 → 補改 → 雙向追溯閘 → 審查（見下）→ squash 進 local main 並加 `Co-authored-by: <作者> <email>` → 使用者 push → CI 綠 → **手動關 PR**（squash 不會自動關）並留一則併入通知（列出接手改了什麼）→ 回原 issue
+- **接手改**：`git fetch` 該分支到本機 → 先唯讀審對方的提交（只讀，不執行對方的程式）→ 等 GitHub 上的檢查通過（沒過或沒跑起來時，不在這台電腦執行對方的程式，停下問使用者）→ 之後才在這台電腦執行對方分支裡的程式（安裝套件、建置、測試、合併前檢查）→ 判風險 → 補改 → 雙向追溯閘 → 審查（見下）→ squash 進 local main 並加 `Co-authored-by: <作者> <email>` → 使用者 push → CI 綠 → **手動關 PR**（squash 不會自動關）並留一則併入通知（列出接手改了什麼）→ 回原 issue
 - fork PR 的 CI 第一次要手動 approve：`gh api -X POST /repos/{owner}/{repo}/actions/runs/{id}/approve`
 - 不在 GitHub 上按 merge；不改別人的分支
 
@@ -161,13 +176,29 @@
 ## 發版
 
 1. 承諾表對帳：這版兌現了哪些、留言要回誰
-2. push 後等 CI 三個 job 綠（`check`、`rust-check` macOS 與 Windows）；stable clippy 升級帶進的新 lint 在這裡才看得到
+2. push 後等 CI 全綠（`check`、`rust-os`、`rust-check` macOS 與 Windows；發版會改 Cargo 檔，所以 macOS 一定會跑）；stable clippy 升級帶進的新 lint 在這裡才看得到
 3. `CHANGELOG.md` 加 `## [X.Y.Z] - 日期` 區塊（Added / Fixed / Changed，附 issue、PR 與貢獻者）
 4. 更新摘要彈窗：五語系 `upgradeNotice.item1`～`item5` 換成本版重點
 5. 版號：有新功能升 minor，只修 bug 升 patch
 6. commit 上述（純文件與 i18n，不過 codex）→ 使用者授權 → `./scripts/release.sh X.Y.Z`（bump 四處版本、commit、tag、push，需使用者授權）
 7. 盯 release workflow 三平台建置到 Release 公開（`draft=false`）
 8. 回承諾：關 PR、逐串通知（含「請實測回報」）、承諾表銷帳
+
+### 人驗過的東西要記版本（2026-12-24 加）
+
+- 給人照著試的清單，第一步寫「要看到的版號與 build 號」和在哪裡看。兩支手機 App 都在「設定 › 關於」顯示「版本 X.Y.Z（build 號）」。
+- 記人驗的結果時，一起記提交編號與日期。
+- 驗過之後產品的程式又改了：列出改了什麼，只重驗被改到的那一塊。只改測試或文件不用重驗。
+
+### 手機版每次上架前要人做的事（2026-12-24 整理）
+
+| 誰 | 在哪個畫面 | 做什麼 | 不做會怎樣 |
+|---|---|---|---|
+| 使用者 | 手機 App「設定 › 關於」 | 確認裝到的版號與 build 號就是這次要上架的那一版 | 試到的是舊版，結果不能算在這一版上 |
+| 使用者 | 實機上的主 App 與 SayIt 鍵盤（iPhone 用 TestFlight 的版本） | 照這一版的試用清單走一遍 | 自動測試沒涵蓋實機上的鍵盤收音、iCloud 鑰匙圈與檔案保護，壞了要等上架後才知道 |
+| 使用者 | App Store Connect、Play Console 的商店文案 | `docs/store-listing.md` 有改時，把改過的段落貼上 | 商店說明停在舊版。App Store 的說明要跟著新版本一起送審才會換上 |
+| 使用者 | App Store Connect 的隱私標籤、Play Console 的 Data safety | 這一版收集或送出的資料有變時更新申報（Play 的草稿在 `docs/play-data-safety-draft.md`） | 申報跟 App 實際做的事對不起來 |
+| 使用者 | App Store Connect、Play Console 的版本頁 | iPhone 按送審；Android 把這一版推到測試軌或正式版 | 這一版不會上架。這是對外動作，只由使用者做 |
 
 ## 計畫檔與承諾表規約
 

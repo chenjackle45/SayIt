@@ -119,9 +119,7 @@ fn emit_quality_result<R: Runtime>(app_handle: &AppHandle<R>, was_modified: bool
     let payload = QualityMonitorResultPayload { was_modified };
     let _ = app_handle.emit("quality-monitor:result", payload);
     #[cfg(debug_assertions)]
-    log::info!(
-        "[keyboard-monitor] Emitted quality result: wasModified={was_modified}"
-    );
+    log::info!("[keyboard-monitor] Emitted quality result: wasModified={was_modified}");
 }
 
 fn emit_correction_result<R: Runtime>(
@@ -174,7 +172,10 @@ fn run_persistent_event_tap(
         CGEventTapOptions::ListenOnly,
         vec![CGEventType::KeyDown],
         move |_proxy, event_type, event| {
-            if matches!(event_type, CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput) {
+            if matches!(
+                event_type,
+                CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput
+            ) {
                 callback_ticket.disabled();
                 return None;
             }
@@ -184,13 +185,12 @@ fn run_persistent_event_tap(
 
             // Quality monitor logic (unchanged)
             if is_monitoring.load(Ordering::SeqCst)
-                && (keycode == macos_keycodes::BACKSPACE || keycode == macos_keycodes::DELETE) {
-                    was_modified.store(true, Ordering::SeqCst);
-                    #[cfg(debug_assertions)]
-                    log::info!(
-                        "[keyboard-monitor] Quality: detected modify key: keycode={keycode}"
-                    );
-                }
+                && (keycode == macos_keycodes::BACKSPACE || keycode == macos_keycodes::DELETE)
+            {
+                was_modified.store(true, Ordering::SeqCst);
+                #[cfg(debug_assertions)]
+                log::info!("[keyboard-monitor] Quality: detected modify key: keycode={keycode}");
+            }
 
             // Correction monitor logic (independent)
             if correction_monitoring.load(Ordering::SeqCst) {
@@ -314,7 +314,9 @@ fn run_persistent_hook(
 
                     // Correction monitor logic (independent)
                     if state.correction_monitoring.load(Ordering::SeqCst) {
-                        state.correction_any_key_pressed.store(true, Ordering::SeqCst);
+                        state
+                            .correction_any_key_pressed
+                            .store(true, Ordering::SeqCst);
                         if let Ok(mut t) = state.correction_last_key_time.lock() {
                             *t = Instant::now();
                         }
@@ -346,7 +348,10 @@ fn run_persistent_hook(
                 log::info!("[keyboard-monitor] Persistent Windows hook removed");
             }
             Err(e) => {
-                log::error!("[keyboard-monitor] Failed to install persistent hook: {}", e);
+                log::error!(
+                    "[keyboard-monitor] Failed to install persistent hook: {}",
+                    e
+                );
             }
         }
     }
@@ -394,10 +399,16 @@ pub fn start_quality_monitor<R: Runtime>(app: AppHandle<R>) {
 
 #[tauri::command(async)]
 pub fn start_correction_monitor<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-    start_after_ensure(|| super::permission_health::ensure_input_monitors(app.clone()), || start_correction_session(app.clone()))
+    start_after_ensure(
+        || super::permission_health::ensure_input_monitors(app.clone()),
+        || start_correction_session(app.clone()),
+    )
 }
 
-pub(super) fn start_after_ensure(ensure: impl FnOnce() -> Result<(), String>, start: impl FnOnce()) -> Result<(), String> {
+pub(super) fn start_after_ensure(
+    ensure: impl FnOnce() -> Result<(), String>,
+    start: impl FnOnce(),
+) -> Result<(), String> {
     ensure()?;
     start();
     Ok(())
@@ -425,9 +436,7 @@ fn start_correction_session<R: Runtime>(app: AppHandle<R>) {
         *t = Instant::now();
     }
     state.correction_monitoring.store(true, Ordering::SeqCst);
-    state
-        .correction_cancel_token
-        .store(false, Ordering::SeqCst);
+    state.correction_cancel_token.store(false, Ordering::SeqCst);
 
     #[cfg(debug_assertions)]
     log::info!("[keyboard-monitor] Starting correction monitor");

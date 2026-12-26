@@ -35,7 +35,8 @@ describe("macOS 打包身分與遷移時機", () => {
     expect(migration).not.toContain("log::error!");
     const logged = source.indexOf('"[legacy-migration] {:?}"');
     expect(logged).toBeGreaterThan(source.indexOf("tauri_plugin_log::attach_logger("));
-    expect(source.slice(logged, logged + 200)).toContain("app.state::<plugins::legacy_migration::MigrationResult>().inner()");
+    // 去掉空白再比：這一段怎麼斷行由排版工具決定
+    expect(source.slice(logged, logged + 200).replace(/\s+/g, "")).toContain("app.state::<plugins::legacy_migration::MigrationResult>().inner()");
     expect(source.match(/\[legacy-migration\]/g)).toHaveLength(1);
   });
 

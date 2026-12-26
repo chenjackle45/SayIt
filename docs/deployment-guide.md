@@ -49,7 +49,7 @@ push/PR to main           push tag v*
 ### 2.2 Rust job (`rust-check`, matrix)
 ```
 matrix:
-  - macos-latest
+  - macos-latest     ← 只在改到 Rust 或會影響它的檔時才建立（rust-os 決定）
   - windows-latest
 
 steps:
@@ -276,7 +276,7 @@ tag push 後自動觸發 `release.yml`：
 
 `tauri-plugin-updater` 用 minisign 簽名：
 
-- 私鑰：`~/.tauri/sayit.key`，密碼：`sayit-updater-2026`
+- 私鑰：由開發者自己保管，不放進 repo。密碼不寫在文件裡：CI 用的那一份存在 GitHub Secrets（`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`），其餘由開發者自己保管
 - 公鑰：嵌入 `tauri.conf.json` 的 `plugins.updater.pubkey`
 - Updater endpoint：`https://github.com/chenjackle45/SayIt/releases/latest/download/latest.json`
 

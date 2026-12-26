@@ -4,7 +4,7 @@
 #
 # Exit codes:
 #   0 = 格式化成功或非 .rs 檔案（靜默）
-#   1 = 格式化失敗（非阻斷，Claude 可看到錯誤）
+#   2 = 格式化失敗（訊息寫到 stderr，Claude 看得到；檔案已經改完，不會被撤銷）
 
 set -uo pipefail
 
@@ -28,13 +28,17 @@ if [[ ! -f "$FILE_PATH" ]]; then
 fi
 
 # 執行 rustfmt
-OUTPUT=$(rustfmt "$FILE_PATH" 2>&1) || true
+# 不接 || true：接了之後 $? 拿到的是 true 的 0，失敗永遠不會回報
+# 單獨叫 rustfmt 預設照 2015 版解析，會把 async fn 當成語法錯。版本要跟 src-tauri/Cargo.toml 的 edition 一致
+OUTPUT=$(rustfmt --edition 2021 "$FILE_PATH" 2>&1)
 EXIT_CODE=$?
 
 if [[ $EXIT_CODE -ne 0 ]]; then
-  echo "❌ rustfmt 格式化失敗："
-  echo "$OUTPUT"
-  exit 1
+  {
+    echo "❌ rustfmt 格式化失敗："
+    echo "$OUTPUT"
+  } >&2
+  exit 2
 fi
 
 exit 0

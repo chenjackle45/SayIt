@@ -474,7 +474,10 @@ mod macos {
                 to_fetch(K_AX_ERROR_ATTRIBUTE_UNSUPPORTED, std::ptr::null()),
                 Fetch::Missing
             );
-            assert_eq!(to_fetch(K_AX_ERROR_NO_VALUE, std::ptr::null()), Fetch::Missing);
+            assert_eq!(
+                to_fetch(K_AX_ERROR_NO_VALUE, std::ptr::null()),
+                Fetch::Missing
+            );
             // kAXErrorCannotComplete（逾時、無法溝通）
             assert_eq!(to_fetch(-25204, std::ptr::null()), Fetch::Failed);
         }
@@ -739,7 +742,10 @@ mod tests {
             children: vec![4],
             ..Default::default()
         };
-        let mut ax = FakeAx::new(vec![2, 3], vec![text("RabbitMQ"), offscreen, text("OFFSCREEN-MARK")]);
+        let mut ax = FakeAx::new(
+            vec![2, 3],
+            vec![text("RabbitMQ"), offscreen, text("OFFSCREEN-MARK")],
+        );
         assert_eq!(ax.collect().as_deref(), Some("RabbitMQ"));
         assert!(!ax.calls.iter().any(|(n, _, _)| *n == 4));
     }
@@ -816,8 +822,14 @@ mod tests {
                 };
                 let mut ax = FakeAx::new(vec![2], vec![field]);
                 assert_eq!(ax.collect(), None, "{role} fails={visible_range_fails}");
-                assert!(!ax.called(2, "AXValue"), "{role} fails={visible_range_fails}");
-                assert!(!ax.called(2, "AXTitle"), "{role} fails={visible_range_fails}");
+                assert!(
+                    !ax.called(2, "AXValue"),
+                    "{role} fails={visible_range_fails}"
+                );
+                assert!(
+                    !ax.called(2, "AXTitle"),
+                    "{role} fails={visible_range_fails}"
+                );
             }
         }
     }
@@ -894,7 +906,10 @@ mod tests {
             let mut ax = FakeAx::new(vec![2], vec![node, text("CHILD-MARK")]);
             ax.fail_timeout_once = Some((2, failing_index));
             assert_eq!(ax.collect(), None, "index {failing_index}");
-            assert!(!ax.calls.iter().any(|(n, _, _)| *n == 3), "index {failing_index}");
+            assert!(
+                !ax.calls.iter().any(|(n, _, _)| *n == 3),
+                "index {failing_index}"
+            );
         }
     }
 

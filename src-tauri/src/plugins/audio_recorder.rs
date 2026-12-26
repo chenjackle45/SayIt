@@ -327,7 +327,9 @@ pub fn stop_recording(
     stop_recording_inner(&state)
 }
 
-fn stop_recording_inner(state: &AudioRecorderState) -> Result<StopRecordingResult, AudioRecorderError> {
+fn stop_recording_inner(
+    state: &AudioRecorderState,
+) -> Result<StopRecordingResult, AudioRecorderError> {
     let mut guard = state
         .recording
         .lock()
@@ -913,20 +915,33 @@ fn encode_recording_wav(samples: &[i16], rate: u32) -> Result<Vec<u8>, AudioReco
             let position = (n + 1) as f64 * rate as f64 / 16000.0 - 1.0;
             let end = position.ceil() as usize;
             let fraction = position - position.floor();
-            let filtered = |end: usize| weights.iter().enumerate()
-                .filter(|(i, _)| *i <= end)
-                .map(|(i, w)| samples[end - i] as f64 * w).sum::<f64>();
+            let filtered = |end: usize| {
+                weights
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| *i <= end)
+                    .map(|(i, w)| samples[end - i] as f64 * w)
+                    .sum::<f64>()
+            };
             let current = filtered(end);
             let value = if rate < 16000 {
                 // 升取樣直接求小數相位 FIR，避免線性插值衰減通帶。
-                (0..63).filter(|&i| i <= end).map(|i| {
-                    let x = i as f64 - 31.0 - (end as f64 - position);
-                    let sinc = if x == 0.0 { 2.0 * cutoff } else {
-                        (2.0 * std::f64::consts::PI * cutoff * x).sin() / (std::f64::consts::PI * x)
-                    };
-                    samples[end - i] as f64 * sinc
-                }).sum()
-            } else if fraction == 0.0 { current } else {
+                (0..63)
+                    .filter(|&i| i <= end)
+                    .map(|i| {
+                        let x = i as f64 - 31.0 - (end as f64 - position);
+                        let sinc = if x == 0.0 {
+                            2.0 * cutoff
+                        } else {
+                            (2.0 * std::f64::consts::PI * cutoff * x).sin()
+                                / (std::f64::consts::PI * x)
+                        };
+                        samples[end - i] as f64 * sinc
+                    })
+                    .sum()
+            } else if fraction == 0.0 {
+                current
+            } else {
                 let previous = end.checked_sub(1).map_or(0.0, filtered);
                 previous + (current - previous) * fraction
             };
@@ -1175,10 +1190,21 @@ mod tests {
 
     #[test]
     fn low_rate_sine_rms_is_preserved() {
-        let input: Vec<i16> = (0..8000).map(|i| (0.25 * 32767.0 * (2.0 * std::f64::consts::PI * 3000.0 * i as f64 / 8000.0).sin()) as i16).collect();
+        let input: Vec<i16> = (0..8000)
+            .map(|i| {
+                (0.25 * 32767.0 * (2.0 * std::f64::consts::PI * 3000.0 * i as f64 / 8000.0).sin())
+                    as i16
+            })
+            .collect();
         let wav = encode_recording_wav(&input, 8000).unwrap();
-        let output: Vec<i16> = hound::WavReader::new(Cursor::new(wav)).unwrap().samples::<i16>().map(Result::unwrap).collect();
-        let rms = |values: &[i16]| (values.iter().map(|&x| (x as f64).powi(2)).sum::<f64>() / values.len() as f64).sqrt();
+        let output: Vec<i16> = hound::WavReader::new(Cursor::new(wav))
+            .unwrap()
+            .samples::<i16>()
+            .map(Result::unwrap)
+            .collect();
+        let rms = |values: &[i16]| {
+            (values.iter().map(|&x| (x as f64).powi(2)).sum::<f64>() / values.len() as f64).sqrt()
+        };
         let gain = 20.0 * (rms(&output[160..]) / rms(&input[80..])).log10();
         eprintln!("8 kHz RMS: {gain} dB");
         assert!(gain.abs() <= 1.0, "{gain} dB");
@@ -1187,37 +1213,82 @@ mod tests {
     #[test]
     fn fallback_below_output_rate_has_no_previous_sample_at_start() {
         let wav = encode_recording_wav(&[1000; 80], 8000).unwrap();
-        let output: Vec<i16> = hound::WavReader::new(Cursor::new(wav)).unwrap().samples::<i16>().map(Result::unwrap).collect();
+        let output: Vec<i16> = hound::WavReader::new(Cursor::new(wav))
+            .unwrap()
+            .samples::<i16>()
+            .map(Result::unwrap)
+            .collect();
         assert_eq!(output.len(), 160);
     }
 
     #[test]
     fn integer_resample_phase_is_unchanged() {
-        let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../tests/fixtures/recording-resample.json")).unwrap();
-        let input: Vec<i16> = fixture["integerPhaseInput"].as_array().unwrap().iter().map(|v| v.as_i64().unwrap() as i16).collect();
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/recording-resample.json"
+        ))
+        .unwrap();
+        let input: Vec<i16> = fixture["integerPhaseInput"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_i64().unwrap() as i16)
+            .collect();
         let wav = encode_recording_wav(&input, 48000).unwrap();
-        let output: Vec<i16> = hound::WavReader::new(Cursor::new(wav)).unwrap().samples::<i16>().map(Result::unwrap).collect();
-        let expected: Vec<i16> = fixture["integerPhaseOutput"].as_array().unwrap().iter().map(|v| v.as_i64().unwrap() as i16).collect();
+        let output: Vec<i16> = hound::WavReader::new(Cursor::new(wav))
+            .unwrap()
+            .samples::<i16>()
+            .map(Result::unwrap)
+            .collect();
+        let expected: Vec<i16> = fixture["integerPhaseOutput"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_i64().unwrap() as i16)
+            .collect();
         assert_eq!(output, expected);
     }
 
     #[test]
     fn resample_sine_fit_snr() {
-        let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../tests/fixtures/recording-resample.json")).unwrap();
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/recording-resample.json"
+        ))
+        .unwrap();
         let frequency = fixture["snrFrequencyHz"].as_f64().unwrap();
         for rate in [8000, 44100, 48000] {
-            let input: Vec<i16> = (0..rate).map(|i| (16383.0 * (2.0 * std::f64::consts::PI * frequency * i as f64 / rate as f64).sin()) as i16).collect();
+            let input: Vec<i16> = (0..rate)
+                .map(|i| {
+                    (16383.0
+                        * (2.0 * std::f64::consts::PI * frequency * i as f64 / rate as f64).sin())
+                        as i16
+                })
+                .collect();
             let wav = encode_recording_wav(&input, rate).unwrap();
-            let output: Vec<f64> = hound::WavReader::new(Cursor::new(wav)).unwrap().samples::<i16>().map(|s| s.unwrap() as f64).collect();
-            let points: Vec<_> = output.iter().enumerate().skip(160).map(|(i, &y)| {
-                let phase = 2.0 * std::f64::consts::PI * frequency * i as f64 / 16000.0;
-                (y, phase.sin(), phase.cos())
-            }).collect();
-            let a = 2.0 * points.iter().map(|(y,s,_)| y*s).sum::<f64>() / points.len() as f64;
-            let b = 2.0 * points.iter().map(|(y,_,c)| y*c).sum::<f64>() / points.len() as f64;
-            let residual = points.iter().map(|(y,s,c)| (y-a*s-b*c).powi(2)).sum::<f64>();
-            let snr = 10.0 * (points.iter().map(|(y,_,_)| y*y).sum::<f64>() / residual).log10();
-            assert!(snr >= fixture["minimumSnrDb"].as_f64().unwrap(), "{rate}: {snr} dB");
+            let output: Vec<f64> = hound::WavReader::new(Cursor::new(wav))
+                .unwrap()
+                .samples::<i16>()
+                .map(|s| s.unwrap() as f64)
+                .collect();
+            let points: Vec<_> = output
+                .iter()
+                .enumerate()
+                .skip(160)
+                .map(|(i, &y)| {
+                    let phase = 2.0 * std::f64::consts::PI * frequency * i as f64 / 16000.0;
+                    (y, phase.sin(), phase.cos())
+                })
+                .collect();
+            let a = 2.0 * points.iter().map(|(y, s, _)| y * s).sum::<f64>() / points.len() as f64;
+            let b = 2.0 * points.iter().map(|(y, _, c)| y * c).sum::<f64>() / points.len() as f64;
+            let residual = points
+                .iter()
+                .map(|(y, s, c)| (y - a * s - b * c).powi(2))
+                .sum::<f64>();
+            let snr = 10.0 * (points.iter().map(|(y, _, _)| y * y).sum::<f64>() / residual).log10();
+            assert!(
+                snr >= fixture["minimumSnrDb"].as_f64().unwrap(),
+                "{rate}: {snr} dB"
+            );
         }
     }
 
@@ -1295,11 +1366,15 @@ mod tests {
             finish_rx.recv().unwrap();
         });
         *state.recording.lock().unwrap() = Some(RecordingHandle {
-            inner, thread: Some(worker), sample_rate: 16000,
+            inner,
+            thread: Some(worker),
+            sample_rate: 16000,
         });
         std::thread::scope(|scope| {
             let stop = scope.spawn(|| stop_recording_inner(&state));
-            entered_rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+            entered_rx
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap();
             // 正式 start／preview 共用這把鎖；join 尚未結束時就必須可取得。
             let available = state.recording.try_lock().is_ok();
             finish_tx.send(()).unwrap();

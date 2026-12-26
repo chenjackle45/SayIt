@@ -79,7 +79,8 @@ export function judge(runs) {
   };
   for (const run of mine.filter(run => run.status === "completed")) {
     const workflow = basename(run.path);
-    if (!run.jobs.length && run.conclusion !== "success") note("red", `${workflow}：${run.conclusion}，沒有任何工作`);
+    // 每個工作都過、整次卻沒成功：有工作沒建立起來（例：決定在哪些系統上跑的輸出是空的），不能當成不用跑
+    if (run.conclusion !== "success" && run.jobs.every(job => job.conclusion === "success")) note("red", `${workflow}：${run.conclusion}，但沒有任何工作是紅的`);
     for (const job of run.jobs) {
       if (job.conclusion === "success") continue;
       if (job.conclusion === "skipped") note("unverified", `${workflow} ${job.name}：被略過`);
