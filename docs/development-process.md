@@ -72,7 +72,7 @@
 - 輸出裡的「未測」要照抄進回報，不能寫成通過。
 - 改到 iPhone 的檔案時，會開 iOS 模擬器跑畫面測試，並編譯 App 與鍵盤（`scripts/test-ios-simulator.sh`）。
 - 改到 `android/`（說明文件除外）或字表腳本時，會開專用的 Android 模擬器跑端到端整套（`scripts/test-android-emulator.sh`）。只改到共用檔（例如 `package.json`）時不會開，輸出的「未測」會寫出來，要跑就單獨執行那支腳本。
-- 本機通過不代表 Windows 通過，Windows 看 GitHub 的 `rust-check`。
+- 本機通過不代表 Windows 通過，Windows 看 GitHub 的 `rust-check`。它的 Mac 那一格只在改到 Rust 或會影響它的檔時才建立（規則同合併前檢查的 Rust 那一組）；沒有那一格＝不用跑，有那一格但被取消＝沒排到機器、沒驗到。
 
 ### 測試時好時壞怎麼判（2026-12-24 加）
 
@@ -176,7 +176,7 @@
 ## 發版
 
 1. 承諾表對帳：這版兌現了哪些、留言要回誰
-2. push 後等 CI 三個 job 綠（`check`、`rust-check` macOS 與 Windows）；stable clippy 升級帶進的新 lint 在這裡才看得到
+2. push 後等 CI 全綠（`check`、`rust-os`、`rust-check` macOS 與 Windows；發版會改 Cargo 檔，所以 macOS 一定會跑）；stable clippy 升級帶進的新 lint 在這裡才看得到
 3. `CHANGELOG.md` 加 `## [X.Y.Z] - 日期` 區塊（Added / Fixed / Changed，附 issue、PR 與貢獻者）
 4. 更新摘要彈窗：五語系 `upgradeNotice.item1`～`item5` 換成本版重點
 5. 版號：有新功能升 minor，只修 bug 升 patch

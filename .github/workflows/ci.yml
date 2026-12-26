@@ -30,12 +30,30 @@ jobs:
       - name: Test
         run: pnpm test
 
+  # Mac 執行機常排不到，所以沒改到 Rust 時不建立 Mac 那一格。沒建立＝不用跑；建立了卻被取消＝沒排到機器
+  rust-os:
+    runs-on: ubuntu-latest
+    outputs:
+      os: ${{ steps.pick.outputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+
+      - id: pick
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/ci-rust-os.mjs "$BASE" >> "$GITHUB_OUTPUT"
+
   rust-check:
+    needs: rust-os
     strategy:
       matrix:
-        include:
-          - os: macos-latest
-          - os: windows-latest
+        os: ${{ fromJSON(needs.rust-os.outputs.os) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

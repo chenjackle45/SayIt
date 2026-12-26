@@ -49,7 +49,7 @@ push/PR to main           push tag v*
 ### 2.2 Rust job (`rust-check`, matrix)
 ```
 matrix:
-  - macos-latest
+  - macos-latest     ← 只在改到 Rust 或會影響它的檔時才建立（rust-os 決定）
   - windows-latest
 
 steps:
