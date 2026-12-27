@@ -63,12 +63,38 @@ class FloatingMicE2eTest {
         automation.executeShellCommand(command)
     ).bufferedReader().use { it.readText().trim() }
 
-    private fun waitFor(poll: Long = 50, condition: () -> Boolean) {
+    private fun waitFor(poll: Long = 50, detail: () -> String = { "" }, condition: () -> Boolean) {
         val deadline = SystemClock.uptimeMillis() + 8000
         while (!condition()) {
-            check(SystemClock.uptimeMillis() < deadline) { "等待浮動麥克風或輸入框逾時" }
+            check(SystemClock.uptimeMillis() < deadline) { "等待浮動麥克風或輸入框逾時。${detail()}${screenState()}" }
             SystemClock.sleep(poll)
         }
+    }
+
+    /** 逾時當下的畫面，只用在失敗訊息。讀不到就寫讀不到，不蓋掉原本的失敗。 */
+    private fun screenState(): String {
+        val icons = runCatching {
+            var found = emptyList<String>()
+            instrumentation.runOnMainSync {
+                found = WindowInspector.getGlobalWindowViews().filterIsInstance<FloatingMicView>().map {
+                    val xy = IntArray(2)
+                    it.getLocationOnScreen(xy)
+                    "「${it.contentDescription}」左 ${xy[0]} 上 ${xy[1]} 寬 ${it.width} 高 ${it.height}${if (it.isShown) "" else "（沒顯示）"}"
+                }
+            }
+            found.joinToString().ifEmpty { "不在畫面上" }
+        }.getOrElse { "讀不到（$it）" }
+        val keyboard = runCatching {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            SystemClock.sleep(500) // 剛開啟讀取視窗，清單要等一下才有
+            val bounds = Rect()
+            automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+                ?.let { it.getBoundsInScreen(bounds); "${bounds.top}" } ?: "沒有鍵盤"
+        }.getOrElse { "讀不到（$it）" }
+        val state = runCatching { app.floating.session.state::class.simpleName }.getOrElse { "讀不到（$it）" }
+        return "圖示：$icons；鍵盤上緣：$keyboard；App 狀態：$state"
     }
 
     @Before fun prepare() {
@@ -141,12 +167,17 @@ class FloatingMicE2eTest {
         return bounds
     }
 
+    private val located = mutableMapOf<String, Int>()
+
     private fun locate(title: String): Rect {
         // 鍵盤滑入時按鈕會跟著移動，停住後再點，免得點到鍵盤上的鍵。
         var previous: Rect? = null
         var since = 0L
-        waitFor {
+        var changes = 0
+        val round = located.merge(title, 1, Int::plus)
+        waitFor(detail = { "這條測試第 $round 次找「$title」，期間出現、消失或移動 $changes 次；" }) {
             val current = button(title)
+            if (current != previous) changes++
             if (current == null || current != previous) since = SystemClock.uptimeMillis()
             previous = current
             current != null && SystemClock.uptimeMillis() - since > 400

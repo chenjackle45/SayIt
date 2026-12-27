@@ -33,8 +33,10 @@ mkdir "$LOCK" 2>/dev/null ||
   stop "另一份 test-android-emulator.sh 正在用埠 ${PORT}。確定它已經結束、也沒有模擬器在跑，才刪掉 ${LOCK} 重跑"
 WORK=""
 EMULATOR_PID=""
+LOGCAT_PID=""
 cleanup() {
   local code=$?
+  if [ -n "$LOGCAT_PID" ]; then kill "$LOGCAT_PID" 2>/dev/null || true; fi
   # 只停自己啟動的那個行程，不對序號下指令：身分對不上時，那個序號是別人的
   if [ -n "$EMULATOR_PID" ]; then
     kill "$EMULATOR_PID" 2>/dev/null || true
@@ -46,6 +48,7 @@ cleanup() {
     rm -rf "$WORK"
   else
     rmdir "$WORK" 2>/dev/null || echo "模擬器的輸出與測試的原始輸出留在 ${WORK}"
+    if [ -s "$WORK/logcat.txt" ]; then echo "模擬器紀錄（logcat）：${WORK}/logcat.txt"; fi
   fi
   rmdir "$LOCK"
 }
@@ -91,6 +94,12 @@ for apk in "$APP_APK" "$TEST_APK"; do
   grep -qx Success <<< "$installed" || stop "安裝 ${apk} 失敗"
 done
 
+# 邊跑邊存：測試中途斷線時，等到失敗才去抓就抓不到了
+{ mine && exec "$ADB" -s "$SERIAL" logcat -v threadtime; } > "$WORK/logcat.txt" 2>&1 &
+LOGCAT_PID=$!
+# 等第一行寫出來才開跑，不然一開跑就斷線時什麼都沒留下
+for _ in $(seq 1 100); do [ -s "$WORK/logcat.txt" ] && break; sleep 0.1; done
+[ -s "$WORK/logcat.txt" ] || echo "⚠️ 模擬器紀錄（logcat）10 秒內沒有開始，照樣跑測試"
 RAW="$WORK/instrument.txt"
 status=0
 adb shell am instrument -w -r "$RUNNER" 2>&1 | tee "$RAW" || status=$?

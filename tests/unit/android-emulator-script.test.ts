@@ -11,6 +11,7 @@ const BOOT = `${SERIAL} shell getprop sys.boot_completed`;
 const AVD_NAME = `${SERIAL} shell getprop ro.boot.qemu.avd_name`;
 const INSTALL_APP = `${SERIAL} install -r -t android/app/build/outputs/apk/debug/app-debug.apk`;
 const INSTALL_TESTS = `${SERIAL} install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk`;
+const LOGCAT = `${SERIAL} logcat -v threadtime`;
 const RUN_TESTS = `${SERIAL} shell am instrument -w -r tw.jackle.sayit.test/androidx.test.runner.AndroidJUnitRunner`;
 
 // 99999 代表「不是這支腳本啟動的行程」
@@ -47,6 +48,7 @@ case "$*" in
       echo "Performing Streamed Install"; echo "adb: failed to install: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]"; exit 1
     fi
     echo "Performing Streamed Install"; echo Success ;;
+  "logcat -v threadtime") echo "$$" > "$LAB/logcat-pid"; sleep "$(cat "$LAB/logcat-delay")"; echo "假的模擬器紀錄"; exec sleep 60 ;;
   "shell am instrument"*) cat "$LAB/instrument-output"; exit "$(cat "$LAB/instrument-exit")" ;;
   *) exit 91 ;;
 esac
@@ -89,6 +91,7 @@ function makeLab(overrides: Record<string, string> = {}) {
     "fail-install": "",
     "instrument-output": "假的測試輸出\n",
     "instrument-exit": "0",
+    "logcat-delay": "0",
     "judge-exit": "0",
     calls: "",
     ...overrides,
@@ -146,11 +149,13 @@ async function expectStopped(lab: string, run: { status: number | null; output: 
 }
 
 describe.skipIf(process.platform === "win32")("scripts/test-android-emulator.sh", { concurrent: true, timeout: 30_000 }, () => {
-  it("正常：只對自己的序號下指令，依序開機確認、核對映像、裝兩包、跑測試，把輸出和結束碼交給判讀", async () => {
+  it("正常：只對自己的序號下指令，依序開機確認、核對映像、裝兩包、存紀錄、跑測試，把輸出和結束碼交給判讀", async () => {
     const lab = makeLab();
     const run = await runScript(lab);
 
-    expect(deviceCalls(lab)).toEqual([BOOT, AVD_NAME, INSTALL_APP, INSTALL_TESTS, RUN_TESTS]);
+    const calls = deviceCalls(lab);
+    expect(calls.slice(0, 4)).toEqual([BOOT, AVD_NAME, INSTALL_APP, INSTALL_TESTS]);
+    expect(calls.slice(4).sort()).toEqual([LOGCAT, RUN_TESTS].sort()); // 存紀錄在背景，先後不一定
     expect(JSON.parse(read(lab, "judge-called"))).toEqual({ output: "假的測試輸出\n", exitCode: "0" });
     expect(run.status).toBe(0);
     await expectCleanedUp(lab);
@@ -186,6 +191,25 @@ describe.skipIf(process.platform === "win32")("scripts/test-android-emulator.sh"
     expect(run.output).toContain(`模擬器的輸出與測試的原始輸出留在 ${join(lab, kept)}\n`);
     expect(read(lab, `${kept}/emulator.log`)).toBe("假的模擬器輸出\n");
     expect(read(lab, `${kept}/instrument.txt`)).toBe("假的測試輸出\n");
+    expect(run.output).toContain(`模擬器紀錄（logcat）：${join(lab, kept, "logcat.txt")}\n`);
+    expect(read(lab, `${kept}/logcat.txt`)).toBe("假的模擬器紀錄\n");
+  });
+
+  it("一開跑就斷線、紀錄又晚一點才開始：斷線前的模擬器紀錄照樣留著，存紀錄的行程也停掉", async () => {
+    const lab = makeLab({ "logcat-delay": "0.4", "instrument-output": "", "instrument-exit": "1", "judge-exit": "1" });
+    await runScript(lab);
+
+    expect(read(lab, `${keptOutput(lab)[0]}/logcat.txt`)).toBe("假的模擬器紀錄\n");
+    const pid = Number(read(lab, "logcat-pid"));
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), 2000);
+  });
+
+  it("模擬器紀錄一直沒開始：說一聲，照樣跑測試", async () => {
+    const lab = makeLab({ "logcat-delay": "60" });
+    const run = await runScript(lab);
+
+    expect(run.output).toContain("⚠️ 模擬器紀錄（logcat）10 秒內沒有開始");
+    expect(run.status).toBe(0);
   });
 
   it("測試指令自己的結束碼不是 0：原樣交給判讀", async () => {
