@@ -12,7 +12,7 @@ const BOOT = `${SERIAL} shell getprop sys.boot_completed`;
 const AVD_NAME = `${SERIAL} shell getprop ro.boot.qemu.avd_name`;
 const INSTALL_APP = `${SERIAL} install -r -t android/app/build/outputs/apk/debug/app-debug.apk`;
 const INSTALL_TESTS = `${SERIAL} install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk`;
-const LOGCAT = `${SERIAL} logcat -v threadtime`;
+const LOGCAT = `${SERIAL} logcat -v threadtime -T 1`;
 const RUN_TESTS = `${SERIAL} shell am instrument -w -r tw.jackle.sayit.test/androidx.test.runner.AndroidJUnitRunner`;
 
 // 99999 代表「不是這支腳本啟動的行程」
@@ -49,7 +49,7 @@ case "$*" in
       echo "Performing Streamed Install"; echo "adb: failed to install: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]"; exit 1
     fi
     echo "Performing Streamed Install"; echo Success ;;
-  "logcat -v threadtime") echo "$$" > "$LAB/logcat-pid"; sleep "$(cat "$LAB/logcat-delay")"; echo "假的模擬器紀錄"; exec sleep 60 ;;
+  "logcat -v threadtime -T 1") echo "$$" > "$LAB/logcat-pid"; sleep "$(cat "$LAB/logcat-delay")"; echo "假的模擬器紀錄"; exec sleep 60 ;;
   "shell am instrument -w -r -e class "*) cat "$LAB/rerun-output"; exit 0 ;;
   "shell am instrument"*) cat "$LAB/instrument-output"; exit "$(cat "$LAB/instrument-exit")" ;;
   *) exit 91 ;;
@@ -118,7 +118,7 @@ function emulatorAlive(lab: string) {
   }
 }
 
-function runScript(lab: string, { sdk = `${lab}/sdk`, interruptOnceListening = false } = {}) {
+function runScript(lab: string, { sdk = `${lab}/sdk`, interruptOnceListening = false, stopReadingOnceListening = false } = {}) {
   return new Promise<{ status: number | null; output: string }>(resolve => {
     const child = spawn("bash", ["scripts/test-android-emulator.sh"], {
       cwd: lab,
@@ -127,11 +127,12 @@ function runScript(lab: string, { sdk = `${lab}/sdk`, interruptOnceListening = f
     let output = "";
     child.stdout.on("data", chunk => (output += chunk));
     child.stderr.on("data", chunk => (output += chunk));
-    if (interruptOnceListening) {
+    if (interruptOnceListening || stopReadingOnceListening) {
       const timer = setInterval(() => {
         if (!existsSync(join(lab, "port-5585"))) return;
         clearInterval(timer);
-        child.kill("SIGTERM");
+        if (interruptOnceListening) child.kill("SIGTERM");
+        else [child.stdout, child.stderr].forEach(stream => stream.destroy());
       }, 50);
       child.on("close", () => clearInterval(timer));
     }
@@ -205,6 +206,21 @@ describe.skipIf(process.platform === "win32")("scripts/test-android-emulator.sh"
     expect(read(lab, `${keptOutput(lab)[0]}/logcat.txt`)).toBe("假的模擬器紀錄\n");
     const pid = Number(read(lab, "logcat-pid"));
     await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), 2000);
+  });
+
+  it("看輸出的人中途走了、訊息印不出去：模擬器照樣關掉，鎖照樣收掉", async () => {
+    const lab = makeLab({ "judge-exit": "1" });
+    await runScript(lab, { stopReadingOnceListening: true });
+
+    await expectCleanedUp(lab);
+  });
+
+  it("測試通過但鎖收不掉：不算成功", async () => {
+    const lab = makeLab();
+    // 鎖裡多一個檔，rmdir 就會失敗
+    writeFileSync(join(lab, "scripts/prepare-android-opencc.mjs"), `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(`${lockOf(lab)}/x`)}, "");`);
+
+    expect((await runScript(lab)).status).toBe(1);
   });
 
   it("模擬器紀錄一直沒開始：說一聲，照樣跑測試", async () => {

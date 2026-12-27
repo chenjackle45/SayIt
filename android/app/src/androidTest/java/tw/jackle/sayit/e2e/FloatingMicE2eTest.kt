@@ -127,9 +127,33 @@ class FloatingMicE2eTest {
             instrumentation.runOnMainSync { connected = app.floating.refresh != null }
             connected
         }
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
         host = ActivityScenario.launch(ImeTestHostActivity::class.java)
         host.onActivity { it.showKeyboard() }
+        // 輸入法剛換好就要求打開，系統有時不會打開，App 卻以為已經開著。要先收起，再要求才會送出去。
+        repeat(2) {
+            if (keyboardOpens()) return
+            host.onActivity { it.hideKeyboard() }
+            host.onActivity { it.showKeyboard() }
+        }
+        check(keyboardOpens()) { "鍵盤沒打開，要求了 3 次。${screenState()}" }
     }
+
+    private fun keyboardOpens(): Boolean {
+        // 要連續看到半秒才算：前一條測試的鍵盤可能還沒收完，一下子就不見。
+        val deadline = SystemClock.uptimeMillis() + 3000
+        var since = SystemClock.uptimeMillis()
+        while (SystemClock.uptimeMillis() - since < 500) {
+            if (SystemClock.uptimeMillis() > deadline) return false
+            SystemClock.sleep(50)
+            if (keyboardWindow() == null) since = SystemClock.uptimeMillis()
+        }
+        return true
+    }
+
+    private fun keyboardWindow() = automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
 
     @After fun restore() {
         if (original.isEmpty()) return
@@ -259,12 +283,9 @@ class FloatingMicE2eTest {
 
     /** 系統回報的鍵盤外框上緣，泡泡也算在內。 */
     private fun outerTop(): Int {
-        automation.serviceInfo = automation.serviceInfo.apply {
-            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-        }
         val bounds = Rect()
         waitFor {
-            automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }?.getBoundsInScreen(bounds)
+            keyboardWindow()?.getBoundsInScreen(bounds)
             !bounds.isEmpty
         }
         return bounds.top
