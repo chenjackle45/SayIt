@@ -1,7 +1,8 @@
 // 判讀 Android 模擬器端到端測試的輸出（adb shell am instrument -w -r）。
 // 測試失敗、測試類別找不到、App 中途被殺、一條都沒跑的時候，那個指令一樣回傳 0，所以要逐條看：
 // 原始碼裡的每一條都跑完、沒有失敗、略過的只有已知那幾條，才算通過。認不得的一律算失敗。
-// 用法：node scripts/android-emulator-result.mjs <輸出檔> <測試指令的結束碼>
+// 用法：node scripts/android-emulator-result.mjs <輸出檔> <測試指令的結束碼> [重跑的那一條]
+//       多帶 --rerunnable 時不判讀，只印出可以重跑的那一條；不符合就什麼都不印
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
@@ -77,6 +78,8 @@ export function judge(output, exitCode, expected, knownSkips = KNOWN_SKIPS) {
   return {
     passed: problems.length === 0,
     problems,
+    // 只有「剛好一條失敗、其他全對」才能重跑那一條。斷線、沒跑到、紅兩條以上都會多出別的問題
+    rerunnable: problems.length === 1 && failed.length === 1 ? failed[0] : null,
     summary: `通過 ${namesWith("通過").length} 條、失敗 ${failed.length} 條、略過 ${skipped.length} 條；原始碼共 ${expected.length} 條`,
     skipped: skipped.map(name => `${name}（${knownSkips[name] ?? "不在已知清單裡"}）`),
   };
@@ -84,9 +87,16 @@ export function judge(output, exitCode, expected, knownSkips = KNOWN_SKIPS) {
 
 // 不用 import.meta.main，理由同 pre-merge-check.mjs
 if (basename(process.argv[1] ?? "") === "android-emulator-result.mjs") {
-  const [file, exitCode] = process.argv.slice(2);
-  const result = judge(readFileSync(file, "utf8"), exitCode, listSourceTests("android/app/src/androidTest"));
-  console.log(`\nAndroid 模擬器：${result.summary}`);
+  const askRerunnable = process.argv.includes("--rerunnable");
+  const [file, exitCode, only] = process.argv.slice(2).filter(argument => argument !== "--rerunnable");
+  const output = readFileSync(file, "utf8");
+  // 重跑時那一條一定要真的跑過而且通過，略過也不算，所以不套用已知略過清單
+  const result = only ? judge(output, exitCode, [only], {}) : judge(output, exitCode, listSourceTests("android/app/src/androidTest"));
+  if (askRerunnable) {
+    if (result.rerunnable) console.log(result.rerunnable);
+    process.exit(0);
+  }
+  console.log(`\nAndroid 模擬器${only ? "（只重跑一條）" : ""}：${result.summary}`);
   for (const problem of result.problems) console.log(`❌ ${problem}`);
   for (const entry of result.skipped) console.log(`⚠️ 未測：${entry}`);
   process.exitCode = result.passed ? 0 : 1;

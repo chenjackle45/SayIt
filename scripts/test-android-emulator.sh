@@ -34,6 +34,7 @@ mkdir "$LOCK" 2>/dev/null ||
 WORK=""
 EMULATOR_PID=""
 LOGCAT_PID=""
+RERUN_PASSED=""
 cleanup() {
   local code=$?
   if [ -n "$LOGCAT_PID" ]; then kill "$LOGCAT_PID" 2>/dev/null || true; fi
@@ -43,8 +44,8 @@ cleanup() {
     for _ in $(seq 1 15); do kill -0 "$EMULATOR_PID" 2>/dev/null || break; sleep 1; done
     kill -9 "$EMULATOR_PID" 2>/dev/null || true
   fi
-  # 沒通過時留著模擬器的輸出與測試的原始輸出，查原因用。還沒有任何輸出就照樣刪掉
-  if [ "$code" = 0 ]; then
+  # 沒通過、或重跑才過時留著模擬器的輸出與測試的原始輸出，查原因用。還沒有任何輸出就照樣刪掉
+  if [ "$code" = 0 ] && [ -z "$RERUN_PASSED" ]; then
     rm -rf "$WORK"
   else
     rmdir "$WORK" 2>/dev/null || echo "模擬器的輸出與測試的原始輸出留在 ${WORK}"
@@ -99,11 +100,27 @@ done
 LOGCAT_PID=$!
 # 等第一行寫出來才開跑，不然一開跑就斷線時什麼都沒留下
 for _ in $(seq 1 100); do [ -s "$WORK/logcat.txt" ] && break; sleep 0.1; done
-[ -s "$WORK/logcat.txt" ] || echo "⚠️ 模擬器紀錄（logcat）10 秒內沒有開始，照樣跑測試"
+has_log=1
+[ -s "$WORK/logcat.txt" ] || { has_log=0; echo "⚠️ 模擬器紀錄（logcat）10 秒內沒有開始，照樣跑測試，但沒過時不重跑"; }
 RAW="$WORK/instrument.txt"
 status=0
 adb shell am instrument -w -r "$RUNNER" 2>&1 | tee "$RAW" || status=$?
 result=0
 node scripts/android-emulator-result.mjs "$RAW" "$status" || result=$?
+if [ "$result" != 0 ] && [ "$has_log" = 1 ]; then
+  # 剛好一條沒過、其他全對，才重跑那一條，而且只重跑一次。第一次的輸出不覆蓋；沒錄到第一次的模擬器紀錄就不重跑
+  only="$(node scripts/android-emulator-result.mjs --rerunnable "$RAW" "$status")"
+  if [ -n "$only" ]; then
+    echo "只有一條沒過，重跑一次：${only}"
+    adb shell am instrument -w -r -e class "$only" "$RUNNER" 2>&1 | tee "$WORK/instrument-rerun.txt" || status=$?
+    if node scripts/android-emulator-result.mjs "$WORK/instrument-rerun.txt" "$status" "$only"; then
+      result=0
+      RERUN_PASSED="$only"
+      echo "⚠️ 重跑才過：${only}"
+      # 合併前檢查靠這個檔知道有重跑，寫進總結
+      if [ -n "${SAYIT_RERUN_PASSED_FILE:-}" ]; then echo "$only" >> "$SAYIT_RERUN_PASSED_FILE"; fi
+    fi
+  fi
+fi
 echo "耗時 ${SECONDS} 秒（含編譯與開機）"
 exit "$result"

@@ -163,6 +163,20 @@ describe("判讀 Android 模擬器的測試輸出", () => {
     expect(result.passed).toBe(false);
     expect(result.problems).toEqual(["測試指令的結束碼是 1"]);
   });
+
+  it("剛好一條失敗、其他全對：指出可以重跑的那一條", () => {
+    expect(judge(real("one-pass-one-fail"), 0, [snapshot, keyGuard], {}).rerunnable).toBe(snapshot);
+  });
+
+  it.each([
+    ["全部通過", real("one-test-pass"), 0, [snapshot]],
+    ["一條失敗，另有一條沒跑到", real("one-pass-one-fail"), 0, [snapshot, keyGuard, mic("dragged")]],
+    ["一條失敗，測試指令也異常結束", real("one-pass-one-fail"), 1, [snapshot, keyGuard]],
+    ["測試類別找不到", real("class-not-found"), 0, [snapshot]],
+    ["App 中途被殺", real("killed-midway"), 0, floatingMic],
+  ])("%s：不能重跑", (_name, output, exitCode, expected) => {
+    expect(judge(output, exitCode, expected, {}).rerunnable).toBeNull();
+  });
 });
 
 describe("從原始碼取測試名單", () => {

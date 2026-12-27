@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { KNOWN_SKIPS } from "../../scripts/android-emulator-result.mjs";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
 // 用假的 adb、假的模擬器、假的 lsof 和假的 gradlew 跑真的 scripts/test-android-emulator.sh，不碰任何裝置。
@@ -49,6 +50,7 @@ case "$*" in
     fi
     echo "Performing Streamed Install"; echo Success ;;
   "logcat -v threadtime") echo "$$" > "$LAB/logcat-pid"; sleep "$(cat "$LAB/logcat-delay")"; echo "假的模擬器紀錄"; exec sleep 60 ;;
+  "shell am instrument -w -r -e class "*) cat "$LAB/rerun-output"; exit 0 ;;
   "shell am instrument"*) cat "$LAB/instrument-output"; exit "$(cat "$LAB/instrument-exit")" ;;
   *) exit 91 ;;
 esac
@@ -56,6 +58,7 @@ esac
 // 真的判讀程式另外有測試；這裡只記下腳本交給它什麼
 const FAKE_JUDGE = `import { readFileSync, writeFileSync } from "node:fs";
 const [file, exitCode] = process.argv.slice(2);
+if (file === "--rerunnable") process.exit(0);
 writeFileSync("judge-called", JSON.stringify({ output: readFileSync(file, "utf8"), exitCode }));
 process.exitCode = Number(readFileSync("judge-exit", "utf8"));
 `;
@@ -119,7 +122,7 @@ function runScript(lab: string, { sdk = `${lab}/sdk`, interruptOnceListening = f
   return new Promise<{ status: number | null; output: string }>(resolve => {
     const child = spawn("bash", ["scripts/test-android-emulator.sh"], {
       cwd: lab,
-      env: { ...process.env, LAB: lab, ANDROID_HOME: sdk, PATH: `${lab}/bin:${process.env.PATH}`, TMPDIR: lab },
+      env: { ...process.env, LAB: lab, ANDROID_HOME: sdk, PATH: `${lab}/bin:${process.env.PATH}`, TMPDIR: lab, SAYIT_RERUN_PASSED_FILE: `${lab}/rerun-passed` },
     });
     let output = "";
     child.stdout.on("data", chunk => (output += chunk));
@@ -217,6 +220,92 @@ describe.skipIf(process.platform === "win32")("scripts/test-android-emulator.sh"
     await runScript(lab);
 
     expect(JSON.parse(read(lab, "judge-called")).exitCode).toBe("7");
+  });
+
+  describe("只重跑沒過的那一條（用真的判讀程式）", () => {
+    const [a, b] = ["demo.DemoTest#a", "demo.DemoTest#b"];
+    // 原始碼裡有的測試：a、b，加上已知會略過的那幾條
+    const names = [a, b, ...Object.keys(KNOWN_SKIPS)];
+    const block = (name: string, code: number) => {
+      const [className, test] = name.split("#");
+      const status = `INSTRUMENTATION_STATUS: class=${className}\nINSTRUMENTATION_STATUS: test=${test}\n`;
+      return `${status}INSTRUMENTATION_STATUS_CODE: 1\n${status}INSTRUMENTATION_STATUS_CODE: ${code}\n`;
+    };
+    const DONE = "INSTRUMENTATION_CODE: -1\n";
+    const skips = Object.keys(KNOWN_SKIPS).map(name => block(name, -4)).join("");
+    const rerunLab = (first: string, second: string) => {
+      const lab = makeLab({ "instrument-output": first, "rerun-output": second });
+      writeFileSync(join(lab, "scripts/android-emulator-result.mjs"), readFileSync("scripts/android-emulator-result.mjs"));
+      const root = join(lab, "android/app/src/androidTest");
+      mkdirSync(root, { recursive: true });
+      for (const className of new Set(names.map(name => name.split("#")[0]))) {
+        const dot = className.lastIndexOf(".");
+        const tests = names.filter(name => name.startsWith(`${className}#`)).map(name => `  @Test fun ${name.split("#")[1]}() {}\n`);
+        writeFileSync(join(root, `${className}.kt`), `package ${className.slice(0, dot)}\nclass ${className.slice(dot + 1)} {\n${tests.join("")}}\n`);
+      }
+      return lab;
+    };
+    const rerunCalls = (lab: string) => deviceCalls(lab).filter(line => line.includes(" -e class "));
+    const RERUN_A = `${SERIAL} shell am instrument -w -r -e class ${a} tw.jackle.sayit.test/androidx.test.runner.AndroidJUnitRunner`;
+
+    it("一條沒過、重跑過了：算通過，寫明重跑才過和是哪一條，兩次的輸出與紀錄都留著", async () => {
+      const lab = rerunLab(block(a, -2) + block(b, 0) + skips + DONE, block(a, 0) + DONE);
+      const run = await runScript(lab);
+
+      expect(rerunCalls(lab)).toEqual([RERUN_A]);
+      expect(run.output).toContain(`⚠️ 重跑才過：${a}\n`);
+      expect(run.status).toBe(0);
+      const [kept] = keptOutput(lab);
+      expect(read(lab, `${kept}/instrument.txt`)).toContain("INSTRUMENTATION_STATUS_CODE: -2");
+      expect(read(lab, `${kept}/instrument-rerun.txt`)).toBe(block(a, 0) + DONE);
+      expect(run.output).toContain(`模擬器紀錄（logcat）：${join(lab, kept, "logcat.txt")}`);
+      expect(read(lab, "rerun-passed")).toBe(`${a}\n`);
+      await expectCleanedUp(lab);
+    });
+
+    it.each([
+      ["還是沒過", block(a, -2) + DONE],
+      ["這次被略過", block(a, -4) + DONE],
+      ["中途斷線", ""],
+    ])("一條沒過、重跑%s：算沒過，只重跑一次", async (_name, second) => {
+      const lab = rerunLab(block(a, -2) + block(b, 0) + skips + DONE, second);
+      const run = await runScript(lab);
+
+      expect(rerunCalls(lab)).toEqual([RERUN_A]);
+      expect(run.output).not.toContain("重跑才過");
+      expect(run.status).toBe(1);
+      expect(existsSync(join(lab, "rerun-passed"))).toBe(false);
+    });
+
+    it.each([
+      ["兩條沒過", block(a, -2) + block(b, -2) + skips + DONE],
+      ["一條沒過後中途斷線", block(a, -2) + block(b, 0)],
+      ["一條沒過，另有一條沒跑到", block(a, -2) + skips + DONE],
+    ])("%s：不重跑，算沒過", async (_name, first) => {
+      const lab = rerunLab(first, block(a, 0) + DONE);
+      const run = await runScript(lab);
+
+      expect(rerunCalls(lab)).toEqual([]);
+      expect(run.status).toBe(1);
+    });
+
+    it("一條沒過，但沒錄到模擬器紀錄：不重跑，算沒過", async () => {
+      const lab = rerunLab(block(a, -2) + block(b, 0) + skips + DONE, block(a, 0) + DONE);
+      writeFileSync(join(lab, "logcat-delay"), "60");
+      const run = await runScript(lab);
+
+      expect(rerunCalls(lab)).toEqual([]);
+      expect(run.status).toBe(1);
+    });
+
+    it("全部通過：不重跑", async () => {
+      const lab = rerunLab(block(a, 0) + block(b, 0) + skips + DONE, "");
+      const run = await runScript(lab);
+
+      expect(rerunCalls(lab)).toEqual([]);
+      expect(run.status).toBe(0);
+      expect(keptOutput(lab)).toEqual([]);
+    });
   });
 
   it("找不到 Android SDK：停，什麼都不做", async () => {

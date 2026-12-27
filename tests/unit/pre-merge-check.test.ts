@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -134,5 +134,46 @@ describe.skipIf(process.platform === "win32")("合併前檢查的輸出", { time
     expect(summary).toContain(`比較基準：${base}（與 origin/main 的共同祖先），改動 1 個檔`);
     expect(lines.at(-1)).toBe("結果：沒有需要跑的檢查");
     expect(status).toBe(0);
+  });
+
+  // 每一步都換成假的，只看模擬器那一步說「重跑才過」時，總結怎麼寫
+  function runWithEmulatorStep(name: string, emulatorStep: string) {
+    const seed = join(lab, `${name}-seed`);
+    const work = join(lab, `${name}-work`);
+    const put = (path: string, text: string) => {
+      mkdirSync(join(seed, path, ".."), { recursive: true });
+      writeFileSync(join(seed, path), text);
+      chmodSync(join(seed, path), 0o755);
+    };
+    put(".nvmrc", `${process.versions.node.split(".")[0]}\n`);
+    put("scripts/pre-merge-check.mjs", readFileSync("scripts/pre-merge-check.mjs", "utf8"));
+    put("scripts/test-android-emulator.sh", emulatorStep);
+    for (const tool of ["node_modules/.bin/vue-tsc", "node_modules/.bin/eslint", "node_modules/.bin/vitest", "bin/corepack"]) put(tool, "#!/bin/sh\nexit 0\n");
+    git(seed, "init", "-q", "-b", "main");
+    git(seed, "add", "-Af");
+    git(seed, "commit", "-q", "-m", "start");
+    git(lab, "clone", "-q", seed, work);
+    writeFileSync(join(work, "scripts/test-android-emulator.sh"), `${emulatorStep}# 改過\n`);
+    git(work, "commit", "-q", "-am", "change");
+    const { status, stdout } = spawnSync(process.execPath, ["scripts/pre-merge-check.mjs"], {
+      cwd: work, env: { ...env, PATH: `${work}/bin:${process.env.PATH}` }, encoding: "utf8",
+    });
+    const lines = stdout.trim().split("\n");
+    return { status, summary: lines.slice(lines.lastIndexOf("══ 合併前檢查 ══")) };
+  }
+
+  it("模擬器有一條重跑才過：總結與結果那一行都寫出是哪一條", () => {
+    const { status, summary } = runWithEmulatorStep("rerun", 'echo "a.B#c" >> "$SAYIT_RERUN_PASSED_FILE"\n');
+
+    expect(summary).toContain("⚠️ 重跑才過：a.B#c（第一次沒過，紀錄的位置在上面的輸出）");
+    expect(summary.at(-1)).toBe("結果：通過（有 1 條重跑才過：a.B#c）");
+    expect(status).toBe(0);
+  });
+
+  it("沒有重跑：結果那一行只寫通過", () => {
+    const { summary } = runWithEmulatorStep("clean", "exit 0\n");
+
+    expect(summary.at(-1)).toBe("結果：通過");
+    expect(summary.join("\n")).not.toContain("重跑才過");
   });
 });

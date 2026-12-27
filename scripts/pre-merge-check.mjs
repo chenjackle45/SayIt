@@ -1,9 +1,9 @@
 // 合併前檢查：在 repo 根目錄執行 node scripts/pre-merge-check.mjs
 // 比較基準是 HEAD 與 origin/main 的共同祖先；依改到的檔案決定跑哪幾組，對不到規則的檔案一律全跑。
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, join } from "node:path";
 
 const WEB = "桌面前端";
 const RUST = "Rust";
@@ -128,10 +128,13 @@ function main() {
   const groups = GROUPS.filter(group => selected.has(group));
 
   const results = [];
+  // 「第一次沒過、重跑才過」的測試，由各步驟寫進這個檔，一行一條
+  const rerunDir = mkdtempSync(join(tmpdir(), "sayit-rerun-"));
+  const rerunFile = join(rerunDir, "passed.txt");
   const run = (group, [command, args, cwd = "."]) => {
     const label = [command, ...args].join(" ");
     console.log(`\n▶ ${group}：${label}`);
-    const { status, error } = spawnSync(command, args, { cwd, stdio: "inherit" });
+    const { status, error } = spawnSync(command, args, { cwd, stdio: "inherit", env: { ...process.env, SAYIT_RERUN_PASSED_FILE: rerunFile } });
     if (error) console.error(`無法執行 ${command}：${error.message}`);
     results.push([status === 0, group, label]);
     return status === 0;
@@ -139,6 +142,9 @@ function main() {
   // vue-tsc、vitest 與字表產生都用 node_modules，先確認它和 lockfile 一致；失敗就不往下跑
   const ready = groups.length > 0 && run("安裝套件", ["corepack", ["pnpm", "install", "--frozen-lockfile"]]);
   if (ready) for (const group of groups) for (const step of STEPS[group]) run(group, step);
+
+  const reruns = existsSync(rerunFile) ? readFileSync(rerunFile, "utf8").split("\n").filter(Boolean) : [];
+  rmSync(rerunDir, { recursive: true, force: true });
 
   // 跑的途中有人改檔、提交，或工具改寫 lock 檔，結果就對不上開始時的版本
   const changed = snapshot() !== before;
@@ -157,9 +163,11 @@ ${where}
     if (group === ANDROID && selected.has(ANDROID_EMULATOR)) continue;
     console.log(`⚠️ 未測（${group}）：${UNTESTED[group]}`);
   }
+  for (const name of reruns) console.log(`⚠️ 重跑才過：${name}（第一次沒過，紀錄的位置在上面的輸出）`);
   if (changed) console.log("❌ 檢查途中提交或檔案變了，結果作廢，請重跑");
   if (passed && !groups.length) console.log("結果：沒有需要跑的檢查");
-  else console.log(passed ? "結果：通過" : "結果：失敗");
+  else if (!passed) console.log("結果：失敗");
+  else console.log(`結果：通過${reruns.length ? `（有 ${reruns.length} 條重跑才過：${reruns.join("、")}）` : ""}`);
   process.exitCode = passed ? 0 : 1;
 }
 
