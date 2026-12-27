@@ -163,6 +163,7 @@ class OnboardingKeyImportE2eTest {
         openKeyStep()
         find("手動輸入金鑰").click()
         find("稍後再設").click()
+        find("試著說一句話") // 上一頁也有輸入框，等到這一頁才找，不然會抓到即將消失的那個
         assertTrue(device.wait(Until.hasObject(By.clazz("android.widget.EditText")), TIMEOUT_MS))
         device.waitForIdle()
         device.findObject(By.clazz("android.widget.EditText")).text = "試說"
@@ -771,6 +772,7 @@ class OnboardingKeyImportE2eTest {
             find("轉錄與整理").click()
             find("切換服務商").click()
             find("OpenAI · 未設定").click()
+            find("儲存 OpenAI 金鑰")
             device.findObject(By.clazz("android.widget.EditText")).text = "test中"
             find("儲存 OpenAI 金鑰").click()
             find("好").click()
@@ -800,6 +802,7 @@ class OnboardingKeyImportE2eTest {
             find("驗證並儲存 Groq 金鑰")
             find("切換服務商").click()
             find("OpenAI · 未設定").click()
+            find("儲存 OpenAI 金鑰")
             device.findObject(By.clazz("android.widget.EditText")).text = FOUR_KEYS.getValue(EnhancementProvider.OPENAI)
             find("儲存 OpenAI 金鑰").click()
             assertTrue(device.wait(Until.gone(By.text("儲存 OpenAI 金鑰")), TIMEOUT_MS))

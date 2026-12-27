@@ -30,6 +30,7 @@ class PromptEditorTest {
         device.wait(Until.findObject(By.text(text)), 5000) ?: error("畫面上找不到「$text」")
 
     private fun openPromptEditor(): UiObject2 {
+        find("從電腦更新") // 詳細頁的標題也叫「轉錄與整理」，回到設定頁才點
         find("轉錄與整理").click()
         find("API 金鑰（AndroidKeyStore 加密儲存）")
         repeat(20) {

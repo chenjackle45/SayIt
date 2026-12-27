@@ -1,6 +1,7 @@
 package tw.jackle.sayit.ui
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancelAndJoin
@@ -468,10 +469,13 @@ class SyncLanTest {
         assertEquals(1, imports.size)
     }
 
-    @Test fun bothVerifiedResultsQueuedOnMainOnlyFirstWins() = runBlocking {
+    @Test fun bothVerifiedResultsQueuedOnMainOnlyFirstWins() {
         // 主執行緒先扣住兩份已驗證結果，再依指定順序交回。
         val tasks = LinkedBlockingQueue<Runnable>()
-        val scope = CoroutineScope(coroutineContext + Executor { tasks.add(it) }.asCoroutineDispatcher())
+        val failures = mutableListOf<Throwable>()
+        // 不接在 runBlocking 底下：等不到工作時，它會永遠等沒人執行的佇列。工作拋的錯改由這裡接住。
+        val scope = CoroutineScope(Executor { tasks.add(it) }.asCoroutineDispatcher() +
+            CoroutineExceptionHandler { _, e -> failures.add(e) })
         fun next() = checkNotNull(tasks.poll(2, TimeUnit.SECONDS))
         for (wifiFirst in listOf(true, false)) {
             val scan = scanner { Source() }
@@ -490,6 +494,7 @@ class SyncLanTest {
                 qrResult.run()
                 lanResult.run()
             }
+            failures.firstOrNull()?.let { throw it }
             assertEquals(1, imports.size)
             assertEquals(if (wifiFirst) "已透過 Wi-Fi 取得" else "已透過掃碼取得", scan.receipt)
             imports.clear()

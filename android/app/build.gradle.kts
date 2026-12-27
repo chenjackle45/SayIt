@@ -74,6 +74,8 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // 測試卡住時，紀錄最後一行就是正在跑的那一條。
+        unitTests.all { it.testLogging { events("started") } }
     }
 
     packaging {
