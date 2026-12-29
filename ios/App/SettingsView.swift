@@ -347,7 +347,7 @@ struct AboutView: View {
             AppPanel {
                 AppRow(title: "版本", subtitle: "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")（\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1")）")
                 Link(destination: URL(string: "https://github.com/chenjackle45/SayIt")!) { AppRow(title: "說明", icon: "arrow.up.right", chevron: true) }
-                NavigationLink { ReportView(fullAccessConfirmedAt: model.fullAccessConfirmedAt) } label: { AppRow(title: "回報問題", icon: "envelope", chevron: true) }
+                NavigationLink { ReportView(model: model) } label: { AppRow(title: "回報問題", icon: "envelope", chevron: true) }
             }
         }
     }

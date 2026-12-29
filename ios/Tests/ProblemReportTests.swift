@@ -34,14 +34,14 @@ final class ProblemReportTests: XCTestCase {
     }
 
     func testMailLinkKeepsEveryCharacter() throws {
-        let words = "第一行 & 1+1=2 #？%\n第二行 😀 \"引號\""
+        let words = "第一行 & 1+1=2 #？%\n第二行 😀 \"引號\"\r\n從電腦貼來的"
         let url = ProblemReport.mailURL(body: words)
         XCTAssertEqual(url.scheme, "mailto")
         XCTAssertTrue(url.absoluteString.hasPrefix("mailto:sayit-support@googlegroups.com?subject="))
         XCTAssertFalse(url.absoluteString.contains("+"))
         let parts = url.absoluteString.components(separatedBy: "&body=")
         XCTAssertEqual(parts.count, 2)
-        XCTAssertEqual(parts[1].removingPercentEncoding, words.replacingOccurrences(of: "\n", with: "\r\n"))
+        XCTAssertEqual(parts[1].removingPercentEncoding, "第一行 & 1+1=2 #？%\r\n第二行 😀 \"引號\"\r\n從電腦貼來的")
     }
 
     func testErrorKeepsOnlyStepCodeAndTime() throws {
@@ -57,6 +57,7 @@ final class ProblemReportTests: XCTestCase {
         LastError.record("語音轉文字", status: 200, error: nil, defaults: defaults)
         LastError.record("語音轉文字", status: nil, error: URLError(.cancelled), defaults: defaults)
         LastError.record("語音轉文字", status: nil, error: CancellationError(), defaults: defaults)
+        LastError.record("語音轉文字", status: 429, error: URLError(.cancelled), defaults: defaults)
         XCTAssertEqual(LastError.latest(defaults)?.code, "HTTP 500")
     }
 

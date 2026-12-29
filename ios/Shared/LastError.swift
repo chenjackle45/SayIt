@@ -15,10 +15,11 @@ struct LastError: Codable, Equatable {
     }
 
     static func record(_ step: String, status: Int?, error: Error?, defaults: UserDefaults? = shared, at date: Date = Date()) {
+        if (error as? URLError)?.code == .cancelled { return } // 使用者自己取消不算錯誤
         let code: String
         if let status, !(200..<300).contains(status) {
             code = "HTTP \(status)"
-        } else if let error = error as? URLError, error.code != .cancelled { // 使用者自己取消不算錯誤
+        } else if let error = error as? URLError {
             code = error.code == .timedOut ? "逾時" : "連線失敗（\(error.code.rawValue)）"
         } else { return }
         defaults?.set(try? JSONEncoder().encode(LastError(step: step, code: code, at: date)), forKey: key)

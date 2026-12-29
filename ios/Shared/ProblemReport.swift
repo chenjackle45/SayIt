@@ -2,8 +2,10 @@ import Foundation
 
 /// 回報信的內容：頁面上看到什麼，信裡就寫什麼。
 struct ProblemReport {
-    struct Field: Equatable { let title: String; let value: String }
+    struct Field { let title: String; let value: String }
     static let address = "sayit-support@googlegroups.com"
+    /// 再長就不交給郵件 App，跟 Android 同一個上限。
+    static let maxMailLength = 10_000
 
     static func fields(version: String, build: String, model: String, machine: String, system: String,
                        lastError: LastError?, keyboardAdded: Bool, fullAccess: Date?, timeZone: TimeZone = .current) -> [Field] {
@@ -36,7 +38,7 @@ struct ProblemReport {
     static func mailURL(body: String) -> URL {
         // 只留英數字，其餘全部編碼：「&」「+」「#」原樣放進去會被當成網址的一部分
         func encode(_ text: String) -> String {
-            text.replacingOccurrences(of: "\n", with: "\r\n")
+            text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n")
                 .addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))!
         }
         return URL(string: "mailto:\(address)?subject=\(encode("SayIt 問題回報"))&body=\(encode(body))")!

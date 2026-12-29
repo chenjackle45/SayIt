@@ -144,6 +144,18 @@ class ReportProblemTest {
         }
     }
 
+    /** 六萬字的信交出去，系統的視窗管理會連續出錯，所以要在交出去之前擋下。 */
+    @Test fun textTooLongForTheMailAppStaysOnThePage() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openReport()
+            device.findObject(editor).text = "測".repeat(60_000)
+            scrollTo("看完整內容並寄出").click()
+            find("內容太長，郵件 App 收不下")
+            assertNull(sent)
+            find("複製信箱和內容")
+        }
+    }
+
     @Test fun withoutMailAppTheAddressIsShownAndWordsStay() {
         hasMailApp = false
         ActivityScenario.launch(MainActivity::class.java).use {

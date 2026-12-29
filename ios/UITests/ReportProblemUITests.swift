@@ -24,9 +24,7 @@ final class ReportProblemUITests: XCTestCase {
         words.typeText("test words")
         app.swipeUp()
         app.buttons["看完整內容並寄出"].tap()
-        guard app.alerts["打不開郵件 App"].waitForExistence(timeout: 10) else {
-            throw XCTSkip("這台有郵件 App，驗不到打不開的情況")
-        }
+        XCTAssertTrue(app.alerts["打不開郵件 App"].waitForExistence(timeout: 10)) // 模擬器沒有郵件 App
         XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS 'sayit-support@googlegroups.com'")).firstMatch.exists)
         app.alerts.buttons["好"].tap()
         XCTAssertEqual(words.value as? String, "test words")

@@ -49,6 +49,9 @@ import java.util.Locale
 
 internal const val SUPPORT_EMAIL = "sayit-support@googlegroups.com"
 
+/** 再長就不交給郵件 App：六萬字會讓系統的視窗管理連續出錯。 */
+private const val MAX_MAIL_LENGTH = 10_000
+
 internal data class ReportField(val title: String, val value: String) : java.io.Serializable
 
 internal fun LastError.toReportValue(): String =
@@ -88,8 +91,9 @@ internal fun ReportScreen(state: AppUiState, onBack: () -> Unit) {
     val fields = rememberSaveable { ArrayList((context.applicationContext as SayItApplication).reportFields(state.floatingEnabled)) }
     var message by rememberSaveable { mutableStateOf("") }
     var removed by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    var noMailApp by rememberSaveable { mutableStateOf(false) }
+    var needsManualMail by rememberSaveable { mutableStateOf(false) }
     val body = reportBody(message, fields.filter { it.title !in removed })
+    val tooLong = body.length > MAX_MAIL_LENGTH
 
     SettingsPageShell(title = "回報問題", backLabel = "關於", onBack = onBack) {
         OutlinedTextField(
@@ -99,6 +103,7 @@ internal fun ReportScreen(state: AppUiState, onBack: () -> Unit) {
             colors = appFieldColors(),
             placeholder = { Text("發生什麼事？在哪個 App、做了什麼之後出現？") },
             minLines = 4,
+            maxLines = 8,
             modifier = Modifier.fillMaxWidth(),
         )
         SectionHeader("會一起附上這些資料")
@@ -118,6 +123,10 @@ internal fun ReportScreen(state: AppUiState, onBack: () -> Unit) {
         Text("不會附上你說的話、金鑰和詞庫。\n我們會看到你的寄件信箱。", color = c.secondary, fontSize = 14.sp)
         Spacer(Modifier.height(18.dp))
         AppPrimaryButton("看完整內容並寄出") {
+            if (tooLong) {
+                needsManualMail = true
+                return@AppPrimaryButton
+            }
             // 有的郵件 App 只讀網址、有的只讀附加欄位，所以兩邊都放
             val subject = "SayIt 問題回報"
             val uri = Uri.parse("mailto:$SUPPORT_EMAIL?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}")
@@ -127,7 +136,7 @@ internal fun ReportScreen(state: AppUiState, onBack: () -> Unit) {
             try {
                 context.startActivity(intent)
             } catch (_: ActivityNotFoundException) {
-                noMailApp = true
+                needsManualMail = true
             }
         }
         TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -135,19 +144,19 @@ internal fun ReportScreen(state: AppUiState, onBack: () -> Unit) {
         }
     }
 
-    if (noMailApp) {
+    if (needsManualMail) {
         AlertDialog(
-            onDismissRequest = { noMailApp = false },
-            title = { Text("打不開郵件 App") },
+            onDismissRequest = { needsManualMail = false },
+            title = { Text(if (tooLong) "內容太長，郵件 App 收不下" else "打不開郵件 App") },
             text = { Text("請把內容寄到 $SUPPORT_EMAIL。你寫的字還在這一頁。") },
             confirmButton = {
                 TextButton(onClick = {
                     context.getSystemService(ClipboardManager::class.java)
                         .setPrimaryClip(ClipData.newPlainText("SayIt", "$SUPPORT_EMAIL\n\n$body"))
-                    noMailApp = false
+                    needsManualMail = false
                 }) { Text("複製信箱和內容") }
             },
-            dismissButton = { TextButton(onClick = { noMailApp = false }) { Text("好") } },
+            dismissButton = { TextButton(onClick = { needsManualMail = false }) { Text("好") } },
         )
     }
 }
