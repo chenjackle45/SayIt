@@ -51,6 +51,24 @@ import XCTest
         do { _ = try await work(); return nil } catch { return error.localizedDescription }
     }
 
+    func testFailedEditAndCleanupAreRememberedForReports() async throws {
+        defer { LastError.shared?.removeObject(forKey: LastError.key) }
+        try use(.gemini)
+        vault.values[.enhanceConsent] = "v2:gemini,edit:gemini"
+        let request = try SpeechRequest(.record, store: store, selection: .complete(picked))
+        _ = await message { try await self.edit(request, send: { _ in (Data("secret".utf8), 503) }) }
+        XCTAssertEqual(LastError.latest()?.step, "用說的改字（Google Gemini）")
+        XCTAssertEqual(LastError.latest()?.code, "HTTP 503")
+
+        var settings = try XCTUnwrap(request.snapshot)
+        settings.threshold = 0
+        let cleaned = await TextEnhancement.process(raw: "原文", snapshot: .success(settings), read: request.read,
+            isCurrent: { true }, hasFullAccess: { true }, convert: { $0 }, send: { _ in throw URLError(.timedOut) })
+        XCTAssertEqual(cleaned.text, "原文") // 照樣交出原文，錯誤另外記
+        XCTAssertEqual(LastError.latest()?.step, "AI 整理（Google Gemini）")
+        XCTAssertEqual(LastError.latest()?.code, "逾時")
+    }
+
     // MARK: 選取讀得完不完整
 
     func testReadingSelection() {

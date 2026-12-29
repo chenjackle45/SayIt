@@ -152,6 +152,19 @@ final class RecordingUploadTests: XCTestCase {
     }
     private func read(_ account: SharedKeychain.Account) -> String? { account == .consent ? "agreed" : "fixture-key" }
 
+    func testRejectedUploadIsRememberedForReports() throws {
+        defer { LastError.shared?.removeObject(forKey: LastError.key) }
+        LastError.shared?.removeObject(forKey: LastError.key)
+        var session = recorded()
+        let id = try XCTUnwrap(session.id), done = expectation(description: "HTTP")
+        XCTAssertNotNil(session.finish(id: id, reason: .userStop))
+        XCTAssertNotNil(try session.upload(id: id, hasFullAccess: true, read: read, network: transport(status: 429),
+            analysis: .success(nil)) { _, _, _ in done.fulfill() })
+        wait(for: [done], timeout: 5)
+        XCTAssertEqual(LastError.latest()?.step, "語音轉文字")
+        XCTAssertEqual(LastError.latest()?.code, "HTTP 429")
+    }
+
     func testActualTransportManualAndExactTimeLimitEachSendOnce() throws {
         for reason: RecordingEndReason in [.userStop, .timeLimit] {
             let network = transport()

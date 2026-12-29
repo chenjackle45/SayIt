@@ -214,7 +214,10 @@ struct RecordingSession {
             onStage("組包後")
             // 組包期間主 App 仍能切來源或撤回同意，送出前再讀一次。
             guard try read(.consent) == "agreed" else { throw GroqTranscription.Failure(message: "傳送同意已撤回，未送出") }
-            let task = network.uploadTask(with: upload.request, fromFile: upload.file, completionHandler: completion)
+            let task = network.uploadTask(with: upload.request, fromFile: upload.file) { data, response, error in
+                LastError.record("語音轉文字", status: (response as? HTTPURLResponse)?.statusCode, error: error)
+                completion(data, response, error)
+            }
             onStage("上傳開始")
             task.resume()
             return task

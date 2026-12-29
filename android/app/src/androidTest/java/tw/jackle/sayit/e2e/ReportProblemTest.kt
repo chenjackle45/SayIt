@@ -24,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import tw.jackle.sayit.MainActivity
 import tw.jackle.sayit.SayItApplication
+import tw.jackle.sayit.ui.reportFields
 
 /** 從關於頁走到郵件 App：看到什麼就寄什麼。信件由測試攔下，不會寄出。僅在乾淨的測試模擬器執行。 */
 @RunWith(AndroidJUnit4::class)
@@ -71,7 +72,7 @@ class ReportProblemTest {
                 }
                 error("「$text」一直在動")
             }
-            device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 3, 20)
+            device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 3, 100) // 慢慢拖，不甩
             device.waitForIdle()
         }
         return find(text)
@@ -110,6 +111,20 @@ class ReportProblemTest {
                 body.lines().drop(2).map { it.substringBefore('：') })
             assertFalse(body, android.os.Build.MODEL in body)
             assertTrue(body, "最近一次錯誤：檢查 Groq 金鑰，HTTP 403，" in body)
+        }
+    }
+
+    @Test fun floatingPositionIsListedOnlyWhenTheServiceIsOn() {
+        val position = app.getSharedPreferences("floating_position", 0)
+        fun row(on: Boolean) = app.reportFields(on).firstOrNull { it.title == "浮動麥克風位置" }?.value
+        try {
+            position.edit().clear().commit()
+            assertEquals("在預設位置", row(true))
+            position.edit().putInt("right", 40).commit()
+            assertEquals("拖過", row(true))
+            assertNull(row(false))
+        } finally {
+            position.edit().clear().commit()
         }
     }
 
