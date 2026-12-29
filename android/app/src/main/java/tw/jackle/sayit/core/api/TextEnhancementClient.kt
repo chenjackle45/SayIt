@@ -48,6 +48,7 @@ class EnhancementError(val userMessage: String) : Exception(userMessage)
  */
 class TextEnhancementClient(
     private val baseClient: OkHttpClient = OkHttpClient(),
+    private val errors: LastErrorLog? = null,
 ) {
     /**
      * 從記錄重新整理：使用者主動按的，不看字數門檻和自動整理開關；
@@ -148,7 +149,7 @@ class TextEnhancementClient(
             val (status, body) = if (executor != null) {
                 executor(prepared)
             } else {
-                execute(prepared)
+                execute(prepared, "AI 整理（${config.provider.displayName}）")
             }
             val parsed = parseResponse(body, status, config.provider)
             var cleaned = cleanOutput(parsed, config.wrapTranscript)
@@ -206,7 +207,7 @@ class TextEnhancementClient(
         )
         try {
             val prepared = buildRequest(selected, config, apiKey.trim())
-            val (status, body) = if (executor != null) executor(prepared) else execute(prepared)
+            val (status, body) = if (executor != null) executor(prepared) else execute(prepared, "用說的改字（${provider.displayName}）")
             val text = cleanOutput(parseResponse(body, status, provider), wrapTranscript = false)
             if (!isFinished(body, provider)) throw EnhancementError("服務沒有寫完")
             text.ifEmpty { throw EnhancementError("修改結果空白") }
@@ -217,7 +218,7 @@ class TextEnhancementClient(
         }
     }
 
-    private suspend fun execute(prepared: PreparedHttpRequest): Pair<Int, String> {
+    private suspend fun execute(prepared: PreparedHttpRequest, step: String): Pair<Int, String> {
         val client = baseClient.newBuilder()
             .connectTimeout(prepared.timeoutSeconds, TimeUnit.SECONDS)
             .readTimeout(prepared.timeoutSeconds, TimeUnit.SECONDS)
@@ -231,7 +232,7 @@ class TextEnhancementClient(
         for ((k, v) in prepared.headers) {
             builder.header(k, v)
         }
-        return client.newCall(builder.build()).executeCancellable { response ->
+        return client.newCall(builder.build()).executeRecording(errors, step) { response ->
             response.code to (response.body?.string().orEmpty())
         }
     }

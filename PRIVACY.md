@@ -1,6 +1,6 @@
 # SayIt 隱私權政策 / Privacy Policy
 
-最後更新：2026-12-24
+最後更新：2026-12-29
 
 ## 中文
 
@@ -14,6 +14,7 @@ SayIt（Mac、Windows、iOS 鍵盤、Android 鍵盤）是把你說的話轉成�
 - **前景視窗的文字（只有 Mac，預設關閉）**：在設定打開「參考螢幕上的文字」後，每次錄音時，SayIt 會讀取前景視窗看得到的文字，最多 1,200 字，和轉出的文字一起送到你選的 AI 服務，用來校正聽錯的專有名詞。只露出一部分的文字，可能會整段讀取。整理模式是「精簡」或「積極」時才會送出；自訂指示和修改選取的文字時不送。系統標示為密碼的欄位不讀。讀到的文字不存進歷史記錄，也不寫進記錄檔。
 - **智慧字典學習（電腦版；Mac 預設開啟，Windows 預設關閉）**：SayIt 貼上文字後，會在最多約 20 秒內讀取你正在打字的輸入框，看你有沒有改正剛貼上的字。讀取範圍是游標前後各 50 字；讀不到游標位置時，改讀輸入框最後一段，Mac 最多 100 字，Windows 最多 600 字。只有偵測到你改了字，才會把剛貼上的整段文字和讀到的文字送到你選的 AI 服務，找出改正的詞。學到的詞和原本聽錯的寫法會存進詞庫，讀到的文字不存進歷史記錄。如果你打開了「除錯記錄」，記錄檔會留下改字前後各前 80 字，以及 AI 的回覆。你可以在「設定 → 轉錄與整理」關閉智慧字典學習。
 - **錯誤回報（電腦版）**：公開發行的電腦版當掉或發生程式錯誤時，會自動把錯誤資訊送到錯誤收集服務 Sentry，開發者看得到，用來找出原因。內容包含錯誤訊息、出錯的程式位置、SayIt 版本、作業系統版本、電腦型號和電腦名稱。SayIt 不會主動附上錄音、逐字稿或金鑰，但錯誤訊息由程式自動產生，可能帶到出錯當下的部分文字。目前 App 裡沒有關閉錯誤回報的選項。手機版沒有使用 Sentry。Sentry 隱私權政策：https://sentry.io/privacy/
+- **回報問題（手機）**：在「設定 → 關於 → 回報問題」按「看完整內容並寄出」後，SayIt 會打開手機的郵件 App，把你寫的話和頁面上列出的技術資料填進信裡，由你自己寄出。技術資料包含 SayIt 版本、手機機型與系統版本、最近一次連線錯誤的步驟、代碼和時間、有沒有開 VPN、SayIt 鍵盤的狀態；Android 另有正在用的鍵盤名稱和浮動麥克風的位置有沒有移動過。每一項都可以關掉，寄出前也可以修改或刪除。不附錄音、聽寫內容、金鑰、詞庫、整理指示、裝置名稱或裝置識別碼。你寄出後，開發者會看到信件內容和你的寄件信箱。最近一次連線錯誤平時只存在手機上，不會自動送出。
 - 這些服務如何保存、使用你的資料，**依各服務自己的政策，SayIt 無法控制，也不保證它們不保留資料**。請參考：
   - Groq 隱私權政策：https://groq.com/privacy-policy/
   - OpenAI：https://openai.com/policies/privacy-policy/
@@ -55,7 +56,7 @@ SayIt（Mac、Windows、iOS 鍵盤、Android 鍵盤）是把你說的話轉成�
 - 不放廣告、不用廣告追蹤工具、不賣資料、不建立使用者帳號。電腦版會用 Sentry 收集錯誤資訊，內容見上方「錯誤回報」。
 
 ### 聯絡
-有問題請到 https://github.com/chenjackle45/SayIt/issues 回報。
+有問題請到 https://github.com/chenjackle45/SayIt/issues 回報，手機版也可以在「設定 → 關於 → 回報問題」寄信。
 
 ---
 
@@ -71,6 +72,7 @@ SayIt (Mac, Windows, iOS keyboard, and Android keyboard) turns your speech into 
 - **Text in the front window (Mac only, off by default)**: if you turn on "Use on-screen text" in settings, SayIt reads the visible text in the front window each time you record, up to 1,200 characters, and sends it with the transcribed text to the AI service you chose, to fix misheard names and terms. Text that is only partly visible may be read in full. It is sent only in Minimal and Active modes, not with a custom prompt or when you edit selected text. Fields the system marks as password fields are not read. The text is not saved to history or written to log files.
 - **Smart Dictionary Learning (computer; on by default on Mac, off by default on Windows)**: after SayIt pastes text, it reads the text field you are typing in for up to about 20 seconds to see whether you corrected the pasted text. It reads 50 characters before and after the cursor. If it cannot find the cursor, it reads the end of the field instead: up to 100 characters on Mac and 600 on Windows. Only when it detects a correction does it send the full pasted text and the text it read to the AI service you chose, to find the corrected terms. Learned terms and their misheard spellings are saved in your vocabulary; the text it read is not saved to history. If you turn on debug logging, the log file keeps the first 80 characters of the text before and after your correction, and the AI response. You can turn this feature off in Settings → Transcription & AI.
 - **Error reports (computer)**: when a public release of the computer app crashes or hits a program error, it automatically sends error information to Sentry, an error collection service. The developer can see it and uses it to find the cause. It includes the error message, where in the program the error happened, the SayIt version, the operating system version, the computer model, and the computer name. SayIt does not deliberately attach audio, transcripts, or API keys, but error messages are generated automatically and may contain part of the text being handled at that moment. There is currently no option in the app to turn error reports off. The phone apps do not use Sentry. Sentry privacy policy: https://sentry.io/privacy/
+- **Reporting a problem (phones)**: when you tap the send button in Settings → About → Report a problem, SayIt opens your phone's mail app with your message and the technical details listed on the page already filled in, and you send it yourself. The details are the SayIt version, phone model and system version, the step, code, and time of the most recent connection error, whether a VPN is on, and the state of the SayIt keyboard; on Android also the name of the keyboard in use and whether the floating mic has been moved. You can turn off each item, and edit or delete anything before sending. Recordings, dictated text, API keys, vocabulary, cleanup instructions, the device name, and device identifiers are not included. Once you send it, the developer sees the message and your email address. The most recent connection error is otherwise kept only on your phone and is not sent automatically.
 - How these services store and use your data is governed by **their own policies. SayIt cannot control this and does not guarantee they do not retain data.** See:
   - Groq: https://groq.com/privacy-policy/
   - OpenAI: https://openai.com/policies/privacy-policy/
@@ -112,4 +114,4 @@ SayIt (Mac, Windows, iOS keyboard, and Android keyboard) turns your speech into 
 - No ads, no ad tracking, no selling data, no user accounts. The computer app uses Sentry to collect error information; see "Error reports" above.
 
 ### Contact
-Please open an issue at https://github.com/chenjackle45/SayIt/issues.
+Please open an issue at https://github.com/chenjackle45/SayIt/issues. On phones you can also send an email from Settings → About → Report a problem.

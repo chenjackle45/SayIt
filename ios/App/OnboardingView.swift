@@ -251,9 +251,13 @@ struct OnboardingView: View {
 
 
     /// 系統已啟用的鍵盤清單在 AppleKeyboards；回到 App 時看裡面有沒有 SayIt 鍵盤。
-    private func detectKeyboard() {
+    static var isKeyboardAdded: Bool {
         let id = (Bundle.main.bundleIdentifier ?? "tw.jackle.sayit") + ".keyboard"
-        keyboardDetected = (UserDefaults.standard.array(forKey: "AppleKeyboards") as? [String])?.contains(id) == true
+        return (UserDefaults.standard.array(forKey: "AppleKeyboards") as? [String])?.contains(id) == true
+    }
+
+    private func detectKeyboard() {
+        keyboardDetected = Self.isKeyboardAdded
         if keyboardDetected { keyboardAdded = true }
         model.refresh()
     }

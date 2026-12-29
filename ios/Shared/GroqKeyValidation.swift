@@ -31,7 +31,7 @@ enum GroqKeyValidation {
         request.timeoutInterval = 15
         request.setValue("Bearer \(value)", forHTTPHeaderField: "Authorization")
         do {
-            let (body, status) = try await send(request)
+            let (body, status) = try await LastError.track("檢查 Groq 金鑰") { try await send(request) }
             if status == 401 { return .failed("Groq 說這把金鑰不能用。請確認貼的是 gsk_ 開頭的完整一串，或在 Groq 重建一把。") }
             if status == 403 { return .failed(blockedMessage(body)) }
             guard (200..<300).contains(status) || status == 429 else { return .failed("金鑰尚未驗證（HTTP \(status)），請稍後重試") }

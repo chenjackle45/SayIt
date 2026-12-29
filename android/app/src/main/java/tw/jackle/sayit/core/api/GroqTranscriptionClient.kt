@@ -29,6 +29,7 @@ class GroqHttpException(
 
 class GroqTranscriptionClient(
     private val client: OkHttpClient = defaultClient(),
+    private val errors: LastErrorLog? = null,
 ) {
     suspend fun transcribe(
         pcmFile: File,
@@ -54,7 +55,7 @@ class GroqTranscriptionClient(
                 .post(spec.file.asRequestBody(contentType))
                 .build()
 
-            client.newCall(request).executeCancellable { response ->
+            client.newCall(request).executeRecording(errors, "語音轉文字") { response ->
                 val body = response.body?.string().orEmpty()
                 val text = parseResponse(body, response.code)
                 TranscriptionResult(

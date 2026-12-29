@@ -4,6 +4,7 @@ import android.app.Application
 import tw.jackle.sayit.core.api.EnhancementPrompts
 import tw.jackle.sayit.core.api.GroqKeyValidator
 import tw.jackle.sayit.core.api.GroqTranscriptionClient
+import tw.jackle.sayit.core.api.LastErrorLog
 import tw.jackle.sayit.core.api.TextEnhancementClient
 import tw.jackle.sayit.core.audio.AudioRecorder
 import tw.jackle.sayit.core.audio.PcmRecorder
@@ -24,6 +25,7 @@ class SayItApplication : Application() {
 
     internal val floating by lazy { FloatingRecording(this) }
     val controller by lazy { AppController(this) }
+    internal val lastErrors by lazy { LastErrorLog(getSharedPreferences("last_error", MODE_PRIVATE)) }
     internal lateinit var syncFiles: SyncFiles
         private set
     lateinit var preferences: AppPreferences
@@ -60,8 +62,8 @@ class SayItApplication : Application() {
         recordStore = LocalRecordStore(filesDir)
         vocabularyStore = VocabularyStore(File(filesDir, "vocabulary.json"))
         openCc = TraditionalChineseConverter.fromAssets(this)
-        groqClient = GroqTranscriptionClient()
-        keyValidator = GroqKeyValidator()
-        enhancementClient = TextEnhancementClient()
+        groqClient = GroqTranscriptionClient(errors = lastErrors)
+        keyValidator = GroqKeyValidator(errors = lastErrors)
+        enhancementClient = TextEnhancementClient(errors = lastErrors)
     }
 }

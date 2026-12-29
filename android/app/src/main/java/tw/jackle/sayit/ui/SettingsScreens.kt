@@ -101,7 +101,7 @@ import tw.jackle.sayit.ui.theme.SayItUrls
 import tw.jackle.sayit.ui.theme.appFieldColors
 
 @Composable
-private fun SettingsPageShell(
+internal fun SettingsPageShell(
     title: String,
     backLabel: String = "設定",
     onBack: () -> Unit,
@@ -143,7 +143,7 @@ internal fun SettingsBack(backLabel: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SectionHeader(title: String) {
+internal fun SectionHeader(title: String) {
     Text(
         text = title,
         color = LocalSayItColors.current.secondary,
@@ -962,7 +962,7 @@ fun GeneralSettingsScreen(
 }
 
 @Composable
-fun AboutSettingsScreen(onBack: () -> Unit) {
+fun AboutSettingsScreen(onReport: () -> Unit, onBack: () -> Unit) {
     val c = LocalSayItColors.current
     val context = LocalContext.current
     SettingsPageShell(title = "關於", onBack = onBack) {
@@ -981,8 +981,7 @@ fun AboutSettingsScreen(onBack: () -> Unit) {
             HorizontalDivider(Modifier.padding(start = 16.dp), color = c.line)
             AppRow(
                 title = "回報問題",
-                trailing = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = c.secondary) },
-                onClick = { openUrl(context, SayItUrls.ISSUES) },
+                onClick = onReport,
             )
         }
     }

@@ -28,7 +28,8 @@ class GroqKeyValidator(
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .callTimeout(20, TimeUnit.SECONDS)
-        .build()
+        .build(),
+    private val errors: LastErrorLog? = null,
 ) {
     suspend fun validate(rawKey: String): KeyValidationResult = withContext(Dispatchers.IO) {
         val key = rawKey.trim()
@@ -42,7 +43,7 @@ class GroqKeyValidator(
             .get()
             .build()
         try {
-            client.newCall(request).execute().use { response ->
+            client.newCall(request).executeRecording(errors, "檢查 Groq 金鑰") { response ->
                 // 讀內容失敗不影響結論：狀態碼已經說明是被拒絕
                 if (response.code == 403) blocked(runCatching { response.peekBody(8192).string() }.getOrDefault(""))
                 else classifyStatus(response.code)

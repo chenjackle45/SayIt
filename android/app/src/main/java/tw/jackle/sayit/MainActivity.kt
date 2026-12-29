@@ -21,6 +21,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import tw.jackle.sayit.ui.AboutSettingsScreen
+import tw.jackle.sayit.ui.ReportScreen
 import tw.jackle.sayit.ui.AppController
 import tw.jackle.sayit.ui.FloatingMicScreen
 import tw.jackle.sayit.ui.GeneralSettingsScreen
@@ -209,7 +210,10 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     composable("settings/about") {
-                        AboutSettingsScreen(onBack = { nav.popBackStack() })
+                        AboutSettingsScreen(onReport = { nav.navigate("settings/report") }, onBack = { nav.popBackStack() })
+                    }
+                    composable("settings/report") {
+                        ReportScreen(state = state, onBack = { nav.popBackStack() })
                     }
                 }
 

@@ -123,7 +123,7 @@ enum TextEnhancement {
         guard hasFullAccess() else { throw GroqTranscription.Failure(message: "完整取用已關閉") }
         guard isCurrent() else { throw CancellationError() }
         do {
-            let (data, status) = try await send(urlRequest)
+            let (data, status) = try await LastError.track("用說的改字（\(provider.displayName)）") { try await send(urlRequest) }
             return try readEdit(data: data, status: status, provider: provider)
         } catch let error as URLError {
             throw GroqTranscription.Failure(message: error.code == .timedOut ? "修改逾時" : "連線失敗")
@@ -199,7 +199,7 @@ enum TextEnhancement {
             guard hasFullAccess() else { return Result(text: original, reason: "完整取用已關閉") }
             guard isCurrent() else { return Result(text: original, reason: "錄音已取消") }
             let request = try makeRequest(raw: original, snapshot: settings, key: key)
-            let (data, status) = try await send(request)
+            let (data, status) = try await LastError.track("AI 整理（\(settings.provider.displayName)）") { try await send(request) }
             var text = clean(try readResponse(data: data, status: status, provider: settings.provider), wrapTranscript: settings.wrapTranscript)
             guard !text.isEmpty else { return Result(text: original, reason: "整理結果空白") }
             if traditional { text = try await convert(text) }

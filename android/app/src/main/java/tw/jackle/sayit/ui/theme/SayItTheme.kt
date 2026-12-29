@@ -120,7 +120,6 @@ object SayItUrls {
     const val GROQ_TUTORIAL = "https://jackle.pro/tools/sayIt-groq"
     const val PRIVACY = "https://github.com/chenjackle45/SayIt/blob/main/PRIVACY.md"
     const val GITHUB = "https://github.com/chenjackle45/SayIt"
-    const val ISSUES = "https://github.com/chenjackle45/SayIt/issues"
 }
 
 @Composable

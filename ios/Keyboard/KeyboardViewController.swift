@@ -399,6 +399,7 @@ final class KeyboardViewController: UIInputViewController {
                 Task { @MainActor [weak self] in
                     guard let self, self.recording.id == id else { return }
                     self.uploadTask = nil
+                    LastError.record("語音轉文字", status: (response as? HTTPURLResponse)?.statusCode, error: error)
                     if let error {
                         let code = (error as NSError).code
                         if code == NSURLErrorTimedOut { self.recording.fail(id: id, reason: .timeout) }
