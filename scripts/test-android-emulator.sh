@@ -70,13 +70,29 @@ node scripts/prepare-android-opencc.mjs
 APP_APK=android/app/build/outputs/apk/debug/app-debug.apk
 TEST_APK=android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
-"$EMULATOR" -avd "$AVD" -port "$PORT" -read-only -no-window -no-audio -no-boot-anim -no-snapshot-save > "$WORK/emulator.log" 2>&1 &
+# 這台電腦有測試執行器（nowaylm-runner）時，和它錯開跑，不搶 CPU：佔住它的兩個名額，跑完才放開。沒裝就直接跑。
+# 編完才開檔，Gradle 的常駐行程才不會帶著鎖；之後會留下常駐行程的指令也都要關掉 8、9，否則執行器一直拿不到名額
+# 執行器沒用過第二個名額時還沒有那個鎖檔，所以看資料夾在不在，缺的檔由下面開檔時建立
+TEST_RUNNER="$HOME/nowaylm-runner"
+if [ -d "$TEST_RUNNER" ]; then
+  exec 8>>"${TEST_RUNNER}/slot-1.lock" 9>>"${TEST_RUNNER}/slot-2.lock"
+  for fd in 8 9; do
+    /usr/bin/lockf -s -t 0 "$fd" && continue
+    echo "測試執行器正在跑，等它跑完才開模擬器"
+    # 一次最多等 5 秒，中斷時才停得下來。75 是還沒等到
+    code=75
+    while [ "$code" = 75 ]; do code=0; /usr/bin/lockf -s -t 5 "$fd" || code=$?; done
+    [ "$code" = 0 ] || stop "拿不到測試執行器的名額（lockf 結束碼 ${code}）"
+  done
+fi
+
+"$EMULATOR" -avd "$AVD" -port "$PORT" -read-only -no-window -no-audio -no-boot-anim -no-snapshot-save > "$WORK/emulator.log" 2>&1 8>&- 9>&- &
 EMULATOR_PID=$!
 # 在聽這兩個埠的，必須就是剛啟動的那個行程。別人的模擬器搶先佔了埠、或自己這台中途退出換別台接手時，這裡會對不上
 mine() { [ "$(listening "$PORT")" = "$EMULATOR_PID" ] && [ "$(listening $((PORT + 1)))" = "$EMULATOR_PID" ]; }
 adb() {
   if ! mine; then echo "❌ 埠 ${PORT} 上的不是這支腳本開的那一台，不下指令" >&2; return 1; fi
-  "$ADB" -s "$SERIAL" "$@"
+  "$ADB" -s "$SERIAL" "$@" 8>&- 9>&-
 }
 booted=""
 for _ in $(seq 1 120); do
@@ -98,7 +114,7 @@ for apk in "$APP_APK" "$TEST_APK"; do
 done
 
 # 邊跑邊存：測試中途斷線時，等到失敗才去抓就抓不到了。映像裡有以前存下的舊紀錄，-T 1 只從最後一行接著錄
-{ mine && exec "$ADB" -s "$SERIAL" logcat -v threadtime -T 1; } > "$WORK/logcat.txt" 2>&1 &
+{ mine && exec "$ADB" -s "$SERIAL" logcat -v threadtime -T 1; } > "$WORK/logcat.txt" 2>&1 8>&- 9>&- &
 LOGCAT_PID=$!
 # 等第一行寫出來才開跑，不然一開跑就斷線時什麼都沒留下
 for _ in $(seq 1 100); do [ -s "$WORK/logcat.txt" ] && break; sleep 0.1; done
@@ -124,5 +140,5 @@ if [ "$result" != 0 ] && [ "$has_log" = 1 ]; then
     fi
   fi
 fi
-echo "耗時 ${SECONDS} 秒（含編譯與開機）"
+echo "耗時 ${SECONDS} 秒（含編譯、等執行器與開機）"
 exit "$result"

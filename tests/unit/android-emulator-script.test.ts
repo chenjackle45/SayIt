@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -19,6 +19,7 @@ const RUN_TESTS = `${SERIAL} shell am instrument -w -r tw.jackle.sayit.test/andr
 const FAKE_EMULATOR = `#!/bin/sh
 if [ "$1" = -list-avds ]; then cat "$LAB/avds"; exit 0; fi
 echo "$$" > "$LAB/emulator-pid"
+if [ -f "$LAB/leaves-daemon" ]; then sleep 20 >/dev/null 2>&1 & fi
 echo "假的模擬器輸出"
 case "$(cat "$LAB/emulator-mode")" in
   dies) exit 1 ;;
@@ -44,12 +45,14 @@ case "$*" in
     cat "$LAB/boot" ;;
   "shell getprop ro.boot.qemu.avd_name") cat "$LAB/avd-name" ;;
   install*)
+    if [ -f "$LAB/leaves-daemon" ]; then sleep 20 >/dev/null 2>&1 & fi
     count=$(($(cat "$LAB/installs" 2>/dev/null || echo 0) + 1)); echo "$count" > "$LAB/installs"
     if [ "$count" = "$(cat "$LAB/fail-install")" ]; then
       echo "Performing Streamed Install"; echo "adb: failed to install: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]"; exit 1
     fi
     echo "Performing Streamed Install"; echo Success ;;
-  "logcat -v threadtime -T 1") echo "$$" > "$LAB/logcat-pid"; sleep "$(cat "$LAB/logcat-delay")"; echo "假的模擬器紀錄"; exec sleep 60 ;;
+  "logcat -v threadtime -T 1") if [ -f "$LAB/leaves-daemon" ]; then sleep 20 >/dev/null 2>&1 & fi
+    echo "$$" > "$LAB/logcat-pid"; sleep "$(cat "$LAB/logcat-delay")"; echo "假的模擬器紀錄"; exec sleep 60 ;;
   "shell am instrument -w -r -e class "*) cat "$LAB/rerun-output"; exit 0 ;;
   "shell am instrument"*) cat "$LAB/instrument-output"; exit "$(cat "$LAB/instrument-exit")" ;;
   *) exit 91 ;;
@@ -118,14 +121,18 @@ function emulatorAlive(lab: string) {
   }
 }
 
-function runScript(lab: string, { sdk = `${lab}/sdk`, interruptOnceListening = false, stopReadingOnceListening = false } = {}) {
+function runScript(lab: string, { sdk = `${lab}/sdk`, interruptOnceListening = false, stopReadingOnceListening = false, onOutput = (_output: string, _child: ChildProcess): unknown => undefined } = {}) {
   return new Promise<{ status: number | null; output: string }>(resolve => {
     const child = spawn("bash", ["scripts/test-android-emulator.sh"], {
       cwd: lab,
-      env: { ...process.env, LAB: lab, ANDROID_HOME: sdk, PATH: `${lab}/bin:${process.env.PATH}`, TMPDIR: lab, SAYIT_RERUN_PASSED_FILE: `${lab}/rerun-passed` },
+      // HOME 也換掉，才不會去排這台電腦上真的測試執行器
+      env: { ...process.env, HOME: lab, LAB: lab, ANDROID_HOME: sdk, PATH: `${lab}/bin:${process.env.PATH}`, TMPDIR: lab, SAYIT_RERUN_PASSED_FILE: `${lab}/rerun-passed` },
     });
     let output = "";
-    child.stdout.on("data", chunk => (output += chunk));
+    child.stdout.on("data", chunk => {
+      output += chunk;
+      onOutput(output, child);
+    });
     child.stderr.on("data", chunk => (output += chunk));
     if (interruptOnceListening || stopReadingOnceListening) {
       const timer = setInterval(() => {
@@ -321,6 +328,80 @@ describe.skipIf(process.platform === "win32")("scripts/test-android-emulator.sh"
       expect(rerunCalls(lab)).toEqual([]);
       expect(run.status).toBe(0);
       expect(keptOutput(lab)).toEqual([]);
+    });
+  });
+
+  // 執行器跑一份工作時，會鎖住 slot-1.lock 或 slot-2.lock 其中一個
+  describe.skipIf(process.platform !== "darwin")("和這台電腦的測試執行器錯開跑", () => {
+    const slots = ["nowaylm-runner/slot-1.lock", "nowaylm-runner/slot-2.lock"];
+    const runnerLab = (state: Record<string, string> = {}) => makeLab({ [slots[0]]: "", [slots[1]]: "", ...state });
+    const isFree = (lab: string, slot: string) => spawnSync("/usr/bin/lockf", ["-k", "-s", "-t", "0", join(lab, slot), "true"]).status === 0;
+
+    // 假的執行器工作：佔住一個名額，直到被停掉
+    async function occupy(lab: string, slot: string) {
+      const job = spawn("/usr/bin/lockf", ["-k", join(lab, slot), "sleep", "25"]);
+      await vi.waitFor(() => expect(isFree(lab, slot)).toBe(false), 5000);
+      return job;
+    }
+    const WAITING = "測試執行器正在跑，等它跑完才開模擬器";
+
+    it.each([
+      ["第 1 個名額", slots[0], runnerLab],
+      ["第 2 個名額", slots[1], runnerLab],
+      ["第 1 個名額，第 2 個的鎖檔還沒建立", slots[0], () => makeLab({ [slots[0]]: "" })],
+    ])("執行器佔著%s：先不開模擬器並說在等，放開後才開", async (_name, slot, labOf) => {
+      const lab = labOf();
+      const job = await occupy(lab, slot);
+      let startedEarly: boolean | undefined;
+      const run = await runScript(lab, {
+        onOutput: output => {
+          if (startedEarly !== undefined || !output.includes(WAITING)) return;
+          startedEarly = existsSync(join(lab, "emulator-pid"));
+          job.kill();
+        },
+      });
+      job.kill();
+
+      expect(run.output).toContain(WAITING);
+      expect(startedEarly).toBe(false);
+      expect(run.status).toBe(0);
+      expect(existsSync(join(lab, "emulator-pid"))).toBe(true);
+    });
+
+    it("模擬器開著時，執行器兩個名額都拿不到", async () => {
+      const lab = runnerLab({ "logcat-delay": "2" });
+      const running = runScript(lab);
+      await vi.waitFor(() => expect(existsSync(join(lab, "logcat-pid"))).toBe(true), 10_000);
+      const free = slots.map(slot => isFree(lab, slot));
+      await running;
+
+      expect(free).toEqual([false, false]);
+    });
+
+    // adb 會留下常駐行程。它要是帶著鎖，執行器之後就永遠拿不到名額
+    it("跑完就放開名額，就算 adb 和模擬器留下還活著的行程", async () => {
+      const lab = runnerLab({ "leaves-daemon": "" });
+      const run = await runScript(lab);
+
+      expect(run.status).toBe(0);
+      expect(slots.map(slot => isFree(lab, slot))).toEqual([true, true]);
+    });
+
+    it.each([
+      ["第 1 個", slots[0], slots[1]],
+      ["第 2 個", slots[1], slots[0]],
+    ])("等%s名額時被中斷：不開模擬器，另一個名額和鎖都放開", async (_name, busy, other) => {
+      const lab = runnerLab();
+      const job = await occupy(lab, busy);
+      const run = await runScript(lab, { onOutput: (output, child) => output.includes(WAITING) && child.kill("SIGTERM") });
+      const jobStillRunning = !isFree(lab, busy);
+      job.kill();
+
+      expect(jobStillRunning).toBe(true);
+      expect(run.status).toBe(130);
+      expect(existsSync(join(lab, "emulator-pid"))).toBe(false);
+      expect(isFree(lab, other)).toBe(true);
+      await expectCleanedUp(lab);
     });
   });
 

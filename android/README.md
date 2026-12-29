@@ -40,6 +40,7 @@ bash scripts/test-android-emulator.sh
 
 - 需要先建一台名為 `sayit-api36` 的模擬器映像，系統映像用 `system-images;android-36;google_apis;arm64-v8a`。用 Android Studio 的 Device Manager 建。
 - 這些測試會存假金鑰、刪錄音、換輸入法，而測試版 App 的識別名稱跟正式版相同。所以腳本只碰它自己開的那一台模擬器，不碰接在電腦上的手機。**不要用 `./gradlew connectedDebugAndroidTest`**：它會自己找裝置，可能裝到你的手機上。
+- 電腦上有測試執行器（`~/nowaylm-runner`）時，會和它錯開跑：等它手上的測試跑完才開模擬器，模擬器開著時它也不會開始新的。等的時候會印「測試執行器正在跑，等它跑完才開模擬器」。
 - 判定通過的條件：原始碼裡的每一條測試都跑完、沒有失敗、略過的只有已知那幾條。已知略過的清單與原因在 `scripts/android-emulator-result.mjs`。
 - 剛好一條沒過、其他全對時，會自動重跑那一條一次。重跑過了算通過，但輸出會寫「重跑才過」和測試名稱。
 - 沒通過或重跑才過時，模擬器的輸出（`emulator.log`）、測試的原始輸出（`instrument.txt`）與模擬器紀錄（`logcat.txt`）會留在暫存區，腳本結束前會印出資料夾位置。一次就通過才刪掉。重跑那一次的輸出另存 `instrument-rerun.txt`。
