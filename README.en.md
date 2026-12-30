@@ -81,7 +81,7 @@ Your device ──audio──▶ your Groq account (speech to text)
 
 - No ads, no usage tracking, no selling data.
 - On Mac, recordings are deleted automatically after 3 days by default (adjustable). iPhone doesn't keep recordings.
-- SayIt is free. You pay the services you choose directly; Groq has a daily free allowance that typical personal dictation usually stays within (Groq's current terms apply).
+- SayIt is free. You pay the services you choose directly; Groq's free plan allows 100 requests per model per day and, for audio, 30 minutes per hour and 2 hours per day (checked 2026-12-31; Groq's current terms apply). Heavier use means upgrading to a paid plan in the Groq console.
 - Full details in the [privacy policy](PRIVACY.md).
 
 ## FAQ
@@ -89,7 +89,7 @@ Your device ──audio──▶ your Groq account (speech to text)
 <details>
 <summary>Does it cost anything?</summary>
 
-SayIt itself is free. You only pay the speech-recognition and AI cleanup services you choose. Groq has a daily free allowance that resets every day, so most people pay nothing; only if you go over does Groq's pricing apply.
+SayIt itself is free. You only pay the speech-recognition and AI cleanup services you choose. Groq's free plan allows 100 requests per model per day and, for audio, 30 minutes per hour and 2 hours per day (checked 2026-12-31; Groq's current terms apply). When it runs out, SayIt tells you when you can try again. For a higher limit, upgrade in the Groq console and pay Groq's prices.
 </details>
 
 <details>

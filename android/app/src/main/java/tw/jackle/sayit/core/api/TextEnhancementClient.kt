@@ -343,6 +343,9 @@ class TextEnhancementClient(
         }
 
         fun parseResponse(body: String, statusCode: Int, provider: EnhancementProvider): String {
+            if (statusCode == 429 && provider == EnhancementProvider.GROQ) {
+                throw EnhancementError(GroqTranscriptionClient.quotaMessage(null))
+            }
             if (statusCode !in 200..299) {
                 throw EnhancementError("服務錯誤（HTTP $statusCode）")
             }

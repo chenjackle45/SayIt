@@ -20,6 +20,7 @@ const {
   mockAddTranscription,
   mockUpdateTranscriptionOnRetrySuccess,
   mockAddApiUsage,
+  mockUpdateTranscriptionFailure,
   listenerCallbackMap,
   unlistenFunctionList,
 } = vi.hoisted(() => {
@@ -117,6 +118,7 @@ const {
     mockAddTranscription: vi.fn().mockResolvedValue(undefined),
     mockUpdateTranscriptionOnRetrySuccess: vi.fn().mockResolvedValue(undefined),
     mockAddApiUsage: vi.fn().mockResolvedValue(undefined),
+    mockUpdateTranscriptionFailure: vi.fn().mockResolvedValue(undefined),
     listenerCallbackMap,
     unlistenFunctionList,
   };
@@ -158,6 +160,7 @@ vi.mock("../../src/lib/enhancer", () => {
       public statusCode: number,
       statusText: string,
       public body: string,
+      public groqQuota: { retryAfterSecs: number | null } | null = null,
     ) {
       super(`Enhancement API error: ${statusCode} ${statusText}`);
       this.name = "EnhancerApiError";
@@ -276,6 +279,7 @@ vi.mock("../../src/stores/useHistoryStore", () => ({
     addTranscription: mockAddTranscription,
     updateTranscriptionOnRetrySuccess: mockUpdateTranscriptionOnRetrySuccess,
     addApiUsage: mockAddApiUsage,
+    updateTranscriptionFailure: mockUpdateTranscriptionFailure,
   }),
 }));
 
@@ -603,6 +607,24 @@ describe("useVoiceFlowStore", () => {
     triggerHotkeyEvent("hotkey:released"); await vi.waitFor(() => expect(store.status).toBe("error"));
     expect(mockAddTranscription).toHaveBeenCalledWith(expect.objectContaining({ status: "failed", isEditMode: true, editSourceText: "原選取文字", audioFilePath: "/mock/recordings/test.wav" }));
     if (failure === "enhance") expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "paste_text")).toBe(false);
+    // 語音請求已經送出，用量照記
+    await vi.waitFor(() => expect(mockAddApiUsage.mock.calls.filter(([u]) => u.apiType === "whisper")).toHaveLength(1));
+    store.cleanup();
+  });
+
+  it("語音編輯遇到 Groq 額度用完：說原因，不叫人到記錄重試", async () => {
+    const { EnhancerApiError } = await import("../../src/lib/enhancer");
+    const base = createMockInvokeHandler();
+    mockInvoke.mockImplementation(async (cmd: string) =>
+      cmd === "read_selection_state" ? { kind: "selection", text: "原選取文字" } : base(cmd));
+    mockEnhanceText.mockRejectedValueOnce(new EnhancerApiError(429, "x", "", { retryAfterSecs: 864 } as never));
+    const store = useVoiceFlowStore(); await store.initialize();
+    triggerHotkeyEvent("hotkey:pressed"); await vi.waitFor(() => expect(store.status).toBe("recording"));
+    triggerHotkeyEvent("hotkey:released"); await vi.waitFor(() => expect(store.status).toBe("error"));
+    await vi.waitFor(() => expect(mockAddApiUsage).toHaveBeenCalled());
+    expect(store.message).toBe("errors.transcription.rateLimitedWait");
+    expect(store.isRetryInRecordsHintVisible).toBe(false);
+    expect(mockAddTranscription.mock.calls[0][0].failure).toEqual({ kind: "edit_failed", status: 429 });
     store.cleanup();
   });
 
@@ -2516,6 +2538,15 @@ describe("useVoiceFlowStore", () => {
       return store;
     }
 
+    it("Groq 429 → 原因＝AI 額度用完", async () => {
+      const { EnhancerApiError } = await import("../../src/lib/enhancer");
+      mockEnhanceText.mockRejectedValueOnce(new EnhancerApiError(429, "x", "", { retryAfterSecs: 864 } as never));
+      const store = await setupStore();
+      await recordOnce(store, 1);
+      expect(store.pasteUnenhancedReason).toBe("voiceFlow.hud.unenhanced.quotaExhausted");
+      store.cleanup();
+    });
+
     it("429 → 原因＝請求過多", async () => {
       const { EnhancerApiError } = await import("../../src/lib/enhancer");
       mockEnhanceText.mockRejectedValueOnce(new EnhancerApiError(429, "Too Many Requests", ""));
@@ -3912,6 +3943,86 @@ describe("useVoiceFlowStore", () => {
       expect(store.status).toBe("error");
       expect(store.message).toBe("voiceFlow.retryFailed");
       expect(store.canRetry).toBe(false);
+    });
+
+    it("重送遇到 429：說明額度用完，並更新那筆記錄的失敗原因", async () => {
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await setupFailedTranscription(store);
+      mockInvoke.mockImplementation(createMockInvokeHandler({
+        retranscribeError: 'Groq API returned error (429): {"retryAfter":"864"}' as unknown as Error,
+      }));
+      await store.handleRetryTranscription();
+      expect(store.message).toBe("errors.transcription.rateLimitedWait");
+      expect(mockUpdateTranscriptionFailure).toHaveBeenCalledWith(expect.any(String), { kind: "rate_limited", status: 429 });
+    });
+
+    it("重送有送出但還是空白：再記一筆語音用量", async () => {
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await setupFailedTranscription(store);
+      await vi.waitFor(() => expect(mockAddApiUsage).toHaveBeenCalledTimes(1));
+      mockInvoke.mockImplementation(createMockInvokeHandler({
+        retranscribeResult: { rawText: "", transcriptionDurationMs: 280, noSpeechProbability: 1, sentAudioDurationMs: 4200 },
+      }));
+      await store.handleRetryTranscription();
+      expect(mockAddApiUsage).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("Groq 額度用完", () => {
+    const RATE_LIMITED = 'Groq API returned error (429): {"limitRequests":"100","remainingRequests":"0","retryAfter":"864"}';
+
+    async function failWith(message: string) {
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      mockInvoke.mockImplementation(createMockInvokeHandler({ transcribeError: message as unknown as Error }));
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("start_recording", { deviceName: "" }));
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() => expect(store.status).toBe("error"));
+      await vi.waitFor(() => expect(mockAddTranscription).toHaveBeenCalled());
+      await Promise.resolve();
+      await Promise.resolve();
+      return store;
+    }
+
+    it("[P0] 失敗記錄存好後，提示框仍顯示額度原因，不換成「到記錄重試」", async () => {
+      const store = await failWith(RATE_LIMITED);
+      expect(store.message).toBe("errors.transcription.rateLimitedWait");
+      expect(store.isRetryInRecordsHintVisible).toBe(false);
+    });
+
+    it("[P0] 其他錯誤照舊提示到記錄重試（對照）", async () => {
+      const store = await failWith("Groq API returned error (503): x");
+      await vi.waitFor(() => expect(store.isRetryInRecordsHintVisible).toBe(true));
+    });
+
+    it("[P0] 失敗記錄只存種類與 HTTP 狀態", async () => {
+      await failWith(RATE_LIMITED);
+      const record = mockAddTranscription.mock.calls[0][0];
+      expect(record.failure).toEqual({ kind: "rate_limited", status: 429 });
+      expect(JSON.stringify(record)).not.toContain("remainingRequests");
+    });
+
+    it("[P0] 請求有送出但沒聽到聲音，仍記一筆語音用量；本機判定沒聲音則不記", async () => {
+      for (const [sentAudioDurationMs, expected] of [[4200, 1], [0, 0]]) {
+        mockAddApiUsage.mockClear();
+        mockAddTranscription.mockClear();
+        setActivePinia(createPinia());
+        const store = useVoiceFlowStore();
+        await store.initialize();
+        mockInvoke.mockImplementation(createMockInvokeHandler({
+          transcribeResult: { rawText: "", transcriptionDurationMs: 280, noSpeechProbability: 1, sentAudioDurationMs },
+        }));
+        triggerHotkeyEvent("hotkey:pressed");
+        await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("start_recording", { deviceName: "" }));
+        triggerHotkeyEvent("hotkey:released");
+        await vi.waitFor(() => expect(store.status).toBe("error"));
+        await vi.waitFor(() => expect(mockAddTranscription).toHaveBeenCalled());
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(mockAddApiUsage.mock.calls.filter(([u]) => u.apiType === "whisper")).toHaveLength(expected);
+      }
     });
   });
 

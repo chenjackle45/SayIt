@@ -137,6 +137,18 @@ class ApiClientsTest {
 
         val err429 = runCatching { GroqTranscriptionClient.parseResponse("", 429) }.exceptionOrNull() as GroqHttpException
         assertEquals(SessionFailure.RATE_LIMITED, err429.failure)
+        assertEquals("Groq 額度用完，請稍後再試", err429.userMessage)
+        val waiting = runCatching { GroqTranscriptionClient.parseResponse("", 429, "864") }.exceptionOrNull() as GroqHttpException
+        assertEquals("Groq 額度用完，約 15 分鐘後可再試", waiting.userMessage)
+        mapOf(
+            "45" to "Groq 額度用完，約 45 秒後可再試", "0" to "Groq 額度用完，約 1 秒後可再試",
+            "3541" to "Groq 額度用完，約 1 小時後可再試", "3900" to "Groq 額度用完，約 1 小時 5 分鐘後可再試",
+            "" to "Groq 額度用完，請稍後再試", "soon" to "Groq 額度用完，請稍後再試", "-5" to "Groq 額度用完，請稍後再試",
+        ).forEach { (header, message) -> assertEquals(message, GroqTranscriptionClient.quotaMessage(header)) }
+        mapOf(EnhancementProvider.GROQ to "Groq 額度用完，請稍後再試", EnhancementProvider.OPENAI to "服務錯誤（HTTP 429）").forEach { (provider, message) ->
+            val error = runCatching { TextEnhancementClient.parseResponse("", 429, provider) }.exceptionOrNull() as EnhancementError
+            assertEquals(message, error.userMessage)
+        }
 
         val errBlank = runCatching { GroqTranscriptionClient.parseResponse("""{"text":"   "}""", 200) }.exceptionOrNull() as GroqHttpException
         assertEquals(SessionFailure.NO_SPEECH, errBlank.failure)

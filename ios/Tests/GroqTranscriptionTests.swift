@@ -72,7 +72,7 @@ final class GroqTranscriptionTests: XCTestCase {
     func testHTTPAndInvalidResponseMessages() {
         let cases: [(Int, String, String)] = [
             (401, "{}", "金鑰無效（401），請在主 App 重新設定"),
-            (429, "{}", "Groq 請求過多或額度已用完（429），請稍後再試"),
+            (429, "{}", "Groq 額度用完，請稍後再試"),
             (500, "{}", "Groq 服務暫時異常（500），請稍後再試"),
             (599, "{}", "Groq 服務暫時異常（599），請稍後再試"),
             (400, "{}", "Groq 請求失敗（HTTP 400）"),
@@ -84,6 +84,17 @@ final class GroqTranscriptionTests: XCTestCase {
             XCTAssertThrowsError(try GroqTranscription.readResponse(data: Data(json.utf8), status: status)) {
                 XCTAssertEqual($0.localizedDescription, expected)
             }
+        }
+    }
+
+    func testQuotaMessageTellsWhenToRetryAndToleratesBadHeader() {
+        for (header, expected) in [("864", "Groq 額度用完，約 15 分鐘後可再試"), ("45", "Groq 額度用完，約 45 秒後可再試"),
+                                   ("0", "Groq 額度用完，約 1 秒後可再試"), ("3541", "Groq 額度用完，約 1 小時後可再試"),
+                                   ("3900", "Groq 額度用完，約 1 小時 5 分鐘後可再試")] {
+            XCTAssertEqual(RecordingSession.Failure.rateLimited(retryAfter: header).message, expected)
+        }
+        for header in [nil, "", "soon", "-5", "Wed, 21 Oct 2026 07:28:00 GMT"] {
+            XCTAssertEqual(RecordingSession.Failure.rateLimited(retryAfter: header).message, "Groq 額度用完，請稍後再試")
         }
     }
 

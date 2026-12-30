@@ -583,7 +583,7 @@ class FloatingMicE2eTest {
         record()
         FakeGroq.statusQueue.add(429)
         tap("停止並送出")
-        tap("重送 · Groq 請求過多或額度已用完（429）")
+        tap("重送 · Groq 額度用完")
         tap("點此插入")
         expectText("alpha")
         assertArrayEquals(FakeGroq.uploadedPcm.first(), FakeGroq.uploadedPcm.last())

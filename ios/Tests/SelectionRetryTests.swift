@@ -62,7 +62,7 @@ final class SelectionRetryTests: XCTestCase {
     }
 
     func testEveryFailureRetainsExactPCMAndAllowsOnlyExplicitRetry() throws {
-        for failure in RecordingSession.Failure.allCases {
+        for failure in [RecordingSession.Failure.timeout, .unauthorized, .noSpeech, .rateLimited(retryAfter: nil)] {
             var session = uploading()
             let old = session.id!, file = session.audioURL!, bytes = try Data(contentsOf: file)
             session.fail(id: old, reason: failure)
@@ -99,7 +99,7 @@ final class SelectionRetryTests: XCTestCase {
     }
 
     func testAbandonDeletesAndRejectsLateResult() {
-        var session = failed(.rateLimited)
+        var session = failed(.rateLimited(retryAfter: nil))
         let id = UUID(), file = session.audioURL!
         XCTAssertNotNil(session.retry(id: id))
         session.cancel()

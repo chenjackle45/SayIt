@@ -82,7 +82,7 @@ function seedV9(columns = "weight INTEGER NOT NULL DEFAULT 1, source TEXT NOT NU
 describe("migration v10", () => {
   it("新庫走完 v9 才寫 v10；舊 AI 回填不被 v10 跳過", async () => {
     await initialize();
-    expect(state.connection.prepare("SELECT MAX(version) AS version FROM schema_version").get()).toMatchObject({ version: 10 });
+    expect(state.connection.prepare("SELECT MAX(version) AS version FROM schema_version").get()).toMatchObject({ version: 11 });
     expect(state.calls.findIndex((sql) => sql.includes("VALUES (9)"))).toBeLessThan(state.calls.findIndex((sql) => sql.includes("VALUES (10)")));
     state.connection.exec("INSERT INTO vocabulary (id,term) VALUES ('m','Manual')");
     expect(row("Manual")).toMatchObject({ is_reviewed: 1 });

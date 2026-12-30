@@ -3,6 +3,7 @@ import {
   getEnhancementErrorMessage,
   getHotkeyErrorMessage,
   getMicrophoneErrorMessage,
+  classifyTranscriptionFailure,
   getTranscriptionErrorMessage,
 } from "../../src/lib/errorUtils";
 
@@ -46,9 +47,9 @@ describe("getTranscriptionErrorMessage", () => {
     expect(getTranscriptionErrorMessage(error)).toBe("API Key 無效或已過期");
   });
 
-  it("[P0] Groq API 429 應映射為請求過於頻繁", () => {
+  it("[P0] Groq API 429 沒有等待秒數時只說額度用完", () => {
     const error = new Error("Groq API error (429): Rate limit exceeded");
-    expect(getTranscriptionErrorMessage(error)).toBe("請求過於頻繁，稍後再試");
+    expect(getTranscriptionErrorMessage(error)).toBe("Groq 額度用完，請稍後再試");
   });
 
   it("[P0] Groq API 500+ 應映射為服務暫時無法使用", () => {
@@ -115,12 +116,27 @@ describe("getTranscriptionErrorMessage", () => {
   });
 
   // ── Rust 端實際透過 Tauri invoke reject 的「純字串」形式（#37/#38 真實情境）──
-  it("[P0] 純字串 Groq API returned error (429) 應映射為請求過於頻繁", () => {
+  it("[P0] 429 帶等待秒數時說明多久後再試，進位到分鐘", () => {
+    expect(
+      getTranscriptionErrorMessage('Groq API returned error (429): {"limitRequests":"100","retryAfter":"864"}'),
+    ).toBe("Groq 額度用完，約 15 分鐘後可再試");
+  });
+
+  it("[P0] 失敗分類只留代碼與狀態碼，不帶回應原文", () => {
+    expect(classifyTranscriptionFailure("Groq API returned error (429): {}")).toEqual({ kind: "rate_limited", status: 429 });
+    expect(classifyTranscriptionFailure("Groq API returned error (401): secret body")).toEqual({ kind: "invalid_key", status: 401 });
+    expect(classifyTranscriptionFailure("Groq API returned error (503): x")).toEqual({ kind: "server_error", status: 503 });
+    expect(classifyTranscriptionFailure("Groq API returned error (413): x")).toEqual({ kind: "http_error", status: 413 });
+    expect(classifyTranscriptionFailure("Groq API request failed: dns")).toEqual({ kind: "network", status: null });
+    expect(classifyTranscriptionFailure(new Error("???"))).toEqual({ kind: "unknown", status: null });
+  });
+
+  it("[P0] 純字串 Groq API returned error (429) 沒有等待秒數時只說額度用完", () => {
     expect(
       getTranscriptionErrorMessage(
         "Groq API returned error (429): Rate limit reached",
       ),
-    ).toBe("請求過於頻繁，稍後再試");
+    ).toBe("Groq 額度用完，請稍後再試");
   });
 
   it("[P0] 純字串 Groq API returned error (503) 應映射為服務暫時無法使用", () => {

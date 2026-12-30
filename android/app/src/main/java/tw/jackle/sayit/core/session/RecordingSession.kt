@@ -17,7 +17,7 @@ enum class SessionFailure(val message: String) {
     TIMEOUT("Groq 轉文字逾時，可重送同一段錄音"),
     UNAUTHORIZED("金鑰無效（401），請在 SayIt App 更換金鑰後重送"),
     NO_SPEECH("沒聽到內容，可重送或放棄這段錄音"),
-    RATE_LIMITED("Groq 請求過多或額度已用完（429），請稍後重送"),
+    RATE_LIMITED("Groq 額度用完，請稍後再試"),
     OFFLINE("目前離線，請連上網路後重送"),
     SERVER_ERROR("Groq 服務暫時異常，請稍後重送"),
     UNKNOWN("轉文字失敗，可重送同一段錄音"),

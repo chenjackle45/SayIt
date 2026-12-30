@@ -51,7 +51,7 @@ final class KeyboardPreviewOptionsTests: XCTestCase {
         let expected: [(KeyboardPreviewOptions.State, RecordingSession.State)] = [
             (.voiceIdle, .idle), (.voiceRecording, .recording), (.voiceBusy, .transcribing),
             (.voiceDone, .inserted), (.voiceErrorNet, .error(.timeout)),
-            (.voiceErrorKey, .error(.unauthorized)), (.voiceErrorRetry, .error(.rateLimited)),
+            (.voiceErrorKey, .error(.unauthorized)), (.voiceErrorRetry, .error(.rateLimited(retryAfter: nil))),
         ]
         for (preview, state) in expected {
             let fixture = KeyboardPreviewFixture(preview)

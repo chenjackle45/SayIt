@@ -78,7 +78,7 @@ enum class PromptPreset(
 
 object ModelCatalog {
     val models: List<LlmModelSpec> = listOf(
-        LlmModelSpec("qwen/qwen3.8-27b", EnhancementProvider.GROQ, "Qwen3.8 27B (Preview)", "免費額度佳，繁中均衡（預設）", isDefault = true),
+        LlmModelSpec("qwen/qwen3.8-27b", EnhancementProvider.GROQ, "Qwen3.8 27B (Preview)", "繁中均衡（預設）", isDefault = true),
         LlmModelSpec("openai/gpt-oss-120b", EnhancementProvider.GROQ, "GPT OSS 120B", "高精準度"),
         LlmModelSpec("openai/gpt-oss-20b", EnhancementProvider.GROQ, "GPT OSS 20B", "極速輕量"),
         LlmModelSpec("gpt-6-luna", EnhancementProvider.OPENAI, "GPT-6 Luna", "最新輕量模型", isDefault = true),

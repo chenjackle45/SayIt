@@ -99,8 +99,8 @@ final class VoiceFlowTests: XCTestCase {
 
     func testErrorsBlockNewRecordingUntilAbandonAndRejectOldResult() {
         let messages = ["Groq 轉文字逾時，可重送同一段錄音", "金鑰無效（401），請在 SayIt App 更換金鑰後重送",
-                        "沒聽到內容，可重送或放棄這段錄音", "Groq 請求過多或額度已用完（429），請稍後重送"]
-        for (failure, message) in zip(RecordingSession.Failure.allCases, messages) {
+                        "沒聽到內容，可重送或放棄這段錄音", "Groq 額度用完，請稍後再試"]
+        for (failure, message) in zip([RecordingSession.Failure.timeout, .unauthorized, .noSpeech, .rateLimited(retryAfter: nil)], messages) {
             let old = UUID(); var session = uploading(id: old)
             session.fail(id: old, reason: failure)
             XCTAssertEqual(session.state, .error(failure)); XCTAssertEqual(failure.message, message)
@@ -139,7 +139,7 @@ final class VoiceFlowTests: XCTestCase {
         var session = uploading(id: id)
         XCTAssertTrue(session.receive(id: id, text: "第一筆", documentIdentifier: document))
         XCTAssertFalse(session.receive(id: id, text: "重複結果"))
-        session.fail(id: id, reason: .rateLimited)
+        session.fail(id: id, reason: .rateLimited(retryAfter: nil))
         XCTAssertEqual(session.consume(id: id), "第一筆")
     }
 

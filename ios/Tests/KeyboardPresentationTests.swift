@@ -200,7 +200,7 @@ final class KeyboardPresentationTests: XCTestCase {
             (.readyToInsert(automatically: false), .pending),
             (.readyToInsert(automatically: true), .pending), (.inserted, .inserted),
             (.error(.timeout), .none), (.error(.unauthorized), .none),
-            (.error(.noSpeech), .none), (.error(.rateLimited), .none),
+            (.error(.noSpeech), .none), (.error(.rateLimited(retryAfter: nil)), .none),
         ]
         for (state, badge) in pairs {
             XCTAssertEqual(KeyboardPresentation.badge(for: state), badge)
@@ -484,7 +484,7 @@ final class KeyboardSurfaceTests: XCTestCase {
 
     func testErrorActionsKeepRetryBetweenPeriodAndDelete() throws {
         for width: CGFloat in [320, 393, 768, 1024] {
-            for failure in RecordingSession.Failure.allCases {
+            for failure in [RecordingSession.Failure.timeout, .unauthorized, .noSpeech, .rateLimited(retryAfter: nil)] {
                 let surface = surface(width: width, state: .error(failure))
                 let keys = descendants(surface, of: KeyboardKey.self)
                 let abandon = try XCTUnwrap(keys.first { $0.accessibilityLabel == "放棄" })

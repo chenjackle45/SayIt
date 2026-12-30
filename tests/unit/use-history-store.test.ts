@@ -108,6 +108,8 @@ describe("useHistoryStore", () => {
         "success", // status
         0, // isEditMode: false → 0
         null, // editSourceText
+        null, // failure_kind
+        null, // failure_status
       ]);
     });
 

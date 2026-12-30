@@ -57,7 +57,7 @@ class GroqTranscriptionClient(
 
             client.newCall(request).executeRecording(errors, "語音轉文字") { response ->
                 val body = response.body?.string().orEmpty()
-                val text = parseResponse(body, response.code)
+                val text = parseResponse(body, response.code, response.header("retry-after"))
                 TranscriptionResult(
                     text = text,
                     transcribeMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L),
@@ -89,11 +89,24 @@ class GroqTranscriptionClient(
             .retryOnConnectionFailure(false)
             .build()
 
-        fun parseResponse(body: String, statusCode: Int): String {
+        /** 429 的說明，三端同一句。Groq 沒給可用的等待秒數就不寫時間；時間一律進位，不叫人太早重試。 */
+        fun quotaMessage(retryAfter: String?): String {
+            val seconds = retryAfter?.trim()?.toLongOrNull()?.takeIf { it >= 0 } ?: return SessionFailure.RATE_LIMITED.message
+            val minutes = seconds / 60 + if (seconds % 60 > 0) 1 else 0
+            val wait = when {
+                seconds < 60 -> "${seconds.coerceAtLeast(1)} 秒"
+                minutes < 60 -> "$minutes 分鐘"
+                minutes % 60 == 0L -> "${minutes / 60} 小時"
+                else -> "${minutes / 60} 小時 ${minutes % 60} 分鐘"
+            }
+            return "Groq 額度用完，約 ${wait}後可再試"
+        }
+
+        fun parseResponse(body: String, statusCode: Int, retryAfter: String? = null): String {
             when (statusCode) {
                 in 200..299 -> Unit
                 401 -> throw GroqHttpException(401, SessionFailure.UNAUTHORIZED, "金鑰無效（401），請在主 App 重新設定")
-                429 -> throw GroqHttpException(429, SessionFailure.RATE_LIMITED, "Groq 請求過多或額度已用完（429），請稍後再試")
+                429 -> throw GroqHttpException(429, SessionFailure.RATE_LIMITED, quotaMessage(retryAfter))
                 in 500..599 -> throw GroqHttpException(statusCode, SessionFailure.SERVER_ERROR, "Groq 服務暫時異常（$statusCode），請稍後再試")
                 else -> throw GroqHttpException(statusCode, SessionFailure.UNKNOWN, "Groq 請求失敗（HTTP $statusCode）")
             }

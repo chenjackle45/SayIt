@@ -1,6 +1,7 @@
 import { fetch } from "@tauri-apps/plugin-http";
 import type { ChatUsageData, EnhanceResult } from "../types/transcription";
 import { DEFAULT_LLM_MODEL_ID } from "./modelRegistry";
+import { recordGroqResponse, type GroqQuotaInfo } from "./groqQuota";
 import {
   buildFetchParams,
   parseProviderResponse,
@@ -28,6 +29,8 @@ export class EnhancerApiError extends Error {
     public statusCode: number,
     statusText: string,
     public body: string,
+    /** 只有 Groq 回 429 時才有 */
+    public groqQuota: GroqQuotaInfo | null = null,
   ) {
     super(`Enhancement API error: ${statusCode} ${statusText}`);
     this.name = "EnhancerApiError";
@@ -139,6 +142,7 @@ export async function enhanceText(
   }
 
   const { providerId, url, init } = buildEnhanceRequest(rawText, apiKey, options);
+  const sentAt = Date.now();
   const response = await withTimeout(
     fetch(url, {
       ...init,
@@ -148,6 +152,8 @@ export async function enhanceText(
     options?.signal,
   );
 
+  const groqQuota = recordGroqResponse(providerId, options?.modelId ?? DEFAULT_LLM_MODEL_ID, sentAt, response);
+
   if (!response.ok) {
     let errorBody = "";
     try {
@@ -155,7 +161,7 @@ export async function enhanceText(
     } catch {
       // ignore
     }
-    throw new EnhancerApiError(response.status, response.statusText, errorBody);
+    throw new EnhancerApiError(response.status, response.statusText, errorBody, groqQuota);
   }
 
   const json = await response.json();

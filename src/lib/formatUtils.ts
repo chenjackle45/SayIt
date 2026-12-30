@@ -43,6 +43,12 @@ export function formatDurationFromMs(ms: number): string {
     : t("format.hours", { count: hours });
 }
 
+/** 還要等多久：一律進位，不會叫人太早重試（「45 秒」「15 分鐘」「1 小時 5 分鐘」） */
+export function formatWaitTime(ms: number): string {
+  if (ms < 60_000) return t("format.seconds", { count: Math.max(1, Math.ceil(ms / 1000)) });
+  return formatDurationFromMs(Math.ceil(ms / 60_000) * 60_000);
+}
+
 /** 格式化毫秒為短時間格式（如「1:30」或「45 秒」） */
 export function formatDuration(ms: number): string {
   const seconds = Math.round(ms / 1000);

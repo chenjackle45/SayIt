@@ -9,12 +9,16 @@ vi.mock("../../src/composables/useTauriEvents", () => ({
   listenToEvent: vi.fn().mockResolvedValue(vi.fn()),
   TRANSCRIPTION_COMPLETED: "transcription:completed",
   HISTORY_CHANGED: "history:changed",
+  QUOTA_CHANGED: "quota:changed",
 }));
 
 const invokeMock = vi.fn().mockResolvedValue(undefined);
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
+
+const openMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock("@tauri-apps/plugin-shell", () => ({ open: openMock }));
 
 vi.mock("../../src/lib/sentry", () => ({ captureError: vi.fn() }));
 
@@ -475,6 +479,101 @@ describe("RecordsView 重試（沿用歷史頁的禁用條件）", () => {
 
     await wrapper.find('[data-testid="row-retry"]').trigger("click");
     expect(historyState.retranscribeRecord).toHaveBeenCalledWith(failed);
+    wrapper.unmount();
+  });
+});
+
+describe("RecordsView Groq 額度", () => {
+  function quota(overrides: Record<string, unknown>) {
+    return {
+      "whisper-large-v3": {
+        limitRequests: 100, remainingRequests: 87, resetAt: null, blockedUntil: null, isWaitKnown: false,
+        ...overrides,
+      },
+    };
+  }
+
+  async function quotaText(groqQuotaByModel: unknown, recentUsageByModel: unknown = {}) {
+    historyState = makeHistory([]);
+    Object.assign(historyState.dashboardStats as object, { groqQuotaByModel, recentUsageByModel });
+    const wrapper = mountRecords();
+    await flushPromises();
+    const text = wrapper.find('[data-testid="records-quota"]').text();
+    wrapper.unmount();
+    return text;
+  }
+
+  it("[P0] 被 429 擋住時不顯示剩餘百分比，改說用完與多久後再試", async () => {
+    const text = await quotaText(quota({ blockedUntil: Date.now() + 864_000, isWaitKnown: true }));
+    expect(text).toContain("Groq 額度用完，約 15 分鐘後可再試");
+    expect(text).not.toMatch(/剩 \d+%/);
+  });
+
+  it("[P0] 剩最少的是本機估算的錄音長度時，主列標明這台估算", async () => {
+    const usage = { "whisper-large-v3": { requestCount: 3, totalTokens: 0, billedAudioMs: 1_620_000, lastHourBilledAudioMs: 1_620_000 } };
+    expect(await quotaText(quota({}), usage)).toContain("免費額度 剩 10%（這台估算）");
+  });
+
+  it("[P0] 剩最少的是 Groq 回報的次數時，不標估算", async () => {
+    const text = await quotaText(quota({ remainingRequests: 12 }));
+    expect(text).toContain("免費額度 剩 12%");
+    expect(text).not.toContain("估算");
+  });
+
+  it("[P0] 失敗記錄說明額度用完、附 HTTP 狀態，可打開 Groq 後台", async () => {
+    historyState = makeHistory([
+      createRecord({ status: "failed", rawText: "", failure: { kind: "rate_limited", status: 429 } }),
+    ]);
+    const wrapper = mountRecords();
+    await flushPromises();
+    const box = wrapper.find('[data-testid="failed-box"]');
+    expect(box.text()).toContain("Groq 額度用完，這段沒有轉成文字 (HTTP 429)");
+    await box.find('[data-testid="groq-upgrade"]').trigger("click");
+    expect(openMock).toHaveBeenCalledWith("https://console.groq.com/settings/billing/plans");
+    wrapper.unmount();
+  });
+
+  it("[P0] 用量或額度寫入後重算；頁面開著每分鐘也重算", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const { listenToEvent } = await import("../../src/composables/useTauriEvents");
+    vi.mocked(listenToEvent).mockClear();
+    historyState = makeHistory([]);
+    const wrapper = mountRecords();
+    await flushPromises();
+    const refresh = vi.mocked(historyState.refreshDashboard as () => Promise<void>);
+    refresh.mockClear();
+    const listener = vi.mocked(listenToEvent).mock.calls.find(([name]) => name === "quota:changed")![1];
+    listener({} as never);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(60_000);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
+    vi.useRealTimers();
+  });
+
+  it("[P1] 重試的「多久後再試」在額度恢復後收掉", async () => {
+    historyState = makeHistory([createRecord({ status: "failed", rawText: "" })]);
+    const stats = historyState.dashboardStats as Record<string, unknown>;
+    stats.groqQuotaByModel = quota({ blockedUntil: Date.now() + 60_000, isWaitKnown: true });
+    historyState.retranscribeRecord = vi.fn().mockResolvedValue({ ok: false, errorMessage: "Groq 額度用完，約 1 分鐘後可再試" });
+    const wrapper = mountRecords();
+    await flushPromises();
+    await wrapper.find('[data-testid="detail-retry"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="retry-error"]').text()).toContain("約 1 分鐘後可再試");
+    stats.groqQuotaByModel = quota({});
+    await flushPromises();
+    expect(wrapper.find('[data-testid="retry-error"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("[P1] 沒有原因的舊失敗記錄不多說，也不提 Groq 升級", async () => {
+    historyState = makeHistory([createRecord({ status: "failed", rawText: "" })]);
+    const wrapper = mountRecords();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="failed-box"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="failure-reason"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="groq-upgrade"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

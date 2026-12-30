@@ -518,6 +518,22 @@ async function doInitializeDatabase(): Promise<Database> {
     INSERT OR IGNORE INTO schema_version (version) VALUES (10);
   `);
 
+  // Migration v11：失敗原因（只存代碼與 HTTP 狀態）與 Groq 額度狀態。每步可重跑，版本最後寫。
+  await addColumnIfNotExists(connection, "transcriptions", "failure_kind TEXT");
+  await addColumnIfNotExists(connection, "transcriptions", "failure_status INTEGER");
+  await connection.execute(`
+    CREATE TABLE IF NOT EXISTS groq_quota (
+      model TEXT PRIMARY KEY,
+      limit_requests INTEGER,
+      remaining_requests INTEGER,
+      reset_at INTEGER,
+      blocked_until INTEGER,
+      is_wait_known INTEGER NOT NULL DEFAULT 0,
+      sent_at INTEGER NOT NULL
+    );
+    INSERT OR IGNORE INTO schema_version (version) VALUES (11);
+  `);
+
   // 只有全部 schema 建立成功才設定 singleton
   db = connection;
   console.log("[database] SQLite initialized with WAL mode");

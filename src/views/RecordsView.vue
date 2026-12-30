@@ -4,15 +4,17 @@ import { useI18n } from "vue-i18n";
 import { useFeedbackMessage } from "../composables/useFeedbackMessage";
 import { useMediaQuery } from "@vueuse/core";
 import { invoke } from "@tauri-apps/api/core";
+import { open as openExternalUrl } from "@tauri-apps/plugin-shell";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { useHistoryStore } from "../stores/useHistoryStore";
 import {
   listenToEvent,
+  QUOTA_CHANGED,
   TRANSCRIPTION_COMPLETED,
 } from "../composables/useTauriEvents";
 import { useQuotaSummary } from "../composables/useQuotaSummary";
 import { groupRecordsByDay } from "../composables/useRecordGroups";
-import type { TranscriptionRecord } from "../types/transcription";
+import type { TranscriptionFailureKind, TranscriptionRecord } from "../types/transcription";
 import {
   getDisplayText,
   formatDuration,
@@ -61,7 +63,9 @@ const {
   quotaDimensionList,
   hasFreeQuota,
   paidUsageList,
-  quotaRemainingPercent,
+  isQuotaBlocked,
+  quotaBlockedLabel,
+  quotaLeftLabel,
   quotaBottleneckLabel,
   quotaBarColorClass,
 } = useQuotaSummary();
@@ -73,7 +77,7 @@ const searchInput = ref("");
 const selectedId = ref<string | null>(null);
 const showRawText = ref(false);
 const copiedKey = ref<string | null>(null);
-const retryError = ref<{ id: string; key: string } | null>(null);
+const retryError = ref<{ id: string; message: string; isQuota: boolean } | null>(null);
 const nowMs = ref(Date.now());
 const listRef = ref<HTMLElement | null>(null);
 const sentinelRef = ref<HTMLElement | null>(null);
@@ -97,6 +101,7 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 let observer: IntersectionObserver | null = null;
 let unlistenTranscriptionCompleted: UnlistenFn | null = null;
+let unlistenQuotaChanged: UnlistenFn | null = null;
 
 const retryingId = computed(() => historyStore.retryingId);
 const retryingAction = computed(() => historyStore.retryingAction);
@@ -108,6 +113,37 @@ const dayGroupList = computed(() =>
 const selectedRecord = computed(
   () => recordList.value.find((r) => r.id === selectedId.value) ?? null,
 );
+// 失敗原因沿用錄音提示框的文案；舊記錄與判斷不出原因的只顯示原本的說明
+const FAILURE_REASON_KEY_MAP: Partial<Record<TranscriptionFailureKind, string>> = {
+  rate_limited: "records.failedQuota",
+  invalid_key: "errors.transcription.invalidApiKey",
+  missing_key: "errors.apiKeyMissing",
+  keychain: "errors.keychainReadFailed",
+  invalid_audio: "errors.transcription.invalidAudio",
+  too_large: "errors.transcription.fileTooLarge",
+  server_error: "errors.transcription.serviceUnavailable",
+  http_error: "errors.transcription.failed",
+  network: "errors.network",
+  too_short: "voiceFlow.recordingTooShort",
+  no_speech: "voiceFlow.noSpeechDetected",
+  paste_failed: "voiceFlow.pasteFailed",
+  edit_failed: "voiceFlow.editFailed",
+};
+const failureReason = computed(() => {
+  const kind = selectedRecord.value?.failure?.kind;
+  const key = kind && FAILURE_REASON_KEY_MAP[kind];
+  return key ? t(key) : "";
+});
+
+const GROQ_PLANS_URL = "https://console.groq.com/settings/billing/plans";
+async function openGroqPlans() {
+  try {
+    await openExternalUrl(GROQ_PLANS_URL);
+  } catch (err) {
+    captureError(err, { source: "records-view", step: "open-groq-plans" });
+  }
+}
+
 const hasDistinctRawText = computed(() => {
   const r = selectedRecord.value;
   return !!r && r.wasEnhanced && !!r.processedText && r.processedText !== r.rawText;
@@ -265,7 +301,7 @@ async function handleRetranscribe(record: TranscriptionRecord) {
     feedback.show("success", t("records.retranscribed"));
     void historyStore.refreshDashboard();
   } else {
-    retryError.value = { id: record.id, key: result.errorKey ?? "history.retranscribeFailed" };
+    retryError.value = { id: record.id, message: result.errorMessage ?? t(result.errorKey ?? "history.retranscribeFailed"), isQuota: !!result.errorMessage };
   }
 }
 
@@ -277,9 +313,14 @@ async function handleReEnhance(record: TranscriptionRecord) {
     feedback.show("success", t("records.reEnhanced"));
     void historyStore.refreshDashboard();
   } else {
-    retryError.value = { id: record.id, key: result.errorKey ?? "history.reEnhanceFailed" };
+    retryError.value = { id: record.id, message: result.errorMessage ?? t(result.errorKey ?? "history.reEnhanceFailed"), isQuota: !!result.errorMessage };
   }
 }
+
+// 額度恢復後，「約 N 分鐘後可再試」就不對了
+watch(isQuotaBlocked, (isBlocked) => {
+  if (!isBlocked && retryError.value?.isQuota) retryError.value = null;
+});
 
 // ── 播放 ──
 
@@ -386,11 +427,9 @@ async function refreshAll() {
 
 // 主視窗常駐隱藏：隔天再打開時「今天」分組與統計要重算
 function handleWindowFocus() {
-  const previous = new Date(nowMs.value).toDateString();
   nowMs.value = Date.now();
-  if (new Date(nowMs.value).toDateString() !== previous) {
-    void historyStore.refreshDashboard();
-  }
+  // 額度是往回滾動 1 小時／24 小時，同一天內也會變
+  void historyStore.refreshDashboard();
 }
 
 // 列表沒選中（或選中的那筆已不在列表）就選第一筆
@@ -421,7 +460,12 @@ watch(isNarrow, (narrow) => {
   if (!narrow) isDetailDrawerOpen.value = false;
 });
 
+// 頁面一直開著時，最近 1 小時／24 小時的用量也會過期
+const QUOTA_REFRESH_MS = 60_000;
+let quotaRefreshTimer: ReturnType<typeof setInterval> | null = null;
+
 onMounted(async () => {
+  quotaRefreshTimer = setInterval(() => { void historyStore.refreshDashboard(); }, QUOTA_REFRESH_MS);
   window.addEventListener("focus", handleWindowFocus);
   try {
     await refreshAll();
@@ -441,12 +485,19 @@ onMounted(async () => {
     { root: listRef.value, threshold: 0 },
   );
   if (sentinelRef.value) observer.observe(sentinelRef.value);
+
+  // 用量與額度比記錄晚寫入，寫完再重算一次額度列
+  unlistenQuotaChanged = await listenToEvent(QUOTA_CHANGED, () => {
+    void historyStore.refreshDashboard();
+  });
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener("focus", handleWindowFocus);
   stopPlayback();
   unlistenTranscriptionCompleted?.();
+  unlistenQuotaChanged?.();
+  if (quotaRefreshTimer) clearInterval(quotaRefreshTimer);
   observer?.disconnect();
   if (searchTimer) clearTimeout(searchTimer);
   if (copiedTimer) clearTimeout(copiedTimer);
@@ -500,9 +551,9 @@ onBeforeUnmount(() => {
                 class="mr-3 h-6 gap-1.5 rounded-none border-r border-border px-0 pr-3 text-xs font-normal text-muted-foreground hover:bg-transparent hover:text-foreground"
                 data-testid="records-quota"
               >
-                <template v-if="hasFreeQuota">
+                <template v-if="isQuotaBlocked || hasFreeQuota">
                   <span class="inline-block h-1.5 w-1.5 rounded-full" :class="quotaBarColorClass" />
-                  {{ $t("records.quotaLeft", { pct: `${Math.round(quotaRemainingPercent * 100)}%` }) }}
+                  <span :class="{ 'text-destructive': isQuotaBlocked }">{{ isQuotaBlocked ? quotaBlockedLabel : quotaLeftLabel }}</span>
                 </template>
                 <template v-else>{{ $t("dashboard.dailyUsage") }}</template>
                 <Badge v-if="hasAnyPaidProvider" variant="secondary" class="h-4 px-1.5 text-[10px]">{{ $t("dashboard.billedPlan") }}</Badge>
@@ -510,15 +561,16 @@ onBeforeUnmount(() => {
             </TooltipTrigger>
             <TooltipContent class="w-72 border border-border bg-popover p-3 text-popover-foreground" side="bottom" :side-offset="6" hide-arrow>
               <p class="mb-2 text-xs font-medium">{{ hasFreeQuota ? $t("dashboard.dailyQuotaDetail") : $t("dashboard.dailyUsage") }}</p>
-              <p v-if="hasFreeQuota" class="mb-2 truncate text-xs text-muted-foreground">{{ quotaBottleneckLabel }}</p>
+              <p v-if="isQuotaBlocked" class="mb-2 text-xs text-destructive">{{ quotaBlockedLabel }}</p>
+              <p v-if="hasFreeQuota" class="mb-2 text-xs text-muted-foreground">{{ quotaBottleneckLabel }}</p>
               <div v-if="hasFreeQuota" class="space-y-2">
                 <div v-for="(dim, idx) in quotaDimensionList" :key="idx">
                   <div class="flex items-center justify-between text-xs">
                     <span class="text-muted-foreground">{{ dim.label }}</span>
-                    <span class="font-medium">{{ Math.round(Math.max(0, dim.remaining) * 100) }}%</span>
+                    <span class="font-medium">{{ dim.remainingPercent }}%</span>
                   </div>
                   <div class="mt-0.5 h-1 w-full rounded-full bg-muted">
-                    <div class="h-full rounded-full" :class="quotaBarColorClass" :style="{ width: `${Math.round(Math.max(0, dim.remaining) * 100)}%` }" />
+                    <div class="h-full rounded-full" :class="quotaBarColorClass" :style="{ width: `${dim.remainingPercent}%` }" />
                   </div>
                 </div>
               </div>
@@ -698,9 +750,22 @@ onBeforeUnmount(() => {
             <AlertCircle class="mt-0.5 h-4 w-4 shrink-0" />
             <div>
               <p class="font-semibold">{{ $t("history.failedBadge") }}</p>
+              <p v-if="failureReason" class="mt-0.5 text-foreground" data-testid="failure-reason">
+                {{ failureReason }}<template v-if="selectedRecord.failure?.status">{{ ` (HTTP ${selectedRecord.failure.status})` }}</template>
+              </p>
               <p class="mt-0.5 text-foreground">
                 {{ selectedRecord.audioFilePath ? $t("records.failedHint") : $t("records.failedNoAudio") }}
               </p>
+              <Button
+                v-if="selectedRecord.failure?.kind === 'rate_limited'"
+                variant="link"
+                size="sm"
+                class="mt-1 h-auto whitespace-normal p-0 text-left text-xs"
+                data-testid="groq-upgrade"
+                @click="openGroqPlans"
+              >
+                {{ $t("records.groqUpgrade") }}
+              </Button>
             </div>
           </div>
 
@@ -798,7 +863,7 @@ onBeforeUnmount(() => {
           </div>
 
           <p v-if="retryError && retryError.id === selectedRecord.id" class="text-xs text-destructive" data-testid="retry-error">
-            {{ $t(retryError.key) }}
+            {{ retryError.message }}
           </p>
 
           <!-- meta：耗時有值才顯示 -->

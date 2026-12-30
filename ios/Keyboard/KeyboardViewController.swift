@@ -408,7 +408,9 @@ final class KeyboardViewController: UIInputViewController {
                         }
                     } else if let http = response as? HTTPURLResponse, let data {
                         if http.statusCode == 401 { self.recording.fail(id: id, reason: .unauthorized) }
-                        else if http.statusCode == 429 { self.recording.fail(id: id, reason: .rateLimited) }
+                        else if http.statusCode == 429 {
+                            self.recording.fail(id: id, reason: .rateLimited(retryAfter: http.value(forHTTPHeaderField: "retry-after")))
+                        }
                         else {
                             do {
                                 let text = try GroqTranscription.readResponse(data: data, status: http.statusCode)

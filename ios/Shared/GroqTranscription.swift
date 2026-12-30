@@ -112,11 +112,24 @@ enum GroqTranscription {
         var errorDescription: String? { message }
     }
 
+    /// 429 的說明，三端同一句。Groq 沒給可用的等待秒數就不寫時間；時間一律進位，不叫人太早重試。
+    static func quotaMessage(retryAfter: String?) -> String {
+        guard let seconds = retryAfter.flatMap({ Int($0.trimmingCharacters(in: .whitespaces)) }), seconds >= 0 else {
+            return "Groq 額度用完，請稍後再試"
+        }
+        let minutes = seconds / 60 + (seconds % 60 > 0 ? 1 : 0)
+        let wait: String
+        if seconds < 60 { wait = "\(max(1, seconds)) 秒" }
+        else if minutes < 60 { wait = "\(minutes) 分鐘" }
+        else { wait = minutes % 60 == 0 ? "\(minutes / 60) 小時" : "\(minutes / 60) 小時 \(minutes % 60) 分鐘" }
+        return "Groq 額度用完，約 \(wait)後可再試"
+    }
+
     static func readResponse(data: Data, status: Int) throws -> String {
         switch status {
         case 200..<300: break
         case 401: throw Failure(message: "金鑰無效（401），請在主 App 重新設定")
-        case 429: throw Failure(message: "Groq 請求過多或額度已用完（429），請稍後再試")
+        case 429: throw Failure(message: quotaMessage(retryAfter: nil))
         case 500...599: throw Failure(message: "Groq 服務暫時異常（\(status)），請稍後再試")
         default: throw Failure(message: "Groq 請求失敗（HTTP \(status)）")
         }

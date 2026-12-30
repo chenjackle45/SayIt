@@ -2,6 +2,7 @@ import { fetch } from "@tauri-apps/plugin-http";
 import i18n from "../i18n";
 import type { VocabularyEntry } from "../types/vocabulary";
 import { buildFetchParams, getProviderTimeout, parseProviderResponse } from "./llmProvider";
+import { recordGroqResponse } from "./groqQuota";
 import type { LlmProviderId } from "./modelRegistry";
 
 export function buildCleanupCandidates(entries: VocabularyEntry[], appliedIds: string[]) {
@@ -42,7 +43,9 @@ export async function requestCleanup(terms: string[], provider: LlmProviderId, m
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 60_000);
   try {
+    const sentAt = Date.now();
     const response = await fetch(url, { ...init, signal: controller.signal, connectTimeout: getProviderTimeout(provider) });
+    recordGroqResponse(provider, model, sentAt, response);
     if (!response.ok) throw new Error(i18n.global.t(response.status === 429
       ? "dictionary.cleanup.rateLimited" : "dictionary.cleanup.requestFailed"));
     const data = await response.json();

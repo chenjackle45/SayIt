@@ -52,7 +52,7 @@ describe("migration v9（真 SQLite）", () => {
     await initialize();
     state.connection.exec("INSERT INTO vocabulary (id, term) VALUES ('m', 'Tauri')");
     expect(row("Tauri")).toMatchObject({ correction_count: 0, last_corrected_at: null });
-    expect(state.connection.prepare("SELECT MAX(version) AS version FROM schema_version").get()).toMatchObject({ version: 10 });
+    expect(state.connection.prepare("SELECT MAX(version) AS version FROM schema_version").get()).toMatchObject({ version: 11 });
     expect(() => state.connection.exec("INSERT INTO vocabulary_replacements (id, vocabulary_id, misheard, status) VALUES ('bad', 'm', '陶里', 'invalid')")).toThrow(/CHECK/);
   });
   it("v8升級：只有AI回填1；時間是遷移當下，非created_at", async () => {

@@ -25,7 +25,13 @@ const h = vi.hoisted(() => {
     getAiPromptLocale: () => "ja",
     promptMode: "minimal",
   };
+  class EnhancerApiError extends Error {
+    constructor(public statusCode: number, message: string, public body: string, public groqQuota: unknown = null) {
+      super(message);
+    }
+  }
   return {
+    EnhancerApiError,
     mockEmitToWindow: vi.fn().mockResolvedValue(undefined),
     mockDbExecute,
     mockInvoke,
@@ -45,10 +51,12 @@ vi.mock("../../src/composables/useTauriEvents", () => ({
   emitToWindow: h.mockEmitToWindow,
   TRANSCRIPTION_COMPLETED: "transcription:completed",
   HISTORY_CHANGED: "history:changed",
+  QUOTA_CHANGED: "quota:changed",
 }));
 vi.mock("../../src/lib/sentry", () => ({ captureError: vi.fn() }));
 vi.mock("../../src/lib/enhancer", () => ({
   enhanceWithAnomalyGuard: h.mockEnhanceGuard,
+  EnhancerApiError: h.EnhancerApiError,
 }));
 vi.mock("../../src/lib/transcriptTextTransforms", () => ({
   applyTranscriptTextTransforms: h.mockTransform,
@@ -581,6 +589,37 @@ describe("useHistoryStore retry", () => {
     expect(await store.reEnhanceRecord(record)).toMatchObject({ ok: false, errorKey: "errors.apiKeyMissing" });
     h.settingsStub.readApiKeyForRequest.mockRejectedValueOnce(new ApiKeyReadError("-34018"));
     expect(await store.retranscribeRecord(createRecord())).toMatchObject({ ok: false, errorKey: "errors.keychainReadFailed" });
+  });
+
+  describe("Groq 額度與失敗原因", () => {
+    const failed = () => createRecord({ status: "failed", rawText: "", failure: { kind: "network", status: null } });
+    const failureWrites = () =>
+      h.mockDbExecute.mock.calls.filter(([sql]) => String(sql).includes("SET failure_kind = $1")).map(([, params]) => params);
+
+    it("重新辨識又遇到 429：說明多久後再試，並把失敗原因換成額度用完", async () => {
+      h.mockInvoke.mockRejectedValueOnce('Groq API returned error (429): {"retryAfter":"864"}');
+      const result = await useHistoryStore().retranscribeRecord(failed());
+      expect(result.errorMessage).toContain("15");
+      expect(failureWrites()).toEqual([["rate_limited", 429, "rec-1"]]);
+    });
+
+    it("重新辨識有送出但沒有內容：失敗原因換成沒聽到聲音", async () => {
+      h.mockInvoke.mockResolvedValueOnce({ rawText: "", transcriptionDurationMs: 1, noSpeechProbability: 1, peakEnergyLevel: 0, rmsEnergyLevel: 0 });
+      await useHistoryStore().retranscribeRecord(failed());
+      expect(failureWrites()).toEqual([["no_speech", null, "rec-1"]]);
+    });
+
+    it("成功記錄重新辨識失敗，不寫失敗原因", async () => {
+      h.mockInvoke.mockRejectedValueOnce("Groq API returned error (429): {}");
+      await useHistoryStore().retranscribeRecord(createRecord({ status: "success", rawText: "原文" }));
+      expect(failureWrites()).toEqual([]);
+    });
+
+    it("重新整理遇到 Groq 429：說明多久後再試", async () => {
+      h.mockEnhanceGuard.mockRejectedValueOnce(new h.EnhancerApiError(429, "x", "", { retryAfterSecs: 864 }));
+      const result = await useHistoryStore().reEnhanceRecord(createRecord({ status: "success", rawText: "原始內容" }));
+      expect(result.errorMessage).toContain("15");
+    });
   });
 
 });

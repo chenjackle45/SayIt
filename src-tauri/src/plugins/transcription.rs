@@ -75,6 +75,33 @@ impl serde::Serialize for TranscriptionError {
 
 // ========== Result Types ==========
 
+/// Groq 額度標頭的原始文字，由前端 `groqQuota.ts` 解析；缺哪個就是 None。
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroqRateLimit {
+    pub limit_requests: Option<String>,
+    pub remaining_requests: Option<String>,
+    pub reset_requests: Option<String>,
+    pub retry_after: Option<String>,
+}
+
+impl GroqRateLimit {
+    fn from_headers(headers: &reqwest::header::HeaderMap) -> Self {
+        let read = |name: &str| {
+            headers
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string)
+        };
+        Self {
+            limit_requests: read("x-ratelimit-limit-requests"),
+            remaining_requests: read("x-ratelimit-remaining-requests"),
+            reset_requests: read("x-ratelimit-reset-requests"),
+            retry_after: read("retry-after"),
+        }
+    }
+}
+
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TranscriptionResult {
@@ -90,6 +117,8 @@ pub struct TranscriptionResult {
     // recorder's StopRecordingResult instead).
     pub peak_energy_level: f32,
     pub rms_energy_level: f32,
+    /// 本機判定無人聲、沒有送出時為 None
+    pub rate_limit: Option<GroqRateLimit>,
 }
 
 // ========== Groq API Response ==========
@@ -160,7 +189,7 @@ fn retry_wait_secs(kind: &FailureKind, attempt: u32) -> Option<u64> {
 
 // ========== Shared Transcription Logic ==========
 
-/// 單次 API 嘗試：建 form → 送出 → 解析。回傳 (raw_text, no_speech_probability)
+/// 單次 API 嘗試：建 form → 送出 → 解析。回傳 (raw_text, no_speech_probability, 額度標頭)
 async fn attempt_transcription_request(
     wav_data: Vec<u8>,
     transcription_state: &TranscriptionState,
@@ -168,7 +197,7 @@ async fn attempt_transcription_request(
     vocabulary_term_list: Option<&[String]>,
     model: &str,
     language: Option<&str>,
-) -> Result<(String, f64), AttemptFailure> {
+) -> Result<(String, f64, GroqRateLimit), AttemptFailure> {
     let no_retry = |error: TranscriptionError| AttemptFailure {
         error,
         kind: FailureKind::NoRetry,
@@ -221,18 +250,20 @@ async fn attempt_transcription_request(
         }
     };
 
+    let rate_limit = GroqRateLimit::from_headers(response.headers());
+
     if !response.status().is_success() {
         let status = response.status().as_u16();
-        let retry_after_secs = parse_retry_after_secs(
+        let retry_after_secs = parse_retry_after_secs(rate_limit.retry_after.as_deref());
+        let body = if status == 429 {
+            // 429 只往前端傳額度標頭，不傳回應原文
+            serde_json::to_string(&rate_limit).unwrap_or_default()
+        } else {
             response
-                .headers()
-                .get("retry-after")
-                .and_then(|v| v.to_str().ok()),
-        );
-        let body = response
-            .text()
-            .await
-            .unwrap_or_else(|_| "Failed to read error body".to_string());
+                .text()
+                .await
+                .unwrap_or_else(|_| "Failed to read error body".to_string())
+        };
         let kind = match status {
             429 => FailureKind::RateLimited { retry_after_secs },
             // 5xx 刻意不採用 Retry-After，固定短 backoff 即可
@@ -267,7 +298,7 @@ async fn attempt_transcription_request(
         no_speech_probability
     };
 
-    Ok((raw_text, no_speech_probability))
+    Ok((raw_text, no_speech_probability, rate_limit))
 }
 
 async fn send_transcription_request(
@@ -325,7 +356,7 @@ async fn send_transcription_request(
         )
         .await
         {
-            Ok((raw_text, no_speech_probability)) => {
+            Ok((raw_text, no_speech_probability, rate_limit)) => {
                 // 成功時只計 HTTP（含重試等待）；無人聲時則計入 VAD 耗時。
                 let transcription_duration_ms = start_time.elapsed().as_secs_f64() * 1000.0;
                 log::info!(
@@ -339,6 +370,7 @@ async fn send_transcription_request(
                     // Live path doesn't compute energy here; retranscribe_from_file fills these in.
                     peak_energy_level: 0.0,
                     rms_energy_level: 0.0,
+                    rate_limit: Some(rate_limit),
                 });
             }
             Err(failure) => {
@@ -454,6 +486,7 @@ async fn transcribe_wav<
             no_speech_probability: 1.0,
             peak_energy_level: 0.0,
             rms_energy_level: 0.0,
+            rate_limit: None,
         });
     };
     sender(wav_data).await
@@ -741,6 +774,7 @@ mod tests {
             no_speech_probability: 0.01,
             peak_energy_level: 0.5,
             rms_energy_level: 0.1,
+            rate_limit: None,
         };
         let json = serde_json::to_string(&result).unwrap();
         assert!(json.contains("\"rawText\""));
@@ -759,6 +793,7 @@ mod tests {
             no_speech_probability: 0.01,
             peak_energy_level: 0.0,
             rms_energy_level: 0.0,
+            rate_limit: None,
         }
     }
 
@@ -953,6 +988,29 @@ mod tests {
     }
 
     // ========== Retry classification (gh-10) ==========
+
+    #[test]
+    fn test_groq_rate_limit_reads_headers_and_tolerates_missing() {
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert("x-ratelimit-limit-requests", "100".parse().unwrap());
+        headers.insert("x-ratelimit-remaining-requests", "0".parse().unwrap());
+        headers.insert("x-ratelimit-reset-requests", "14m24s".parse().unwrap());
+        headers.insert("retry-after", "864".parse().unwrap());
+        // 前端 groqQuota.ts 解析的就是這串文字；改欄位名兩邊要一起改
+        assert_eq!(
+            serde_json::to_string(&GroqRateLimit::from_headers(&headers)).unwrap(),
+            r#"{"limitRequests":"100","remainingRequests":"0","resetRequests":"14m24s","retryAfter":"864"}"#
+        );
+        assert_eq!(
+            GroqRateLimit::from_headers(&reqwest::header::HeaderMap::new()),
+            GroqRateLimit {
+                limit_requests: None,
+                remaining_requests: None,
+                reset_requests: None,
+                retry_after: None,
+            }
+        );
+    }
 
     #[test]
     fn test_parse_retry_after_secs() {

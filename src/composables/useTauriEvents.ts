@@ -8,6 +8,8 @@ export { listen as listenToEvent } from "@tauri-apps/api/event";
 
 export const VOICE_FLOW_STATE_CHANGED = "voice-flow:state-changed" as const;
 export const HISTORY_CHANGED = "history:changed" as const;
+/** 額度或用量寫進資料庫之後廣播；記錄頁收到就重算額度列 */
+export const QUOTA_CHANGED = "quota:changed" as const;
 export const TRANSCRIPTION_COMPLETED = "transcription:completed" as const;
 export const SETTINGS_UPDATED = "settings:updated" as const;
 export const VOCABULARY_CHANGED = "vocabulary:changed" as const;

@@ -1,6 +1,7 @@
 import type { SupportedLocale } from "../i18n/languageConfig";
 import { fetch } from "@tauri-apps/plugin-http";
 import { DEFAULT_LLM_MODEL_ID } from "./modelRegistry";
+import { recordGroqResponse } from "./groqQuota";
 import {
   buildFetchParams,
   parseProviderResponse,
@@ -137,12 +138,14 @@ export async function analyzeCorrections(
   const timeoutMs = getProviderTimeout(providerId);
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  const sentAt = Date.now();
   let response: Awaited<ReturnType<typeof fetch>>;
   try {
     response = await fetch(url, { ...init, signal: controller.signal });
   } finally {
     clearTimeout(timeoutId);
   }
+  recordGroqResponse(providerId, modelId, sentAt, response);
 
   if (!response.ok) {
     let errorBody = "";

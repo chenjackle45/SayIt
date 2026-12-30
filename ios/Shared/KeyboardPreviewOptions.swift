@@ -62,7 +62,7 @@ struct KeyboardPreviewFixture {
         case .voiceDone: state = .inserted; inputText = "明天下午三點的會議改到四樓會議室。"
         case .voiceErrorNet: state = .error(.timeout)
         case .voiceErrorKey: state = .error(.unauthorized)
-        case .voiceErrorRetry: state = .error(.rateLimited)
+        case .voiceErrorRetry: state = .error(.rateLimited(retryAfter: nil))
         case .typeABC: mode = .typing
         case .type123: mode = .typing; page = 1
         case .cardNoAccess: issue = .fullAccessRequired

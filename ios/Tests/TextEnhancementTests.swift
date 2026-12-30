@@ -221,6 +221,9 @@ final class TextEnhancementTests: XCTestCase {
                 XCTAssertThrowsError(try TextEnhancement.readResponse(data: data, status: status, provider: provider)) { XCTAssertEqual($0.localizedDescription, message) }
             }
         }
+        for (provider, message) in [(EnhancementProvider.groq, "Groq 額度用完，請稍後再試"), (.openai, "服務錯誤（HTTP 429）")] {
+            XCTAssertThrowsError(try TextEnhancement.readResponse(data: Data(), status: 429, provider: provider)) { XCTAssertEqual($0.localizedDescription, message) }
+        }
         for (provider, json) in [(EnhancementProvider.groq, "{}"), (.openai, "{\"choices\":[]}"), (.groq, "{\"choices\":[{\"message\":{}}]}"), (.anthropic, "{\"content\":[{\"type\":\"thinking\",\"text\":\"hidden\"}]}"), (.gemini, "{}"), (.gemini, "{\"candidates\":[{\"finishReason\":\"STOP\"}]}")] {
             XCTAssertEqual(try TextEnhancement.readResponse(data: Data(json.utf8), status: 200, provider: provider), "")
             let result = await TextEnhancement.process(raw: "原文", snapshot: .success(snapshot(provider)), read: { $0 == .enhanceConsent ? provider.rawValue : "k" }, isCurrent: { true }, hasFullAccess: { true }, send: { _ in (Data(json.utf8), 200) })

@@ -1,4 +1,5 @@
 import { toast } from "vue-sonner";
+import { clearGroqQuota } from "../lib/groqQuota";
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import { invoke } from "@tauri-apps/api/core";
@@ -708,6 +709,7 @@ export const useSettingsStore = defineStore("settings", () => {
         await store.save();
       }
       apiKey.value = trimmedKey;
+      await clearGroqQuota();
 
       const payload: SettingsUpdatedPayload = {
         key: "apiKey",
@@ -741,6 +743,7 @@ export const useSettingsStore = defineStore("settings", () => {
         await store.save();
       }
       apiKey.value = "";
+      await clearGroqQuota();
 
       const payload: SettingsUpdatedPayload = { key: "apiKey", value: "" };
       await emitEvent(SETTINGS_UPDATED, payload);

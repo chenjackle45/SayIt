@@ -1,6 +1,29 @@
+import type { GroqQuotaState } from "../lib/groqQuota";
 import type { TriggerMode } from "./index";
 
 export type TranscriptionStatus = "success" | "failed";
+
+export type TranscriptionFailureKind =
+  | "rate_limited"
+  | "invalid_key"
+  | "missing_key"
+  | "keychain"
+  | "invalid_audio"
+  | "too_large"
+  | "server_error"
+  | "http_error"
+  | "network"
+  | "too_short"
+  | "no_speech"
+  | "paste_failed"
+  | "edit_failed"
+  | "unknown";
+
+export interface TranscriptionFailure {
+  kind: TranscriptionFailureKind;
+  /** HTTP 狀態碼；不是 HTTP 錯誤時為 null */
+  status: number | null;
+}
 
 export interface TranscriptionRecord {
   id: string;
@@ -19,6 +42,8 @@ export interface TranscriptionRecord {
   status: TranscriptionStatus;
   isEditMode: boolean;
   editSourceText: string | null;
+  /** 失敗原因；成功記錄與 v11 以前的舊記錄沒有 */
+  failure?: TranscriptionFailure | null;
 }
 
 export interface DailyQuotaUsage {
@@ -30,6 +55,14 @@ export interface DailyQuotaUsage {
   vocabularyAnalysisTotalTokens: number;
 }
 
+/** 這台電腦最近 24 小時對某個模型送出的量（滾動計算，不在午夜歸零）。 */
+export interface GroqModelUsage {
+  requestCount: number;
+  totalTokens: number;
+  billedAudioMs: number;
+  lastHourBilledAudioMs: number;
+}
+
 export interface DashboardStats {
   totalTranscriptions: number;
   totalCharacters: number;
@@ -39,6 +72,8 @@ export interface DashboardStats {
   weekCharacters: number;
   estimatedTimeSavedMs: number;
   dailyQuotaUsage: DailyQuotaUsage;
+  recentUsageByModel: Record<string, GroqModelUsage>;
+  groqQuotaByModel: Record<string, GroqQuotaState>;
 }
 
 export type ApiType = "whisper" | "chat" | "vocabulary_analysis";

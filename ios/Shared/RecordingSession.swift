@@ -37,15 +37,17 @@ struct RecordingSession {
     static let editSuffix = "-edit"
     static let maximumSamples = 600 * sampleRate
 
-    enum Failure: CaseIterable {
-        case timeout, unauthorized, noSpeech, rateLimited
+    enum Failure: Equatable {
+        case timeout, unauthorized, noSpeech
+        /// Groq 回應的 `retry-after`，沒有就是 nil
+        case rateLimited(retryAfter: String?)
         var canRetry: Bool { true }
         var message: String {
             switch self {
             case .timeout: return "Groq 轉文字逾時，可重送同一段錄音"
             case .unauthorized: return "金鑰無效（401），請在 SayIt App 更換金鑰後重送"
             case .noSpeech: return "沒聽到內容，可重送或放棄這段錄音"
-            case .rateLimited: return "Groq 請求過多或額度已用完（429），請稍後重送"
+            case .rateLimited(let retryAfter): return GroqTranscription.quotaMessage(retryAfter: retryAfter)
             }
         }
     }

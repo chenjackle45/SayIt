@@ -4,6 +4,8 @@ import { defineStore } from "pinia";
 import { ref, watch } from "vue";
 import i18n from "../i18n";
 import type {
+  TranscriptionFailure,
+  TranscriptionFailureKind,
   TranscriptionRecord,
   DashboardStats,
   DailyQuotaUsage,
@@ -15,17 +17,24 @@ import type { TranscriptionResult } from "../types/audio";
 import type { TranscriptionCompletedPayload } from "../types/events";
 import { invoke } from "@tauri-apps/api/core";
 import { getDatabase } from "../lib/database";
-import { extractErrorMessage } from "../lib/errorUtils";
+import {
+  classifyTranscriptionFailure,
+  extractErrorMessage,
+  getEnhancementErrorMessage,
+  getTranscriptionErrorMessage,
+} from "../lib/errorUtils";
 import { captureError } from "../lib/sentry";
 import {
   calculateChatCostCeiling,
   calculateWhisperCostCeiling,
 } from "../lib/apiPricing";
 import {
+  EnhancerApiError,
   enhanceWithAnomalyGuard,
   type EnhanceWithGuardResult,
 } from "../lib/enhancer";
 import { applyTranscriptTextTransforms } from "../lib/transcriptTextTransforms";
+import { setGroqQuotaChangedNotifier, withGroqQuota } from "../lib/groqQuota";
 import { detectHallucination } from "../lib/hallucinationDetector";
 import { useSettingsStore } from "./useSettingsStore";
 import { useVocabularyStore } from "./useVocabularyStore";
@@ -34,6 +43,7 @@ import {
   listenToEvent,
   TRANSCRIPTION_COMPLETED,
   HISTORY_CHANGED,
+  QUOTA_CHANGED,
 } from "../composables/useTauriEvents";
 
 /** 歷史紀錄重試（重新辨識／重新整理）的結果；errorKey 為 i18n key，供 UI 顯示。 */
@@ -43,6 +53,8 @@ export interface HistoryRetryResult {
   ok: boolean;
   record?: TranscriptionRecord;
   errorKey?: string;
+  /** 已組好的說明（例如 Groq 額度用完、多久後再試）；有值時優先於 errorKey */
+  errorMessage?: string;
 }
 
 function notifyHistoryChanged() {
@@ -50,6 +62,13 @@ function notifyHistoryChanged() {
     captureError(error, { source: "history", step: "ios-snapshot-event" });
   });
 }
+
+function notifyQuotaChanged() {
+  void emitToWindow("main-window", QUOTA_CHANGED).catch((error) => {
+    captureError(error, { source: "history", step: "quota-event" });
+  });
+}
+setGroqQuotaChangedNotifier(notifyQuotaChanged);
 
 const PAGE_SIZE = 20;
 
@@ -75,6 +94,8 @@ interface RawTranscriptionRow {
   status: string;
   is_edit_mode: number;
   edit_source_text: string | null;
+  failure_kind: string | null;
+  failure_status: number | null;
 }
 
 function mapRowToRecord(row: RawTranscriptionRow): TranscriptionRecord {
@@ -95,21 +116,24 @@ function mapRowToRecord(row: RawTranscriptionRow): TranscriptionRecord {
     status: row.status as TranscriptionRecord["status"],
     isEditMode: row.is_edit_mode === 1,
     editSourceText: row.edit_source_text,
+    failure: row.failure_kind
+      ? { kind: row.failure_kind as TranscriptionFailureKind, status: row.failure_status }
+      : null,
   };
 }
 
 const TRANSCRIPTION_SELECT_COLUMNS = `id, timestamp, raw_text, processed_text,
          recording_duration_ms, transcription_duration_ms, enhancement_duration_ms,
          char_count, trigger_mode, was_enhanced, was_modified, created_at,
-         audio_file_path, status, is_edit_mode, edit_source_text`;
+         audio_file_path, status, is_edit_mode, edit_source_text, failure_kind, failure_status`;
 
 const INSERT_SQL = `
   INSERT INTO transcriptions (
     id, timestamp, raw_text, processed_text,
     recording_duration_ms, transcription_duration_ms, enhancement_duration_ms,
     char_count, trigger_mode, was_enhanced, was_modified,
-    audio_file_path, status, is_edit_mode, edit_source_text
-  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+    audio_file_path, status, is_edit_mode, edit_source_text, failure_kind, failure_status
+  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 `;
 
 const SELECT_ALL_SQL = `
@@ -145,13 +169,15 @@ const DASHBOARD_STATS_SQL = `
   WHERE status != 'failed'
 `;
 
+// 記錄可能在用量寫入前就被刪掉：沒有對應的記錄就不寫，避免留下孤兒或外鍵錯誤
 const INSERT_API_USAGE_SQL = `
   INSERT INTO api_usage (
     id, transcription_id, api_type, model,
     prompt_tokens, completion_tokens, total_tokens,
     prompt_time_ms, completion_time_ms, total_time_ms,
     audio_duration_ms, estimated_cost_ceiling
-  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+  ) SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+  WHERE EXISTS (SELECT 1 FROM transcriptions WHERE id = $2)
 `;
 
 const DAILY_QUOTA_USAGE_SQL = `
@@ -165,6 +191,32 @@ const DAILY_QUOTA_USAGE_SQL = `
   GROUP BY api_type
 `;
 
+// 額度估算：Groq 依模型分開算，時間往回滾動 24 小時／1 小時；每筆錄音至少算 10 秒
+const RECENT_USAGE_BY_MODEL_SQL = `
+  SELECT
+    model,
+    COUNT(*) as request_count,
+    COALESCE(SUM(total_tokens), 0) as total_tokens,
+    COALESCE(SUM(CASE WHEN api_type = 'whisper'
+      THEN MAX(COALESCE(audio_duration_ms, 0), 10000) END), 0) as billed_audio_ms,
+    COALESCE(SUM(CASE WHEN api_type = 'whisper' AND created_at > datetime('now', '-1 hour')
+      THEN MAX(COALESCE(audio_duration_ms, 0), 10000) END), 0) as last_hour_billed_audio_ms
+  FROM api_usage
+  WHERE created_at > datetime('now', '-1 day')
+  GROUP BY model
+`;
+
+const GROQ_QUOTA_SQL = `
+  SELECT model, limit_requests, remaining_requests, reset_at, blocked_until, is_wait_known
+  FROM groq_quota
+`;
+
+// 只更新仍是失敗的記錄：成功記錄重新辨識失敗時，原本的文字與狀態都不動
+const UPDATE_FAILURE_SQL = `
+  UPDATE transcriptions SET failure_kind = $1, failure_status = $2
+  WHERE id = $3 AND status = 'failed'
+`;
+
 
 const UPDATE_ON_RETRY_SUCCESS_SQL = `
   UPDATE transcriptions
@@ -174,7 +226,9 @@ const UPDATE_ON_RETRY_SUCCESS_SQL = `
       transcription_duration_ms = $3,
       enhancement_duration_ms = $4,
       was_enhanced = $5,
-      char_count = $6
+      char_count = $6,
+      failure_kind = NULL,
+      failure_status = NULL
   WHERE id = $7
 `;
 
@@ -187,7 +241,9 @@ const UPDATE_ON_RETRANSCRIBE_SQL = `
       enhancement_duration_ms = NULL,
       was_enhanced = 0,
       was_modified = NULL,
-      char_count = $3
+      char_count = $3,
+      failure_kind = NULL,
+      failure_status = NULL
   WHERE id = $4 AND raw_text = $5
 `;
 
@@ -249,6 +305,23 @@ interface DailyQuotaUsageRow {
   request_count: number;
   total_tokens: number;
   billed_audio_ms: number;
+}
+
+interface RecentUsageRow {
+  model: string;
+  request_count: number;
+  total_tokens: number;
+  billed_audio_ms: number;
+  last_hour_billed_audio_ms: number;
+}
+
+interface GroqQuotaRow {
+  model: string;
+  limit_requests: number | null;
+  remaining_requests: number | null;
+  reset_at: number | null;
+  blocked_until: number | null;
+  is_wait_known: number;
 }
 
 
@@ -379,6 +452,8 @@ export const useHistoryStore = defineStore("history", () => {
         record.status,
         record.isEditMode ? 1 : 0,
         record.editSourceText,
+        record.failure?.kind ?? null,
+        record.failure?.status ?? null,
       ]);
     } catch (err) {
       console.error(
@@ -426,17 +501,21 @@ export const useHistoryStore = defineStore("history", () => {
       vocabularyAnalysisRequestCount: 0,
       vocabularyAnalysisTotalTokens: 0,
     },
+    recentUsageByModel: {},
+    groqQuotaByModel: {},
   });
 
   async function fetchDashboardStats(): Promise<DashboardStats> {
     const db = getDatabase();
     const now = new Date();
-    const [statsRows, dailyQuotaUsage] = await Promise.all([
+    const [statsRows, dailyQuotaUsage, usageRows, quotaRows] = await Promise.all([
       db.select<DashboardStatsRow[]>(DASHBOARD_STATS_SQL, [
         getLocalDayStartMs(now),
         getLocalWeekStartMs(now),
       ]),
       fetchDailyQuotaUsage(),
+      db.select<RecentUsageRow[]>(RECENT_USAGE_BY_MODEL_SQL),
+      db.select<GroqQuotaRow[]>(GROQ_QUOTA_SQL),
     ]);
     const row = statsRows[0] ?? {
       total_count: 0,
@@ -461,6 +540,29 @@ export const useHistoryStore = defineStore("history", () => {
         ) - row.total_recording_duration_ms,
       ),
       dailyQuotaUsage,
+      recentUsageByModel: Object.fromEntries(
+        usageRows.map((r) => [
+          r.model,
+          {
+            requestCount: r.request_count,
+            totalTokens: r.total_tokens,
+            billedAudioMs: r.billed_audio_ms,
+            lastHourBilledAudioMs: r.last_hour_billed_audio_ms,
+          },
+        ]),
+      ),
+      groqQuotaByModel: Object.fromEntries(
+        quotaRows.map((r) => [
+          r.model,
+          {
+            limitRequests: r.limit_requests,
+            remainingRequests: r.remaining_requests,
+            resetAt: r.reset_at,
+            blockedUntil: r.blocked_until,
+            isWaitKnown: r.is_wait_known === 1,
+          },
+        ]),
+      ),
     };
   }
 
@@ -480,6 +582,7 @@ export const useHistoryStore = defineStore("history", () => {
       record.audioDurationMs,
       record.estimatedCostCeiling,
     ]);
+    notifyQuotaChanged();
   }
 
   async function fetchDailyQuotaUsage(): Promise<DailyQuotaUsage> {
@@ -513,9 +616,13 @@ export const useHistoryStore = defineStore("history", () => {
 
 
 
+  let dashboardRefreshId = 0;
   async function refreshDashboard() {
+    const refreshId = ++dashboardRefreshId;
     try {
-      dashboardStats.value = await fetchDashboardStats();
+      const stats = await fetchDashboardStats();
+      // 多處會同時觸發；較早開始、較晚查完的舊資料不能蓋掉新的
+      if (refreshId === dashboardRefreshId) dashboardStats.value = stats;
     } catch (err) {
       captureError(err, { source: "history", step: "fetch-stats" });
     }
@@ -585,6 +692,19 @@ export const useHistoryStore = defineStore("history", () => {
         emitErr,
       );
       captureError(emitErr, { source: "history", step: "update-retry-emit" });
+    }
+  }
+
+  /** 失敗記錄再試一次又失敗：換成最新的原因。寫不進去不影響使用者正在做的事。 */
+  async function updateTranscriptionFailure(id: string, failure: TranscriptionFailure): Promise<void> {
+    try {
+      await getDatabase().execute(UPDATE_FAILURE_SQL, [failure.kind, failure.status, id]);
+      const target = transcriptionList.value.find((r) => r.id === id);
+      if (target?.status === "failed") applyLocalRecordUpdate(id, { failure });
+      // 從錄音提示框重送時，清單在另一個視窗：請記錄頁重抓
+      if (!target) await emitToWindow("main-window", TRANSCRIPTION_COMPLETED, { id });
+    } catch (err) {
+      captureError(err, { source: "history", step: "update-failure" });
     }
   }
 
@@ -719,16 +839,23 @@ export const useHistoryStore = defineStore("history", () => {
 
     let result: TranscriptionResult;
     try {
-      result = await invoke<TranscriptionResult>("retranscribe_from_file", {
-        filePath: record.audioFilePath,
-        apiKey,
-        vocabularyTermList:
-          whisperTermList.length > 0 ? whisperTermList : null,
-        modelId: model,
-        language: settingsStore.getWhisperLanguageCode(),
-      });
+      result = await withGroqQuota(model, () =>
+        invoke<TranscriptionResult>("retranscribe_from_file", {
+          filePath: record.audioFilePath,
+          apiKey,
+          vocabularyTermList:
+            whisperTermList.length > 0 ? whisperTermList : null,
+          modelId: model,
+          language: settingsStore.getWhisperLanguageCode(),
+        }),
+      );
     } catch (err) {
       captureError(err, { source: "history", step: "retranscribe-invoke" });
+      const failure = classifyTranscriptionFailure(err);
+      if (record.status === "failed") void updateTranscriptionFailure(record.id, failure);
+      if (failure.kind === "rate_limited") {
+        return { ok: false, errorMessage: getTranscriptionErrorMessage(err) };
+      }
       return { ok: false, errorKey: err instanceof ApiKeyReadError || extractErrorMessage(err).includes("KEYCHAIN_READ_ERROR") ? "errors.keychainReadFailed" : "history.retranscribeFailed" };
     }
 
@@ -757,6 +884,7 @@ export const useHistoryStore = defineStore("history", () => {
       noSpeechProbability: result.noSpeechProbability,
     });
     if (isEmpty || hallucination.isHallucination) {
+      if (record.status === "failed") void updateTranscriptionFailure(record.id, { kind: "no_speech", status: null });
       return { ok: false, errorKey: "history.retranscribeFailed" };
     }
 
@@ -786,6 +914,7 @@ export const useHistoryStore = defineStore("history", () => {
       transcriptionDurationMs,
       enhancementDurationMs: null,
       charCount,
+      failure: null,
     });
     return { ok: true, record: updated };
   }
@@ -852,6 +981,9 @@ export const useHistoryStore = defineStore("history", () => {
       );
     } catch (err) {
       captureError(err, { source: "history", step: "reenhance" });
+      if (err instanceof EnhancerApiError && err.groqQuota) {
+        return { ok: false, errorMessage: getEnhancementErrorMessage(err) };
+      }
       if (extractErrorMessage(err) === "API Key not configured") return { ok: false, errorKey: "errors.apiKeyMissing" };
       return { ok: false, errorKey: err instanceof ApiKeyReadError || extractErrorMessage(err).includes("KEYCHAIN_READ_ERROR") ? "errors.keychainReadFailed" : "history.reEnhanceFailed" };
     }
@@ -955,6 +1087,7 @@ export const useHistoryStore = defineStore("history", () => {
     loadMore,
     addTranscription,
     updateTranscriptionOnRetrySuccess,
+    updateTranscriptionFailure,
     addApiUsage,
     fetchDashboardStats,
     refreshDashboard,

@@ -12,6 +12,7 @@ import {
   getEnhancementErrorMessage,
   getHotkeyErrorMessage,
   getMicrophoneErrorMessage,
+  classifyTranscriptionFailure,
   getTranscriptionErrorMessage,
 } from "../lib/errorUtils";
 import { captureError } from "../lib/sentry";
@@ -26,6 +27,7 @@ import i18n from "../i18n";
 import { useVocabularyStore } from "./useVocabularyStore";
 import { useHistoryStore } from "./useHistoryStore";
 import type {
+  TranscriptionFailure,
   TranscriptionRecord,
   ChatUsageData,
   ApiUsageRecord,
@@ -58,6 +60,7 @@ import {
   type CorrectionMonitorResultPayload,
   type VocabularyLearnedPayload,
 } from "../types/events";
+import { withGroqQuota } from "../lib/groqQuota";
 import {
   detectHallucination,
   detectEnhancementAnomaly,
@@ -415,6 +418,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     status: "success" | "failed";
     isEditMode?: boolean;
     editSourceText?: string | null;
+    failure?: TranscriptionFailure;
   }): TranscriptionRecord {
     const settingsStore = useSettingsStore();
     return {
@@ -437,6 +441,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       status: params.status,
       isEditMode: params.isEditMode ?? false,
       editSourceText: params.editSourceText ?? null,
+      failure: params.failure ?? null,
     };
   }
 
@@ -856,7 +861,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       return t("voiceFlow.hud.unenhanced.timeout");
     }
     if (error instanceof EnhancerApiError && error.statusCode === 429) {
-      return t("voiceFlow.hud.unenhanced.rateLimited");
+      return t(error.groqQuota ? "voiceFlow.hud.unenhanced.quotaExhausted" : "voiceFlow.hud.unenhanced.rateLimited");
     }
     return t("voiceFlow.hud.unenhanced.failed");
   }
@@ -897,7 +902,13 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       startCorrectionDetectionFlow(params.text, params.record.id);
     } catch (pasteError) {
       if (!params.skipRecordSaving) {
-        retryHintRecordSave = saveTranscriptionRecord({ ...params.record, status: "failed" });
+        const failedRecord: TranscriptionRecord = {
+          ...params.record,
+          status: "failed",
+          failure: { kind: "paste_failed", status: null },
+        };
+        retryHintRecordSave = saveTranscriptionRecord(failedRecord);
+        saveUsageAfterRecord(retryHintRecordSave, failedRecord, params.chatUsage, params.sentAudioDurationMs);
       }
       isRecording.value = false;
       failRecordingFlow(
@@ -908,8 +919,20 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     }
   }
 
-  function saveApiUsageRecordList(
+  /** 請求已經送出、但這一輪以失敗收尾：記錄存好後照樣補記用量。 */
+  function saveUsageAfterRecord(
+    recordSave: Promise<boolean>,
     record: TranscriptionRecord,
+    chatUsage: ChatUsageData | null,
+    sentAudioDurationMs?: number,
+  ) {
+    void recordSave.then((isSaved) => {
+      if (isSaved) saveApiUsageRecordList(record, chatUsage, sentAudioDurationMs);
+    });
+  }
+
+  function saveApiUsageRecordList(
+    record: Pick<TranscriptionRecord, "id" | "recordingDurationMs">,
     chatUsage: ChatUsageData | null,
     sentAudioDurationMs?: number,
   ) {
@@ -927,7 +950,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         );
     }
 
-    fireAndForget({
+    // 本機判定沒人聲就沒有送出，不算用量
+    if (sentAudioDurationMs !== 0) fireAndForget({
       id: crypto.randomUUID(),
       transcriptionId: record.id,
       apiType: "whisper",
@@ -1329,6 +1353,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
           wasEnhanced: false,
           audioFilePath,
           status: "failed",
+          failure: { kind: "too_short", status: null },
         });
         void saveTranscriptionRecord(failedRecord);
 
@@ -1349,12 +1374,15 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       const whisperTermList = await vocabularyStore.getWhisperTermList(settingsStore.isSmartDictionaryEnabled);
       const hasVocabulary = whisperTermList.length > 0;
 
-      const transcription = invoke<TranscriptionResult>("transcribe_audio", {
-        apiKey,
-        vocabularyTermList: hasVocabulary ? whisperTermList : null,
-        modelId: settingsStore.selectedWhisperModelId,
-        language: settingsStore.getWhisperLanguageCode(),
-      });
+      const modelId = settingsStore.selectedWhisperModelId;
+      const transcription = withGroqQuota(modelId, () =>
+        invoke<TranscriptionResult>("transcribe_audio", {
+          apiKey,
+          vocabularyTermList: hasVocabulary ? whisperTermList : null,
+          modelId,
+          language: settingsStore.getWhisperLanguageCode(),
+        }),
+      );
       if (recordingDurationMs >= 600000) {
         isTimeLimitReached.value = true;
         transitionTo("transcribing", t("voiceFlow.timeLimit"));
@@ -1380,8 +1408,10 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
           wasEnhanced: false,
           audioFilePath,
           status: "failed",
+          failure: { kind: "no_speech", status: null },
         });
         const failedRecordSave = saveTranscriptionRecord(failedRecord);
+        saveUsageAfterRecord(failedRecordSave, failedRecord, null, result.sentAudioDurationMs);
 
         // 設定重送狀態（空轉錄：主要重送目標）
         if (audioFilePath) {
@@ -1431,8 +1461,10 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
           wasEnhanced: false,
           audioFilePath,
           status: "failed",
+          failure: { kind: "no_speech", status: null },
         });
         const failedRecordSave = saveTranscriptionRecord(failedRecord);
+        saveUsageAfterRecord(failedRecordSave, failedRecord, null, result.sentAudioDurationMs);
 
         // 設定重送狀態
         if (audioFilePath) {
@@ -1686,6 +1718,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     } catch (error) {
       // ESC 後已開始新一輪時 isAborted 會被重設：舊輪的失敗不得打斷新一輪
       if (isAborted.value || stopEpoch !== recordingEpoch) return;
+      const failure = classifyTranscriptionFailure(error);
       // AC2: API 錯誤時仍寫入 failed 記錄（如果有 audioFilePath）
       if (audioFilePath) {
         const failedRecord = buildTranscriptionRecord({
@@ -1698,13 +1731,15 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
           wasEnhanced: false,
           audioFilePath,
           status: "failed",
+          failure,
         });
         const failedRecordSave = saveTranscriptionRecord(failedRecord);
 
         // 設定重送狀態（API 錯誤：暫時性問題，重送有意義）
         lastFailedTranscriptionId.value = transcriptionId;
         lastFailedAudioFilePath.value = audioFilePath;
-        retryHintRecordSave = failedRecordSave;
+        // 額度用完時留著原因與等待時間，不換成「辨識失敗・到記錄重試」（重試也沒用）
+        if (failure.kind !== "rate_limited") retryHintRecordSave = failedRecordSave;
         lastFailedRecordingDurationMs.value = recordingDurationMs;
         lastFailedPeakEnergyLevel.value = peakEnergyLevel;
         lastFailedRmsEnergyLevel.value = rmsEnergyLevel;
@@ -1759,11 +1794,12 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
           transcriptionDurationMs: params.transcriptionDurationMs,
           enhancementDurationMs: null, wasEnhanced: false, audioFilePath: params.audioFilePath,
           status: "failed", isEditMode: true, editSourceText: params.selectedText,
+          failure: { kind: "edit_failed", status: null },
         });
         // 不登記「到記錄重試」：歷史頁對編輯記錄停用重試
-        void saveTranscriptionRecord(failedRecord).then((saved) => {
-          if (saved) saveApiUsageRecordList(failedRecord, editResult.usage, params.sentAudioDurationMs);
-        });
+        saveUsageAfterRecord(
+          saveTranscriptionRecord(failedRecord), failedRecord, editResult.usage, params.sentAudioDurationMs,
+        );
         failRecordingFlow(
           t("voiceFlow.editFailed"),
           "useVoiceFlowStore: edit mode returned empty content",
@@ -1807,16 +1843,24 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       );
       captureError(editError, { source: "voice-flow", step: "edit-mode" });
 
-      retryHintRecordSave = saveTranscriptionRecord(buildTranscriptionRecord({
+      const failedRecord = buildTranscriptionRecord({
         id: params.transcriptionId, rawText: params.voiceInstruction, processedText: null,
         recordingDurationMs: params.recordingDurationMs,
         transcriptionDurationMs: params.transcriptionDurationMs,
         enhancementDurationMs: null, wasEnhanced: false, audioFilePath: params.audioFilePath,
         status: "failed", isEditMode: true, editSourceText: params.selectedText,
-      }));
+        failure: { kind: "edit_failed", status: editError instanceof EnhancerApiError ? editError.statusCode : null },
+      });
+      const isQuotaExhausted = editError instanceof EnhancerApiError && !!editError.groqQuota;
+      const failedRecordSave = saveTranscriptionRecord(failedRecord);
+      // 額度用完時留著原因與等待時間
+      if (!isQuotaExhausted) retryHintRecordSave = failedRecordSave;
+      saveUsageAfterRecord(failedRecordSave, failedRecord, null, params.sentAudioDurationMs);
       // 編輯失敗不貼上任何東西（避免語音指令覆蓋選取文字）
       failRecordingFlow(
-        editError instanceof ApiKeyReadError ? editError.message : t("voiceFlow.editFailed"),
+        isQuotaExhausted
+          ? getEnhancementErrorMessage(editError)
+          : editError instanceof ApiKeyReadError ? editError.message : t("voiceFlow.editFailed"),
         `useVoiceFlowStore: edit mode LLM call failed`,
         editError,
       );
@@ -1864,15 +1908,15 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       const whisperTermList = await vocabularyStore.getWhisperTermList(settingsStore.isSmartDictionaryEnabled);
       const hasVocabulary = whisperTermList.length > 0;
 
-      const result = await invoke<TranscriptionResult>(
-        "retranscribe_from_file",
-        {
+      const whisperModelId = settingsStore.selectedWhisperModelId;
+      const result = await withGroqQuota(whisperModelId, () =>
+        invoke<TranscriptionResult>("retranscribe_from_file", {
           filePath,
           apiKey,
           vocabularyTermList: hasVocabulary ? whisperTermList : null,
-          modelId: settingsStore.selectedWhisperModelId,
+          modelId: whisperModelId,
           language: settingsStore.getWhisperLanguageCode(),
-        },
+        }),
       );
       if (isAborted.value) return;
 
@@ -1882,6 +1926,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       writeInfoLog(`重送轉錄原文: "${result.rawText}"`);
 
       if (isEmptyTranscription(result.rawText)) {
+        saveApiUsageRecordList({ id: transcriptionId, recordingDurationMs }, null, result.sentAudioDurationMs);
         // 重送也失敗 → 不再提供重送
         transitionTo("error", t("voiceFlow.retryFailed"));
         playSoundIfEnabled("play_error_sound");
@@ -1903,6 +1948,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         writeInfoLog(
           `useVoiceFlowStore: retry hallucination detected (reason=${retryHallucinationResult.reason})`,
         );
+        saveApiUsageRecordList({ id: transcriptionId, recordingDurationMs }, null, result.sentAudioDurationMs);
         transitionTo("error", t("voiceFlow.retryFailed"));
         playSoundIfEnabled("play_error_sound");
         lastFailedAudioFilePath.value = null;
@@ -2120,7 +2166,9 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     } catch (error) {
       if (isAborted.value) return;
       // 重送也失敗（API 錯誤等）→ 不再提供重送
-      transitionTo("error", error instanceof ApiKeyReadError || extractErrorMessage(error).includes("KEYCHAIN_READ_ERROR") ? t("errors.keychainReadFailed") : t("voiceFlow.retryFailed"));
+      const failure = classifyTranscriptionFailure(error);
+      void useHistoryStore().updateTranscriptionFailure(transcriptionId, failure);
+      transitionTo("error", failure.kind === "keychain" || failure.kind === "rate_limited" ? getTranscriptionErrorMessage(error) : t("voiceFlow.retryFailed"));
       playSoundIfEnabled("play_error_sound");
       lastFailedAudioFilePath.value = null;
       isRetryAttempt.value = false;

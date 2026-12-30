@@ -51,6 +51,7 @@ export interface WhisperModelConfig {
   displayName: string;
   costPerHour: number;
   freeQuotaRpd: number;
+  freeQuotaAudioSecondsPerHour: number;
   freeQuotaAudioSecondsPerDay: number;
   isDefault: boolean;
 }
@@ -93,6 +94,9 @@ export const DECOMMISSIONED_MODEL_MAP: Record<string, string> = {
   "claude-3-5-haiku-20241022": "claude-haiku-4-5-20251001",
 };
 
+// Groq 免費上限（freeQuota*）只寫在下面這份清單。查詢日期 2026-12-31，
+// 來源 https://console.groq.com/docs/rate-limits 頁面資料的 freeRows。
+// 額度算在整個 Groq 組織、每個模型分開算；Groq 會改，改版時重查並更新日期。
 // ── 模型清單 ──────────────────────────────────────────────
 
 export const LLM_MODEL_LIST: LlmModelConfig[] = [
@@ -107,7 +111,7 @@ export const LLM_MODEL_LIST: LlmModelConfig[] = [
     speedTps: 500,
     inputCostPerMillion: 0.8,
     outputCostPerMillion: 4.0,
-    freeQuotaRpd: 1_000,
+    freeQuotaRpd: 100,
     freeQuotaTpd: 200_000,
     isDefault: true,
   },
@@ -120,7 +124,7 @@ export const LLM_MODEL_LIST: LlmModelConfig[] = [
     speedTps: 500,
     inputCostPerMillion: 0.15,
     outputCostPerMillion: 0.6,
-    freeQuotaRpd: 1_000,
+    freeQuotaRpd: 100,
     freeQuotaTpd: 200_000,
     isDefault: false,
   },
@@ -133,7 +137,7 @@ export const LLM_MODEL_LIST: LlmModelConfig[] = [
     speedTps: 1_000,
     inputCostPerMillion: 0.075,
     outputCostPerMillion: 0.3,
-    freeQuotaRpd: 1_000,
+    freeQuotaRpd: 100,
     freeQuotaTpd: 200_000,
     isDefault: false,
   },
@@ -228,16 +232,18 @@ export const WHISPER_MODEL_LIST: WhisperModelConfig[] = [
     id: "whisper-large-v3",
     displayName: "Whisper Large V3",
     costPerHour: 0.111,
-    freeQuotaRpd: 2_000,
-    freeQuotaAudioSecondsPerDay: 28_800,
+    freeQuotaRpd: 100,
+    freeQuotaAudioSecondsPerHour: 1_800,
+    freeQuotaAudioSecondsPerDay: 7_200,
     isDefault: true,
   },
   {
     id: "whisper-large-v3-turbo",
     displayName: "Whisper Large V3 Turbo",
     costPerHour: 0.04,
-    freeQuotaRpd: 2_000,
-    freeQuotaAudioSecondsPerDay: 28_800,
+    freeQuotaRpd: 100,
+    freeQuotaAudioSecondsPerHour: 1_800,
+    freeQuotaAudioSecondsPerDay: 7_200,
     isDefault: false,
   },
 ];

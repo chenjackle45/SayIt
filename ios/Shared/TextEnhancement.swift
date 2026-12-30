@@ -66,6 +66,7 @@ enum TextEnhancement {
     }
 
     static func readResponse(data: Data, status: Int, provider: EnhancementProvider) throws -> String {
+        if status == 429, provider == .groq { throw GroqTranscription.Failure(message: GroqTranscription.quotaMessage(retryAfter: nil)) }
         guard (200..<300).contains(status) else { throw GroqTranscription.Failure(message: "服務錯誤（HTTP \(status)）") }
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw GroqTranscription.Failure(message: "回應格式錯誤")

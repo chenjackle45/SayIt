@@ -1,14 +1,16 @@
 import i18n from "../i18n";
+import type { TranscriptionFailure } from "../types/transcription";
 import { ApiKeyReadError } from "./apiKeyError";
 import { EnhancerApiError } from "./enhancer";
+import { extractErrorMessage } from "./errorText";
+import { readGroqQuotaFromError } from "./groqQuota";
+import { formatWaitTime } from "./formatUtils";
 
 function t(key: string, params?: Record<string, unknown>): string {
   return i18n.global.t(key, params ?? {});
 }
 
-export function extractErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
+export { extractErrorMessage };
 
 export function getMicrophoneErrorMessage(error: unknown): string {
   // Rust AudioRecorderError 字串匹配（透過 Tauri invoke 傳來的字串錯誤）
@@ -43,6 +45,34 @@ export function getMicrophoneErrorMessage(error: unknown): string {
 const NETWORK_ERROR_PATTERN =
   /network|connect|dns|resolve|offline|timed?\s*out|ECONNREFUSED|ENOTFOUND|os error/i;
 
+/** Groq 額度用完的說明；Groq 有給等待秒數才寫時間。 */
+function getGroqQuotaMessage(retryAfterSecs: number | null): string {
+  return retryAfterSecs === null
+    ? t("errors.transcription.rateLimited")
+    : t("errors.transcription.rateLimitedWait", { wait: formatWaitTime(retryAfterSecs * 1000) });
+}
+
+/** 失敗記錄只存固定代碼與 HTTP 狀態，不存回應原文。 */
+export function classifyTranscriptionFailure(error: unknown): TranscriptionFailure {
+  const message = extractErrorMessage(error);
+  const status = Number(message.match(/Groq API (?:returned )?error \((\d{3})\)/i)?.[1]) || null;
+  if (status === 429) return { kind: "rate_limited", status };
+  if (status === 401) return { kind: "invalid_key", status };
+  if (status === 400) return { kind: "invalid_audio", status };
+  if (status !== null) return { kind: status >= 500 ? "server_error" : "http_error", status };
+  if (error instanceof ApiKeyReadError || message.includes("KEYCHAIN_READ_ERROR")) return { kind: "keychain", status };
+  if (message === "API_KEY_MISSING") return { kind: "missing_key", status };
+  if (message.includes("Audio file too large")) return { kind: "too_large", status };
+  if (
+    error instanceof TypeError ||
+    message.includes("Groq API request failed") ||
+    NETWORK_ERROR_PATTERN.test(message)
+  ) {
+    return { kind: "network", status };
+  }
+  return { kind: "unknown", status };
+}
+
 export function getTranscriptionErrorMessage(error: unknown): string {
   if (error instanceof ApiKeyReadError || extractErrorMessage(error).includes("KEYCHAIN_READ_ERROR")) return t("errors.keychainReadFailed");
   if (error instanceof TypeError) {
@@ -69,7 +99,7 @@ export function getTranscriptionErrorMessage(error: unknown): string {
       const status = parseInt(statusMatch[1], 10);
       if (status === 400) return t("errors.transcription.invalidAudio");
       if (status === 401) return t("errors.transcription.invalidApiKey");
-      if (status === 429) return t("errors.transcription.rateLimited");
+      if (status === 429) return getGroqQuotaMessage(readGroqQuotaFromError(message)?.retryAfterSecs ?? null);
       if (status >= 500) return t("errors.transcription.serviceUnavailable");
     }
     return t("errors.transcription.failed");
@@ -103,7 +133,11 @@ export function getEnhancementErrorMessage(error: unknown): string {
     }
     const status = error.statusCode;
     if (status === 401) return t("errors.enhancement.invalidApiKey");
-    if (status === 429) return t("errors.enhancement.rateLimited");
+    if (status === 429) {
+      return error.groqQuota
+        ? getGroqQuotaMessage(error.groqQuota.retryAfterSecs)
+        : t("errors.enhancement.rateLimited");
+    }
     if (status === 400) return t("errors.enhancement.badRequest");
     if (status >= 500) return t("errors.enhancement.serviceUnavailable");
   }

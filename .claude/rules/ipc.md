@@ -99,9 +99,10 @@ paths:
 | Event | 常量 | 發送方 | 接收方 |
 |-------|------|--------|--------|
 | `voice-flow:state-changed` | `VOICE_FLOW_STATE_CHANGED` | HUD VoiceFlow | Dashboard |
-| `transcription:completed` | `TRANSCRIPTION_COMPLETED` | VoiceFlow | Main Window |
+| `transcription:completed` | `TRANSCRIPTION_COMPLETED` | VoiceFlow；HistoryStore（錄音提示框重送又失敗、換了失敗原因時，只帶 `id`） | Main Window |
 | `settings:updated` | `SETTINGS_UPDATED` | SettingsStore | All Windows（收到只 refresh；金鑰類只送 `{ key, value: null }`） |
 | `history:changed` | `HISTORY_CHANGED` | HistoryStore（新增、刪除、重送與重新辨識改寫原文成功後） | Main Window useIosSnapshotStore（2 秒 debounce） |
+| `quota:changed` | `QUOTA_CHANGED` | HistoryStore（用量寫入後、Groq 額度寫入後；無 payload） | RecordsView（重算額度列） |
 | `vocabulary:changed` | `VOCABULARY_CHANGED` | VocabularyStore | All Windows |
 | `vocabulary:learned` | `VOCABULARY_LEARNED` | VoiceFlowStore | HUD NotchHud |
 
@@ -124,3 +125,5 @@ paths:
 ## TranscriptionResult（VAD）
 
 `transcribe_audio` 與 `retranscribe_from_file` 回傳 `sentAudioDurationMs: number`（Rust `sent_audio_duration_ms: f64`）：實際送出 WAV 的音訊毫秒數，本機 VAD 無人聲未送出為 0。初次送出的 Whisper 用量採此欄位；歷史錄音長度與能量維持原音。重送仍用原 WAV。
+
+同一個結果另帶 `rateLimit: { limitRequests, remainingRequests, resetRequests, retryAfter } | null`（Rust `GroqRateLimit`，欄位都是 `string | null`）：Groq 回應標頭的原始文字，沒有送出時為 null。429 的錯誤字串是 `Groq API returned error (429): <同一份 JSON>`，不含回應原文。兩種都由 `src/lib/groqQuota.ts` 解析。
