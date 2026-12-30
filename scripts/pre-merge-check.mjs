@@ -32,7 +32,9 @@ const RULES = [
   [/^scripts\/prepare-android-opencc\.mjs$/, [ANDROID, ANDROID_EMULATOR]],
   // 這兩支各有一份前端測試直接跑它
   [/^scripts\/(test-android-emulator\.sh|android-emulator-result\.mjs)$/, [WEB, ANDROID_EMULATOR]],
-  [/^scripts\/(prepare-ios-opencc\.mjs|test-ios-(macos|simulator)\.sh)$/, [IOS]],
+  [/^scripts\/(prepare-ios-opencc\.mjs|test-ios-macos\.sh)$/, [IOS]],
+  // 有一份前端測試直接跑它
+  [/^scripts\/test-ios-simulator\.sh$/, [WEB, IOS]],
 
   // Android 對齊桌面組出的請求，清單同 android.yml
   [/^src\/(lib\/(enhanceMessages|enhancer|vocabularySelection|vocabularyMatching|transcriptTextTransforms|llmProvider)|i18n\/prompts|stores\/(useVocabularyStore|useVoiceFlowStore))\.ts$/, [WEB, ANDROID]],

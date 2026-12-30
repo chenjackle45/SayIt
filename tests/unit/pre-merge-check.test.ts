@@ -32,7 +32,7 @@ const cases: [string, string[]][] = [
   ["tests/fixtures/sync-ios/models.json", all],
   ["ios/Tests/Fixtures/opencc-golden.json", ["Android", "iPhone"]],
   ["scripts/prepare-ios-opencc.mjs", ["iPhone"]],
-  ["scripts/test-ios-simulator.sh", ["iPhone"]],
+  ["scripts/test-ios-simulator.sh", ["iPhone", "桌面前端"]],
   ["scripts/test-ios-macos.sh", ["iPhone"]],
   ["package.json", ["Android", "iPhone", "桌面前端"]],
   ["pnpm-lock.yaml", ["Android", "iPhone", "桌面前端"]],

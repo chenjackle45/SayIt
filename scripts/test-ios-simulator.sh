@@ -26,18 +26,30 @@ target=(-project ios/SayIt.xcodeproj -scheme SayIt -destination "id=$(cut -d' ' 
 xcodebuild build-for-testing "${target[@]}" CODE_SIGNING_ALLOWED=NO
 
 # xcodebuild 遇到不存在的名稱不會報錯，所以拿編譯後實際有的測試核對，免得測試改名或停用後清單變成空話
-# 輸出檔不能先存在，所以放進新的暫存資料夾
+# 模擬器連線出錯時，xcodebuild 也會回成功，清單卻少了測試。原始碼還有那一條、清單沒有，就重列一次
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/sayit-ios-tests.XXXXXX")"
 trap 'rm -rf "$ROOT"' EXIT
-TESTS="$ROOT/tests.txt"
-xcodebuild test-without-building "${target[@]}" -enumerate-tests -test-enumeration-style flat \
-  -test-enumeration-format text -test-enumeration-output-path "$TESTS"
-skipArgs=()
-for entry in "${SKIPPED[@]}"; do
-  name="SayItTests/${entry%%｜*}"
-  grep -qF "	$name()" "$TESTS" || { echo "略過清單裡的 $name 對不到現有測試，請更新 scripts/test-ios-simulator.sh"; exit 1; }
-  skipArgs+=("-skip-testing:$name")
+for attempt in 1 2; do
+  # 輸出檔不能先存在，所以每次換檔名
+  TESTS="$ROOT/tests-$attempt.txt"
+  xcodebuild test-without-building "${target[@]}" -enumerate-tests -test-enumeration-style flat \
+    -test-enumeration-format text -test-enumeration-output-path "$TESTS"
+  missing=""
+  skipArgs=()
+  for entry in "${SKIPPED[@]}"; do
+    test="${entry%%｜*}"
+    name="SayItTests/$test"
+    skipArgs+=("-skip-testing:$name")
+    if grep -qF "	$name()" "$TESTS"; then continue; fi
+    # 測試類別都放在同名的檔案裡
+    grep -q "^[^/]*func ${test#*/}(" "ios/Tests/${test%%/*}.swift" ||
+      { echo "略過清單裡的 $name 對不到現有測試，請更新 scripts/test-ios-simulator.sh"; exit 1; }
+    missing="$name"
+  done
+  [ -n "$missing" ] || break
+  echo "第 $attempt 次列測試，清單裡沒有 ${missing}。列到 SayItTests $(grep -c 'SayItTests/' "$TESTS" || true) 條、SayItUITests $(grep -c 'SayItUITests/' "$TESTS" || true) 條"
 done
+[ -z "$missing" ] || { echo "模擬器沒列出測試：原始碼裡有 ${missing}，兩次都沒列到。先看上面有沒有模擬器連線錯誤；沒有的話，看這條是不是被編譯條件停用"; exit 1; }
 
 status=0
 xcodebuild test-without-building "${target[@]}" "${skipArgs[@]}" || status=$?
