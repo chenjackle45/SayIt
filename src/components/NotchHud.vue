@@ -278,6 +278,12 @@ watch(
     if (!label) {
       // Label cleared → trigger collapsing animation
       if (visualMode.value === "mode-switch") {
+        // 錄音或重送還在進行：回到原本的畫面，不收合
+        if (props.status !== "idle") {
+          visualMode.value =
+            props.status === "recording" ? "recording" : "transcribing";
+          return;
+        }
         visualMode.value = "collapsing";
         collapsingTimer = setTimeout(() => {
           visualMode.value = "hidden";

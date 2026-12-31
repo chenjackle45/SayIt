@@ -15,6 +15,7 @@ const {
   mockMainWindowShow,
   mockMainWindowSetFocus,
   mockLoadSettings,
+  mockReadApiKeyForRequest,
   mockSettingsState,
   mockVocabularyState,
   mockAddTranscription,
@@ -83,6 +84,7 @@ const {
     mockMainWindowSetFocus,
     mockWebviewWindowGetByLabel,
     mockLoadSettings: vi.fn().mockResolvedValue(undefined),
+    mockReadApiKeyForRequest: vi.fn(),
     mockSettingsState: {
       apiKey: "test-api-key-123",
       aiPrompt: "自訂 prompt 內容",
@@ -124,6 +126,10 @@ const {
   };
 });
 
+const { mockDatabaseExecute } = vi.hoisted(() => ({
+  mockDatabaseExecute: vi.fn(async (_sql: string, _params?: unknown[]) => ({ rowsAffected: 1 })),
+}));
+vi.mock("../../src/lib/database", () => ({ getDatabase: () => ({ execute: mockDatabaseExecute }) }));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: mockListen,
   emit: mockEmit,
@@ -207,7 +213,7 @@ vi.mock("../../src/stores/useSettingsStore", () => ({
   useSettingsStore: () => ({
     loadSettings: mockLoadSettings,
     getApiKey: () => mockSettingsState.apiKey,
-    readApiKeyForRequest: vi.fn(async () => mockSettingsState.apiKey),
+    readApiKeyForRequest: mockReadApiKeyForRequest,
     selectedLlmProviderId: "groq",
     getLlmApiKey: () => mockSettingsState.apiKey,
     getAiPrompt: () => mockSettingsState.aiPrompt,
@@ -374,11 +380,13 @@ describe("useVoiceFlowStore", () => {
     mockListen.mockClear();
     mockEmit.mockClear().mockResolvedValue(undefined);
     mockInvoke.mockClear().mockImplementation(createMockInvokeHandler());
+    mockDatabaseExecute.mockClear();
     mockEnhanceText
       .mockClear()
       .mockResolvedValue({ text: "AI 整理後的書面語文字", usage: null });
     mockLoadSettings.mockClear().mockResolvedValue(undefined);
     mockSettingsState.apiKey = "test-api-key-123";
+    mockReadApiKeyForRequest.mockReset().mockImplementation(async () => mockSettingsState.apiKey);
     mockSettingsState.aiPrompt = "自訂 prompt 內容";
     mockSettingsState.triggerMode = "hold";
     mockSettingsState.isEnhancementThresholdEnabled = true;
@@ -3672,6 +3680,143 @@ describe("useVoiceFlowStore", () => {
   // 重送轉錄 (Story 4.5)
   // ==========================================================================
 
+  it.each(["金鑰", "詞庫"])("等%s時按 ESC 並錄完新一輪，舊的一輪不可取走新一輪的錄音", async (waiting) => {
+    // 後端只有一格錄音：stop_recording 放進去，transcribe_audio 取走就空了
+    let slot: string | null = null;
+    let round = 0;
+    const base = createMockInvokeHandler();
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "stop_recording") slot = `第 ${++round} 輪的文字`;
+      if (cmd === "transcribe_audio") {
+        const rawText = slot;
+        slot = null;
+        if (!rawText) throw new Error("No audio data available");
+        return { rawText, transcriptionDurationMs: 320, noSpeechProbability: 0.01 };
+      }
+      return base(cmd);
+    });
+    const oldWait = createDeferredPromise<void>();
+    const newWait = createDeferredPromise<void>();
+    const waits = [oldWait, newWait];
+    if (waiting === "金鑰") {
+      mockReadApiKeyForRequest.mockImplementation(async () => { await waits.shift()?.promise; return "test-api-key-123"; });
+    } else {
+      mockVocabularyState.getWhisperTermList.mockImplementation(async () => { await waits.shift()?.promise; return []; });
+    }
+    vi.useFakeTimers();
+    const store = useVoiceFlowStore();
+    await store.initialize();
+    // 每個動作之間隔 1 秒，讓該跑的都跑到只剩等待中的那一步
+    const act = async (eventName: string) => {
+      triggerHotkeyEvent(eventName);
+      await vi.advanceTimersByTimeAsync(1000);
+    };
+    await act("hotkey:pressed");
+    await act("hotkey:released");
+    expect(store.status).toBe("transcribing");
+    await act("escape:pressed");
+    await act("hotkey:pressed");
+    await act("hotkey:released");
+    expect(store.status).toBe("transcribing");
+
+    oldWait.resolvePromise();
+    await vi.advanceTimersByTimeAsync(1000);
+    newWait.resolvePromise();
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(store.status).toBe("success");
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "paste_text").map(([, args]) => (args as { text: string }).text))
+      .toEqual(["第 2 輪的文字"]);
+    store.cleanup();
+    vi.useRealTimers();
+  });
+
+  // AI 請求還在讀金鑰時按 ESC，要等金鑰讀完才會失敗；這段時間可能已開始下一輪
+  it.each([
+    ["整理", "成功"], ["整理", "失敗"], ["過長重試", "成功"], ["編輯", "成功"], ["編輯", "失敗"],
+  ])("%s途中按 ESC 並開始新一輪，舊的一輪晚到%s不貼上、不影響新一輪", async (stage, late) => {
+    const rawText = "這是上一輪講的一整句話要整理";
+    const old = createDeferredPromise<{ text: string; usage: null }>();
+    if (stage === "過長重試") mockEnhanceText.mockResolvedValueOnce({ text: rawText.repeat(5), usage: null });
+    mockEnhanceText.mockImplementationOnce(() => old.promise);
+    const base = createMockInvokeHandler({ transcribeResult: { rawText, transcriptionDurationMs: 320, noSpeechProbability: 0.01 } });
+    mockInvoke.mockImplementation(async (cmd: string) =>
+      cmd === "read_selection_state" && stage === "編輯" ? { kind: "selection", text: "選取的文字" } : base(cmd));
+    vi.useFakeTimers();
+    const store = useVoiceFlowStore();
+    await store.initialize();
+    const act = async (eventName: string) => {
+      triggerHotkeyEvent(eventName);
+      await vi.advanceTimersByTimeAsync(1000);
+    };
+    await act("hotkey:pressed");
+    await act("hotkey:released");
+    expect(store.status).toBe(stage === "編輯" ? "editing" : "enhancing");
+    await act("escape:pressed");
+    await act("hotkey:pressed");
+    expect(store.status).toBe("recording");
+    expect(store.isEditMode).toBe(stage === "編輯");
+
+    if (late === "成功") old.resolvePromise({ text: "上一輪講的一整句話要整理", usage: null });
+    else old.rejectPromise(new Error("aborted"));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "paste_text")).toEqual([]);
+    expect(store.status).toBe("recording");
+    expect(store.isEditMode).toBe(stage === "編輯");
+    store.cleanup();
+    vi.useRealTimers();
+  });
+
+  it("貼上失敗且沒有開始新一輪，照舊提示「到記錄重試」", async () => {
+    const base = createMockInvokeHandler();
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "paste_text") throw new Error("paste failed");
+      return base(cmd);
+    });
+    const store = useVoiceFlowStore();
+    await store.initialize();
+    triggerHotkeyEvent("hotkey:pressed");
+    await vi.waitFor(() => expect(store.status).toBe("recording"));
+    triggerHotkeyEvent("hotkey:released");
+    await vi.waitFor(() => expect(store.status).toBe("error"));
+    await vi.waitFor(() => expect(store.isRetryInRecordsHintVisible).toBe(true));
+    store.cleanup();
+  });
+
+  it("舊的一輪貼上失敗後，新一輪麥克風打不開，不可提示「到記錄重試」", async () => {
+    const paste = createDeferredPromise<undefined>();
+    const microphone = createDeferredPromise<undefined>();
+    const base = createMockInvokeHandler();
+    let startCount = 0;
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "paste_text") return paste.promise;
+      if (cmd === "start_recording" && ++startCount === 2) return microphone.promise;
+      return base(cmd);
+    });
+    vi.useFakeTimers();
+    const store = useVoiceFlowStore();
+    await store.initialize();
+    const act = async (eventName: string) => {
+      triggerHotkeyEvent(eventName);
+      await vi.advanceTimersByTimeAsync(1000);
+    };
+    await act("hotkey:pressed");
+    await act("hotkey:released");
+    await act("escape:pressed");
+    await act("hotkey:pressed");
+    paste.rejectPromise(new Error("paste failed"));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(mockAddTranscription).toHaveBeenCalledWith(expect.objectContaining({ status: "failed", failure: { kind: "paste_failed", status: null } }));
+    expect(store.status).not.toBe("error");
+    microphone.rejectPromise(new Error("no microphone"));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(store.status).toBe("error");
+    expect(store.isRetryInRecordsHintVisible).toBe(false);
+    store.cleanup();
+    vi.useRealTimers();
+  });
+
   describe("重送轉錄", () => {
     async function setupFailedTranscription(
       store: ReturnType<typeof useVoiceFlowStore>,
@@ -3707,6 +3852,328 @@ describe("useVoiceFlowStore", () => {
       await setupFailedTranscription(store);
 
       expect(store.canRetry).toBe(true);
+    });
+
+    // 整理中按 ESC 會立刻中斷 AI 請求；整理階段的實際走法是不按 ESC、直接按快捷鍵錄下一段
+    it.each([["ESC 後", "轉錄成功"], ["ESC 後", "轉錄失敗"], ["直接", "轉錄成功"], ["直接", "整理成功"], ["直接", "整理失敗"]])(
+      "重送時%s錄新一輪，舊重送晚到的%s不貼上、不打斷新錄音",
+      async (how, late) => {
+        const store = useVoiceFlowStore();
+        await store.initialize();
+        await setupFailedTranscription(store);
+        const oldTranscription = createDeferredPromise<unknown>();
+        const oldUsage = { promptTokens: 1, completionTokens: 1, totalTokens: 2, promptTimeMs: 1, completionTimeMs: 1, totalTimeMs: 2 };
+        const oldEnhancement = createDeferredPromise<{ text: string; usage: typeof oldUsage }>();
+        const oldResult = { rawText: "這是上一輪重送才回來的舊文字", transcriptionDurationMs: 350, noSpeechProbability: 0.02 };
+        const isEnhancing = late.startsWith("整理");
+        mockInvoke.mockImplementation(createMockInvokeHandler({
+          retranscribeResult: isEnhancing ? oldResult : oldTranscription.promise,
+        }));
+        if (isEnhancing) mockEnhanceText.mockImplementationOnce(() => oldEnhancement.promise);
+
+        const retry = store.handleRetryTranscription();
+        await vi.waitFor(() => expect(store.status).toBe(isEnhancing ? "enhancing" : "transcribing"));
+        if (isEnhancing) await vi.waitFor(() => expect(mockEnhanceText).toHaveBeenCalled());
+        else await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("retranscribe_from_file", expect.anything()));
+        if (how === "ESC 後") triggerHotkeyEvent("escape:pressed");
+        triggerHotkeyEvent("hotkey:pressed");
+        await vi.waitFor(() => expect(store.status).toBe("recording"));
+
+        if (late === "轉錄成功") oldTranscription.resolvePromise(oldResult);
+        if (late === "轉錄失敗") oldTranscription.rejectPromise("Groq API returned error (429): {}");
+        if (late === "整理成功") oldEnhancement.resolvePromise({ text: "上一輪的舊整理結果", usage: oldUsage });
+        if (late === "整理失敗") oldEnhancement.rejectPromise(new Error("network"));
+        await retry;
+
+        expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "paste_text")).toEqual([]);
+        expect(store.status).toBe("recording");
+        // 結果不要了，但請求已經送出：用量照記（第一筆是原本那次），失敗原因照更新
+        const countUsage = (apiType: string) => mockAddApiUsage.mock.calls.filter(([usage]) => usage.apiType === apiType).length;
+        await vi.waitFor(() => expect(countUsage("whisper")).toBe(late === "轉錄失敗" ? 1 : 2));
+        expect(countUsage("chat")).toBe(late === "整理成功" ? 1 : 0);
+        if (late === "轉錄失敗") expect(mockUpdateTranscriptionFailure).toHaveBeenCalledWith(expect.any(String), { kind: "rate_limited", status: 429 });
+        store.cleanup();
+      },
+    );
+
+    it("第一次轉錄與重送都記下 Groq 回報的額度，記在各自送出的模型", async () => {
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      const answer = (rawText: string, remaining: string) => ({
+        rawText, transcriptionDurationMs: 280, noSpeechProbability: 0.02,
+        rateLimit: { limitRequests: "2000", remainingRequests: remaining, resetRequests: "1m" },
+      });
+      mockInvoke.mockImplementation(createMockInvokeHandler({ transcribeResult: answer("", "1999"), retranscribeResult: answer("重送成功", "1998") }));
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() => expect(store.status).toBe("error"));
+      const readQuota = () => mockDatabaseExecute.mock.calls
+        .filter(([sql]) => sql.includes("groq_quota")).map(([, params]) => params?.slice(0, 3));
+      await vi.waitFor(() => expect(readQuota()).toEqual([["whisper-large-v3", 2000, 1999]]));
+      mockSettingsState.selectedWhisperModelId = "whisper-large-v3-turbo";
+      await store.handleRetryTranscription();
+      await vi.waitFor(() => expect(readQuota()).toEqual([["whisper-large-v3", 2000, 1999], ["whisper-large-v3-turbo", 2000, 1998]]));
+      store.cleanup();
+    });
+
+    it("重送途中長按切換整理模式，重送結果照樣貼上", async () => {
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await setupFailedTranscription(store);
+      const transcription = createDeferredPromise<unknown>();
+      mockInvoke.mockImplementation(createMockInvokeHandler({ retranscribeResult: transcription.promise }));
+      const retry = store.handleRetryTranscription();
+      triggerHotkeyEvent("hotkey:mode-toggle");
+      transcription.resolvePromise({ rawText: "重送成功", transcriptionDurationMs: 350, noSpeechProbability: 0.02 });
+      await retry;
+      expect(mockInvoke).toHaveBeenCalledWith("paste_text", expect.objectContaining({ text: "重送成功" }));
+      store.cleanup();
+    });
+
+    it("重送途中長按切換整理模式，提示消失後按 ESC 仍能取消，舊結果不貼出", async () => {
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await setupFailedTranscription(store);
+      const transcription = createDeferredPromise<unknown>();
+      mockInvoke.mockImplementation(createMockInvokeHandler({ retranscribeResult: transcription.promise }));
+      vi.useFakeTimers();
+      const retry = store.handleRetryTranscription();
+      await vi.advanceTimersByTimeAsync(0);
+      triggerHotkeyEvent("hotkey:mode-toggle");
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(store.modeSwitchLabel).toBe("");
+      expect(store.status).toBe("transcribing");
+      triggerHotkeyEvent("escape:pressed");
+      expect(store.status).toBe("cancelled");
+      transcription.resolvePromise({ rawText: "重送成功", transcriptionDurationMs: 350, noSpeechProbability: 0.02 });
+      await retry;
+      expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "paste_text")).toEqual([]);
+      store.cleanup();
+      vi.useRealTimers();
+    });
+
+    it("重送在切換提示期間失敗，提示到期不提早收掉錯誤畫面", async () => {
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await setupFailedTranscription(store);
+      const transcription = createDeferredPromise<unknown>();
+      mockInvoke.mockImplementation(createMockInvokeHandler({ retranscribeResult: transcription.promise }));
+      vi.useFakeTimers();
+      const retry = store.handleRetryTranscription();
+      await vi.advanceTimersByTimeAsync(0);
+      triggerHotkeyEvent("hotkey:mode-toggle");
+      await vi.advanceTimersByTimeAsync(2500);
+      transcription.rejectPromise(new Error("network"));
+      await retry;
+      expect(store.status).toBe("error");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(store.modeSwitchLabel).toBe("");
+      expect(store.status).toBe("error");
+      store.cleanup();
+      vi.useRealTimers();
+    });
+
+    it("切換模式：錄音中長按切換整理模式，錄音照常進行，再短按就停止並貼出", async () => {
+      vi.useFakeTimers();
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      triggerHotkeyEvent("hotkey:toggled", { mode: "toggle", action: "start" });
+      await vi.advanceTimersByTimeAsync(500);
+      triggerHotkeyEvent("hotkey:mode-toggle");
+      expect(store.modeSwitchLabel).toBe("voiceFlow.modeSwitched");
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(store.modeSwitchLabel).toBe("");
+      expect(store.status).toBe("recording");
+      triggerHotkeyEvent("hotkey:toggled", { mode: "toggle", action: "stop" });
+      await vi.advanceTimersByTimeAsync(800);
+      expect(store.status).toBe("success");
+      expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "stop_recording")).toHaveLength(1);
+      expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "paste_text")).toHaveLength(1);
+      store.cleanup();
+      vi.useRealTimers();
+    });
+
+    it("重送整理中長按切換整理模式，提示到期時狀態仍是整理中", async () => {
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await setupFailedTranscription(store);
+      const enhancement = createDeferredPromise<{ text: string; usage: null }>();
+      mockEnhanceText.mockReturnValueOnce(enhancement.promise);
+      mockInvoke.mockImplementation(createMockInvokeHandler({
+        retranscribeResult: { rawText: "這是一段要送去整理的重送文字內容", transcriptionDurationMs: 350, noSpeechProbability: 0.02 },
+      }));
+      vi.useFakeTimers();
+      const retry = store.handleRetryTranscription();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.status).toBe("enhancing");
+      triggerHotkeyEvent("hotkey:mode-toggle");
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(store.status).toBe("enhancing");
+      enhancement.resolvePromise({ text: "整理好的重送文字", usage: null });
+      await retry;
+      store.cleanup();
+      vi.useRealTimers();
+    });
+
+    it("按住模式：按兩下切換整理模式取消這輪後，馬上可以再錄", async () => {
+      vi.useFakeTimers();
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      const starts = () => mockInvoke.mock.calls.filter(([cmd]) => cmd === "start_recording").length;
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.advanceTimersByTimeAsync(100);
+      triggerHotkeyEvent("hotkey:released");
+      await vi.advanceTimersByTimeAsync(50);
+      triggerHotkeyEvent("hotkey:mode-toggle");
+      await vi.advanceTimersByTimeAsync(100);
+      expect(store.modeSwitchLabel).toBe("voiceFlow.modeSwitched");
+      expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "transcribe_audio")).toBe(false);
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(starts()).toBe(2);
+      expect(store.status).toBe("recording");
+      store.cleanup();
+      vi.useRealTimers();
+    });
+
+    it("按住模式：按兩下取消後麥克風才啟動完，不會停在錄音中，之後照樣能錄", async () => {
+      vi.useFakeTimers();
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      const microphone = createDeferredPromise<undefined>();
+      const base = createMockInvokeHandler({});
+      let startCount = 0;
+      mockInvoke.mockImplementation(async (cmd: string) => (cmd === "start_recording" && startCount++ === 0 ? microphone.promise : base(cmd)));
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.advanceTimersByTimeAsync(100);
+      triggerHotkeyEvent("hotkey:released");
+      await vi.advanceTimersByTimeAsync(150);
+      triggerHotkeyEvent("hotkey:mode-toggle");
+      await vi.advanceTimersByTimeAsync(100);
+      microphone.resolvePromise(undefined);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(store.status).toBe("idle");
+
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.advanceTimersByTimeAsync(100);
+      expect(store.status).toBe("recording");
+      store.cleanup();
+      vi.useRealTimers();
+    });
+
+    /** 重送還沒回來時按住錄新一輪，麥克風也還沒啟動完。 */
+    async function recordDuringRetryWithSlowMicrophone(store: ReturnType<typeof useVoiceFlowStore>) {
+      await setupFailedTranscription(store);
+      vi.useFakeTimers();
+      const microphone = createDeferredPromise<undefined>();
+      const retryResult = createDeferredPromise<unknown>();
+      const base = createMockInvokeHandler({});
+      mockInvoke.mockClear();
+      mockInvoke.mockImplementation(async (cmd: string) => {
+        if (cmd === "start_recording") return microphone.promise;
+        if (cmd === "retranscribe_from_file") return retryResult.promise;
+        return base(cmd);
+      });
+      const retry = store.handleRetryTranscription();
+      await vi.advanceTimersByTimeAsync(0);
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.advanceTimersByTimeAsync(100);
+      const finishRetry = async () => {
+        retryResult.resolvePromise({ rawText: "舊的重送", transcriptionDurationMs: 300, noSpeechProbability: 0.01 });
+        await retry;
+      };
+      return { microphone, finishRetry };
+    }
+
+    it.each(["還按著", "剛放開"])("重送途中錄新一輪，麥克風還沒啟動完、快捷鍵%s就按 ESC：要關掉麥克風", async (key) => {
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      const { microphone, finishRetry } = await recordDuringRetryWithSlowMicrophone(store);
+      if (key === "剛放開") triggerHotkeyEvent("hotkey:released");
+      triggerHotkeyEvent("escape:pressed");
+      microphone.resolvePromise(undefined);
+      await finishRetry();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(mockInvoke).toHaveBeenCalledWith("stop_recording");
+      expect(mockInvoke).not.toHaveBeenCalledWith("paste_text", expect.anything());
+      expect(store.status).toBe("idle");
+      store.cleanup();
+      vi.useRealTimers();
+    });
+
+    it.each(["成功", "失敗"])("重送途中按兩下切換模式，麥克風晚到的%s不會讓畫面停在轉錄中", async (late) => {
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      const { microphone, finishRetry } = await recordDuringRetryWithSlowMicrophone(store);
+      triggerHotkeyEvent("hotkey:released");
+      await vi.advanceTimersByTimeAsync(150);
+      triggerHotkeyEvent("hotkey:mode-toggle");
+      await vi.advanceTimersByTimeAsync(100);
+      if (late === "成功") microphone.resolvePromise(undefined);
+      else microphone.rejectPromise(new Error("microphone failed"));
+      await finishRetry();
+      await vi.advanceTimersByTimeAsync(7000);
+      expect(store.status).toBe("idle");
+      expect(store.modeSwitchLabel).toBe("");
+      store.cleanup();
+      vi.useRealTimers();
+    });
+
+    it("切換模式後馬上錄音，提示到期時狀態仍是錄音中", async () => {
+      vi.useFakeTimers();
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      triggerHotkeyEvent("hotkey:mode-toggle");
+      await vi.advanceTimersByTimeAsync(1000);
+      triggerHotkeyEvent("hotkey:toggled", { mode: "toggle", action: "start" });
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(store.modeSwitchLabel).toBe("");
+      expect(store.status).toBe("recording");
+      store.cleanup();
+      vi.useRealTimers();
+    });
+
+    it.each(["成功", "失敗"])("重送文字貼到一半就錄新一輪，舊貼上%s後新一輪仍在錄、放開照樣停得下來", async (late) => {
+      mockSettingsState.isSmartDictionaryEnabled = true;
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await setupFailedTranscription(store);
+      const paste = createDeferredPromise<undefined>();
+      const base = createMockInvokeHandler({
+        retranscribeResult: { rawText: "重送成功", transcriptionDurationMs: 350, noSpeechProbability: 0.02 },
+      });
+      let pasteCount = 0;
+      mockInvoke.mockImplementation(async (cmd: string) => (cmd === "paste_text" && pasteCount++ === 0 ? paste.promise : base(cmd)));
+      const retry = store.handleRetryTranscription();
+      await vi.waitFor(() => expect(pasteCount).toBe(1));
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      if (late === "成功") paste.resolvePromise(undefined);
+      else paste.rejectPromise(new Error("paste failed"));
+      await retry;
+      expect(store.status).toBe("recording");
+      expect(mockInvoke).not.toHaveBeenCalledWith("start_correction_monitor");
+
+      triggerHotkeyEvent("hotkey:released");
+      await vi.waitFor(() => expect(store.status).toBe("success"));
+      expect(pasteCount).toBe(2);
+      store.cleanup();
+    });
+
+    it("重送等金鑰時錄新一輪，舊的讀到空金鑰不打斷新錄音", async () => {
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      await setupFailedTranscription(store);
+      const key = createDeferredPromise<string>();
+      mockReadApiKeyForRequest.mockImplementationOnce(() => key.promise);
+      const retry = store.handleRetryTranscription();
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      key.resolvePromise("");
+      await retry;
+      expect(store.status).toBe("recording");
+      store.cleanup();
     });
 
     it("[P0] 重送成功應呼叫 retranscribe_from_file、paste_text，並更新 DB", async () => {
