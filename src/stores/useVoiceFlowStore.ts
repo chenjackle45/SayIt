@@ -945,9 +945,11 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     record: Pick<TranscriptionRecord, "id" | "recordingDurationMs">,
     chatUsage: ChatUsageData | null,
     sentAudioDurationMs?: number,
+    // 重送取消後可能已換模型才收到回應：用量要記在送出時的模型
+    sentModels: { whisper?: string; llm?: string } = {},
   ) {
+    const { whisper = useSettingsStore().selectedWhisperModelId, llm = useSettingsStore().selectedLlmModelId } = sentModels;
     const historyStore = useHistoryStore();
-    const settingsStore = useSettingsStore();
     const roundedAudioMs = Math.round(sentAudioDurationMs ?? record.recordingDurationMs);
 
     function fireAndForget(usageRecord: ApiUsageRecord) {
@@ -965,7 +967,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       id: crypto.randomUUID(),
       transcriptionId: record.id,
       apiType: "whisper",
-      model: settingsStore.selectedWhisperModelId,
+      model: whisper,
       promptTokens: null,
       completionTokens: null,
       totalTokens: null,
@@ -975,7 +977,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       audioDurationMs: roundedAudioMs,
       estimatedCostCeiling: calculateWhisperCostCeiling(
         roundedAudioMs,
-        settingsStore.selectedWhisperModelId,
+        whisper,
       ),
     });
 
@@ -984,7 +986,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         id: crypto.randomUUID(),
         transcriptionId: record.id,
         apiType: "chat",
-        model: settingsStore.selectedLlmModelId,
+        model: llm,
         promptTokens: chatUsage.promptTokens,
         completionTokens: chatUsage.completionTokens,
         totalTokens: chatUsage.totalTokens,
@@ -994,7 +996,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         audioDurationMs: null,
         estimatedCostCeiling: calculateChatCostCeiling(
           chatUsage.totalTokens,
-          settingsStore.selectedLlmModelId,
+          llm,
         ),
       });
     }
@@ -1944,7 +1946,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       );
       // 結果不要了，但請求已經送出，用量照記
       if (retryEpoch !== recordingEpoch) {
-        saveApiUsageRecordList({ id: transcriptionId, recordingDurationMs }, null, result.sentAudioDurationMs);
+        saveApiUsageRecordList({ id: transcriptionId, recordingDurationMs }, null, result.sentAudioDurationMs, { whisper: whisperModelId });
         return;
       }
 
@@ -1954,7 +1956,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       writeInfoLog(`重送轉錄原文: "${result.rawText}"`);
 
       if (isEmptyTranscription(result.rawText)) {
-        saveApiUsageRecordList({ id: transcriptionId, recordingDurationMs }, null, result.sentAudioDurationMs);
+        saveApiUsageRecordList({ id: transcriptionId, recordingDurationMs }, null, result.sentAudioDurationMs, { whisper: whisperModelId });
         // 重送也失敗 → 不再提供重送
         transitionTo("error", t("voiceFlow.retryFailed"));
         playSoundIfEnabled("play_error_sound");
@@ -1976,7 +1978,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         writeInfoLog(
           `useVoiceFlowStore: retry hallucination detected (reason=${retryHallucinationResult.reason})`,
         );
-        saveApiUsageRecordList({ id: transcriptionId, recordingDurationMs }, null, result.sentAudioDurationMs);
+        saveApiUsageRecordList({ id: transcriptionId, recordingDurationMs }, null, result.sentAudioDurationMs, { whisper: whisperModelId });
         transitionTo("error", t("voiceFlow.retryFailed"));
         playSoundIfEnabled("play_error_sound");
         lastFailedAudioFilePath.value = null;
@@ -2010,7 +2012,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             isRevisedBuiltinPrompt: settingsStore.promptMode === "minimal",
           });
           if (retryEpoch !== recordingEpoch) {
-            saveApiUsageRecordList({ id: transcriptionId, recordingDurationMs }, enhanceResult.usage, result.sentAudioDurationMs);
+            saveApiUsageRecordList({ id: transcriptionId, recordingDurationMs }, enhanceResult.usage, result.sentAudioDurationMs, { whisper: whisperModelId, llm: modelId });
             return;
           }
 
@@ -2093,7 +2095,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
             );
         } catch (enhanceError) {
           if (retryEpoch !== recordingEpoch) {
-            saveApiUsageRecordList({ id: transcriptionId, recordingDurationMs }, null, result.sentAudioDurationMs);
+            saveApiUsageRecordList({ id: transcriptionId, recordingDurationMs }, null, result.sentAudioDurationMs, { whisper: whisperModelId });
             return;
           }
           const fallbackEnhancementDurationMs =
@@ -2198,10 +2200,10 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       lastFailedRecordingDurationMs.value = 0;
       isRetryAttempt.value = false;
     } catch (error) {
-      const failure = classifyTranscriptionFailure(error);
-      void useHistoryStore().updateTranscriptionFailure(transcriptionId, failure);
       if (retryEpoch !== recordingEpoch) return;
       // 重送也失敗（API 錯誤等）→ 不再提供重送
+      const failure = classifyTranscriptionFailure(error);
+      void useHistoryStore().updateTranscriptionFailure(transcriptionId, failure);
       transitionTo("error", failure.kind === "keychain" || failure.kind === "rate_limited" ? getTranscriptionErrorMessage(error) : t("voiceFlow.retryFailed"));
       playSoundIfEnabled("play_error_sound");
       lastFailedAudioFilePath.value = null;

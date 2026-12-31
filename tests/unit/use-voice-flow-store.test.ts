@@ -381,6 +381,7 @@ describe("useVoiceFlowStore", () => {
     mockEmit.mockClear().mockResolvedValue(undefined);
     mockInvoke.mockClear().mockImplementation(createMockInvokeHandler());
     mockDatabaseExecute.mockClear();
+    mockUpdateTranscriptionFailure.mockClear();
     mockEnhanceText
       .mockClear()
       .mockResolvedValue({ text: "AI 整理後的書面語文字", usage: null });
@@ -3878,6 +3879,8 @@ describe("useVoiceFlowStore", () => {
         if (how === "ESC 後") triggerHotkeyEvent("escape:pressed");
         triggerHotkeyEvent("hotkey:pressed");
         await vi.waitFor(() => expect(store.status).toBe("recording"));
+        mockSettingsState.selectedWhisperModelId = "whisper-large-v3-turbo";
+        mockSettingsState.selectedLlmModelId = "openai/gpt-oss-120b";
 
         if (late === "轉錄成功") oldTranscription.resolvePromise(oldResult);
         if (late === "轉錄失敗") oldTranscription.rejectPromise("Groq API returned error (429): {}");
@@ -3887,11 +3890,14 @@ describe("useVoiceFlowStore", () => {
 
         expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "paste_text")).toEqual([]);
         expect(store.status).toBe("recording");
-        // 結果不要了，但請求已經送出：用量照記（第一筆是原本那次），失敗原因照更新
+        // 結果不要了，但請求已經送出：用量照記在送出時的模型（第一筆是原本那次）
         const countUsage = (apiType: string) => mockAddApiUsage.mock.calls.filter(([usage]) => usage.apiType === apiType).length;
         await vi.waitFor(() => expect(countUsage("whisper")).toBe(late === "轉錄失敗" ? 1 : 2));
         expect(countUsage("chat")).toBe(late === "整理成功" ? 1 : 0);
-        if (late === "轉錄失敗") expect(mockUpdateTranscriptionFailure).toHaveBeenCalledWith(expect.any(String), { kind: "rate_limited", status: 429 });
+        // 取消後可能已從記錄頁重試過：晚到的失敗不蓋掉較新的原因
+        expect(mockUpdateTranscriptionFailure).not.toHaveBeenCalled();
+        const lateUsage = mockAddApiUsage.mock.calls.slice(1).map(([usage]) => usage.model);
+        expect(lateUsage).toEqual(late === "轉錄失敗" ? [] : late === "整理成功" ? ["whisper-large-v3", "llama-3.3-70b-versatile"] : ["whisper-large-v3"]);
         store.cleanup();
       },
     );
