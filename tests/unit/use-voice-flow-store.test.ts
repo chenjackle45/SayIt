@@ -750,6 +750,21 @@ describe("useVoiceFlowStore", () => {
       store.cleanup();
     });
 
+    it("前一筆記錄還在寫，這一段存檔失敗：先告訴使用者有錄音沒存好", async () => {
+      const store = useVoiceFlowStore(); await store.initialize();
+      const saving = createDeferredPromise<undefined>();
+      mockAddTranscription.mockReturnValueOnce(saving.promise);
+      await record(store);
+      await vi.waitFor(() => expect(mockAddTranscription).toHaveBeenCalled());
+      const base = createMockInvokeHandler();
+      mockInvoke.mockImplementation(async (cmd: string) => { if (cmd === "save_recording_file") throw new Error("disk full"); return base(cmd); });
+      await record(store);
+      await vi.waitFor(() => expect(store.hasUnsavedRecording).toBe(true));
+      expect(ask().phase).toBe("unsaved");
+      saving.resolvePromise(undefined);
+      store.cleanup();
+    });
+
     it("按兩下取消後麥克風才啟動完，仍是 idle", async () => {
       vi.useFakeTimers();
       const store = useVoiceFlowStore(); await store.initialize();

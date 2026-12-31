@@ -241,13 +241,78 @@ it("已知在錄音、之後錄音視窗沒回應：不自己裝，改成讓使�
   await vi.waitFor(() => expect(restarts()).toBe(1));
 });
 
-it("錄音視窗沒回應時按「先不更新」，馬上收起", async () => {
+it.each([1500, 6500])("錄音視窗沒回應、等了 %i 毫秒按「先不更新」，馬上收起", async (waited) => {
   const hud = setupHud("recording");
   const update = await startUpdate("自動");
-  hud.phase = null; await pass(1500);
+  hud.phase = null; await pass(waited);
   button("waitCancel")!.click(); await pass();
   expect(modals()).toHaveLength(0); expect(button("installNow")).toBeDefined();
   expect(update.install).not.toHaveBeenCalled();
+});
+
+it("已知有錄音沒存好、錄音視窗沒回應：先不更新後再按一次，也不自己裝", async () => {
+  const hud = setupHud("unsaved");
+  const update = await startUpdate("自動");
+  hud.phase = null; await pass(1500);
+  button("waitCancel")!.click(); await pass();
+  button("installNow")!.click(); await pass();
+  button("installRestart")!.click(); await pass(10_000);
+  expect(update.install).not.toHaveBeenCalled(); expect(restarts()).toBe(0);
+  expect(modals()[0].textContent).toContain(text("waitLong"));
+});
+
+it("處理中先不更新、馬上再按一次：不會提早出現「直接更新」", async () => {
+  setupHud("processing");
+  await startUpdate("自動"); await pass(1500);
+  button("waitCancel")!.click(); await pass();
+  button("installNow")!.click(); await pass();
+  button("installRestart")!.click(); await pass(1500);
+  expect(modals()[0].textContent).toContain(text("wait.processing"));
+  expect(button("waitSkip")).toBeUndefined();
+});
+
+it("安裝前等過的錄音已處理完，重啟前錄音視窗沒回應：照常重啟", async () => {
+  const hud = setupHud("recording");
+  const update = makeUpdate();
+  const install = update.install.getMockImplementation()!;
+  update.install.mockImplementation(async () => { await install(); hud.phase = null; });
+  await startUpdate("自動", update); await pass(1000);
+  hud.phase = "idle"; await pass(8000);
+  await vi.waitFor(() => expect(restarts()).toBe(1));
+});
+
+it("按「直接更新」時下一輪已經開始、回答還沒到：那一輪照樣要等", async () => {
+  const hud = setupHud("processing");
+  const update = await startUpdate("自動"); await pass(302_000);
+  hud.phase = null; await pass(1000);
+  button("waitSkip")!.click(); await pass();
+  reply(hud.requestIds.at(-1)!, "recording", 2); await pass();
+  expect(update.install).not.toHaveBeenCalled();
+  expect(modals()[0].textContent).toContain(text("wait.recording"));
+});
+
+it("錄音視窗較晚才啟動好：5 秒內開始回答就算數", async () => {
+  const hud = setupHud(null);
+  const update = await startUpdate("自動"); await pass(1500);
+  hud.phase = "recording"; await pass(10_000);
+  expect(update.install).not.toHaveBeenCalled();
+  expect(modals()[0].textContent).toContain(text("wait.recording"));
+});
+
+it("背景檢查一直沒回來：30 秒後放開，可以手動更新", async () => {
+  setupHud("idle");
+  const { update } = await open();
+  // 更新套件：有給逾時才會放棄
+  h.check.mockReset().mockImplementationOnce((options?: { timeout?: number }) => new Promise((_, reject) => {
+    if (options?.timeout) setTimeout(() => reject(new Error("timed out")), options.timeout);
+  })).mockResolvedValue(update);
+  await pass(5000); await vi.waitFor(() => expect(button("checking")).toBeDefined());
+  await pass(30_000);
+  button("checkUpdate")!.click(); await pass();
+  await vi.waitFor(() => expect(button("startUpdate")).toBeDefined());
+  button("startUpdate")!.click(); await pass();
+  await vi.waitFor(() => expect(restarts()).toBe(1));
+  expect(update.install).toHaveBeenCalledOnce();
 });
 
 it("背景檢查還沒回來時不能再手動檢查，下載好的更新不會被換掉", async () => {

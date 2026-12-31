@@ -7,6 +7,9 @@ export interface UpdateCheckResult {
   error?: string;
 }
 
+/** 只管檢查、不管下載。沒有它，伺服器不回應時更新按鈕會一直停在「檢查中」 */
+const CHECK_TIMEOUT_MS = 30_000;
+
 let pendingUpdate: Update | null = null;
 let isInstalled = false;
 
@@ -16,7 +19,7 @@ let isInstalled = false;
  */
 export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
   try {
-    const update = await check();
+    const update = await check({ timeout: CHECK_TIMEOUT_MS });
     if (!update) {
       console.log("[autoUpdater] No update available");
       pendingUpdate = null;

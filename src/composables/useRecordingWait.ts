@@ -15,7 +15,9 @@ const LONG_WAIT_MS = 5 * 60_000;
 export function useRecordingWait() {
   const waitingFor = ref<Exclude<VoiceFlowProgressReplyPayload["phase"], "idle"> | null>(null);
   const canSkipWait = ref(false);
-  let shownRound: number | null = null;
+  // 上次知道的狀況。按「先不更新」後再按一次也要記得，錄音視窗沒回應時才不會當成沒有錄音
+  let last: VoiceFlowProgressReplyPayload | null = null;
+  let phaseSince = 0;
   // 使用者選擇放棄的那一輪；之後新錄的一輪照樣要等
   let skippedRound: number | null = null;
   let requestId = 0;
@@ -30,12 +32,16 @@ export function useRecordingWait() {
     const unlisten = await listenToEvent<VoiceFlowProgressReplyPayload>(VOICE_FLOW_PROGRESS_REPLY, ({ payload }) => {
       if (payload.requestId === id) finish(payload);
     });
+    const ask = () => emitToWindow("main", VOICE_FLOW_PROGRESS_REQUEST, { requestId: id });
     const timer = setTimeout(() => finish(null), REPLY_TIMEOUT_MS);
+    // 錄音視窗可能這幾秒內才啟動好，只問一次會漏掉
+    const repeater = setInterval(ask, ASK_INTERVAL_MS);
     try {
-      await emitToWindow("main", VOICE_FLOW_PROGRESS_REQUEST, { requestId: id });
+      await ask();
       return await reply;
     } finally {
       clearTimeout(timer);
+      clearInterval(repeater);
       unlisten();
     }
   }
@@ -43,18 +49,21 @@ export function useRecordingWait() {
   /** 沒有錄音要等（或使用者選擇不等）回 true；使用者取消回 false。 */
   async function waitForRecording(): Promise<boolean> {
     isCancelled = false;
-    let last: VoiceFlowProgressReplyPayload | null = null;
-    let phaseSince = 0;
     try {
       while (true) {
-        const woken = new Promise<null>((resolve) => { wake = () => resolve(null); });
-        const reply: VoiceFlowProgressReplyPayload | null = await Promise.race([askProgress(), woken]);
+        const woken = new Promise<"woken">((resolve) => { wake = () => resolve("woken"); });
+        const reply = await Promise.race([askProgress(), woken]);
+        if (isCancelled) return false;
+        // 按「直接更新」後重問一次：這段時間可能已開始新的一輪
+        if (reply === "woken") continue;
         const current: VoiceFlowProgressReplyPayload | null = reply ?? last;
-        if (!current || current.phase === "idle" || current.round === skippedRound) return true;
+        if (!current || current.phase === "idle" || current.round === skippedRound) {
+          last = null;
+          return true;
+        }
 
         if (current.phase !== last?.phase || current.round !== last.round) phaseSince = Date.now();
         last = current;
-        shownRound = current.round;
         waitingFor.value = current.phase;
         canSkipWait.value = !reply || (current.phase === "processing" && Date.now() - phaseSince >= LONG_WAIT_MS);
 
@@ -72,7 +81,7 @@ export function useRecordingWait() {
   }
 
   function skipWait() {
-    skippedRound = shownRound;
+    skippedRound = last?.round ?? null;
     wake();
   }
 

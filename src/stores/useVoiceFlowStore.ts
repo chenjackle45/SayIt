@@ -2232,12 +2232,14 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
   /** 重啟 App 會不會弄丟東西。不看畫面的「錄音中」：它可能晚到，isRecording 才是準的。 */
   function getProgressPhase(): VoiceFlowProgressReplyPayload["phase"] {
     if (isRecording.value && stoppedEpoch !== recordingEpoch) return "recording";
+    // 要使用者動手的先講，不被前一筆還在寫的記錄擋住
+    if (hasUnsavedRecording.value && !isSavingRecording.value) return "unsaved";
     // 從提示框重送時 isRecording 是 false，要另看轉錄與整理
     if (
       isRecording.value || isSavingRecording.value || unfinishedSaveCount > 0 ||
       status.value === "transcribing" || status.value === "enhancing"
     ) return "processing";
-    return hasUnsavedRecording.value ? "unsaved" : "idle";
+    return "idle";
   }
 
   async function initialize() {
