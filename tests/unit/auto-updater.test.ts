@@ -82,43 +82,24 @@ describe("autoUpdater.ts", () => {
     expect(mockInvoke).not.toHaveBeenCalled();
   });
 
-  it("[P0] installAndRelaunch 應安裝並重啟", async () => {
-    const mockDownload = vi.fn().mockResolvedValue(undefined);
+  it("[P0] 安裝只裝一次，重啟分開；找到新的更新後可以再裝", async () => {
     const mockInstall = vi.fn().mockResolvedValue(undefined);
-    mockCheck.mockResolvedValue({
-      version: "1.2.0",
-      download: mockDownload,
-      install: mockInstall,
-    });
+    mockCheck.mockImplementation(async () => ({ version: "1.2.0", download: vi.fn(), install: mockInstall }));
 
-    const { checkForAppUpdate, downloadUpdate, installAndRelaunch } =
-      await import("../../src/lib/autoUpdater");
+    const { checkForAppUpdate, installUpdate, relaunchApp } = await import("../../src/lib/autoUpdater");
+    await expect(installUpdate()).rejects.toThrow("No pending update");
     await checkForAppUpdate();
-    await downloadUpdate();
-    await installAndRelaunch();
-
+    await installUpdate();
+    await installUpdate();
     expect(mockInstall).toHaveBeenCalledOnce();
+    expect(mockInvoke).not.toHaveBeenCalled();
+
+    await relaunchApp();
     expect(mockInvoke).toHaveBeenCalledWith("request_app_restart");
-  });
 
-  it("[P0] downloadInstallAndRelaunch 應一鍵完成", async () => {
-    const mockDownload = vi.fn().mockResolvedValue(undefined);
-    const mockInstall = vi.fn().mockResolvedValue(undefined);
-    mockCheck.mockResolvedValue({
-      version: "1.2.0",
-      download: mockDownload,
-      install: mockInstall,
-    });
-
-    const { checkForAppUpdate, downloadInstallAndRelaunch } = await import(
-      "../../src/lib/autoUpdater"
-    );
     await checkForAppUpdate();
-    await downloadInstallAndRelaunch();
-
-    expect(mockDownload).toHaveBeenCalledOnce();
-    expect(mockInstall).toHaveBeenCalledOnce();
-    expect(mockInvoke).toHaveBeenCalledWith("request_app_restart");
+    await installUpdate();
+    expect(mockInstall).toHaveBeenCalledTimes(2);
   });
 
   it("[P0] 無暫存更新時 downloadUpdate 應拋錯", async () => {

@@ -628,7 +628,16 @@
       "newVersionTitle": "發現新版本",
       "newVersionDescription": "SayIt v{version} 已可供更新。點擊開始更新將自動下載並重新啟動應用程式。",
       "cancel": "取消",
-      "startUpdate": "開始更新"
+      "startUpdate": "開始更新",
+      "waitTitle": "更新會等你的錄音處理完",
+      "wait": {
+        "recording": "你正在錄音。錄完並處理好後，SayIt 會自動更新並重新啟動。",
+        "processing": "這段錄音還在處理。完成後，SayIt 會自動更新並重新啟動。",
+        "unsaved": "有一段錄音還沒存好。請先在錄音小視窗按「再試存檔」或「放棄」，之後 SayIt 會自動更新。"
+      },
+      "waitLong": "等得比平常久，這段錄音可能卡住了。你可以繼續等，或直接更新；直接更新的話，還沒處理完的這段話可能會不見。",
+      "waitCancel": "先不更新",
+      "waitSkip": "直接更新"
     },
     "upgradeNotice": {
       "title": "SayIt 更新摘要",

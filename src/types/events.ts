@@ -8,6 +8,18 @@ export interface VoiceFlowStateChangedPayload {
   message: string;
 }
 
+export interface VoiceFlowProgressRequestPayload {
+  requestId: number;
+}
+
+export interface VoiceFlowProgressReplyPayload {
+  requestId: number;
+  /** recording＝還在錄；processing＝轉錄、整理、貼上或寫記錄中；unsaved＝錄音存檔失敗，等使用者重存或放棄 */
+  phase: "idle" | "recording" | "processing" | "unsaved";
+  /** 第幾輪錄音 */
+  round: number;
+}
+
 export type TranscriptionCompletedPayload = Pick<
   TranscriptionRecord,
   | "id"

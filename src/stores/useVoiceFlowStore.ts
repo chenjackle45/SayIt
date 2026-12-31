@@ -45,11 +45,14 @@ import {
   HOTKEY_TOGGLED,
   HOTKEY_MODE_TOGGLE,
   QUALITY_MONITOR_RESULT,
+  VOICE_FLOW_PROGRESS_REPLY,
+  VOICE_FLOW_PROGRESS_REQUEST,
   VOICE_FLOW_STATE_CHANGED,
   CORRECTION_MONITOR_RESULT,
   VOCABULARY_LEARNED,
   ESCAPE_PRESSED,
   emitEvent,
+  emitToWindow,
   listenToEvent,
 } from "../composables/useTauriEvents";
 import {
@@ -67,7 +70,7 @@ import {
   detectSemanticDrift,
 } from "../lib/hallucinationDetector";
 import type { HudStatus, HudTargetPosition } from "../types";
-import type { VoiceFlowStateChangedPayload } from "../types/events";
+import type { VoiceFlowProgressReplyPayload, VoiceFlowProgressRequestPayload, VoiceFlowStateChangedPayload } from "../types/events";
 import { useSettingsStore } from "./useSettingsStore";
 
 const SUCCESS_DISPLAY_DURATION_MS = 1000;
@@ -203,6 +206,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
   // （先顯示具體錯誤）。不能用 canRetry 判斷——錯誤停留期間收到的其他錯誤會沿用舊的重送狀態
   let retryHintRecordSave: Promise<boolean> | null = null;
   let stoppedEpoch = -1;
+  // 還沒完成的貼上與記錄寫入。按 ESC 只取消畫面，貼上失敗後仍要寫記錄，所以不能只看錄音狀態
+  let unfinishedSaveCount = 0;
   // 已要求啟動麥克風、還沒走到正常停止。重送途中錄新一輪時 status 仍是 transcribing，ESC 不能只看 status。
   // 取消時不歸零：頂多多送一次停止，後端沒在錄就忽略
   let isMicrophoneOpen = false;
@@ -397,6 +402,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     record: TranscriptionRecord,
   ): Promise<boolean> {
     const historyStore = useHistoryStore();
+    unfinishedSaveCount += 1;
     try {
       await historyStore.addTranscription(record);
       return true;
@@ -406,6 +412,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
       );
       captureError(err, { source: "voice-flow", step: "save-transcription" });
       return false;
+    } finally {
+      unfinishedSaveCount -= 1;
     }
   }
 
@@ -880,6 +888,7 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
   }) {
     // 等貼上回覆時可能已開始新一輪：文字照記，但不得改新一輪的錄音狀態與畫面
     const pasteEpoch = recordingEpoch;
+    unfinishedSaveCount += 1;
     try {
       const settingsStore = useSettingsStore();
       await invoke("paste_text", {
@@ -926,6 +935,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         `useVoiceFlowStore: paste_text failed: ${extractErrorMessage(pasteError)}`,
         pasteError,
       );
+    } finally {
+      unfinishedSaveCount -= 1;
     }
   }
 
@@ -2218,6 +2229,17 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
     }
   }
 
+  /** 重啟 App 會不會弄丟東西。不看畫面的「錄音中」：它可能晚到，isRecording 才是準的。 */
+  function getProgressPhase(): VoiceFlowProgressReplyPayload["phase"] {
+    if (isRecording.value && stoppedEpoch !== recordingEpoch) return "recording";
+    // 從提示框重送時 isRecording 是 false，要另看轉錄與整理
+    if (
+      isRecording.value || isSavingRecording.value || unfinishedSaveCount > 0 ||
+      status.value === "transcribing" || status.value === "enhancing"
+    ) return "processing";
+    return hasUnsavedRecording.value ? "unsaved" : "idle";
+  }
+
   async function initialize() {
     const settingsStore = useSettingsStore();
     writeInfoLog("useVoiceFlowStore: initializing");
@@ -2229,6 +2251,13 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
         if (isRecording.value && stoppedEpoch !== recordingEpoch) {
           void handleStopRecording();
         }
+      }),
+      listenToEvent<VoiceFlowProgressRequestPayload>(VOICE_FLOW_PROGRESS_REQUEST, ({ payload }) => {
+        void emitToWindow("main-window", VOICE_FLOW_PROGRESS_REPLY, {
+          requestId: payload.requestId,
+          phase: getProgressPhase(),
+          round: recordingEpoch,
+        } satisfies VoiceFlowProgressReplyPayload);
       }),
       listenToEvent(ESCAPE_PRESSED, () => {
         handleEscapeAbort();

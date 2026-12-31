@@ -42,6 +42,7 @@ import {
   MAIN_WINDOW_NAVIGATE,
   VOCABULARY_CHANGED,
 } from "./composables/useTauriEvents";
+import { useRecordingWait } from "./composables/useRecordingWait";
 import { useSettingsNavigation } from "./composables/useSettingsNavigation";
 import { isAnyHotkeyRecording } from "./composables/useHotkeyRecordingSession";
 import type { PreferencesTab } from "./types/settings";
@@ -134,13 +135,18 @@ watch(() => settingsStore.showPromptUpgradeNotice, (shouldShow) => {
 
 // ── 流程 1：自動偵測（靜默檢查 → 靜默下載 → 通知安裝） ──
 async function autoCheckAndDownload() {
-  if (updateState.value !== "idle") return;
+  if (updateState.value !== "idle" || showManualUpdateDialog.value) return;
 
+  // 背景檢查也要占住狀態：同時手動檢查會換掉下載到一半的更新
+  updateState.value = "checking";
   try {
     const { checkForAppUpdate, downloadUpdate } = await import("./lib/autoUpdater");
     const result = await checkForAppUpdate();
 
-    if (result.status !== "update-available" || !result.version) return;
+    if (result.status !== "update-available" || !result.version) {
+      updateState.value = "idle";
+      return;
+    }
 
     availableVersion.value = result.version;
     updateState.value = "downloading";
@@ -165,13 +171,26 @@ async function autoCheckAndDownload() {
   }
 }
 
+// 錄音要到轉錄完才寫進記錄，途中重啟那段話會不見：安裝前、重啟前都先等它處理完
+const { waitingFor, canSkipWait, waitForRecording, cancelWait, skipWait } = useRecordingWait();
+async function installWhenRecordingEnds() {
+  updateState.value = "installing";
+  const { installUpdate, relaunchApp } = await import("./lib/autoUpdater");
+  if (await waitForRecording()) {
+    await installUpdate();
+    if (await waitForRecording()) {
+      await relaunchApp();
+      return;
+    }
+  }
+  updateState.value = "ready-to-install";
+}
+
 // 使用者在自動流程的 AlertDialog 中點「安裝並重啟」
 async function handleAutoInstall() {
   showAutoInstallDialog.value = false;
-  updateState.value = "installing";
   try {
-    const { installAndRelaunch } = await import("./lib/autoUpdater");
-    await installAndRelaunch();
+    await installWhenRecordingEnds();
   } catch (err) {
     console.error("[main-window] Auto install failed:", err);
     updateFeedback.show("error", t("mainApp.update.installFailed"));
@@ -233,8 +252,9 @@ async function handleManualUpdate() {
   showManualUpdateDialog.value = false;
   updateState.value = "downloading";
   try {
-    const { downloadInstallAndRelaunch } = await import("./lib/autoUpdater");
-    await downloadInstallAndRelaunch();
+    const { downloadUpdate } = await import("./lib/autoUpdater");
+    await downloadUpdate();
+    await installWhenRecordingEnds();
   } catch (err) {
     console.error("[main-window] Manual update failed:", err);
     updateFeedback.show("error", t("mainApp.update.updateFailed"));
@@ -279,6 +299,7 @@ const activeModal = computed(() => {
   if (!permissionChecked.value) return null;
   if (showAccessibilityGuide.value) return "accessibility";
   if (showUpgradeNoticeDialog.value) return "upgrade";
+  if (waitingFor.value) return "waiting-for-recording";
   if (showManualUpdateDialog.value) return "manual-update";
   if (showAutoInstallDialog.value) return "auto-install";
   return null;
@@ -539,6 +560,22 @@ onUnmounted(() => {
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogAction @click="showUpgradeNoticeDialog = false">{{ $t("mainApp.upgradeNotice.dismiss") }}</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
+
+  <!-- 更新在等錄音處理完 -->
+  <AlertDialog v-if="activeModal === 'waiting-for-recording'" :open="true">
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>{{ $t("mainApp.update.waitTitle") }}</AlertDialogTitle>
+        <AlertDialogDescription>
+          {{ $t(canSkipWait ? "mainApp.update.waitLong" : `mainApp.update.wait.${waitingFor}`) }}
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel @click="cancelWait">{{ $t("mainApp.update.waitCancel") }}</AlertDialogCancel>
+        <Button v-if="canSkipWait" variant="destructive" @click="skipWait">{{ $t("mainApp.update.waitSkip") }}</Button>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>

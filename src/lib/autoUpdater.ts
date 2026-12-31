@@ -8,6 +8,7 @@ export interface UpdateCheckResult {
 }
 
 let pendingUpdate: Update | null = null;
+let isInstalled = false;
 
 /**
  * 檢查 App 更新（僅檢查，不下載）。
@@ -24,6 +25,7 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
 
     console.log(`[autoUpdater] Update available: v${update.version}`);
     pendingUpdate = update;
+    isInstalled = false;
     return { status: "update-available", version: update.version };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -47,30 +49,20 @@ export async function downloadUpdate(): Promise<void> {
 }
 
 /**
- * 安裝已下載的更新並重啟 App。
- * 必須在 downloadUpdate() 完成後呼叫。
+ * 安裝已下載的更新（不重啟；Windows 安裝時會直接結束程式）。
+ * 裝過就不再裝：更新套件裝完即丟掉下載檔，再裝一次會丟錯。
  */
-export async function installAndRelaunch(): Promise<void> {
+export async function installUpdate(): Promise<void> {
+  if (isInstalled) return;
   if (!pendingUpdate) {
     throw new Error("No pending update.");
   }
 
   console.log("[autoUpdater] Installing update...");
   await pendingUpdate.install();
-  await invoke("request_app_restart");
+  isInstalled = true;
 }
 
-/**
- * 一鍵下載、安裝並重啟（手動更新流程用）。
- */
-export async function downloadInstallAndRelaunch(): Promise<void> {
-  if (!pendingUpdate) {
-    throw new Error("No pending update. Call checkForAppUpdate() first.");
-  }
-
-  console.log("[autoUpdater] Downloading update...");
-  await pendingUpdate.download();
-  console.log("[autoUpdater] Download complete, installing...");
-  await pendingUpdate.install();
+export async function relaunchApp(): Promise<void> {
   await invoke("request_app_restart");
 }

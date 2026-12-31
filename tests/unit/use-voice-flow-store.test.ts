@@ -130,9 +130,11 @@ const { mockDatabaseExecute } = vi.hoisted(() => ({
   mockDatabaseExecute: vi.fn(async (_sql: string, _params?: unknown[]) => ({ rowsAffected: 1 })),
 }));
 vi.mock("../../src/lib/database", () => ({ getDatabase: () => ({ execute: mockDatabaseExecute }) }));
+const { mockEmitTo } = vi.hoisted(() => ({ mockEmitTo: vi.fn(async (_target: string, _event: string, _payload: unknown) => undefined) }));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: mockListen,
   emit: mockEmit,
+  emitTo: mockEmitTo,
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -601,6 +603,164 @@ describe("useVoiceFlowStore", () => {
     triggerHotkeyEvent("hotkey:pressed"); await vi.waitFor(() => expect(store.status).toBe("recording"));
     expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "transcribe_audio")).toBe(false);
     store.cleanup();
+  });
+
+  describe("更新前回答：還有沒處理完的錄音嗎", () => {
+    let requestId = 0;
+    function ask() {
+      triggerHotkeyEvent("voice-flow:progress-request", { requestId: ++requestId });
+      const [target, event, payload] = mockEmitTo.mock.calls.at(-1)!;
+      expect([target, event]).toEqual(["main-window", "voice-flow:progress-reply"]);
+      expect(payload).toMatchObject({ requestId });
+      return payload as { phase: string; round: number };
+    }
+    /** 讓流程停在指定的呼叫，回傳放行用的 promise。 */
+    function holdCommand(command: string, options: Parameters<typeof createMockInvokeHandler>[0] = {}) {
+      const held = createDeferredPromise<unknown>();
+      const base = createMockInvokeHandler(options);
+      mockInvoke.mockImplementation(async (cmd: string) => (cmd === command ? held.promise : base(cmd)));
+      return held;
+    }
+    async function record(store: ReturnType<typeof useVoiceFlowStore>) {
+      triggerHotkeyEvent("hotkey:pressed");
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      triggerHotkeyEvent("hotkey:released");
+    }
+    const called = (command: string) => vi.waitFor(() => expect(mockInvoke.mock.calls.some(([cmd]) => cmd === command)).toBe(true));
+
+    it("沒錄音是 idle；麥克風還在啟動就算錄音中；新的一輪編號不同", async () => {
+      const store = useVoiceFlowStore(); await store.initialize();
+      const before = ask();
+      expect(before.phase).toBe("idle");
+      const microphone = holdCommand("start_recording");
+      triggerHotkeyEvent("hotkey:pressed");
+      const started = ask();
+      expect(started.phase).toBe("recording");
+      expect(started.round).not.toBe(before.round);
+      microphone.resolvePromise(undefined);
+      await vi.waitFor(() => expect(store.status).toBe("recording"));
+      expect(ask().phase).toBe("recording");
+      triggerHotkeyEvent("escape:pressed");
+      expect(ask().phase).toBe("idle");
+      store.cleanup();
+    });
+
+    it.each(["save_recording_file", "transcribe_audio", "paste_text"])("停在 %s 時是處理中，寫完記錄才是 idle", async (command) => {
+      const store = useVoiceFlowStore(); await store.initialize();
+      const held = holdCommand(command);
+      const saving = createDeferredPromise<undefined>();
+      mockAddTranscription.mockReturnValueOnce(saving.promise);
+      await record(store); await called(command);
+      expect(ask().phase).toBe("processing");
+      held.resolvePromise(command === "transcribe_audio" ? DEFAULT_TRANSCRIBE_RESULT : command === "save_recording_file" ? "/mock/a.wav" : undefined);
+      await vi.waitFor(() => expect(mockAddTranscription).toHaveBeenCalled());
+      expect(store.status).toBe("success");
+      expect(ask().phase).toBe("processing");
+      saving.resolvePromise(undefined);
+      await vi.waitFor(() => expect(ask().phase).toBe("idle"));
+      store.cleanup();
+    });
+
+    it.each(["整理", "語音編輯"])("%s途中是處理中", async (stage) => {
+      const isEdit = stage === "語音編輯";
+      const base = createMockInvokeHandler({ transcribeResult: { rawText: "這是一段超過十個字的口述內容", transcriptionDurationMs: 1, noSpeechProbability: 0.01 } });
+      mockInvoke.mockImplementation(async (cmd: string) => (cmd === "read_selection_state" && isEdit ? { kind: "selection", text: "原文" } : base(cmd)));
+      const enhancement = createDeferredPromise<{ text: string; usage: null }>();
+      mockEnhanceText.mockImplementationOnce(() => enhancement.promise);
+      const store = useVoiceFlowStore(); await store.initialize();
+      await record(store);
+      await vi.waitFor(() => expect(mockEnhanceText).toHaveBeenCalled());
+      expect(store.status).toBe(isEdit ? "editing" : "enhancing");
+      expect(ask().phase).toBe("processing");
+      enhancement.resolvePromise({ text: "AI 整理後的書面語文字", usage: null });
+      await vi.waitFor(() => expect(ask().phase).toBe("idle"));
+      store.cleanup();
+    });
+
+    it.each(["成功", "失敗"])("貼上途中按 ESC：貼上%s後記錄寫完，才是 idle", async (result) => {
+      const store = useVoiceFlowStore(); await store.initialize();
+      const paste = holdCommand("paste_text");
+      const saving = createDeferredPromise<undefined>();
+      mockAddTranscription.mockReturnValueOnce(saving.promise);
+      await record(store); await called("paste_text");
+      triggerHotkeyEvent("escape:pressed");
+      expect(ask().phase).toBe("processing");
+      if (result === "成功") paste.resolvePromise(undefined); else paste.rejectPromise(new Error("paste failed"));
+      await vi.waitFor(() => expect(mockAddTranscription).toHaveBeenCalled());
+      expect(ask().phase).toBe("processing");
+      saving.rejectPromise(new Error("database is locked"));
+      await vi.waitFor(() => expect(ask().phase).toBe("idle"));
+      store.cleanup();
+    });
+
+    it("兩筆記錄重疊寫入，第一筆寫完仍是處理中", async () => {
+      const store = useVoiceFlowStore(); await store.initialize();
+      const savingList = [createDeferredPromise<undefined>(), createDeferredPromise<undefined>()];
+      savingList.forEach(({ promise }) => mockAddTranscription.mockReturnValueOnce(promise));
+      for (const count of [1, 2]) {
+        await record(store);
+        await vi.waitFor(() => expect(mockAddTranscription).toHaveBeenCalledTimes(count));
+      }
+      savingList[0].resolvePromise(undefined);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(ask().phase).toBe("processing");
+      savingList[1].resolvePromise(undefined);
+      await vi.waitFor(() => expect(ask().phase).toBe("idle"));
+      store.cleanup();
+    });
+
+    it("轉錄失敗後是 idle；從提示框重送時是處理中", async () => {
+      const store = useVoiceFlowStore(); await store.initialize();
+      const again = holdCommand("retranscribe_from_file", { transcribeResult: { rawText: "", transcriptionDurationMs: 1, noSpeechProbability: 0.9 } });
+      await record(store);
+      await vi.waitFor(() => expect(store.status).toBe("error"));
+      await vi.waitFor(() => expect(ask().phase).toBe("idle"));
+      const retry = store.handleRetryTranscription();
+      await called("retranscribe_from_file");
+      expect(ask().phase).toBe("processing");
+      const enhancement = createDeferredPromise<{ text: string; usage: null }>();
+      mockEnhanceText.mockClear().mockImplementationOnce(() => enhancement.promise);
+      again.resolvePromise({ rawText: "這是一段超過十個字的口述內容", transcriptionDurationMs: 1, noSpeechProbability: 0.01 });
+      await vi.waitFor(() => expect(mockEnhanceText).toHaveBeenCalled());
+      expect(ask().phase).toBe("processing");
+      enhancement.resolvePromise({ text: "AI 整理後的書面語文字", usage: null }); await retry;
+      expect(ask().phase).toBe("idle");
+      store.cleanup();
+    });
+
+    it("存檔失敗要等使用者決定；重存途中是處理中；放棄後是 idle", async () => {
+      const store = useVoiceFlowStore(); await store.initialize();
+      const base = createMockInvokeHandler();
+      const saving = createDeferredPromise<string>();
+      let saveCount = 0;
+      mockInvoke.mockImplementation(async (cmd: string) => {
+        if (cmd !== "save_recording_file") return base(cmd);
+        if (++saveCount === 1) throw new Error("disk full");
+        return saving.promise;
+      });
+      await record(store);
+      await vi.waitFor(() => expect(store.hasUnsavedRecording).toBe(true));
+      expect(ask().phase).toBe("unsaved");
+      const retry = store.retrySaveRecording();
+      expect(ask().phase).toBe("processing");
+      saving.rejectPromise(new Error("disk full")); await retry;
+      expect(ask().phase).toBe("unsaved");
+      store.discardUnsavedRecording();
+      expect(ask().phase).toBe("idle");
+      store.cleanup();
+    });
+
+    it("按兩下取消後麥克風才啟動完，仍是 idle", async () => {
+      vi.useFakeTimers();
+      const store = useVoiceFlowStore(); await store.initialize();
+      const microphone = holdCommand("start_recording");
+      triggerHotkeyEvent("hotkey:pressed"); await vi.advanceTimersByTimeAsync(100);
+      triggerHotkeyEvent("hotkey:released"); await vi.advanceTimersByTimeAsync(150);
+      triggerHotkeyEvent("hotkey:mode-toggle"); await vi.advanceTimersByTimeAsync(100);
+      microphone.resolvePromise(undefined); await vi.advanceTimersByTimeAsync(100);
+      expect(ask().phase).toBe("idle");
+      store.cleanup(); vi.useRealTimers();
+    });
   });
 
   it.each(["enhance", "paste"])("R2 語音編輯 %s 失敗保留原錄音與失敗歷史", async (failure) => {

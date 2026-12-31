@@ -99,6 +99,8 @@ paths:
 | Event | 常量 | 發送方 | 接收方 |
 |-------|------|--------|--------|
 | `voice-flow:state-changed` | `VOICE_FLOW_STATE_CHANGED` | HUD VoiceFlow | Dashboard |
+| `voice-flow:progress-request` | `VOICE_FLOW_PROGRESS_REQUEST` | Dashboard（安裝更新前） | HUD VoiceFlow |
+| `voice-flow:progress-reply` | `VOICE_FLOW_PROGRESS_REPLY` | HUD VoiceFlow（帶同一個 `requestId`） | Dashboard |
 | `transcription:completed` | `TRANSCRIPTION_COMPLETED` | VoiceFlow；HistoryStore（錄音提示框重送又失敗、換了失敗原因時，只帶 `id`） | Main Window |
 | `settings:updated` | `SETTINGS_UPDATED` | SettingsStore | All Windows（收到只 refresh；金鑰類只送 `{ key, value: null }`） |
 | `history:changed` | `HISTORY_CHANGED` | HistoryStore（新增、刪除、重送與重新辨識改寫原文成功後） | Main Window useIosSnapshotStore（2 秒 debounce） |

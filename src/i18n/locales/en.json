@@ -628,7 +628,16 @@
       "newVersionTitle": "New Version Available",
       "newVersionDescription": "SayIt v{version} is available. Click Start Update to download and restart the application automatically.",
       "cancel": "Cancel",
-      "startUpdate": "Start Update"
+      "startUpdate": "Start Update",
+      "waitTitle": "The update will wait for your recording",
+      "wait": {
+        "recording": "You're recording. SayIt will update and restart once it's finished and processed.",
+        "processing": "Your recording is still being processed. SayIt will update and restart when it's done.",
+        "unsaved": "A recording hasn't been saved yet. Choose “Retry saving” or “Discard” in the small recording window, and SayIt will then update."
+      },
+      "waitLong": "This is taking longer than usual, and the recording may be stuck. You can keep waiting or update now. If you update now, the words still being processed may be lost.",
+      "waitCancel": "Not now",
+      "waitSkip": "Update now"
     },
     "upgradeNotice": {
       "title": "What's New in SayIt",

@@ -7,6 +7,9 @@ export {
 export { listen as listenToEvent } from "@tauri-apps/api/event";
 
 export const VOICE_FLOW_STATE_CHANGED = "voice-flow:state-changed" as const;
+/** 更新前問錄音視窗：還有沒處理完的錄音嗎 */
+export const VOICE_FLOW_PROGRESS_REQUEST = "voice-flow:progress-request" as const;
+export const VOICE_FLOW_PROGRESS_REPLY = "voice-flow:progress-reply" as const;
 export const HISTORY_CHANGED = "history:changed" as const;
 /** 額度或用量寫進資料庫之後廣播；記錄頁收到就重算額度列 */
 export const QUOTA_CHANGED = "quota:changed" as const;
