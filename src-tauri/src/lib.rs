@@ -1112,10 +1112,7 @@ mod tests {
         let mut wire = Vec::new();
         sent.0.lock().unwrap()[0].to_writer(&mut wire).unwrap();
         let wire = String::from_utf8(wire).unwrap();
-        assert!(
-            !wire.contains(COMPUTER_NAME),
-            "送出的錯誤回報裡有電腦名稱"
-        );
+        assert!(!wire.contains(COMPUTER_NAME), "送出的錯誤回報裡有電腦名稱");
     }
 
     #[cfg(target_os = "macos")]
