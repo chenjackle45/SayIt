@@ -632,8 +632,7 @@
     },
     "upgradeNotice": {
       "title": "What's New in SayIt",
-      "item1": "Choose your own cancel key — stop a recording with something other than ESC: a single key, a key combination, or just ⌥ or Ctrl on its own",
-      "item2": "Safer phone sync — after scanning, you enter the 4-digit code shown on your computer before anything is sent (requires version 1.1.0 on your phone)",
+      "item1": "Free quota is now accurate — SayIt was using outdated free limits, so it could show plenty left when your quota was already used up. It now uses the current limits and tells you roughly how long to wait before trying again",
       "dismiss": "Got it"
     },
     "status": {
