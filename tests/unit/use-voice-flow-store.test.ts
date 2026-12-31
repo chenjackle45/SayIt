@@ -4967,6 +4967,40 @@ describe("useVoiceFlowStore", () => {
         expect(order).toContain("ignore");
       });
       expect(order).toEqual(["show-start", "show", "reassert", "ignore"]);
+      expect(hud.setIgnoreCursorEvents).toHaveBeenLastCalledWith(true);
+    });
+
+    it.each(["存檔失敗", "轉錄失敗"])("上一段學到新詞的通知晚到時，這一段%s的按鈕仍按得到", async (failure) => {
+      mockSettingsState.isSmartDictionaryEnabled = true;
+      const analysis = createDeferredPromise<never>();
+      vi.mocked(analyzeCorrections).mockReturnValueOnce(analysis.promise);
+      mockVocabularyState.recordCorrections.mockResolvedValueOnce(["測試專錄"]);
+      const store = useVoiceFlowStore();
+      await store.initialize();
+      const record = async () => {
+        triggerHotkeyEvent("hotkey:pressed");
+        await vi.waitFor(() => expect(store.status).toBe("recording"));
+        triggerHotkeyEvent("hotkey:released");
+      };
+      const base = createMockInvokeHandler();
+      mockInvoke.mockImplementation(async (cmd: string) => (cmd === "read_focused_text_field" ? "測試專錄" : base(cmd)));
+      await record();
+      await vi.waitFor(() => expect(listenerCallbackMap.has("correction-monitor:result")).toBe(true));
+      triggerHotkeyEvent("correction-monitor:result", { anyKeyPressed: true, enterPressed: false });
+      await vi.waitFor(() => expect(analyzeCorrections).toHaveBeenCalled());
+
+      const failedCommand = failure === "存檔失敗" ? "save_recording_file" : "transcribe_audio";
+      mockInvoke.mockImplementation(async (cmd: string) => { if (cmd === failedCommand) throw new Error("failed"); return base(cmd); });
+      await record();
+      await vi.waitFor(() => expect(store.status).toBe("error"));
+      await vi.waitFor(() => expect(hud.setIgnoreCursorEvents).toHaveBeenLastCalledWith(false));
+
+      analysis.resolvePromise({ suggestedTermList: ["測試專錄"], usage: null } as never);
+      await vi.waitFor(() => expect(mockEmit).toHaveBeenCalledWith("vocabulary:learned", expect.anything()));
+      await settle();
+      expect(store.status).toBe("error");
+      expect(hud.setIgnoreCursorEvents).toHaveBeenLastCalledWith(false);
+      store.cleanup();
     });
   });
 });

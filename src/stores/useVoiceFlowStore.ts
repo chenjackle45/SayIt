@@ -822,7 +822,8 @@ export const useVoiceFlowStore = defineStore("voice-flow", () => {
                       const appWindow = getAppWindow();
                       await appWindow.show();
                       await reassertHudTopmost();
-                      await appWindow.setIgnoreCursorEvents(true);
+                      // 這時若停在下一段的錯誤畫面，要留著滑鼠，否則「重試」「放棄」按不到
+                      await appWindow.setIgnoreCursorEvents(status.value !== "error");
                       learnedHideTimer = setTimeout(() => {
                         learnedHideTimer = null;
                         if (status.value === "idle") {
